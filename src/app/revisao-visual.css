@@ -1635,3 +1635,21 @@ button.dia-abrir { font: inherit; text-align: left; cursor: pointer; } button.di
 .checklist .ok { color: var(--texto-suave); } .checklist .ok svg { color: #17834a; }
 .checklist .falta svg { color: #c9650a; }
 .rascunho-aviso { grid-column: 1 / -1; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-bottom: 10px; }
+
+/* Acabamento de leitura e toque (só na tela; a impressão tem medidas próprias).
+   Cabeçalhos de tabela e rótulos com pelo menos 12 px; legendas secundárias com pelo menos 11 px. */
+@media screen {
+  main th, main th.gantt-escala, main label, main dt { font-size: max(12px, 0.75rem) !important; }
+  main small, main i, main .barra-rotulo, main td b, main li > b.num { font-size: max(11px, 0.6875rem) !important; }
+  main svg text { font-size: max(11px, 0.6875rem); }
+}
+/* No celular, tudo o que se toca tem pelo menos 40 px de altura. */
+@media screen and (max-width: 640px) {
+  main .botao, main a.chip, main button.chip, main .voltar-topo, main button:not(.galeria-excluir),
+  main input.entrada-texto, main select.entrada-texto, main input.entrada-pct, main input.entrada-qtd, main input.entrada-memoria { min-height: 40px; }
+  main a.chip, main button.chip { display: inline-flex; align-items: center; }
+  main summary { min-height: 40px; display: flex; align-items: center; gap: 6px; }
+  main summary::-webkit-details-marker { display: none; }
+  main summary::before { content: "▸"; flex: none; }
+  main details[open] > summary::before { content: "▾"; }
+}
