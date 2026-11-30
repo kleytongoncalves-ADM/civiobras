@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { IfcAPI } from "web-ifc";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { cargaDemonstracao } from "../src/dados/base-demonstracao";
+import { cargaDemonstracao } from "./dados/base-de-teste";
 import { fecharPool, pool } from "../src/lib/db";
 import { compactar, descompactar, desempacotarModelo, emPartes, empacotarModelo, extrairModelo, type Modelo } from "../src/lib/ifc/modelo";
 import { extrairQuantitativos, type LeituraIfc } from "../src/lib/ifc/quantitativos";

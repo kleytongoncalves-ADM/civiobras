@@ -2,7 +2,7 @@
 
 Sistema web de gestão de obras civis para prefeituras, órgãos e empresas públicas.
 
-Este repositório contém a **etapa 1 de 8, a Fundação**: banco de dados, login, perfis de acesso, auditoria, navegação e cadastro de obras. Os demais módulos aparecem no menu com a etapa em que serão entregues.
+O sistema cobre o caminho completo da obra pública: cadastro, orçamento (SINAPI, SICRO e SCO), cotação, contrato e aditivos, cronograma, medição e pagamento, diário de obra, qualidade, segurança, suprimentos, equipes, documentos e painel gerencial.
 
 ## O que já funciona
 
@@ -24,11 +24,11 @@ Requisitos: Node.js 22 e PostgreSQL 16.
 cp .env.example .env        # ajuste a conexão com o banco
 npm install
 npm run migrar              # cria as tabelas
-npm run semear              # opcional: carrega os dados de exemplo
+npm run semear              # opcional: carrega a obra de demonstração
 npm run dev                 # http://localhost:3000
 ```
 
-Os dados de exemplo criam a Prefeitura de Vila Exemplo (fictícia), um usuário por perfil e quatro obras. Os logins e a senha de demonstração estão descritos em `scripts/semear.ts`. Não use os dados de exemplo em produção.
+A obra de demonstração é uma só: UNIDADE CREA-RJ RIO DAS OSTRAS (OB-2026-006), com o orçamento da planilha de referência (`db/demonstracao`). O comando cria o órgão de teste, um login por perfil (senha em `SENHA_DEMO`, no `.env`) e leva a obra até a execução com contrato, cronograma, medições e pagamento fictícios, sempre pelas regras do sistema (`src/servicos/demonstracao-crea.ts`). Em produção, o mesmo preparo é acionado pelo dono na área da plataforma.
 
 ## Testes
 
@@ -46,16 +46,16 @@ Os testes usam um banco separado (`DATABASE_URL_TESTE`), recriado a cada execuç
 | `src/servicos` | Regras de negócio, separadas das telas e cobertas por testes |
 | `src/app` | Telas e ações |
 | `src/componentes` | Componentes de interface |
-| `scripts` | Migração e dados de exemplo |
+| `scripts` | Migração, cargas de preços e obra de demonstração |
 | `tests` | Testes automatizados |
 
 ## Publicação
 
-O sistema é publicado no Netlify (`netlify.toml`) com um banco PostgreSQL gerenciado.
+O sistema é publicado na Vercel, ligada a este repositório (cada mescla no ramo de produção publica sozinha), com um banco PostgreSQL gerenciado.
 
 1. **Estrutura do banco.** Aplique os arquivos de `db/migracoes`, em ordem, como administrador do banco.
 2. **Papel do sistema.** Rode `db/producao/papel-do-sistema.sql`. Ele cria o papel `civiobra_app`, sem senha e sem poder de ignorar a proteção por órgão. Defina a senha com `alter role civiobra_app password '...'`.
-3. **Variáveis no Netlify.**
+3. **Variáveis na Vercel.**
    - `DATABASE_URL`: a conexão do papel `civiobra_app` (no pooler em modo transação, porta 6543, o usuário é `civiobra_app.<id do projeto>`).
    - `CODIGO_INSTALACAO`: um texto longo, pedido uma única vez na tela de primeiro acesso.
    - `SUPABASE_URL` e `SUPABASE_SECRET_KEY`: armazenamento das fotos e dos arquivos de documentos (Supabase Storage, bucket privado `arquivos`). Sem as duas, os arquivos ficam dentro do banco.

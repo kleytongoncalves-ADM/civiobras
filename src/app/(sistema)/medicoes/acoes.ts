@@ -53,7 +53,7 @@ export async function acaoBoletim(id: string, _: Estado, f: FormData): Promise<E
     return { itemServicoId: item, quantidade: t(f, `q_${item}`), memoria: t(f, `m_${item}`) };
   });
   return executar(id, () => salvarBoletim(a, id, {
-    periodoInicio: t(f, "periodoInicio"), periodoFim: t(f, "periodoFim"), observacao: t(f, "observacao"), linhas,
+    periodoInicio: t(f, "periodoInicio"), periodoFim: t(f, "periodoFim"), observacao: t(f, "observacao"), linhas, versao: t(f, "versao") || null,
   }), "Boletim salvo.");
 }
 

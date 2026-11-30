@@ -163,14 +163,24 @@ async function tramitar(c: PoolClient, a: Ator, medicaoId: string, acao: string,
 
 export type LinhaBoletim = { itemServicoId: string; quantidade: string; memoria: string };
 
-/** Grava o boletim inteiro: linhas com quantidade entram ou mudam; linhas vazias saem. */
-export async function salvarBoletim(a: Ator, id: string, d: { periodoInicio: string; periodoFim: string; observacao?: string | null; linhas: LinhaBoletim[] }) {
+const SQL_VERSAO = `to_char(coalesce(alterado_em, criado_em) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US')`;
+
+/**
+ * Grava o boletim inteiro: linhas com quantidade entram ou mudam; linhas vazias saem.
+ * `versao` é a marca da medição quando a tela foi aberta: se outra pessoa salvou depois, a gravação é recusada
+ * para ninguém apagar o trabalho do outro sem ver.
+ */
+export async function salvarBoletim(a: Ator, id: string, d: { periodoInicio: string; periodoFim: string; observacao?: string | null; linhas: LinhaBoletim[]; versao?: string | null }) {
   exigir(a, "medicao.elaborar");
   if (!dataValida(d.periodoInicio) || !dataValida(d.periodoFim)) throw new ErroDeRegra("Informe o período da medição.");
   if (d.periodoFim < d.periodoInicio) throw new ErroDeRegra("O fim do período não pode ser anterior ao início.");
   await comContexto(ctx(a), async (c) => {
     const m = await cabecalho(c, a, id, true);
     if (m.situacao !== "rascunho") throw new ErroDeRegra("O boletim só muda com a medição em elaboração.");
+    if (d.versao) {
+      const atual = (await c.query(`select ${SQL_VERSAO} as v from medicao where id = $1`, [id])).rows[0].v as string;
+      if (atual !== d.versao) throw new ErroDeRegra("Outra pessoa salvou esta medição depois que você abriu a tela. Atualize a página para ver o que mudou antes de salvar de novo.");
+    }
     if (m.ajuste && !limpo(d.observacao)) throw new ErroDeRegra("Informe o motivo da medição de ajuste.");
     if (m.dataOrdemServico && d.periodoInicio < m.dataOrdemServico) throw new ErroDeRegra("O período começa antes da ordem de serviço.");
     if (!m.ajuste) {
@@ -464,6 +474,8 @@ export type MedicaoCompleta = CabecalhoMedicao & {
   tramites: { acao: string; observacao: string | null; por: string | null; em: Date }[];
   bruto: string; reajuste: string; reajustePctAplicado: number; glosa: string; retencao: string; liquido: string; pago: string; aPagar: string;
   situacaoPagamento: SituacaoPagamento | null; valorNota: string;
+  /** Marca da última gravação, devolvida no formulário do boletim para perceber edição simultânea. */
+  versao: string;
   acumuladoContrato: string; acumuladoPct: number; previstoPeriodo: number | null; previstoAcumulado: number | null;
   pendencias: string[]; podeAtestar: boolean; podeAprovar: boolean; hoje: string;
   /** Empenho do último pagamento deste contrato, para sugerir no próximo. */
@@ -482,7 +494,7 @@ export async function obterMedicao(a: Ator, id: string): Promise<MedicaoCompleta
   const r = await comContexto(ctx(a), async (c) => {
     const m = await cabecalho(c, a, id);
     const linhas = (await c.query(
-      `select i.id as "itemServicoId", i.etapa, i.numero, i.fonte::text as fonte, i.codigo, i.descricao, i.unidade, i.executor, quantidade_vigente(i.id)::text as contratado,
+      `select i.id as "itemServicoId", i.etapa, i.numero, i.fonte::text as fonte, i.codigo, i.descricao, i.unidade, i.executor, quantidade_vigente_em(i.id, $5::date)::text as contratado,
               i.quantidade::text as "contratadoInicial", i.aditivo_id is not null as "incluidoPorAditivo",
               i.preco_unitario::text as "precoUnitario", total_vigente(i.id)::text as "totalContratado",
               coalesce((select sum(x.quantidade) from item_medido x join medicao y on y.id = x.medicao_id
@@ -495,7 +507,7 @@ export async function obterMedicao(a: Ator, id: string): Promise<MedicaoCompleta
                  from atividade t join cronograma g on g.id = t.cronograma_id
                 where g.situacao = 'linha_base' and g.contrato_id = i.contrato_id and t.item_servico_id = i.id)::float8 as "fisicoPct"
          from item_servico i left join item_medido n on n.item_servico_id = i.id and n.medicao_id = $2
-        where i.contrato_id = $1 and item_vigente(i.id)
+        where i.contrato_id = $1 and item_vigente_em(i.id, $5::date)
         order by i.ordem`, [m.contratoId, id, m.numero, m.situacao, m.periodoFim])).rows;
     const glosas = (await c.query(
       `select g.id, g.motivo, g.valor::text, i.numero as "itemNumero", u.nome as por, g.criado_em as em
@@ -513,7 +525,8 @@ export async function obterMedicao(a: Ator, id: string): Promise<MedicaoCompleta
         where x.contrato_id = $1 and p.empenho is not null and p.empenho <> '' order by p.data desc, p.criado_em desc limit 1`, [m.contratoId])).rows[0]?.empenho ?? null) as string | null;
     const t = await totais(c, id);
     const travas = await impeditivasDoContrato(c, m.contratoId);
-    return { m, linhas, glosas, retencoes, notas, pagamentos, tramites, t, travas, ultimoEmpenho };
+    const versao = (await c.query(`select ${SQL_VERSAO} as v from medicao where id = $1`, [id])).rows[0].v as string;
+    return { m, linhas, glosas, retencoes, notas, pagamentos, tramites, t, travas, ultimoEmpenho, versao };
   });
   const { m, t } = r;
   const hj = hoje();
@@ -549,7 +562,7 @@ export async function obterMedicao(a: Ator, id: string): Promise<MedicaoCompleta
   const previsto = await previstoDoContrato(a, m.contratoId, m.periodoInicio, m.periodoFim);
   const itensMedidos = linhas.filter((l) => dec(l.nesta) !== ZERO).length;
   return {
-    ...m, linhas, etapas, glosas: r.glosas, retencoes: r.retencoes, notas: r.notas, pagamentos: r.pagamentos, tramites: r.tramites, ultimoEmpenho: r.ultimoEmpenho,
+    ...m, versao: r.versao, linhas, etapas, glosas: r.glosas, retencoes: r.retencoes, notas: r.notas, pagamentos: r.pagamentos, tramites: r.tramites, ultimoEmpenho: r.ultimoEmpenho,
     bruto: texto(bruto), reajuste: texto(reajuste), reajustePctAplicado: reajustePct, glosa: texto(glosa), retencao: texto(retencao), liquido: texto(liquido), pago: texto(pago),
     valorNota: texto(bruto + reajuste - glosa),
     aPagar: texto(aprovada && liquido > pago ? liquido - pago : ZERO),

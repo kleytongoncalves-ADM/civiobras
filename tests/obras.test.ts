@@ -7,7 +7,7 @@ import {
 } from "../src/servicos/obras";
 import { SemPermissao } from "../src/servicos/permissoes";
 import { criarUsuario } from "../src/servicos/usuarios";
-import { dadosObra, novoOrgao, novoUsuario } from "./apoio";
+import { dadosObra, novoOrgao, novoUsuario, prepararExecucao } from "./apoio";
 
 let orgao: string;
 let direcao: Ator, engenheiro: Ator, fiscal: Ator, campo: Ator, admin: Ator;
@@ -96,6 +96,13 @@ describe("situação da obra", () => {
     await editarObra(direcao, id, { ...d, ordemServicoNumero: "OS 9/2026", ordemServicoData: "2026-03-02", artNumero: "ART 2020260001" });
     await expect(mudarSituacao(direcao, id, "em_execucao", "OS 9/2026")).rejects.toThrow(/fiscal vinculado/);
     await vincular(direcao, id, fiscal.id, "fiscal");
+    // Além de OS, ART e fiscal, a execução precisa de orçamento aprovado, contrato vigente e linha de base.
+    await expect(mudarSituacao(direcao, id, "em_execucao", "OS 9/2026")).rejects.toThrow(/orçamento aprovado/);
+    let base = await prepararExecucao(direcao, id, { fiscalId: fiscal.id, contratada: true, ate: "orcamento" });
+    await expect(mudarSituacao(direcao, id, "em_execucao", "OS 9/2026")).rejects.toThrow(/contrato vigente/);
+    base = await prepararExecucao(direcao, id, { fiscalId: fiscal.id, contratada: true, ate: "contrato", base });
+    await expect(mudarSituacao(direcao, id, "em_execucao", "OS 9/2026")).rejects.toThrow(/linha de base/);
+    await prepararExecucao(direcao, id, { fiscalId: fiscal.id, contratada: true, base });
     await mudarSituacao(direcao, id, "em_execucao", "OS 9/2026");
     expect((await obterObra(direcao, id)).situacao).toBe("em_execucao");
 
@@ -108,7 +115,7 @@ describe("situação da obra", () => {
     const d = dadosObra({ formaExecucao: "direta", ordemServicoNumero: "OS 1", ordemServicoData: "2026-02-01", artNumero: "ART 1" });
     const id = await criarObra(direcao, d);
     await vincular(direcao, id, fiscal.id, "fiscal");
-    await mudarSituacao(direcao, id, "orcada", "Orçamento 2");
+    await prepararExecucao(direcao, id, { fiscalId: fiscal.id });
     await mudarSituacao(direcao, id, "em_execucao", "OS 1");
     const v = (await listarVinculos(direcao, id)).find((x) => x.papel === "fiscal")!;
     await expect(encerrarVinculo(direcao, v.id)).rejects.toThrow(/não pode ficar sem fiscal/);
@@ -118,7 +125,7 @@ describe("situação da obra", () => {
     const d = dadosObra({ formaExecucao: "direta", ordemServicoNumero: "OS 2", ordemServicoData: "2026-02-01", artNumero: "ART 2" });
     const id = await criarObra(direcao, d);
     await vincular(direcao, id, fiscal.id, "fiscal");
-    await mudarSituacao(direcao, id, "orcada", "Orçamento 3");
+    await prepararExecucao(direcao, id, { fiscalId: fiscal.id });
     await mudarSituacao(direcao, id, "em_execucao", "OS 2");
     await expect(mudarSituacao(direcao, id, "paralisada", "Ofício 4")).rejects.toThrow(/motivo/);
     await mudarSituacao(direcao, id, "paralisada", "Ofício 4", "Interferência de rede elétrica");

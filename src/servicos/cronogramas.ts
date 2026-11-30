@@ -91,6 +91,24 @@ async function recalcular(c: PoolClient, cronogramaId: string) {
 // ---------------------------------------------------------------------------
 // Criação a partir do contrato
 // ---------------------------------------------------------------------------
+/**
+ * Reparte um total de dias entre atividades na proporção dos pesos. Cada uma fica com pelo menos 1 dia e a soma
+ * fecha no total (ou no número de atividades, se ele for maior que o total).
+ */
+export function repartirDias(total: number, pesos: number[]): number[] {
+  const n = pesos.length;
+  if (!n) return [];
+  const dias = Math.max(Math.round(total), n);
+  const soma = pesos.reduce((s, p) => s + Math.max(p, 0), 0);
+  const livres = dias - n;
+  const exatos = pesos.map((p) => (soma > 0 ? (Math.max(p, 0) / soma) * livres : livres / n));
+  const r = exatos.map((e) => 1 + Math.floor(e));
+  let falta = dias - r.reduce((s, x) => s + x, 0);
+  const ordem = exatos.map((e, i) => [e - Math.floor(e), i] as const).sort((x, y) => y[0] - x[0]);
+  for (let i = 0; falta > 0; i = (i + 1) % n, falta -= 1) r[ordem[i][1]] += 1;
+  return r;
+}
+
 export async function criarCronograma(a: Ator, contratoId: string, d: { inicio?: string | null; calendario?: "corridos" | "uteis"; unidadePeriodo?: "semana" | "mes" }): Promise<string> {
   exigir(a, "cronograma.editar");
   if (!uuid(contratoId)) throw new ErroDeRegra("Escolha o contrato.");
@@ -110,12 +128,25 @@ export async function criarCronograma(a: Ator, contratoId: string, d: { inicio?:
       "insert into cronograma (orgao_id, obra_id, contrato_id, versao, inicio, calendario, unidade_periodo) values ($1,$2,$3,1,$4,$5,$6) returning id",
       [a.orgaoId, k.obra_id, contratoId, inicio, cal, d.unidadePeriodo === "mes" ? "mes" : "semana"])).rows[0].id as string;
 
-    // Uma atividade por item da planilha, em sequência, com duração proporcional ao valor dentro do prazo.
-    const itens = (await c.query("select id, numero, descricao, total_vigente(id)::text as total from item_servico where contrato_id = $1 and item_vigente(id) order by ordem", [contratoId])).rows;
-    const total = itens.reduce((s, i) => s + Number(i.total), 0);
+    // Uma atividade por item da planilha. Quando o orçamento tem cronograma físico-financeiro, cada etapa ocupa a
+    // janela dos períodos em que tem percentual, ajustada ao prazo do contrato; dentro da janela, os itens seguem em
+    // sequência, com duração proporcional ao valor. Sem esse cronograma, todos os itens seguem em sequência no prazo.
+    const itens = (await c.query(
+      `select i.id, i.numero, i.descricao, total_vigente(i.id)::text as total, oi.etapa_id as "etapaId"
+         from item_servico i left join orcamento_item oi on oi.id = i.orcamento_item_id
+        where i.contrato_id = $1 and item_vigente(i.id) order by i.ordem`, [contratoId])).rows as { id: string; numero: string; descricao: string; total: string; etapaId: string | null }[];
     const prazoCorrido = k.prazo_execucao_dias ?? 30;
-    const prazo = Math.max(itens.length, cal === "uteis" ? Math.round((prazoCorrido * 5) / 7) : prazoCorrido);
-    const ids: string[] = [];
+    const prazo = Math.max(1, cal === "uteis" ? Math.round((prazoCorrido * 5) / 7) : prazoCorrido);
+    const fisico = (await c.query(
+      `select x.etapa_id as "etapaId", min(x.periodo)::int as de, max(x.periodo)::int as ate, o.periodos::int as periodos
+         from contrato k join orcamento o on o.id = k.orcamento_id join orcamento_cronograma x on x.orcamento_id = o.id
+        where k.id = $1 and x.percentual > 0 group by x.etapa_id, o.periodos`, [contratoId])).rows as { etapaId: string; de: number; ate: number; periodos: number }[];
+    const janela = new Map(fisico.map((f) => {
+      const inicioDia = Math.round(((f.de - 1) / f.periodos) * prazo);
+      return [f.etapaId, { inicio: inicioDia, dias: Math.max(1, Math.round((f.ate / f.periodos) * prazo) - inicioDia) }];
+    }));
+    const porJanela = prazo <= 365 && itens.length > 0 && itens.every((i) => i.etapaId && janela.has(i.etapaId));
+
     let ordem = 0;
     const inserir = async (codigo: string, nome: string, duracao: number, itemId: string | null) => {
       ordem += 1;
@@ -124,17 +155,38 @@ export async function criarCronograma(a: Ator, contratoId: string, d: { inicio?:
         [a.orgaoId, id, ordem, codigo, nome, duracao, itemId]);
       return r.rows[0].id as string;
     };
+    const ligar = (atividade: string, predecessora: string, tipo: "TI" | "II" = "TI", defasagem = 0) =>
+      c.query("insert into dependencia (orgao_id, atividade_id, predecessora_id, tipo, defasagem) values ($1,$2,$3,$4,$5)", [a.orgaoId, atividade, predecessora, tipo, defasagem]);
     const inicioId = await inserir("M1", "Ordem de serviço", 0, null);
-    let anterior = inicioId;
-    for (const i of itens) {
-      const dur = Math.max(1, Math.round(total ? (prazo * Number(i.total)) / total : prazo / itens.length));
-      const novo = await inserir(i.numero, i.descricao, dur, i.id);
-      await c.query("insert into dependencia (orgao_id, atividade_id, predecessora_id, tipo) values ($1,$2,$3,'TI')", [a.orgaoId, novo, anterior]);
-      ids.push(novo);
-      anterior = novo;
+    const ultimas: string[] = [];
+    if (porJanela) {
+      const grupos = new Map<string, typeof itens>();
+      for (const i of itens) grupos.set(i.etapaId!, [...(grupos.get(i.etapaId!) ?? []), i]);
+      for (const [etapaId, grupo] of grupos) {
+        const j = janela.get(etapaId)!;
+        const emSequencia = j.dias >= grupo.length;
+        const duracoes = emSequencia ? repartirDias(j.dias, grupo.map((i) => Number(i.total))) : grupo.map(() => j.dias);
+        let anterior: string | null = null;
+        for (const [n, i] of grupo.entries()) {
+          const novo = await inserir(i.numero, i.descricao, duracoes[n], i.id);
+          if (anterior && emSequencia) await ligar(novo, anterior);
+          else await ligar(novo, inicioId, "II", j.inicio);
+          if (emSequencia) anterior = novo; else ultimas.push(novo);
+        }
+        if (anterior) ultimas.push(anterior);
+      }
+    } else {
+      const duracoes = repartirDias(prazo, itens.map((i) => Number(i.total)));
+      let anterior = inicioId;
+      for (const [n, i] of itens.entries()) {
+        const novo = await inserir(i.numero, i.descricao, duracoes[n], i.id);
+        await ligar(novo, anterior);
+        anterior = novo;
+      }
+      ultimas.push(anterior);
     }
     const fimId = await inserir("M2", "Conclusão da obra", 0, null);
-    await c.query("insert into dependencia (orgao_id, atividade_id, predecessora_id, tipo) values ($1,$2,$3,'TI')", [a.orgaoId, fimId, anterior]);
+    for (const u of ultimas) await ligar(fimId, u);
     await recalcular(c, id);
     return id;
   });

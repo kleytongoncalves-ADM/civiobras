@@ -104,6 +104,7 @@ export default async function FichaAditivo({ params }: { params: Promise<{ id: s
                 <div><dt>Prazo de execução</dt><dd className="num">{d.prazoAnterior} → {d.prazoNovo} dias{d.fimExecucaoNovo ? ` · até ${dataCurta(d.fimExecucaoNovo)}` : ""}</dd></div>
                 <div><dt>Vigência</dt><dd className="num">{dataCurta(d.vigenciaAnterior)}{d.novaVigencia ? ` → ${dataCurta(d.novaVigencia)}` : " (sem alteração)"}</dd></div>
                 {d.dataAssinatura && <div><dt>Assinatura</dt><dd className="num">{dataCurta(d.dataAssinatura)}{d.assinadoPorNome ? ` · registrado por ${d.assinadoPorNome}` : ""}{d.assinadoEm ? ` em ${dataHora(d.assinadoEm)}` : ""}</dd></div>}
+                {d.dataAssinatura && d.dataEficacia && d.dataEficacia !== d.dataAssinatura && <div><dt>Vale a partir de</dt><dd className="num">{dataCurta(d.dataEficacia)}</dd></div>}
               </dl>
             )}
           </section>
@@ -224,6 +225,8 @@ export default async function FichaAditivo({ params }: { params: Promise<{ id: s
                 <FormAcao acao={acaoAssinarAditivo.bind(null, id, k.id)} className="grade-form" style={{ marginTop: 12 }}
                   confirmar="Registrar a assinatura do aditivo? Depois disso, ele não pode ser alterado." mostrarOk={false}>
                   <div className="campo c12"><label htmlFor="dataAssinatura">Data de assinatura</label><input id="dataAssinatura" name="dataAssinatura" type="date" className="entrada-texto" required defaultValue={d.hoje} max={d.hoje} /></div>
+                  <div className="campo c12"><label htmlFor="dataEficacia">Vale a partir de (opcional)</label><input id="dataEficacia" name="dataEficacia" type="date" className="entrada-texto" />
+                    <small className="dica">Em branco, vale desde a assinatura. Com data posterior, o acréscimo só entra nas medições cujo período termina a partir desse dia.</small></div>
                   <div className="c12 rodape-form"><BotaoEnviar enviando="Registrando…"><FileSignature /> Registrar assinatura</BotaoEnviar></div>
                 </FormAcao>
               )}

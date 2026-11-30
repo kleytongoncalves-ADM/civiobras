@@ -1,9 +1,10 @@
 /**
- * Base de demonstração: insumos e composições com preços ilustrativos, para testar o sistema
- * antes da primeira carga do SINAPI. Não é a tabela oficial. Fonte "Demonstração", RJ, outubro de 2026.
+ * Base de teste: poucos insumos e composições com preços ilustrativos, usada só pelos testes automáticos
+ * e pela cópia local de desenvolvimento. Não é tabela oficial e não é oferecida no sistema: os orçamentos
+ * usam SINAPI, SICRO ou SCO.
  */
-import type { CargaSinapi } from "../servicos/importador-sinapi";
-import type { TipoInsumo } from "../servicos/precos";
+import type { CargaSinapi } from "../../src/servicos/importador-sinapi";
+import type { TipoInsumo } from "../../src/servicos/precos";
 
 type I = [codigo: string, descricao: string, unidade: string, tipo: TipoInsumo, naoDesonerado: string, desonerado?: string];
 const INSUMOS: I[] = [

@@ -1493,3 +1493,12 @@ button.dia-abrir { font: inherit; text-align: left; cursor: pointer; } button.di
 .memoria-conta { display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 13px; color: var(--texto-suave); flex-wrap: wrap; }
 .memoria-conta svg { width: 15px; height: 15px; }
 .memoria-conta b { color: var(--texto); }
+
+/* Celular: botão com texto longo quebra em duas linhas em vez de empurrar a página para o lado;
+   linhas de lista com número, data e valor também quebram. */
+@media (max-width: 520px) {
+  .botao { white-space: normal; height: auto; min-height: 42px; padding-block: 8px; max-width: 100%; text-align: left; }
+  .botao-pequeno { min-height: 34px; padding-block: 6px; }
+  .lista-simples li { white-space: normal; overflow-wrap: anywhere; }
+  .cartao > .tabela-compacta th, .cartao > .tabela-compacta td { padding-left: 8px; padding-right: 8px; overflow-wrap: anywhere; }
+}

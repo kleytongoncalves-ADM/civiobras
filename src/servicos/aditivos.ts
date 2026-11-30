@@ -39,13 +39,14 @@ export const rotuloRevisao = (r: { numero: number; tipo: TipoRevisao }) => `${r.
 // ---------------------------------------------------------------------------
 export type Aditivo = {
   id: string; contratoId: string; numero: number; objeto: string; justificativa: string; fundamento: string | null;
-  prazoDias: number; novaVigencia: string | null; situacao: SituacaoAditivo; dataAssinatura: string | null;
+  prazoDias: number; novaVigencia: string | null; situacao: SituacaoAditivo; dataAssinatura: string | null; dataEficacia: string | null;
   acrescimo: string; supressao: string; assinadoPorNome: string | null; assinadoEm: Date | null; canceladoMotivo: string | null;
   criadoPorNome: string | null; criadoEm: Date; itens: number;
 };
 
 const COLUNAS = `d.id, d.contrato_id as "contratoId", d.numero, d.objeto, d.justificativa, d.fundamento, d.prazo_dias as "prazoDias",
   to_char(d.nova_vigencia, 'YYYY-MM-DD') as "novaVigencia", d.situacao, to_char(d.data_assinatura, 'YYYY-MM-DD') as "dataAssinatura",
+  to_char(d.data_eficacia, 'YYYY-MM-DD') as "dataEficacia",
   coalesce(d.valor_acrescimo, (select sum(valor) from aditivo_item where aditivo_id = d.id and valor > 0), 0)::text as acrescimo,
   coalesce(d.valor_supressao, (select -sum(valor) from aditivo_item where aditivo_id = d.id and valor < 0), 0)::text as supressao,
   ua.nome as "assinadoPorNome", d.assinado_em as "assinadoEm", d.cancelado_motivo as "canceladoMotivo", uc.nome as "criadoPorNome", d.criado_em as "criadoEm",
@@ -285,7 +286,7 @@ export type DadosItemNovo = {
   codigo?: string | null; fonte?: Fonte | null; executor?: Executor | null;
 };
 
-const FONTES: Fonte[] = ["sinapi", "sicro", "propria", "cotacao", "demonstracao"];
+const FONTES: Fonte[] = ["sinapi", "sicro", "sco", "propria", "cotacao"];
 
 /** Inclui serviço novo na planilha pelo aditivo, com preço e quantidade. */
 export async function incluirItem(a: Ator, id: string, d: DadosItemNovo): Promise<string> {
@@ -332,15 +333,23 @@ export async function removerItem(a: Ator, id: string, itemId: string) {
   });
 }
 
-export async function assinarAditivo(a: Ator, id: string, dataAssinatura: string) {
+/**
+ * Assina o aditivo. A data de eficácia é o dia em que ele passa a valer para a medição; sem ela, vale desde a assinatura.
+ * Até a eficácia, o acréscimo aparece no contrato, mas não libera quantidade no boletim.
+ */
+export async function assinarAditivo(a: Ator, id: string, dataAssinatura: string, dataEficacia?: string | null) {
   exigir(a, "aditivo.assinar");
   if (!dataValida(dataAssinatura)) throw new ErroDeRegra("Informe a data de assinatura.");
   if (dataAssinatura > hoje()) throw new ErroDeRegra("A data de assinatura não pode ser futura.");
+  const eficacia = dataEficacia && dataEficacia.trim() ? dataEficacia.trim() : null;
+  if (eficacia && !dataValida(eficacia)) throw new ErroDeRegra("Data de eficácia inválida.");
+  if (eficacia && eficacia < dataAssinatura) throw new ErroDeRegra("A eficácia não pode ser anterior à assinatura.");
   await comContexto(ctx(a), async (c) => {
     const { d } = await cabecalho(c, a, id, true);
     if (d.situacao !== "rascunho") throw new ErroDeRegra("Este aditivo já foi assinado ou cancelado.");
     await c.query("select 1 from contrato where id = $1 for update", [d.contratoId]);
-    await c.query("update aditivo set situacao = 'assinado', data_assinatura = $2, assinado_por = $3, assinado_em = now() where id = $1", [id, dataAssinatura, a.id]);
+    await c.query("update aditivo set situacao = 'assinado', data_assinatura = $2, data_eficacia = $4, assinado_por = $3, assinado_em = now() where id = $1",
+      [id, dataAssinatura, a.id, eficacia]);
     // Nova versão do cronograma, em elaboração, para gravar a nova linha de base com o aditivo.
     await versaoParaAditivo(c, d.contratoId, rotuloAditivo(d).replace(/^./, (x) => x.toUpperCase()));
   });

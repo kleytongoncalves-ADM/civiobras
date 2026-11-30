@@ -14,7 +14,8 @@ import { acaoCriarOrcamento } from "../acoes";
 
 export const metadata: Metadata = { title: "Novo orçamento" };
 
-const ORDEM_FONTES: Fonte[] = ["sinapi", "sicro", "sco", "demonstracao"];
+// Só as bases oficiais são oferecidas para orçar.
+const ORDEM_FONTES: Fonte[] = ["sinapi", "sicro", "sco"];
 
 /** Novo orçamento: obra, nome, base de preços principal e regras do BDI. */
 export default async function NovoOrcamento({ searchParams }: { searchParams: Promise<{ obra?: string }> }) {
@@ -23,7 +24,8 @@ export default async function NovoOrcamento({ searchParams }: { searchParams: Pr
   if (!pode(ator, "orcamento.editar")) {
     return <div className="cartao vazio"><b>Seu perfil não elabora orçamentos</b>Quem pode: direção e engenheiro responsável.</div>;
   }
-  const [obras, tabelas] = await Promise.all([listarObras(ator), listarTabelas(ator, { somenteLiberadas: true })]);
+  const [obras, liberadas] = await Promise.all([listarObras(ator), listarTabelas(ator, { somenteLiberadas: true })]);
+  const tabelas = liberadas.filter((t) => ORDEM_FONTES.includes(t.fonte));
   const abertas = obras.filter((o) => !["concluida", "recebida_provisoriamente", "recebida_definitivamente", "cancelada"].includes(o.situacao));
   const fontes = ORDEM_FONTES.filter((f) => tabelas.some((t) => t.fonte === f));
   // A base mais recente do SINAPI vem marcada; é a referência mais usada em obra pública.

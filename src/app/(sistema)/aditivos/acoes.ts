@@ -71,7 +71,7 @@ export async function acaoRemoverItem(id: string, contratoId: string, itemId: st
 
 export async function acaoAssinarAditivo(id: string, contratoId: string, _: Estado, f: FormData): Promise<Estado> {
   const a = await ator();
-  return executar(id, contratoId, () => assinarAditivo(a, id, t(f, "dataAssinatura")));
+  return executar(id, contratoId, () => assinarAditivo(a, id, t(f, "dataAssinatura"), t(f, "dataEficacia")));
 }
 
 export async function acaoCancelarAditivo(id: string, contratoId: string, _: Estado, f: FormData): Promise<Estado> {

@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { cargaDemonstracao } from "../src/dados/base-demonstracao";
+import { cargaDemonstracao } from "./dados/base-de-teste";
 import { comContexto, ErroDeRegra, fecharPool, pool } from "../src/lib/db";
 import { hashToken } from "../src/servicos/auth";
 import {

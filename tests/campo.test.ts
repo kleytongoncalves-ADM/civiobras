@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { cargaDemonstracao } from "../src/dados/base-demonstracao";
+import { cargaDemonstracao } from "./dados/base-de-teste";
 import { comContexto, fecharPool, pool } from "../src/lib/db";
 import {
   hoje,
@@ -62,9 +62,9 @@ async function obraEmExecucao() {
     gestorId: gestor.id, fiscalId: fiscal.id,
   });
   await assinarContrato(gestor, contratoId);
-  await mudarSituacao(eng, obraId, "em_execucao", "OS 001/2026");
   const cronoId = await criarCronograma(eng, contratoId, { inicio: "2026-11-02" });
   await gravarLinhaBase(eng, cronoId);
+  await mudarSituacao(eng, obraId, "em_execucao", "OS 001/2026");
   const crono = await obterCronograma(eng, cronoId);
   const k = await obterContrato(gestor, contratoId);
   return { obraId, contratoId, k, atividade: crono.atividades.find((x) => x.itemServicoId === k.itens[0].id)!, alvenaria: k.itens[0] };

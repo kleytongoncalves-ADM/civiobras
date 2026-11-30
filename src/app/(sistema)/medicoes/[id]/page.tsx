@@ -92,6 +92,7 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
 
         <section className="surgir" style={{ minWidth: 0 }}>
             <FormAcao acao={acaoBoletim.bind(null, id)}>
+              <input type="hidden" name="versao" value={m.versao} />
               <div className="barra-acoes" style={{ marginBottom: 10 }}>
                 <h2 className="cartao-titulo">Boletim de medição</h2>
                 <span className="cartao-sub" style={{ marginLeft: "auto" }}>

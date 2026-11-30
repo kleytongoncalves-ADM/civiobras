@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "@/componentes/Ligacao";
-import { ArrowRight, Building2, Calculator, FileSignature, Search, Send, Truck } from "lucide-react";
+import { ArrowRight, Building2, Calculator, FileSignature, FileText, Ruler, Search, Send, Truck } from "lucide-react";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
-import { buscaGeral, type Achado } from "@/servicos/busca-geral";
+import { buscaGeral, type Achado, type GrupoBusca } from "@/servicos/busca-geral";
 import { pode } from "@/servicos/permissoes";
 import Form from "next/form";
 
@@ -13,12 +13,14 @@ export default async function Busca({ searchParams }: { searchParams: Promise<{ 
   const ator = comoAtor(await exigirUsuario());
   const termo = q.trim();
   const r = await buscaGeral(ator, termo);
-  const grupos: { titulo: string; icone: React.ReactNode; itens: Achado[]; mais?: { rotulo: string; href: string } }[] = [
-    { titulo: "Obras", icone: <Building2 />, itens: r.obras, mais: { rotulo: "Ver na lista de obras", href: `/obras?busca=${encodeURIComponent(termo)}` } },
-    { titulo: "Orçamentos", icone: <Calculator />, itens: r.orcamentos },
-    { titulo: "Contratos", icone: <FileSignature />, itens: r.contratos },
-    { titulo: "Cotações", icone: <Send />, itens: r.cotacoes },
-    { titulo: "Empresas e fornecedores", icone: <Truck />, itens: r.empresas },
+  const grupos: { chave: GrupoBusca; titulo: string; icone: React.ReactNode; itens: Achado[]; mais?: { rotulo: string; href: string } }[] = [
+    { chave: "obras", titulo: "Obras", icone: <Building2 />, itens: r.obras, mais: { rotulo: "Ver na lista de obras", href: `/obras?busca=${encodeURIComponent(termo)}` } },
+    { chave: "orcamentos", titulo: "Orçamentos", icone: <Calculator />, itens: r.orcamentos },
+    { chave: "contratos", titulo: "Contratos", icone: <FileSignature />, itens: r.contratos },
+    { chave: "medicoes", titulo: "Medições e pagamentos", icone: <Ruler />, itens: r.medicoes },
+    { chave: "documentos", titulo: "Documentos", icone: <FileText />, itens: r.documentos },
+    { chave: "cotacoes", titulo: "Cotações", icone: <Send />, itens: r.cotacoes },
+    { chave: "empresas", titulo: "Empresas e fornecedores", icone: <Truck />, itens: r.empresas },
   ];
   const achados = grupos.reduce((s, g) => s + g.itens.length, 0);
 
@@ -28,33 +30,34 @@ export default async function Busca({ searchParams }: { searchParams: Promise<{ 
         <div>
           <div className="sobretitulo">Busca</div>
           <h1 className="titulo">{termo ? <>Resultados para “{termo}”</> : "Buscar no sistema"}</h1>
-          <p className="subtitulo">Procura em obras, orçamentos, contratos, cotações e empresas. Acentos e maiúsculas não importam; CNPJ pode ir com ou sem pontuação.</p>
+          <p className="subtitulo">Procura em obras, orçamentos, contratos, medições, documentos, cotações e empresas. Acentos e maiúsculas não importam; CNPJ pode ir com ou sem pontuação.</p>
         </div>
       </div>
       <Form className="cartao obras-busca" role="search" action="/busca" scroll={false}>
         <div className="campo obras-busca-termo">
           <label htmlFor="b-q">Termo</label>
           <div className="entrada-icone"><Search aria-hidden="true" />
-            <input id="b-q" name="q" type="search" className="entrada-texto" defaultValue={termo} autoFocus placeholder="Ex.: escola, OB-2026-001, contrato 12/2026, 12.345.678/0001-90" />
+            <input id="b-q" name="q" type="search" className="entrada-texto" defaultValue={termo} autoFocus placeholder="Ex.: escola, OB-2026-006, contrato 12/2026, nota fiscal, empenho, CNPJ" />
           </div>
         </div>
         <div className="filtros-acoes"><button className="botao botao-primario"><Search /> Buscar</button></div>
       </Form>
 
       {termo.length < 2 ? (
-        <div className="cartao vazio"><b>Digite pelo menos 2 letras</b><span>Dica: o código da obra, o número do contrato ou o nome da empresa costumam achar mais rápido.</span></div>
+        <div className="cartao vazio"><b>Digite pelo menos 2 letras</b><span>Dica: o código da obra, o número do contrato, da nota fiscal ou do empenho costumam achar mais rápido.</span></div>
       ) : (
         <>
           {achados === 0 && <div className="cartao vazio"><b>Nada encontrado para “{termo}”</b><span>Confira a grafia ou procure por uma parte do nome.</span></div>}
           <div className="busca-grupos">
             {grupos.filter((g) => g.itens.length).map((g) => (
               <section key={g.titulo} className="cartao busca-grupo">
-                <h2 className="cartao-titulo">{g.icone} {g.titulo} <small className="num">{g.itens.length}{g.itens.length === 8 ? "+" : ""}</small></h2>
+                <h2 className="cartao-titulo">{g.icone} {g.titulo} <small className="num">{r.mais.includes(g.chave) ? `${g.itens.length} primeiros` : g.itens.length}</small></h2>
                 <ul>
                   {g.itens.map((i) => (
                     <li key={i.id}><Link href={i.href}><b>{i.titulo}</b><small>{i.linha}</small></Link></li>
                   ))}
                 </ul>
+                {r.mais.includes(g.chave) && !g.mais && <p className="fraco">Há mais resultados. Refine o termo para encontrar o que procura.</p>}
                 {g.mais && <Link href={g.mais.href} className="botao-texto">{g.mais.rotulo} <ArrowRight /></Link>}
               </section>
             ))}
