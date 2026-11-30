@@ -7,3 +7,11 @@
   NODE_VERSION = "22"
 
 # As variáveis DATABASE_URL e CODIGO_INSTALACAO ficam no painel do Netlify, nunca neste arquivo.
+
+# Pré-visualizações de PR e de ramos não são construídas: só o ramo de produção gera versão.
+# Economiza os créditos do plano. Para voltar a ter pré-visualização, apague estes dois blocos.
+[context.deploy-preview]
+  ignore = "exit 0"
+
+[context.branch-deploy]
+  ignore = "exit 0"
