@@ -139,6 +139,8 @@ export default async function Montar({ params, searchParams }: { params: Promise
 
   // Serviços. Sem forma escolhida, começa por assunto.
   const porAssunto = o.modoMontagem !== "livre";
+  // Os cartões grandes ajudam na primeira escolha; depois do primeiro serviço vira uma barra discreta.
+  const temItens = o.etapas.some((e) => e.itens.length > 0);
   const assuntos = porAssunto ? await listarAssuntos(ator, tabelaIds) : [];
   const comServicos = assuntos.filter((s) => s.servicos > 0);
   const assunto = comServicos.find((s) => s.id === q.assunto) ?? null;
@@ -180,6 +182,16 @@ export default async function Montar({ params, searchParams }: { params: Promise
             nomeEtapaNova={nomeEtapa} assuntoId={ficha.assunto?.id ?? assunto?.id ?? null} />
         )}
 
+        {temItens ? (
+          <div id="como-montar"><FormAcao acao={acaoMontagem.bind(null, id)} className="cartao modo-barra" mostrarOk={false}>
+            {escolhidas.filter((b) => !b.principal).map((b) => <input key={b.tabelaId} type="hidden" name="base" value={b.tabelaId} />)}
+            <FotoOuIcone className="modo-barra-foto" src={fotoTela(porAssunto ? "modo-assunto" : "modo-livre")} icone="House" alt="" />
+            <span><small>Montando</small><b>{porAssunto ? "Por assunto" : "Orçamento livre"}</b></span>
+            <button type="submit" name="modo" value={porAssunto ? "livre" : "assunto"} className="botao botao-neutro botao-pequeno">
+              {porAssunto ? "Trocar para orçamento livre" : "Trocar para por assunto"}
+            </button>
+          </FormAcao></div>
+        ) : (
         <section className="cartao" id="como-montar">
           <div className="passo-cabecalho">
             <span className="passo-icone"><LayoutGrid /></span>
@@ -207,6 +219,7 @@ export default async function Montar({ params, searchParams }: { params: Promise
             </button>
           </FormAcao>
         </section>
+        )}
 
         <section className="cartao servicos-quadro" id="servicos">
           <div className="passo-cabecalho">
@@ -389,7 +402,7 @@ export default async function Montar({ params, searchParams }: { params: Promise
             </div>
           </div>
         </section>
-        {o.etapas.some((e) => e.itens.length > 0) && <NavPassos proximo={`/orcamentos/${id}`} rotuloProximo="Revisar o orçamento" />}
+        {temItens && <NavPassos proximo={`/orcamentos/${id}`} rotuloProximo="Revisar o orçamento" />}
       </div>
       <ResumoOrcamento o={o} />
     </div>

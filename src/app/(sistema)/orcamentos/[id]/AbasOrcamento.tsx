@@ -22,7 +22,7 @@ export function AbasOrcamento({ id, servicos, modo }: { id: string; servicos: nu
   const base = `/orcamentos/${id}`;
   const partes: Parte[] = [
     { chave: "dados", href: `${base}/dados`, rotulo: "Identificação", sub: "Dados e BDI", precisaServico: false },
-    { chave: "como", href: `${base}/montar#como-montar`, rotulo: "Como montar", sub: modo === "livre" ? "Livre" : modo === "assunto" ? "Por assunto" : "Escolha o método", precisaServico: false },
+    { chave: "como", href: `${base}/montar#como-montar`, rotulo: "Como montar", sub: modo === "livre" ? "Orçamento livre" : modo === "assunto" || servicos > 0 ? "Por assunto" : "Escolha o método", precisaServico: false },
     { chave: "servicos", href: `${base}/montar#servicos`, rotulo: "Serviços", sub: servicos ? `${servicos} ${servicos === 1 ? "selecionado" : "selecionados"}` : "Selecione os itens", precisaServico: false },
     { chave: "revisao", href: base, rotulo: "Revisão", sub: "Confira e organize", precisaServico: true },
     { chave: "resultado", href: `${base}/planilhas`, rotulo: "Resultado", sub: "Veja e baixe", precisaServico: true },
@@ -46,7 +46,7 @@ export function AbasOrcamento({ id, servicos, modo }: { id: string; servicos: nu
       <ol className="trilha-orc">
         {partes.map((p, i) => {
           const bloqueada = p.precisaServico && servicos === 0 && atual !== p.chave;
-          const ativa = p.chave === atual || (atual === "servicos" && p.chave === "como" && !modo && servicos === 0);
+          const ativa = p.chave === atual;
           const ok = !ativa && feito(p, i);
           const marca = bloqueada ? <Lock /> : ok ? <Check /> : <span className="num">{i + 1}</span>;
           const conteudo = (

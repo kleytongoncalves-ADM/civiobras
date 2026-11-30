@@ -71,7 +71,7 @@ export function moedaCurta(v: number) {
 /** Símbolos das unidades de medida como devem ser escritos (SI). Siglas sem símbolo, como UN e CJ, ficam como estão. */
 const SIMBOLO_UNIDADE: Record<string, string> = {
   M: "m", M2: "m²", M3: "m³", CM: "cm", CM2: "cm²", CM3: "cm³", MM: "mm", KM: "km", KM2: "km²",
-  KG: "kg", G: "g", T: "t", L: "L", ML: "mL", H: "h", MIN: "min", KW: "kW", KWH: "kWh", MPA: "MPa",
+  KG: "kg", G: "g", T: "t", L: "L", ML: "mL", H: "h", MIN: "min", KW: "kW", KWH: "kWh", MPA: "MPa", UN: "un", UND: "un", CHP: "h prod.", CHI: "h improd.",
 };
 /** "M2" vira "m²", "M3XKM" vira "m³×km", "H/M2" vira "h/m²". */
 export function unidadeMedida(u: string | null | undefined): string {
