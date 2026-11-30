@@ -27,6 +27,7 @@ export default async function Comparativo({ params }: { params: Promise<{ id: st
 
   const c = s.comparacao;
   const tot = totaisMediaMediana(m);
+  const semCobertura = m.linhas.filter((l) => l.validas === 0).length;
 
   return (
     <div className="grade">
@@ -95,7 +96,7 @@ export default async function Comparativo({ params }: { params: Promise<{ id: st
               {fs.map((f) => (
                 <td key={f.conviteId} className={`dir cot-divisa ${m.menorGlobal?.conviteId === f.conviteId ? "cot-menor" : ""}`}>
                   <span className="num">{valor(f.total)}</span>{f.difSinapi != null && <span className={`cot-dif ${f.classe}`}>{difPct(f.difSinapi)}</span>}
-                  <div className="fraco" style={{ fontWeight: 500 }}>{f.completa ? "Todos os itens" : `${f.itensCotados} de ${f.itens} itens`}{Number(f.frete) > 0 ? ` · frete R$ ${valor(f.frete)}` : ""}</div>
+                  <div className="fraco" style={{ fontWeight: 500 }}>{f.completa ? "Todos os itens" : <><span className="etiqueta et-laranja etiqueta-mini">Incompleta</span> {f.itensCotados} de {f.itens} itens, fora da comparação pelo total</>}{Number(f.frete) > 0 ? ` · frete R$ ${valor(f.frete)}` : ""}</div>
                 </td>
               ))}
               <td className="dir num cot-divisa">{tot.media == null ? "—" : valor(tot.media)}</td><td className="dir num">{tot.mediana == null ? "—" : valor(tot.mediana)}</td>
@@ -108,6 +109,7 @@ export default async function Comparativo({ params }: { params: Promise<{ id: st
           </tfoot>
         </table>
       </div>
+      {semCobertura > 0 && <p className="aviso aviso-info" style={{ marginBottom: 8 }}><span>{semCobertura} {semCobertura === 1 ? "item não recebeu nenhum preço" : "itens não receberam nenhum preço"} e {semCobertura === 1 ? "fica" : "ficam"} sem cobertura nesta cotação.</span></p>}
       <p className="fraco" style={{ fontSize: 12.5 }}>
         Os preços já incluem o frete: quando o fornecedor cobra frete à parte, ele é rateado pelos itens cotados na proporção do valor de cada um. Média e mediana usam só os preços informados; item indisponível não entra. A diferença percentual compara cada preço com a referência do orçamento. No total, a comparação usa a referência apenas dos itens que o fornecedor cotou.
       </p>
