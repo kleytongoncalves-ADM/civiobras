@@ -1,7 +1,7 @@
 import type { PoolClient } from "pg";
 import { comContexto, ErroDeRegra, type Contexto } from "../lib/db";
 import { obterContrato } from "./contratos";
-import { fisicoDoContratoEm } from "./cronogramas";
+import { fisicoDoContratoEm, obterCronograma } from "./cronogramas";
 import { hoje } from "./medicoes";
 import type { Ator } from "./obras";
 import { exigir } from "./permissoes";
@@ -125,4 +125,44 @@ export async function obterPosicao(a: Ator, id: string): Promise<Posicao & { ult
   if (!p) throw new ErroDeRegra("Posição não encontrada.");
   await obterContrato(a, p.contratoId);
   return p;
+}
+
+export type PrevisaoMensal = { mes: string; peloCronograma: string; mediaLinear: string; medido: string | null };
+
+/**
+ * Previsão de medições por mês, de duas formas: pelo cronograma do contrato (valor das atividades em cada mês)
+ * e pela média linear (total ÷ meses, com o último mês fechando a conta). Ao lado, o que já foi medido
+ * em cada competência (mês em que termina o período da medição).
+ */
+export async function previsaoDeMedicoes(a: Ator, contratoId: string): Promise<{ meses: PrevisaoMensal[]; total: string; cronogramaVersao: number; linhaBase: boolean } | null> {
+  exigir(a, "medicao.ver");
+  await obterContrato(a, contratoId);
+  const base = await comContexto(ctx(a), async (c) => {
+    const k = (await c.query(
+      `select id, versao, situacao = 'linha_base' as "linhaBase" from cronograma where contrato_id = $1 and situacao <> 'substituido'
+        order by situacao = 'linha_base' desc, versao desc limit 1`, [contratoId])).rows[0];
+    const medido = (await c.query(
+      `select to_char(periodo_fim, 'YYYY-MM') as mes, sum(valor_bruto)::text as valor from medicao
+        where contrato_id = $1 and situacao = 'aprovada' group by 1`, [contratoId])).rows as { mes: string; valor: string }[];
+    return { k, medido };
+  });
+  if (!base.k) return null;
+  const crono = await obterCronograma(a, base.k.id);
+  const cent = new Map<string, number>();
+  for (const p of crono.curva) cent.set(p.fim.slice(0, 7), (cent.get(p.fim.slice(0, 7)) ?? 0) + p.previsto * 100);
+  const meses = [...cent.keys()].sort();
+  if (!meses.length) return null;
+  // Arredonda mês a mês e joga a diferença de centavos no último, para a soma fechar com o total.
+  const total = Math.round([...cent.values()].reduce((s, v) => s + v, 0));
+  const porMes = meses.map((m) => Math.round(cent.get(m)!));
+  porMes[porMes.length - 1] += total - porMes.reduce((s, v) => s + v, 0);
+  const media = Math.round(total / meses.length);
+  const medido = new Map(base.medido.map((m) => [m.mes, m.valor]));
+  const reais = (c: number) => (c / 100).toFixed(2);
+  return {
+    meses: meses.map((mes, i) => ({
+      mes, peloCronograma: reais(porMes[i]), mediaLinear: reais(i === meses.length - 1 ? total - media * (meses.length - 1) : media), medido: medido.get(mes) ?? null,
+    })),
+    total: reais(total), cronogramaVersao: base.k.versao, linhaBase: base.k.linhaBase,
+  };
 }

@@ -8,7 +8,7 @@ import {
   adicionarRetencao, aprovarMedicao, atestarMedicao, criarMedicao, hoje, listarMedicoes, obterMedicao, registrarNotaFiscal, registrarPagamento, salvarBoletim,
 } from "../src/servicos/medicoes";
 import { criarObra, destinoDoEvento, linhaDoTempo, mudarSituacao, vincular, type Ator } from "../src/servicos/obras";
-import { emitirPosicao, listarPosicoes, obterPosicao } from "../src/servicos/posicoes";
+import { emitirPosicao, listarPosicoes, obterPosicao, previsaoDeMedicoes } from "../src/servicos/posicoes";
 import { painelPagamentos, registrarRecolhimento } from "../src/servicos/pagamentos";
 import { SemPermissao } from "../src/servicos/permissoes";
 import { dadosObra, novoOrgao, novoUsuario, prepararExecucao } from "./apoio";
@@ -139,6 +139,16 @@ describe("posição do contrato", () => {
 
     await expect(emitirPosicao(gestor, contratoId, "2999-01-01")).rejects.toThrow(/futura/);
     await expect(emitirPosicao(financeiro, contratoId, hoje())).rejects.toThrow(SemPermissao);
+  });
+});
+
+describe("previsão de medições", () => {
+  it("fecha o mesmo total pelo cronograma e pela média linear", async () => {
+    const p = (await previsaoDeMedicoes(gestor, contratoId))!;
+    const soma = (campo: "peloCronograma" | "mediaLinear") => p.meses.reduce((s, m) => s + Math.round(Number(m[campo]) * 100), 0);
+    expect(soma("peloCronograma")).toBe(Math.round(Number(p.total) * 100));
+    expect(soma("mediaLinear")).toBe(Math.round(Number(p.total) * 100));
+    expect(p.meses.some((m) => m.medido != null)).toBe(true);
   });
 });
 

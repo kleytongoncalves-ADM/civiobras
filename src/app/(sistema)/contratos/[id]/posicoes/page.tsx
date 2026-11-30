@@ -4,12 +4,12 @@ import { ArrowLeft } from "lucide-react";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
 import Link from "@/componentes/Ligacao";
 import { ErroDeRegra } from "@/lib/db";
-import { dataCurta, dataHora, moeda, percentual } from "@/lib/formato";
+import { dataCurta, dataHora, mesAno, moeda, percentual } from "@/lib/formato";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
 import { obterContrato, rotuloContrato } from "@/servicos/contratos";
 import { hoje } from "@/servicos/medicoes";
 import { pode, SemPermissao } from "@/servicos/permissoes";
-import { listarPosicoes } from "@/servicos/posicoes";
+import { listarPosicoes, previsaoDeMedicoes } from "@/servicos/posicoes";
 import { acaoEmitirPosicao } from "./acoes";
 
 export const metadata: Metadata = { title: "Posição do contrato" };
@@ -24,10 +24,10 @@ function fimDoMesAnterior(hj: string) {
 export default async function Posicoes({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const ator = comoAtor(await exigirUsuario());
-  let k, posicoes;
+  let k, posicoes, previsao;
   try {
     k = await obterContrato(ator, id);
-    posicoes = await listarPosicoes(ator, id);
+    [posicoes, previsao] = await Promise.all([listarPosicoes(ator, id), previsaoDeMedicoes(ator, id).catch((e) => { if (e instanceof SemPermissao) return null; throw e; })]);
   } catch (e) {
     if (e instanceof ErroDeRegra || e instanceof SemPermissao) notFound();
     throw e;
@@ -85,6 +85,32 @@ export default async function Posicoes({ params }: { params: Promise<{ id: strin
             </tbody>
           </table>
         </div>
+      )}
+
+      {previsao && (
+        <section style={{ marginTop: 18 }}>
+          <h2 className="cartao-titulo" style={{ marginBottom: 4 }}>Previsão de medições por mês</h2>
+          <p className="cartao-sub" style={{ marginBottom: 10 }}>
+            Pelo cronograma do contrato (versão {previsao.cronogramaVersao}{previsao.linhaBase ? ", linha de base" : ", em elaboração"}) e pela média linear do mesmo total. O medido segue o mês em que termina o período da medição.
+          </p>
+          <div className="tabela-caixa">
+            <table className="tabela">
+              <thead><tr><th>Mês</th><th className="dir">Pelo cronograma</th><th className="dir">Média linear</th><th className="dir">Medido</th></tr></thead>
+              <tbody>
+                {previsao.meses.map((m) => (
+                  <tr key={m.mes}>
+                    <td className="num">{mesAno(m.mes)}</td>
+                    <td className="dir num">{moeda(m.peloCronograma)}</td>
+                    <td className="dir num">{moeda(m.mediaLinear)}</td>
+                    <td className="dir num">{m.medido != null ? moeda(m.medido) : <span className="fraco">—</span>}</td>
+                  </tr>
+                ))}
+                <tr className="linha-total"><td className="forte">Total</td><td className="dir num forte">{moeda(previsao.total)}</td><td className="dir num forte">{moeda(previsao.total)}</td>
+                  <td className="dir num forte">{moeda(previsao.meses.reduce((s, m) => s + Number(m.medido ?? 0), 0))}</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
       )}
     </>
   );
