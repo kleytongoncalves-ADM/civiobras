@@ -1384,3 +1384,19 @@ label[title] { cursor: help; }
 /* O ponto colorido mantém a cor da fase; o texto escurece para ser lido sobre o fundo claro. */
 :root:not([data-tema="escuro"]) .fase-etiqueta { color: color-mix(in srgb, var(--cor-fase, #8aa3aa) 52%, #0b2a33); }
 :root:not([data-tema="escuro"]) .pendencias-campo a:not(.pendencia-grave) { color: #944705; }
+
+/* Item ativo do menu: texto escuro sobre o laranja, para leitura (contraste acima de 7). */
+.casca .item-ativo, .casca a.item-ativo:hover { color: #1f1204; font-weight: 700; }
+.casca .item-ativo svg { opacity: 1; }
+.casca .item-ativo .contagem, .casca .item-ativo .item-numero { background: rgba(31,18,4,0.16); color: #1f1204; }
+/* Nome no topo leva à conta do usuário. */
+.pessoa-link { color: inherit; text-decoration: none; border-radius: 999px; padding: 3px 12px 3px 3px; transition: background 0.2s; }
+.pessoa-link:hover, .pessoa-link:focus-visible { background: rgba(255,255,255,0.08); }
+/* Minha conta */
+.conta-grade { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); align-items: start; }
+.conta-grade h2 { margin: 0 0 4px; font-size: 17px; }
+.conta-grade .cartao > p { margin: 0 0 14px; color: var(--texto-suave); font-size: 14px; line-height: 1.5; }
+.conta-qr { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; margin: 4px 0 14px; }
+.conta-qr img { width: 168px; height: 168px; border-radius: 12px; background: #fff; padding: 8px; border: 1px solid var(--linha); }
+.conta-chave { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 14px; letter-spacing: 0.06em; overflow-wrap: anywhere; background: var(--chip); border-radius: 8px; padding: 8px 10px; display: inline-block; }
+.conta-passos { margin: 0 0 14px; padding-left: 22px; list-style: decimal; font-size: 14px; line-height: 1.6; }

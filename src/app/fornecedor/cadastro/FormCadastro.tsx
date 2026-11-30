@@ -30,8 +30,8 @@ export function FormCadastro({ voltar, entrar, inicial }: { voltar: string; entr
   async function conferir() {
     if (!cnpj) return setAviso({});
     if (!cnpjValido(cnpj)) return setAviso({ erro: "CNPJ inválido." });
-    const r = await acaoConferirCnpj(cnpj).catch(() => ({ livre: true } as { livre: boolean; email?: string }));
-    setAviso(r.livre ? {} : { jaTem: r.email ?? "" });
+    const r = await acaoConferirCnpj(cnpj).catch(() => ({ livre: true }));
+    setAviso(r.livre ? {} : { jaTem: "" });
   }
 
   return (
@@ -40,7 +40,7 @@ export function FormCadastro({ voltar, entrar, inicial }: { voltar: string; entr
       {estado.erro && <div className="aviso aviso-erro" role="alert"><CircleAlert />{estado.erro}</div>}
       {jaTem !== undefined && (
         <div className="aviso aviso-info" role="status">
-          <span>Esta empresa já tem cadastro{jaTem ? `, com o acesso ${jaTem}` : ""}. Entre com esse e-mail.</span>
+          <span>Esta empresa já tem cadastro. Entre com o e-mail de acesso da empresa ou use &quot;Esqueci minha senha&quot;.</span>
           <Link href={entrar} className="botao botao-primario botao-pequeno"><LogIn /> Entrar</Link>
         </div>
       )}
@@ -78,7 +78,7 @@ export function FormCadastro({ voltar, entrar, inicial }: { voltar: string; entr
         </div>
       </fieldset>
 
-      <button className="botao botao-primario" disabled={enviando || !!jaTem} style={{ height: 48 }}>
+      <button className="botao botao-primario" disabled={enviando || jaTem !== undefined} style={{ height: 48 }}>
         {enviando ? "Cadastrando…" : voltar === "/fornecedor" ? "Cadastrar e entrar" : "Cadastrar e abrir a cotação"}<ArrowRight />
       </button>
     </form>

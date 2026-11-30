@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { pool } from "../lib/db";
 
 export type AreaDeAcesso = "sistema" | "fornecedor" | "plataforma";
-export type EventoDeAcesso = "entrada" | "entrada_recusada" | "saida" | "senha_trocada" | "senha_pedida" | "senha_redefinida" | "cadastro";
+export type EventoDeAcesso = "entrada" | "entrada_recusada" | "saida" | "senha_trocada" | "senha_pedida" | "senha_redefinida" | "cadastro" | "segunda_etapa_ativada" | "segunda_etapa_desativada";
 
 /** Janela e limites das tentativas. Folgados para não travar um órgão inteiro que sai pela mesma rede. */
 export const MINUTOS_JANELA = 15;

@@ -32,7 +32,7 @@ export function EscolhaEntrada({ inicial, aviso }: { inicial: Perfil | null; avi
         </button>
       </div>
       <h1 className="entrada-titulo">{fornecedor ? "Área do fornecedor" : "Entrar"}</h1>
-      {fornecedor ? <FormEntradaFornecedor key="f" aviso={aviso} /> : <FormLogin key="c" />}
+      {fornecedor ? <FormEntradaFornecedor key="f" aviso={aviso} /> : <FormLogin key="c" aviso={aviso} />}
     </div>
   );
 }

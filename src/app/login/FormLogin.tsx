@@ -1,13 +1,14 @@
 "use client";
 
 import { useActionState } from "react";
-import { ArrowRight, CircleAlert } from "lucide-react";
+import { ArrowRight, CircleAlert, CircleCheck } from "lucide-react";
 import { acaoEntrar, type EstadoLogin } from "./acoes";
 
-export function FormLogin() {
+export function FormLogin({ aviso }: { aviso?: string }) {
   const [estado, acao, enviando] = useActionState<EstadoLogin, FormData>(acaoEntrar, {});
   return (
     <form action={acao} style={{ display: "grid", gap: 16 }}>
+      {aviso && !estado.erro && <div className="aviso aviso-ok" role="status" style={{ color: "#c9f2dc" }}><CircleCheck />{aviso}</div>}
       {estado.erro && (
         <div className="aviso aviso-erro" role="alert" style={{ color: "#ffc2c2" }}>
           <CircleAlert />

@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-const PUBLICAS = ["/login", "/plataforma/entrar", "/fornecedor/cadastro", "/privacidade", "/cookies", "/termos", "/api/saude", "/robots.txt"];
+const PUBLICAS = ["/login", "/login/codigo", "/plataforma/entrar", "/fornecedor/cadastro", "/privacidade", "/cookies", "/termos", "/api/saude", "/robots.txt"];
 
 /**
  * Política de conteúdo: só roda script do próprio sistema, liberado por um código novo a cada página.
