@@ -1327,3 +1327,41 @@ label[title] { cursor: help; }
 .obras-coluna { flex: 1 1 220px; min-width: 200px; }
 .obras-coluna-vazia { flex: 0 0 140px; min-width: 140px; }
 @media (max-width: 700px) { .obras-coluna { flex-basis: 82vw; min-width: 82vw; } .obras-coluna-vazia { flex-basis: 150px; min-width: 150px; } }
+
+/* Início por fase e fila de próximos passos */
+.inicio-valores { display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 0; }
+.inicio-valores div { display: grid; gap: 2px; }
+.inicio-valores dt { font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--texto-suave); }
+.inicio-valores dd { margin: 0; font-size: 15px; font-weight: 750; }
+.fases-barras { list-style: none; margin: 18px 0 0; padding: 0; display: grid; gap: 4px; }
+.fases-barras a { display: grid; grid-template-columns: minmax(120px, 190px) minmax(0, 1fr) 28px; align-items: center; gap: 12px; padding: 7px 8px; border-radius: 10px; color: inherit; text-decoration: none; font-size: 13.5px; }
+.fases-barras a:hover { background: color-mix(in srgb, var(--destaque) 8%, transparent); }
+.fases-nome { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.fases-nome::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--cor-fase); flex: none; }
+.fases-trilho { height: 10px; border-radius: 5px; background: var(--linha); overflow: hidden; }
+.fases-trilho span { display: block; height: 100%; border-radius: 5px; background: var(--cor-fase); min-width: 0; transition: width .5s; }
+.fases-barras b { text-align: right; }
+.fila-obras { list-style: none; margin: 0; padding: 4px 16px; display: grid; }
+.fila-obras li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 12px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--linha); }
+.fila-obras li:last-child { border-bottom: 0; }
+.fila-nome { display: grid; gap: 2px; min-width: 0; color: inherit; text-decoration: none; }
+.fila-nome:hover b { color: var(--destaque); text-decoration: underline; }
+.fila-nome small { color: var(--texto-suave); font-size: 12.5px; line-height: 1.4; }
+@media (max-width: 700px) {
+  .fila-obras li { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .fila-obras li > .fase-etiqueta, .fila-obras li > .botao { justify-self: start; }
+  .fases-barras a { grid-template-columns: minmax(0, 1fr) 60px 24px; }
+}
+/* Tabelas: cabeçalho quebra a linha em vez de empurrar a tabela para fora; primeira coluna com largura de leitura */
+.tabela th { white-space: normal; line-height: 1.3; }
+.tabela-caixa > .tabela td:first-child:has(.fraco) { min-width: 170px; }
+.tabela th.dir, .tabela td.dir { padding-left: 12px; }
+.tabela-compacta th, .tabela-compacta td { padding-left: 9px; padding-right: 9px; }
+.motivos li { overflow-wrap: anywhere; }
+@media (max-width: 1600px) {
+  .tabela-caixa > .tabela th, .tabela-caixa > .tabela td { padding-left: 11px; padding-right: 11px; }
+  .tabela-caixa > .tabela th:first-child, .tabela-caixa > .tabela td:first-child { padding-left: 16px; }
+  .tabela-caixa > .tabela td.num:not(.dir) { white-space: normal; }
+}
+.rev-tabela th, .rev-tabela td { padding-left: 8px; padding-right: 8px; }
+@media (max-width: 1600px) { .tabela-caixa > .tabela td .sem-quebra.forte { white-space: normal; } }

@@ -34,7 +34,7 @@ export default async function Precos({ searchParams }: { searchParams: Promise<B
     <>
       <div className="cabecalho">
         <div>
-          <div className="sobretitulo">Custos</div>
+          <div className="sobretitulo">Orçar</div>
           <h1 className="titulo">Base de preços</h1>
           <p className="subtitulo">{tabela ? `Referência: ${rotuloTabela(tabela)}` : "Nenhuma base liberada."}</p>
         </div>

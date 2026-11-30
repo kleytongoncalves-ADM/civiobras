@@ -30,7 +30,7 @@ export default async function Medicoes({ searchParams }: { searchParams: Promise
     <>
       <div className="cabecalho">
         <div>
-          <div className="sobretitulo">Contratar</div>
+          <div className="sobretitulo">Contratar e medir</div>
           <h1 className="titulo">Medições</h1>
         </div>
       </div>
@@ -56,7 +56,7 @@ export default async function Medicoes({ searchParams }: { searchParams: Promise
       ) : (
         <div className="tabela-caixa surgir">
           <table className="tabela">
-            <thead><tr><th>Medição</th><th>Obra e contrato</th><th>Período</th><th>Situação</th><th className="dir">Medido</th><th className="dir">Líquido</th><th className="dir">Em andamento</th></tr></thead>
+            <thead><tr><th>Medição</th><th>Obra e contrato</th><th>Período</th><th>Situação</th><th className="dir" title="Serviços medidos no período, a preços do contrato.">Medido ⓘ</th><th className="dir" title="Medido mais reajuste, menos glosas e retenções: o valor a pagar.">Líquido ⓘ</th><th className="dir">Em andamento</th></tr></thead>
             <tbody>
               {lista.map((m) => (
                 <tr key={m.id} className={m.situacao === "cancelada" ? "linha-apagada" : ""}>

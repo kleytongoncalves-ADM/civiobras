@@ -1,25 +1,20 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Building2, CircleDot, History, ListChecks, Plus, UserPlus, Users } from "lucide-react";
+import { ArrowRight, Building2, Calculator, History, ListChecks, Plus, UserPlus, Users } from "lucide-react";
 import { Contador } from "@/componentes/Contador";
-import { EtiquetaSituacao } from "@/componentes/Situacao";
-import { dataCurta, dataExtenso, haQuantoTempo, horaLocal } from "@/lib/formato";
+import { dataCurta, dataExtenso, haQuantoTempo, horaLocal, moeda } from "@/lib/formato";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
 import { pendenciasDeCampo } from "@/servicos/campo";
 import { pendenciasDeDocumentos } from "@/servicos/documentos";
 import { pendenciasDeEquipes } from "@/servicos/equipes";
 import { pendenciasDeSuprimentos } from "@/servicos/suprimentos";
-import { contarPorSituacao, eventosRecentes, listarObras } from "@/servicos/obras";
+import { eventosRecentes } from "@/servicos/obras";
+import { FASES, ROTULO_FASE, panoramaDasObras } from "@/servicos/panorama-obras";
 import { pode } from "@/servicos/permissoes";
-import { ROTULO_PERFIL, ROTULO_TIPO, SITUACOES, type Situacao } from "@/servicos/rotulos";
+import { ROTULO_PERFIL } from "@/servicos/rotulos";
 
 export const metadata: Metadata = { title: "Início" };
 
-const CURTO: Record<Situacao, string> = {
-  em_estudo: "Em estudo", orcada: "Orçada", licitada: "Licitada", contratada: "Contratada", em_execucao: "Em execução",
-  paralisada: "Paralisada", concluida: "Concluída", recebida_provisoriamente: "Receb. provisório",
-  recebida_definitivamente: "Receb. definitivo", cancelada: "Cancelada",
-};
 
 const FOCO: Record<string, string> = {
   direcao: "Todas as obras.",
@@ -35,8 +30,8 @@ const FOCO: Record<string, string> = {
 export default async function Inicio() {
   const u = await exigirUsuario();
   const ator = comoAtor(u);
-  const [obras, contagem, eventos, deCampo, sup, eq, docs] = await Promise.all([
-    listarObras(ator), contarPorSituacao(ator), eventosRecentes(ator, 7), pendenciasDeCampo(ator), pendenciasDeSuprimentos(ator), pendenciasDeEquipes(ator), pendenciasDeDocumentos(ator),
+  const [pan, eventos, deCampo, sup, eq, docs] = await Promise.all([
+    panoramaDasObras(ator), eventosRecentes(ator, 7), pendenciasDeCampo(ator), pendenciasDeSuprimentos(ator), pendenciasDeEquipes(ator), pendenciasDeDocumentos(ator),
   ]);
   const pendencias = [...deCampo];
   const n = (v: number, um: string, varios: string) => `${v} ${v === 1 ? um : varios}`;
@@ -59,15 +54,20 @@ export default async function Inicio() {
   const agora = new Date();
   const h = horaLocal(agora);
   const saudacao = h < 12 ? "Bom dia" : h < 18 ? "Boa tarde" : "Boa noite";
-  const emExecucao = contagem.em_execucao ?? 0;
-  const paralisadas = contagem.paralisada ?? 0;
-  const maior = Math.max(1, ...SITUACOES.map((s) => contagem[s] ?? 0));
+  const obras = pan.obras;
+  const contagem = pan.contagem;
+  const emExecucao = contagem.execucao;
+  const paralisadas = contagem.paralisada;
+  const emOrcamento = contagem.sem_orcamento + contagem.elaboracao;
+  const maior = Math.max(1, ...FASES.map((f) => contagem[f]));
+  // Primeiro o que pede ação: prazo vencido, depois as fases mais adiantadas do caminho.
+  const fila = obras.filter((o) => o.proximo).sort((x, y) => Number(y.atrasada) - Number(x.atrasada)).slice(0, 6);
   const todas = pode(ator, "obra.ver_todas");
 
   const atalhos = [
     pode(ator, "obra.criar") && { href: "/obras/nova", icone: Plus, titulo: "Nova obra", sub: "Cadastrar" },
     { href: "/obras", icone: Building2, titulo: todas ? "Todas as obras" : "Minhas obras", sub: `${obras.length} ${obras.length === 1 ? "obra" : "obras"}` },
-    { href: "/obras?situacao=em_execucao", icone: CircleDot, titulo: "Em execução", sub: `${emExecucao} ${emExecucao === 1 ? "obra" : "obras"}` },
+    pode(ator, "orcamento.ver") && { href: "/orcamentos", icone: Calculator, titulo: "Orçamentos", sub: `${emOrcamento} ${emOrcamento === 1 ? "obra em orçamento" : "obras em orçamento"}` },
     pode(ator, "usuario.gerenciar") && { href: "/administracao/usuarios", icone: UserPlus, titulo: "Usuários", sub: "Acessos" },
     pode(ator, "auditoria.ver") && { href: "/administracao/auditoria", icone: History, titulo: "Auditoria", sub: "Histórico de alterações" },
   ].filter(Boolean) as { href: string; icone: typeof Plus; titulo: string; sub: string }[];
@@ -107,34 +107,61 @@ export default async function Inicio() {
         </section>
       )}
 
-      <div className="grade duas-colunas" style={{ gridTemplateColumns: "minmax(0, 1.7fr) minmax(0, 1fr)", alignItems: "stretch" }}>
-        <section className="cartao surgir cartao-situacao" style={{ "--i": 2 } as React.CSSProperties}>
+      <div className="grade duas-colunas" style={{ gridTemplateColumns: "minmax(0, 1.7fr) minmax(0, 1fr)", alignItems: "start" }}>
+        <div className="grade" style={{ alignContent: "start", gap: 16 }}>
+        <section className="cartao surgir" style={{ "--i": 2 } as React.CSSProperties}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, flexWrap: "wrap" }}>
             <div>
-              <p className="cartao-sub" style={{ display: "flex", alignItems: "center", gap: 7 }}><ListChecks size={14} /> Obras por situação</p>
+              <p className="cartao-sub" style={{ display: "flex", alignItems: "center", gap: 7 }}><ListChecks size={14} /> Obras por fase</p>
               <div className="numero-grande" style={{ marginTop: 8 }}><Contador valor={obras.length} /></div>
               <p className="cartao-sub">{todas ? "obras" : "suas obras"}</p>
             </div>
-            <div className="chips">
-              <span className="chip"><small>EM EXECUÇÃO</small> <span className="num">{emExecucao}</span></span>
-              <span className="chip"><small>CONCLUÍDAS</small> <span className="num">{(contagem.concluida ?? 0) + (contagem.recebida_provisoriamente ?? 0) + (contagem.recebida_definitivamente ?? 0)}</span></span>
-            </div>
+            <dl className="inicio-valores">
+              {pan.verOrcamento && <div><dt>Orçado</dt><dd className="num">{moeda(pan.totais.orcado)}</dd></div>}
+              <div><dt>Contratado</dt><dd className="num">{moeda(pan.totais.contratado)}</dd></div>
+              <div><dt>Medido</dt><dd className="num">{moeda(pan.totais.medido)}</dd></div>
+            </dl>
           </div>
-          <div className="barras-rolagem"><div className="barras" role="img" aria-label="Gráfico de obras por situação">
-            {SITUACOES.map((s, i) => {
-              const n = contagem[s] ?? 0;
-              return (
-                <Link key={s} href={`/obras?situacao=${s}`} className="barra-col" title={`${CURTO[s]}: ${n}`}>
-                  <span className="barra-num num">{n}</span>
-                  <span className="barra-trilho">
-                    <span className={`barra-valor ${s === "em_execucao" ? "quente" : ""}`} style={{ height: `${n === 0 ? 3 : Math.max(10, (n / maior) * 100)}%`, opacity: n === 0 ? 0.35 : 1, "--i": i } as React.CSSProperties} />
-                  </span>
-                  <span className="barra-rotulo">{CURTO[s]}</span>
+          <ul className="fases-barras" aria-label="Obras por fase">
+            {FASES.filter((f) => contagem[f] > 0 || ["elaboracao", "cotacao", "aprovado", "execucao"].includes(f)).map((f) => (
+              <li key={f}>
+                <Link href={`/obras?fase=${f}`} className={`fase-${f}`} title={`Ver obras: ${ROTULO_FASE[f]}`}>
+                  <span className="fases-nome">{ROTULO_FASE[f]}</span>
+                  <span className="fases-trilho"><span style={{ width: `${(contagem[f] / maior) * 100}%` }} /></span>
+                  <b className="num">{contagem[f]}</b>
                 </Link>
-              );
-            })}
-          </div></div>
+              </li>
+            ))}
+          </ul>
         </section>
+      <section className="surgir" style={{ "--i": 4 } as React.CSSProperties}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", margin: "0 4px 10px" }}>
+          <h2 className="cartao-titulo">Próximo passo de cada obra</h2>
+          <Link href="/obras" className="botao botao-texto">Ver todas</Link>
+        </div>
+        {obras.length === 0 ? (
+          <div className="cartao vazio">
+            <b>Nenhuma obra</b>
+            {pode(ator, "obra.criar") && <Link href="/obras/nova" className="botao botao-primario"><Plus /> Cadastrar a primeira obra</Link>}
+          </div>
+        ) : fila.length === 0 ? (
+          <div className="cartao vazio"><b>Nada pendente</b><span>Todas as obras estão concluídas ou sem próximo passo.</span></div>
+        ) : (
+          <ul className="cartao fila-obras">
+            {fila.map((o) => (
+              <li key={o.id}>
+                <Link href={`/obras/${o.id}`} className="fila-nome">
+                  <b>{o.nome}</b>
+                  <small><span className="num">{o.codigo}</span> · {o.detalhe}{o.dataFimPrevista ? ` · término ${dataCurta(o.dataFimPrevista)}` : ""}{o.atrasada ? " · prazo vencido" : ""}</small>
+                </Link>
+                <span className={`fase-etiqueta fase-${o.fase}`}>{ROTULO_FASE[o.fase]}</span>
+                <Link href={o.proximo!.href} className="botao botao-neutro botao-pequeno">{o.proximo!.rotulo} <ArrowRight /></Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+        </div>
 
         <section className="cartao-escuro surgir" style={{ "--i": 3 } as React.CSSProperties}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
@@ -164,34 +191,6 @@ export default async function Inicio() {
         </section>
       </div>
 
-      <section className="surgir" style={{ marginTop: 18, "--i": 4 } as React.CSSProperties}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", margin: "0 4px 10px" }}>
-          <h2 className="cartao-titulo">{todas ? "Obras mais recentes" : "Minhas obras"}</h2>
-          <Link href="/obras" className="botao botao-texto">Ver todas</Link>
-        </div>
-        {obras.length === 0 ? (
-          <div className="cartao vazio">
-            <b>Nenhuma obra</b>
-          </div>
-        ) : (
-          <div className="tabela-caixa">
-            <table className="tabela">
-              <thead><tr><th>Obra</th><th>Tipo</th><th>Local</th><th>Término previsto</th><th>Situação</th></tr></thead>
-              <tbody>
-                {obras.slice(0, 5).map((o) => (
-                  <tr key={o.id}>
-                    <td><Link href={`/obras/${o.id}`}><span className="forte">{o.nome}</span><br /><span className="fraco num">{o.codigo}</span></Link></td>
-                    <td>{ROTULO_TIPO[o.tipo]}</td>
-                    <td>{[o.municipio, o.uf].filter(Boolean).join(" / ") || "—"}</td>
-                    <td className="num">{dataCurta(o.dataFimPrevista)}</td>
-                    <td><EtiquetaSituacao situacao={o.situacao} /></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
     </>
   );
 }

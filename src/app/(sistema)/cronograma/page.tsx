@@ -28,7 +28,7 @@ export default async function Cronogramas() {
     <>
       <div className="cabecalho">
         <div>
-          <div className="sobretitulo">Planejar</div>
+          <div className="sobretitulo">Contratar e medir</div>
           <h1 className="titulo">Cronograma</h1>
         </div>
       </div>
