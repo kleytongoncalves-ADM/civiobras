@@ -9,8 +9,23 @@ const ICONES: Record<string, LucideIcon> = {
   PaintRoller, Route, Shovel, Sparkles, TrafficCone, TrainTrack, Trees, Truck, Umbrella, WavesHorizontal, Zap, Droplets,
 };
 
-/** Ícone do assunto pelo nome gravado no banco; nome desconhecido usa o ícone de camadas. */
+/** Ilustração própria de cada assunto (public/icones/assuntos/<assunto>.webp), pelo nome do ícone gravado no banco. */
+const ILUSTRACAO: Record<string, string> = {
+  HardHat: "servicos-preliminares", Hammer: "demolicoes", Shovel: "movimento-terra", Anchor: "fundacoes", Columns3: "estrutura",
+  BrickWall: "alvenaria", House: "cobertura", Umbrella: "impermeabilizacao", Layers: "revestimentos", Grid3x3: "pisos",
+  DoorOpen: "esquadrias", PaintRoller: "pintura", Droplets: "hidrossanitarias", Zap: "eletricas", Flame: "incendio-gas",
+  Fan: "climatizacao", WavesHorizontal: "drenagem", Route: "pavimentacao", Trees: "urbanizacao", TrafficCone: "sinalizacao",
+  Lamp: "iluminacao-publica", TrainTrack: "obras-especiais", Truck: "transporte", Forklift: "equipamentos",
+  Sparkles: "complementares", ClipboardList: "administracao",
+};
+
+/** Ícone do assunto pelo nome gravado no banco; usa a ilustração própria e, sem ela, o ícone de traço. */
 export function IconeAssunto({ nome, className }: { nome: string; className?: string }) {
+  const ilustracao = ILUSTRACAO[nome];
+  if (ilustracao) {
+    // eslint-disable-next-line @next/next/no-img-element
+    return <img className={`icone-assunto ${className ?? ""}`} src={`/icones/assuntos/${ilustracao}.webp`} alt="" aria-hidden="true" width={128} height={128} loading="lazy" decoding="async" />;
+  }
   const I = ICONES[nome] ?? Layers;
   return <I className={className} aria-hidden="true" />;
 }
