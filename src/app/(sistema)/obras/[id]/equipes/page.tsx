@@ -99,15 +99,15 @@ export default async function EquipesDaObra({ params, searchParams }: { params: 
                   <option value="">Sem item (administração local)</option>
                   {p.itens.map((i) => <option key={i.id} value={i.id}>{i.numero} {resumir(i.descricao, 80)}</option>)}
                 </select><small className="ajuda">Serviço em que a equipe trabalhou. Serve para o custo realizado e a produtividade por serviço.</small></div>
-              <div className="c12 tabela-caixa"><table className="tabela tabela-compacta">
+              <div className="c12 tabela-caixa"><table className="tabela tabela-compacta tabela-apontamento">
                 <thead><tr><th>Pessoa</th><th>Função</th><th className="dir">Horas normais</th><th className="dir">Horas extras</th></tr></thead>
                 <tbody>{ativas.map((x) => (
                   <tr key={x.id} className={x.pendencia ? "linha-vencida" : ""}>
                     <td>{x.nome}{!x.pendencia && <input type="hidden" name="pessoa" value={x.pessoaId} />}{x.pendencia && <div className="fraco">{x.pendencia.replace(/^./, (c) => c.toUpperCase())}</div>}</td>
-                    <td>{x.funcao}</td>
+                    <td className="ap-funcao">{x.funcao}</td>
                     {x.pendencia ? <td colSpan={2} className="dir fraco">Sem apontamento até regularizar</td> : <>
-                    <td className="dir"><input name={`n_${x.pessoaId}`} inputMode="decimal" className="entrada-texto num entrada-curta" defaultValue="8" aria-label={`Horas normais de ${x.nome}`} /></td>
-                    <td className="dir"><input name={`x_${x.pessoaId}`} inputMode="decimal" className="entrada-texto num entrada-curta" aria-label={`Horas extras de ${x.nome}`} /></td></>}
+                    <td className="dir" data-rotulo="Normais"><input name={`n_${x.pessoaId}`} inputMode="decimal" className="entrada-texto num entrada-curta" defaultValue="8" aria-label={`Horas normais de ${x.nome}`} /></td>
+                    <td className="dir" data-rotulo="Extras"><input name={`x_${x.pessoaId}`} inputMode="decimal" className="entrada-texto num entrada-curta" aria-label={`Horas extras de ${x.nome}`} /></td></>}
                   </tr>
                 ))}</tbody>
               </table></div>

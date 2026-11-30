@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { ArrowRightLeft, CalendarRange, Calculator, FilePlus2, FileSignature, Ruler, Users } from "lucide-react";
+import { ArrowRightLeft, BookOpen, CalendarRange, Calculator, ClipboardCheck, FilePlus2, FileSignature, HardHat, Ruler, Users } from "lucide-react";
 import { dataHora } from "@/lib/formato";
 import { linhaDoTempo } from "@/servicos/obras";
 import { pode } from "@/servicos/permissoes";
@@ -8,7 +8,7 @@ import { carregarObra } from "../carregar";
 
 export const metadata: Metadata = { title: "Linha do tempo" };
 
-const ICONE = { situacao: ArrowRightLeft, equipe: Users, cadastro: FilePlus2, orcamento: Calculator, contrato: FileSignature, cronograma: CalendarRange, medicao: Ruler } as const;
+const ICONE = { situacao: ArrowRightLeft, equipe: Users, cadastro: FilePlus2, orcamento: Calculator, contrato: FileSignature, cronograma: CalendarRange, medicao: Ruler, diario: BookOpen, qualidade: ClipboardCheck, seguranca: HardHat } as const;
 
 export default async function LinhaDoTempo({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -26,7 +26,7 @@ export default async function LinhaDoTempo({ params }: { params: Promise<{ id: s
               <li key={e.id} className="surgir" style={{ "--i": Math.min(i, 10) } as React.CSSProperties}>
                 <span className="ponto"><Icone /></span>
                 <div>
-                  <div style={{ fontSize: 14.5, fontWeight: 600 }}>{e.resumo}</div>
+                  <div style={{ fontSize: 14.5, fontWeight: 600 }}>{e.resumo.replace(/\.{2,}$/, ".")}</div>
                   <div className="cartao-sub num">{dataHora(new Date(e.quando))}{e.autor ? ` · ${e.autor}` : ""}</div>
                 </div>
               </li>

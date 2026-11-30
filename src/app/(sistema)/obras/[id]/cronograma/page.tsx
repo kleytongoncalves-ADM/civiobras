@@ -13,6 +13,12 @@ import { CabecalhoObra } from "../CabecalhoObra";
 import { carregarObra } from "../carregar";
 import { acaoAtividade, acaoAvanco, acaoConfiguracao, acaoCriarCronograma, acaoLinhaBase, acaoNovaAtividade, acaoNovaVersao } from "./acoes";
 
+/** "03/11 a 17/12/2026" quando o ano é o mesmo, para caber no cartão. */
+function periodoCurto(ini: string, fim: string) {
+  if (!ini || !fim) return "—";
+  return ini.slice(0, 4) === fim.slice(0, 4) ? `${dataCurta(ini).slice(0, 5)} a ${dataCurta(fim)}` : `${dataCurta(ini)} a ${dataCurta(fim)}`;
+}
+
 export const metadata: Metadata = { title: "Cronograma da obra" };
 
 const pct = (v: number | null | undefined, casas = 1) => (v == null ? "—" : `${numero(v, casas)}%`);
@@ -105,7 +111,7 @@ export default async function CronogramaDaObra({ params, searchParams }: { param
 
         <div className="indicadores">
           <div className="indicador surgir" style={{ "--i": 0 } as React.CSSProperties}>
-            <span>Início · Término</span><b className="num">{dataCurta(c.inicio)} · {dataCurta(c.termino)}</b>
+            <span>Início e término</span><b className="num">{periodoCurto(c.inicio, c.termino)}</b>
             <small className="num">{c.prazoDias} dias {c.calendario === "uteis" ? "úteis" : "corridos"} · {c.diasCorridos} dias corridos</small>
           </div>
           <div className="indicador surgir" style={{ "--i": 1 } as React.CSSProperties}>
@@ -126,13 +132,13 @@ export default async function CronogramaDaObra({ params, searchParams }: { param
 
         <nav className="partes-pagina" aria-label="Partes do cronograma">
           {podeEditar && <a href="#montar">Montar: atividades e distribuição</a>}
-          {base && pode(ator, "cronograma.avanco") && <a href="#acompanhar">Acompanhar: registrar avanço</a>}
+          {base && pode(ator, "cronograma.avanco") && <a href="#acompanhar">Registrar avanço</a>}
           <a href="#grafico">Gráfico de barras</a>
           <a href="#curva-s">Curva S</a>
         </nav>
 
         {base && (
-          <div className="grade" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(340px, 100%), 1fr))" }}>
+          <div className="grade" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(340px, 100%), 1fr))", alignItems: "start" }}>
             {pode(ator, "cronograma.avanco") && (
               <section className="cartao surgir" id="acompanhar">
                 <h2 className="cartao-titulo" id="registrar-avanco">Registrar avanço</h2>

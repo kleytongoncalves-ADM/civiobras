@@ -29,6 +29,8 @@ type ObraCab = Obra & { fase?: { chave: Fase; proximo: { rotulo: string; href: s
 export function CabecalhoObra({ obra, aba, podeEditar }: { obra: ObraCab; aba: Aba; podeEditar: boolean }) {
   const contagem = contarPorAba(obra.pendencias ?? {});
   const daAba = aba === "linha" ? [] : (obra.pendencias?.[aba] ?? []);
+  const aqui = `/obras/${obra.id}${ABAS.find((x) => x.aba === aba)?.caminho ?? ""}`;
+  const proximo = obra.fase?.proximo && aba !== "resumo" && obra.fase.proximo.href.split(/[?#]/)[0] !== aqui ? obra.fase.proximo : null;
   return (
     <>
       <div className="cabecalho">
@@ -40,12 +42,11 @@ export function CabecalhoObra({ obra, aba, podeEditar }: { obra: ObraCab; aba: A
           <p className="subtitulo" style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center" }}>
             {obra.fase && !["execucao", "concluida", "cancelada", "paralisada"].includes(obra.fase.chave) && <span className={`fase-etiqueta fase-${obra.fase.chave}`} title="Fase da obra no caminho orçamento, cotação, contrato e execução">{ROTULO_FASE[obra.fase.chave]}</span>}
             <EtiquetaSituacao situacao={obra.situacao} />
-            <span>{ROTULO_TIPO[obra.tipo]} · {ROTULO_FORMA[obra.formaExecucao]}</span>
-            {(obra.municipio || obra.uf) && <span>· {[obra.municipio, obra.uf].filter(Boolean).join(" / ")}</span>}
+            <span>{[ROTULO_TIPO[obra.tipo], ROTULO_FORMA[obra.formaExecucao], [obra.municipio, obra.uf].filter(Boolean).join(" / ")].filter(Boolean).join(" · ")}</span>
           </p>
         </div>
         <div className="barra-acoes">
-          {obra.fase?.proximo && aba !== "resumo" && <Link href={obra.fase.proximo.href} className="botao botao-neutro">{obra.fase.proximo.rotulo} <ArrowRight /></Link>}
+          {proximo && <Link href={proximo.href} className="botao botao-neutro">{proximo.rotulo} <ArrowRight /></Link>}
           {podeEditar && <Link href={`/obras/${obra.id}/editar`} className="botao botao-neutro"><Pencil /> Editar dados</Link>}
         </div>
       </div>
