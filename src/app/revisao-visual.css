@@ -935,10 +935,10 @@ tr.linha-3d > td:first-child, tr[id^="item-"]:target > td:first-child { box-shad
 .planilhas-alternar a b { font-size: 14px; color: var(--texto); }
 .planilhas-alternar a small { font-size: 11.5px; }
 .planilhas-alternar a.ativo { background: var(--cartao, #fff); box-shadow: 0 1px 3px rgba(14,58,71,0.14); outline: 2px solid var(--laranja, #f28c28); }
-.planilha-sintetica td:nth-child(4) { line-height: 1.35; }
+
 .planilha-analitica tr.an-auxiliar td { font-weight: 700; background: rgba(14,58,71,0.07) !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .planilha-analitica tr.an-filho td { font-size: 11.5px; color: var(--texto-suave); }
-.planilha-analitica tr.an-filho td:nth-child(3) { padding-left: 22px; }
+.planilha-analitica tr.an-filho td:nth-child(2) { padding-left: 22px; }
 .planilha-analitica tfoot td { font-size: 12px; }
 @media print { .planilhas-barra { display: none; } }
 
@@ -1509,3 +1509,79 @@ button.dia-abrir { font: inherit; text-align: left; cursor: pointer; } button.di
   .resumo-orc { max-height: calc(100vh - 166px); overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
   .resumo-orc-titulo { position: sticky; top: 0; z-index: 1; }
 }
+
+/* ---------- Relatórios: ficha de identificação sem quadros vazios ---------- */
+.rel-identificacao { grid-template-columns: repeat(var(--rel-colunas, 4), minmax(0, 1fr)); gap: 1px; background: var(--rel-linha); }
+.rel-identificacao > div, .rel-identificacao > div:nth-child(n) { grid-column: span var(--rel-span, 1); border: 0; background: var(--rel-faixa); }
+.rel-indicadores { grid-template-columns: repeat(var(--rel-colunas, 5), minmax(0, 1fr)); }
+@media screen and (max-width: 900px) {
+  .rel-identificacao { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rel-identificacao > div, .rel-identificacao > div:nth-child(n) { grid-column: auto; }
+  .rel-identificacao > div:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .rel-indicadores { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* ---------- Relatórios: código com o banco embaixo ---------- */
+.rel-cod { overflow-wrap: normal; word-break: normal; }
+.rel-cod b { display: block; font-weight: 650; font-variant-numeric: tabular-nums; overflow-wrap: break-word; }
+.rel-cod small { display: block; margin-top: 1px; font-size: 0.82em; color: var(--rel-suave); }
+.rel-fixa th { overflow-wrap: normal; word-break: normal; hyphens: manual; }
+.planilha-sintetica td:nth-child(3) { line-height: 1.35; }
+.rel-tabela td.num, .rel-tabela td.dir { font-variant-numeric: tabular-nums; }
+
+/* ---------- Impressão: página inteira, sem cortes ---------- */
+@media print {
+  .entrada { animation: none !important; transform: none !important; filter: none !important; opacity: 1 !important; }
+  .rel-cabecalho { break-inside: avoid; page-break-inside: avoid; }
+  .rel-faixa { overflow: visible; align-items: center; padding: 14px 16px 16px; border-radius: 8px 8px 0 0; }
+  .rel-faixa-marca img { width: 108px; }
+  .rel-faixa-marca span { font-size: 6.5pt; max-width: 150px; }
+  .rel-tipo { font-size: 7pt; line-height: 1.4; }
+  .rel-faixa-titulo h2 { font-size: 15pt; line-height: 1.25; }
+  .rel-identificacao { border: 1px solid var(--rel-linha); border-top: 0; }
+  .rel-identificacao > div { padding: 6px 10px; }
+  .rel-identificacao dt { font-size: 6.5pt; }
+  .rel-identificacao dd { font-size: 8.5pt; }
+  .rel-secao-titulo { font-size: 11.5pt; padding-bottom: 5px; }
+  .rel-secao-desc { margin: 0; font-size: 8pt; }
+  .rel-indicadores { gap: 8px; }
+  .rel-indicador { padding: 7px 10px; border-radius: 8px; }
+  .rel-indicador span { font-size: 7.5pt; }
+  .rel-indicador b { font-size: 11.5pt; white-space: nowrap; }
+  .rel-tabela { font-size: 8pt; }
+  .rel-tabela th { padding: 4px 4px; font-size: 6.5pt; letter-spacing: 0.03em; line-height: 1.25; }
+  .rel-tabela td, .rel-fixa td { padding: 3px 4px; line-height: 1.3; }
+  .rel-fixa th { padding-left: 4px; padding-right: 4px; }
+  .rel-tabela td.num { white-space: nowrap; }
+  .rel-tabela tfoot td { padding-top: 4px; padding-bottom: 4px; }
+  .rel-tabela tbody tr:last-child { break-after: avoid; page-break-after: avoid; }
+  .rel-tabela tfoot tr { break-inside: avoid; break-before: avoid; }
+  .rel-memoria { font-size: 7pt; }
+  /* Composições analíticas podem continuar na página seguinte; o título fica junto da tabela. */
+  .rel-analitica { display: block; break-inside: auto; margin: 0 0 12px; }
+  .rel-analitica > * + * { margin-top: 4px; }
+  .rel-analitica > p { display: block; font-size: 9pt; break-after: avoid; page-break-after: avoid; }
+  .rel-analitica > p b { margin-right: 6px; }
+  .rel-analitica > p small { display: block; }
+  .rel-analitica > p small { font-size: 7pt; }
+  .rel-analitica > p + table { break-before: avoid; }
+  .planilha-analitica tr.an-filho td { font-size: 7.5pt; }
+  .planilha-analitica tr.an-filho td:nth-child(2) { padding-left: 12px; }
+  .planilha-analitica tfoot td { font-size: 7.5pt; }
+}
+@media print {
+  .rel-linha-etapa { break-after: avoid; page-break-after: avoid; }
+  .rel-cabecalho + .rel-secao, .rel-cabecalho + * { margin-top: 14px !important; }
+}
+
+/* ---------- Planilha sintética: fechamento junto da última linha ---------- */
+.rel-tabela tr.rel-total td { font-weight: 800; border-top: 2px solid #0e3a47; border-bottom: 0; background: rgba(242,140,40,0.12) !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.rel-tabela tr.rel-total + tr.rel-total td { border-top: 1px solid rgba(14,58,71,0.25); }
+.rel-tabela tr.rel-fecho > td, .rel-tabela tbody tr.rel-fecho:nth-child(n) > td { padding: 0 !important; border: 0; background: transparent !important; }
+.rel-fecho > td > .rel-tabela { margin: 0; }
+@media print {
+  .rel-fecho { break-inside: avoid; page-break-inside: avoid; }
+  .rel-tabela tr.rel-total td { padding-top: 4px; padding-bottom: 4px; }
+  .rel-cod b { font-size: 0.94em; overflow-wrap: break-word; }
+}
+.rel-itens { font-variant-numeric: tabular-nums; overflow-wrap: break-word; }

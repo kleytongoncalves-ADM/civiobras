@@ -19,11 +19,24 @@ export function CabecalhoRelatorio({ orgao, tipo, titulo, subtitulo, selo, dados
         </div>
         {selo && <span className={`rel-selo rel-selo-${selo.cor}`}>{selo.texto}</span>}
       </div>
-      <dl className="rel-identificacao">
-        {dados.map(([r, v]) => <div key={r}><dt>{r}</dt><dd>{v || "—"}</dd></div>)}
+      <dl className="rel-identificacao" style={{ "--rel-colunas": colunasIdentificacao(dados.length) } as React.CSSProperties}>
+        {dados.map(([r, v], k) => {
+          const colunas = colunasIdentificacao(dados.length);
+          const ultimo = k === dados.length - 1;
+          const sobra = colunas - (dados.length % colunas || colunas);
+          return <div key={r} style={ultimo && sobra ? { "--rel-span": sobra + 1 } as React.CSSProperties : undefined}><dt>{r}</dt><dd>{v || "—"}</dd></div>;
+        })}
       </dl>
     </header>
   );
+}
+
+/** Colunas da ficha de identificação: a divisão que deixa menos espaço vazio na última linha. */
+function colunasIdentificacao(n: number) {
+  if (n <= 4) return Math.max(n, 1);
+  if (n % 4 === 0) return 4;
+  if (n % 3 === 0) return 3;
+  return 4;
 }
 
 export function Secao({ numero, titulo, children, quebra, descricao }: { numero: number; titulo: string; children: React.ReactNode; quebra?: boolean; descricao?: string }) {
@@ -38,7 +51,7 @@ export function Secao({ numero, titulo, children, quebra, descricao }: { numero:
 
 export function Indicadores({ itens }: { itens: { rotulo: string; valor: React.ReactNode; detalhe?: React.ReactNode; destaque?: boolean }[] }) {
   return (
-    <div className="rel-indicadores">
+    <div className="rel-indicadores" style={{ "--rel-colunas": Math.min(Math.max(itens.length, 1), 5) } as React.CSSProperties}>
       {itens.map((i) => (
         <div key={i.rotulo} className={`rel-indicador ${i.destaque ? "rel-indicador-destaque" : ""}`}>
           <span>{i.rotulo}</span><b className="num">{i.valor}</b>{i.detalhe && <small>{i.detalhe}</small>}

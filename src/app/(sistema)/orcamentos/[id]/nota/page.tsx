@@ -176,7 +176,7 @@ export default async function Nota({ params }: { params: Promise<{ id: string }>
                 ...e.itens.map((i) => (
                   <tr key={i.id}>
                     <td className="num">{i.numero}</td>
-                    <td className="num">{i.fonte === "cotacao" ? "—" : i.codigo}<div className="rel-memoria rel-cod-fonte">{ROTULO_FONTE[i.fonte]}</div></td>
+                    <td className="rel-cod">{i.fonte !== "cotacao" && i.codigo && <b>{i.codigo}</b>}<small>{ROTULO_FONTE[i.fonte]}</small></td>
                     <td>{i.descricao}{i.memoria && <div className="rel-memoria">{i.memoria}</div>}</td>
                     <td>{unidadeMedida(i.unidade)}</td>
                     <td className="dir num">{quantidade(i.quantidade)}</td>
@@ -233,11 +233,11 @@ export default async function Nota({ params }: { params: Promise<{ id: string }>
               <p><b className="num">{i.numero}</b><span>{i.descricao}</span><small>{i.codigo ? `${ROTULO_FONTE[i.fonte]} ${i.codigo} · ` : ""}{unidadeMedida(i.unidade)}</small></p>
               <table className="rel-tabela rel-fixa">
                 <colgroup><col style={{ width: "11%" }} /><col /><col style={{ width: "13%" }} /><col style={{ width: "7%" }} /><col style={{ width: "12%" }} /><col style={{ width: "11%" }} /><col style={{ width: "12%" }} /></colgroup>
-                <thead><tr><th>Código</th><th>Insumo</th><th>Tipo</th><th>Und.</th><th className="dir">Coeficiente</th><th className="dir">Preço (R$)</th><th className="dir">Parcial (R$)</th></tr></thead>
+                <thead><tr><th>Código</th><th>Insumo</th><th>Tipo</th><th>Und.</th><th className="dir">Coef.</th><th className="dir">Preço (R$)</th><th className="dir">Parcial (R$)</th></tr></thead>
                 <tbody>
                   {analitica.get(i.id)!.map((l) => (
                     <tr key={l.id}>
-                      <td className="num">{l.codigo}</td><td>{l.descricao}</td><td className="fraco">{ROTULO_TIPO_INSUMO[l.tipo]}</td><td>{unidadeMedida(l.unidade)}</td>
+                      <td className="rel-cod"><b>{l.codigo}</b></td><td>{l.descricao}</td><td className="fraco">{ROTULO_TIPO_INSUMO[l.tipo]}</td><td>{unidadeMedida(l.unidade)}</td>
                       <td className="dir num">{valor(l.coeficiente, 4)}</td>
                       <td className="dir num">{l.preco == null ? "—" : valor(l.preco)}</td>
                       <td className="dir num">{l.preco == null ? "—" : valor(Number(l.coeficiente) * Number(l.preco))}</td>
