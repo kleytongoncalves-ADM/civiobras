@@ -1585,3 +1585,7 @@ button.dia-abrir { font: inherit; text-align: left; cursor: pointer; } button.di
   .rel-cod b { font-size: 0.94em; overflow-wrap: break-word; }
 }
 .rel-itens { font-variant-numeric: tabular-nums; overflow-wrap: break-word; }
+
+/* ---------- Medição: tabelas dos cartões laterais cabem no cartão, com o valor sempre à vista ---------- */
+.medicao-cartoes .rolagem-x > .tabela { min-width: 0; }
+.medicao-cartoes .rolagem-x > .tabela td.num { white-space: nowrap; }

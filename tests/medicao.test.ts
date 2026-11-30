@@ -124,6 +124,22 @@ describe("medição", () => {
       .rejects.toThrow(/passa da contratada/);
   });
 
+  it("glosa por quantidade calcula o valor pelo preço do item e respeita a quantidade medida", async () => {
+    const { contratoId, alvenaria } = await contratoComLinhaBase();
+    const id = await criarMedicao(eng, contratoId, periodo);
+    await salvarBoletim(eng, id, { ...periodo, linhas: [{ itemServicoId: alvenaria.id, quantidade: "10", memoria: "Pano A e B" }] });
+    await expect(adicionarGlosa(fiscal, id, { motivo: "Sem item", quantidade: "2" })).rejects.toThrow(/Escolha o item/);
+    await expect(adicionarGlosa(fiscal, id, { motivo: "Demais", quantidade: "11", itemServicoId: alvenaria.id })).rejects.toThrow(/passa da quantidade medida/);
+    // 10 medidos a 87,33 = 873,30. Glosa de 2 = 174,66.
+    await adicionarGlosa(fiscal, id, { motivo: "Pano B fora de prumo", quantidade: "2", itemServicoId: alvenaria.id });
+    await expect(adicionarGlosa(fiscal, id, { motivo: "Demais", quantidade: "8,5", itemServicoId: alvenaria.id })).rejects.toThrow(/passa da quantidade medida/);
+    const m = await obterMedicao(fiscal, id);
+    expect(m).toMatchObject({ bruto: "873.30", glosa: "174.66", valorNota: "698.64" });
+    expect(m.glosas[0]).toMatchObject({ quantidade: "2.0000", valor: "174.66" });
+    expect(m.linhas.find((l) => l.itemServicoId === alvenaria.id)).toMatchObject({ glosada: "2.0000", valorGlosado: "174.66" });
+    await expect(salvarBoletim(eng, id, { ...periodo, linhas: [{ itemServicoId: alvenaria.id, quantidade: "1", memoria: "x" }] })).rejects.toThrow(/abaixo da glosada/);
+  });
+
   it("calcula glosas, retenções e líquido, e controla nota fiscal e pagamento", async () => {
     const { contratoId, alvenaria } = await contratoComLinhaBase();
     const id = await criarMedicao(eng, contratoId, periodo);

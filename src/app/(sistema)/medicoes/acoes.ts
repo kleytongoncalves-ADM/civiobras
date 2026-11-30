@@ -79,7 +79,7 @@ export async function acaoCancelar(id: string, _: Estado, f: FormData): Promise<
 
 export async function acaoGlosa(id: string, _: Estado, f: FormData): Promise<Estado> {
   const a = await ator();
-  return executar(id, () => adicionarGlosa(a, id, { motivo: t(f, "motivo"), valor: t(f, "valor"), itemServicoId: t(f, "itemServicoId") || null }), "Glosa registrada.");
+  return executar(id, () => adicionarGlosa(a, id, { motivo: t(f, "motivo"), valor: t(f, "valor"), quantidade: t(f, "quantidade") || null, itemServicoId: t(f, "itemServicoId") || null }), "Glosa registrada.");
 }
 
 export async function acaoRemoverGlosa(id: string, glosaId: string): Promise<Estado> {

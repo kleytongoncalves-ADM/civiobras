@@ -193,12 +193,16 @@ export async function salvarBoletim(a: Ator, id: string, d: { periodoInicio: str
     const itens = new Map((await c.query(
       "select id, numero, preco_unitario::text as pu, executor from item_servico where contrato_id = $1", [m.contratoId])).rows.map((i) => [i.id as string, i]));
     const existentes = new Set((await c.query("select item_servico_id as id from item_medido where medicao_id = $1", [id])).rows.map((r) => r.id as string));
+    const glosadas = new Map((await c.query(
+      "select item_servico_id as id, sum(quantidade)::text as q from glosa where medicao_id = $1 and quantidade is not null group by 1", [id])).rows.map((r) => [r.id as string, dec(r.q)]));
     for (const l of d.linhas) {
       const i = itens.get(l.itemServicoId);
       if (!i) throw new ErroDeRegra("Item não pertence ao contrato.");
       const vazio = l.quantidade.trim() === "";
       const q = vazio ? ZERO : lerNumeroBr(l.quantidade);
       if (q == null) throw new ErroDeRegra(`Item ${i.numero}: quantidade inválida.`);
+      const glosada = glosadas.get(l.itemServicoId);
+      if (glosada && q < glosada) throw new ErroDeRegra(`Item ${i.numero}: a quantidade fica abaixo da glosada. Remova a glosa antes de reduzir.`);
       if (q === ZERO) {
         if (existentes.has(l.itemServicoId)) await c.query("delete from item_medido where medicao_id = $1 and item_servico_id = $2", [id, l.itemServicoId]);
         continue;
@@ -227,20 +231,34 @@ async function aberta(c: PoolClient, a: Ator, id: string) {
   return m;
 }
 
-export async function adicionarGlosa(a: Ator, id: string, d: { motivo: string; valor: string; itemServicoId?: string | null }) {
-  const valor = lerValorBr(d.valor);
-  if (valor == null || valor <= ZERO) throw new ErroDeRegra("Informe o valor da glosa.");
+export async function adicionarGlosa(a: Ator, id: string, d: { motivo: string; valor?: string; quantidade?: string | null; itemServicoId?: string | null }) {
+  const porQuantidade = !!d.quantidade?.trim();
+  const quantidade = porQuantidade ? lerNumeroBr(d.quantidade!) : null;
+  const informado = porQuantidade ? null : lerValorBr(d.valor ?? "");
+  if (porQuantidade && (quantidade == null || quantidade <= ZERO)) throw new ErroDeRegra("Informe a quantidade glosada.");
+  if (!porQuantidade && (informado == null || informado <= ZERO)) throw new ErroDeRegra("Informe o valor ou a quantidade da glosa.");
   if (!d.motivo.trim()) throw new ErroDeRegra("Informe o motivo da glosa.");
   await comContexto(ctx(a), async (c) => {
     const m = await aberta(c, a, id);
     const t = await totais(c, id);
-    if (t.glosa + t.retencao + valor > t.bruto + t.reajuste) throw new ErroDeRegra("As glosas passam do valor medido.");
-    const item = uuid(d.itemServicoId) ? d.itemServicoId : null;
-    if (item && !(await c.query("select 1 from item_medido where medicao_id = $1 and item_servico_id = $2", [id, item])).rowCount) {
-      throw new ErroDeRegra("A glosa por item vale para itens medidos nesta medição.");
+    const item = uuid(d.itemServicoId) ? d.itemServicoId! : null;
+    const medido = item ? (await c.query(
+      `select n.quantidade::text as quantidade, n.preco_unitario::text as pu,
+              coalesce((select sum(g.quantidade) from glosa g where g.medicao_id = n.medicao_id and g.item_servico_id = n.item_servico_id), 0)::text as glosada
+         from item_medido n where n.medicao_id = $1 and n.item_servico_id = $2`, [id, item])).rows[0] : null;
+    if (item && !medido) throw new ErroDeRegra("A glosa por item vale para itens medidos nesta medição.");
+    let valor = informado ?? ZERO;
+    let q4: Dec | null = null;
+    if (porQuantidade) {
+      if (!medido) throw new ErroDeRegra("Escolha o item para glosar por quantidade.");
+      q4 = ajustar(quantidade!, 4, "arredondar");
+      if (q4 + dec(medido.glosada) > dec(medido.quantidade)) throw new ErroDeRegra("A quantidade glosada passa da quantidade medida do item.");
+      valor = ajustar(mul(mul(q4, dec(medido.pu)), t.fator), 2, m.arredondamento);
+      if (valor <= ZERO) throw new ErroDeRegra("A glosa calculada é zero.");
     }
-    await c.query("insert into glosa (orgao_id, medicao_id, item_servico_id, motivo, valor) values ($1,$2,$3,$4,$5)",
-      [a.orgaoId, m.id, item, d.motivo.trim(), texto(valor)]);
+    if (t.glosa + t.retencao + valor > t.bruto + t.reajuste) throw new ErroDeRegra("As glosas passam do valor medido.");
+    await c.query("insert into glosa (orgao_id, medicao_id, item_servico_id, motivo, valor, quantidade) values ($1,$2,$3,$4,$5,$6)",
+      [a.orgaoId, m.id, item, d.motivo.trim(), texto(valor), q4 == null ? null : texto(q4, 4)]);
   });
 }
 
@@ -460,6 +478,8 @@ export type LinhaMedida = {
   contratado: string; precoUnitario: string; totalContratado: string;
   anterior: string; nesta: string; acumulado: string; saldo: string; valorNesta: string; valorAcumulado: string; pctAcumulado: number;
   memoria: string | null; medivel: boolean;
+  /** Quantidade e valor glosados deste item nesta medição. */
+  glosada: string; valorGlosado: string;
   /** Quantidade que o avanço físico do cronograma (diário e conferências) indica para esta medição. */
   sugerido: number | null;
   travadaPor: { id: string; numero: number; titulo: string } | null;
@@ -467,7 +487,7 @@ export type LinhaMedida = {
 
 export type MedicaoCompleta = CabecalhoMedicao & {
   linhas: LinhaMedida[]; etapas: { nome: string; valorNesta: string; linhas: LinhaMedida[] }[];
-  glosas: { id: string; motivo: string; valor: string; itemNumero: string | null; por: string | null; em: Date }[];
+  glosas: { id: string; motivo: string; valor: string; quantidade: string | null; unidade: string | null; itemServicoId: string | null; itemNumero: string | null; por: string | null; em: Date }[];
   retencoes: { id: string; tipo: TipoRetencao; descricao: string | null; base: string; aliquota: string; valor: string }[];
   notas: { id: string; numero: string; data: string; valor: string }[];
   pagamentos: { id: string; data: string; valor: string; empenho: string | null; liquidacao: string | null; ordemBancaria: string | null; por: string | null }[];
@@ -510,7 +530,7 @@ export async function obterMedicao(a: Ator, id: string): Promise<MedicaoCompleta
         where i.contrato_id = $1 and item_vigente_em(i.id, $5::date)
         order by i.ordem`, [m.contratoId, id, m.numero, m.situacao, m.periodoFim])).rows;
     const glosas = (await c.query(
-      `select g.id, g.motivo, g.valor::text, i.numero as "itemNumero", u.nome as por, g.criado_em as em
+      `select g.id, g.motivo, g.valor::text, g.quantidade::text, i.unidade, g.item_servico_id as "itemServicoId", i.numero as "itemNumero", u.nome as por, g.criado_em as em
          from glosa g left join item_servico i on i.id = g.item_servico_id left join usuario u on u.id = g.criado_por where g.medicao_id = $1 order by g.criado_em`, [id])).rows;
     const retencoes = (await c.query(
       "select id, tipo, descricao, base::text, aliquota::text, valor::text from retencao where medicao_id = $1 order by criado_em", [id])).rows;
@@ -534,8 +554,10 @@ export async function obterMedicao(a: Ator, id: string): Promise<MedicaoCompleta
     const contratado = dec(l.contratado), anterior = dec(l.anterior), nesta = dec(l.nesta);
     const acumulado = anterior + nesta;
     const valorAcumulado = dec(l.valorAnterior) + dec(l.valorNesta);
+    const dele = r.glosas.filter((g) => g.itemServicoId === l.itemServicoId);
     return {
-      ...l, contratado: texto(contratado, 4), anterior: texto(anterior, 4), nesta: texto(nesta, 4), acumulado: texto(acumulado, 4), saldo: texto(contratado - acumulado, 4),
+      ...l, glosada: texto(dele.reduce((s, g) => s + dec(g.quantidade ?? "0"), ZERO), 4), valorGlosado: texto(dele.reduce((s, g) => s + dec(g.valor), ZERO)),
+      contratado: texto(contratado, 4), anterior: texto(anterior, 4), nesta: texto(nesta, 4), acumulado: texto(acumulado, 4), saldo: texto(contratado - acumulado, 4),
       valorAcumulado: texto(valorAcumulado), pctAcumulado: contratado > ZERO ? paraNumero(div(acumulado * 100n, contratado)) : 0,
       medivel: m.regime === "direta" || l.executor === "contratada",
       sugerido: sugestaoDoItem(l.fisicoPct, paraNumero(contratado), paraNumero(anterior)),

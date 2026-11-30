@@ -145,6 +145,7 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
                                     {l.sugerido != null && <small className="sugestao-medicao" title="Avanço físico do cronograma menos o já medido">Avanço físico: {quantidade(String(l.sugerido))}</small>}
                                   </>
                                 ) : <b>{tem ? quantidade(l.nesta) : "—"}</b>}
+                                {n(l.glosada) > 0 && <small className="sugestao-medicao">Glosado {quantidade(l.glosada)} · aceito {quantidade(String(n(l.nesta) - n(l.glosada)))}</small>}
                               </td>
                               <td className="dir num">{quantidade(l.acumulado)}<br /><span className="fraco">{percentual(l.pctAcumulado, 1)}</span></td>
                               <td className="dir num">{quantidade(l.saldo)}</td>
@@ -236,13 +237,30 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
             </section>
 
           <section className="cartao surgir">
+            <h2 className="cartao-titulo">Resumo da medição</h2>
+            <div className="rolagem-x" tabIndex={0}><table className="tabela tabela-compacta" style={{ marginTop: 10 }}>
+              <tbody>
+                {m.previstoPeriodo != null && <tr><td>Previsto no período</td><td className="dir num">{moeda(m.previstoPeriodo)}</td></tr>}
+                <tr><td>Medido</td><td className="dir num">{moeda(m.bruto)}</td></tr>
+                {reajustado && <tr><td>Reajuste</td><td className="dir num">{moeda(m.reajuste)}</td></tr>}
+                <tr><td>Glosado</td><td className="dir num">{moeda(m.glosa)}</td></tr>
+                <tr className="linha-total"><td>{aprovada ? "Aprovado" : "Aceito"}</td><td className="dir num">{moeda(m.valorNota)}</td></tr>
+                {!direta && <tr><td>Retido</td><td className="dir num">{moeda(m.retencao)}</td></tr>}
+                {!direta && <tr><td>Líquido</td><td className="dir num">{moeda(m.liquido)}</td></tr>}
+                {aprovada && !direta && <tr><td>Pago</td><td className="dir num">{moeda(m.pago)}</td></tr>}
+                {aprovada && !direta && <tr className="linha-total"><td>A pagar</td><td className="dir num">{moeda(m.aPagar)}</td></tr>}
+              </tbody>
+            </table></div>
+          </section>
+
+          <section className="cartao surgir">
             <h2 className="cartao-titulo">Glosas</h2>
             {m.glosas.length === 0 ? <p className="cartao-sub" style={{ marginTop: 8 }}>Nenhuma glosa.</p> : (
               <div className="rolagem-x" tabIndex={0}><table className="tabela tabela-compacta" style={{ marginTop: 10 }}>
                 <tbody>
                   {m.glosas.map((g) => (
                     <tr key={g.id}>
-                      <td>{g.motivo}{g.itemNumero && <span className="fraco"> · item {g.itemNumero}</span>}<br /><span className="fraco">{g.por}</span></td>
+                      <td>{g.motivo}{g.itemNumero && <span className="fraco"> · item {g.itemNumero}{g.quantidade ? `, ${quantidade(g.quantidade)} ${unidadeMedida(g.unidade ?? "")}` : ""}</span>}<br /><span className="fraco">{g.por}</span></td>
                       <td className="dir num forte">{moeda(g.valor)}</td>
                       {ajustar && <td className="dir"><FormAcao acao={acaoRemoverGlosa.bind(null, id, g.id)} mostrarOk={false} confirmar="Remover esta glosa?">
                         <BotaoEnviar className="botao botao-texto botao-pequeno" ariaLabel="Remover glosa"><Trash2 /></BotaoEnviar></FormAcao></td>}
@@ -254,14 +272,15 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
             )}
             {ajustar && (
               <FormAcao acao={acaoGlosa.bind(null, id)} className="grade-form" style={{ marginTop: 14 }} limpar>
-                <div className="campo c8"><label htmlFor="g-motivo">Motivo</label><input id="g-motivo" name="motivo" className="entrada-texto" required /></div>
-                <div className="campo c4"><label htmlFor="g-valor">Valor (R$)</label><input id="g-valor" name="valor" className="entrada-texto num" inputMode="decimal" required /></div>
-                <div className="campo c8"><label htmlFor="g-item">Item</label>
+                <div className="campo c12"><label htmlFor="g-motivo">Motivo</label><input id="g-motivo" name="motivo" className="entrada-texto" required /></div>
+                <div className="campo c12"><label htmlFor="g-item">Item</label>
                   <select id="g-item" name="itemServicoId" className="entrada-texto" defaultValue="">
                     <option value="">Medição inteira</option>
                     {medidos.map((l) => <option key={l.itemServicoId} value={l.itemServicoId}>{l.numero} · {resumir(l.descricao, 60)}</option>)}
                   </select>
                 </div>
+                <div className="campo c4"><label htmlFor="g-qtd">Quantidade</label><input id="g-qtd" name="quantidade" className="entrada-texto num" inputMode="decimal" /></div>
+                <div className="campo c4"><label htmlFor="g-valor">ou valor (R$)</label><input id="g-valor" name="valor" className="entrada-texto num" inputMode="decimal" /></div>
                 <div className="c4 rodape-form"><BotaoEnviar className="botao botao-neutro" enviando="…"><Plus /> Glosar</BotaoEnviar></div>
               </FormAcao>
             )}

@@ -73,7 +73,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
     linhas: [
       { valores: ["Valor medido a preços do contrato", n(m.bruto)] },
       ...(n(m.reajuste) !== 0 ? [{ valores: [`(+) Reajuste de ${String(m.reajustePctAplicado).replace(".", ",")}%`, n(m.reajuste)] } as Linha] : []),
-      ...m.glosas.map((g): Linha => ({ valores: [`(−) Glosa: ${g.motivo}${g.itemNumero ? ` (item ${g.itemNumero})` : ""}`, -Number(g.valor)] })),
+      ...m.glosas.map((g): Linha => ({ valores: [`(−) Glosa: ${g.motivo}${g.itemNumero ? ` (item ${g.itemNumero}${g.quantidade ? `, ${Number(g.quantidade).toLocaleString("pt-BR")} ${unidadeMedida(g.unidade ?? "")}` : ""})` : ""}`, -Number(g.valor)] })),
       { tipo: "grupo", valores: ["Valor da nota fiscal", n(m.valorNota)] },
       ...m.retencoes.map((r): Linha => ({ valores: [`(−) ${ROTULO_RETENCAO[r.tipo]}${r.descricao ? ` · ${r.descricao}` : ""}: ${r.aliquota.replace(".", ",")}% sobre R$ ${Number(r.base).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`, -Number(r.valor)] })),
       { tipo: "total", valores: [direta ? "Valor apropriado" : "Líquido a pagar", n(m.liquido)] },
