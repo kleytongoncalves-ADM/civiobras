@@ -11,7 +11,8 @@ export default async function LayoutOrcamento({ children, params }: { children: 
   const { orcamento: o } = await carregarOrcamento(id);
   return (
     <>
-      <div className="cabecalho nao-imprimir">
+      <div className="cabecalho orc-faixa nao-imprimir">
+        <span className="orc-faixa-foto" aria-hidden="true" />
         <div style={{ minWidth: 0 }}>
           <div className="sobretitulo">
             <Link href="/orcamentos">Orçamentos</Link><span>/</span>
@@ -32,7 +33,7 @@ export default async function LayoutOrcamento({ children, params }: { children: 
         </div>
       </div>
 
-      <AbasOrcamento id={id} servicos={o.etapas.reduce((n, e) => n + e.itens.length, 0)} />
+      <AbasOrcamento id={id} servicos={o.etapas.reduce((n, e) => n + e.itens.length, 0)} modo={o.modoMontagem} />
       {children}
     </>
   );

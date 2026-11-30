@@ -47,6 +47,8 @@ export async function acaoCriarOrcamento(_: Estado, f: FormData): Promise<Estado
       obraId: t(f, "obraId"), nome: t(f, "nome"), tabelaId: t(f, "tabelaId"),
       arredondamento: (t(f, "arredondamento") || null) as Regra | null, tipoObraBdi: t(f, "tipoObraBdi") as TipoObraBdi,
     });
+    const modo = t(f, "modo");
+    if (modo === "assunto" || modo === "livre") await configurarMontagem(a, id, { modo, tabelasExtras: [] });
   } catch (e) {
     return falha(e);
   }
