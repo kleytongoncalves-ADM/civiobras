@@ -5,7 +5,7 @@ import { ErroDeRegra } from "@/lib/db";
 import type { Regra } from "@/lib/decimal";
 import { moeda, nomeLegivel, resumir, unidadeMedida } from "@/lib/formato";
 import type { Ator } from "@/servicos/obras";
-import { lerMedidas, sugerirPacote, type LinhaSugerida, type Pacote } from "@/servicos/pacotes";
+import { ehMedidaDaObra, lerMedidas, sugerirPacote, valoresDaObra, type LinhaSugerida, type Pacote } from "@/servicos/pacotes";
 import { ROTULO_FONTE, type Fonte } from "@/servicos/precos";
 import { acaoIncluirPacote } from "../../acoes";
 
@@ -15,19 +15,22 @@ type Props = {
   etapas: { id: string; ordem: number; nome: string }[];
   valores: Record<string, string | undefined>;
   acaoGet: string;
+  medidasObra: Record<string, number>;
 };
 
 /**
  * "Montar pelo tamanho": o usuário informa as medidas e os serviços que andam juntos já vêm
  * marcados, com quantidade, memória de cálculo e a composição da base.
  */
-export async function PacoteAssunto({ ator, orcamentoId, pacote, assuntoId, assuntoNome, regra, bases, etapas, valores, acaoGet }: Props) {
+export async function PacoteAssunto({ ator, orcamentoId, pacote, assuntoId, assuntoNome, regra, bases, etapas, valores, acaoGet, medidasObra }: Props) {
+  const iniciais = valoresDaObra(pacote, medidasObra);
+  const valorDe = (chave: string) => valores[`m_${chave}`] ?? iniciais[chave].valor;
   const calcular = valores.calc === "1";
   let linhas: LinhaSugerida[] = [];
   let erro: string | null = null;
   if (calcular) {
     try {
-      linhas = await sugerirPacote(ator, pacote, lerMedidas(pacote, Object.fromEntries(pacote.parametros.map((p) => [p.chave, valores[`m_${p.chave}`]]))), bases, regra);
+      linhas = await sugerirPacote(ator, pacote, lerMedidas(pacote, Object.fromEntries(pacote.parametros.map((p) => [p.chave, valorDe(p.chave)]))), bases, regra);
     } catch (e) {
       if (e instanceof ErroDeRegra) erro = e.message; else throw e;
     }
@@ -37,14 +40,15 @@ export async function PacoteAssunto({ ator, orcamentoId, pacote, assuntoId, assu
 
   return (
     <section className="pacote">
-      <p className="cartao-sub">Informe as medidas. A lista abaixo mostra os serviços que costumam entrar juntos e a conta de cada quantidade. Confira, desmarque o que não for usar e só então inclua.</p>
+      <p className="cartao-sub">As medidas vêm das <Link href={`${acaoGet}?obra=1`} className="botao-texto">medidas da obra</Link> quando já foram informadas. A lista mostra os serviços que costumam entrar juntos e a conta de cada quantidade. Confira, desmarque o que não for usar e só então inclua.</p>
       <form action={acaoGet} className="pacote-medidas">
         <input type="hidden" name="assunto" value={assuntoId} />
         <input type="hidden" name="calc" value="1" />
         {pacote.parametros.map((p) => (
           <div key={p.chave} className="campo">
-            <label htmlFor={`m_${p.chave}`}>{p.rotulo}{p.unidade && <small> ({p.unidade})</small>}</label>
-            <input id={`m_${p.chave}`} name={`m_${p.chave}`} className="entrada-texto num" inputMode="decimal" defaultValue={valores[`m_${p.chave}`] ?? p.padrao} />
+            <label htmlFor={`m_${p.chave}`}>{p.rotulo}{p.unidade && <small> ({p.unidade})</small>}{iniciais[p.chave].daObra && <em className="etiqueta et-azul medida-da-obra" title={iniciais[p.chave].conta ?? "Informada nas medidas da obra"}>da obra</em>}</label>
+            <input id={`m_${p.chave}`} name={`m_${p.chave}`} className="entrada-texto num" inputMode="decimal" defaultValue={valorDe(p.chave)} />
+            {iniciais[p.chave].conta && !valores[`m_${p.chave}`] && <small className="ajuda">{iniciais[p.chave].conta}</small>}
           </div>
         ))}
         <button className="botao botao-neutro"><Calculator /> {calcular ? "Recalcular" : "Calcular serviços"}</button>
@@ -56,6 +60,7 @@ export async function PacoteAssunto({ ator, orcamentoId, pacote, assuntoId, assu
         <FormAcao acao={acaoIncluirPacote.bind(null, orcamentoId)} className="pacote-lista">
           <input type="hidden" name="linhas" value={linhas.length} />
           <input type="hidden" name="assuntoId" value={assuntoId} />
+          {pacote.parametros.filter((p) => p.medida && ehMedidaDaObra(p.medida)).map((p) => <input key={p.chave} type="hidden" name={`obra_${p.medida}`} value={valorDe(p.chave)} />)}
           <table className="tabela tabela-compacta">
             <thead><tr><th aria-label="Incluir" /><th>Serviço e composição da base</th><th className="dir">Quantidade</th><th className="dir">Custo unit.</th><th className="dir">Subtotal</th></tr></thead>
             <tbody>

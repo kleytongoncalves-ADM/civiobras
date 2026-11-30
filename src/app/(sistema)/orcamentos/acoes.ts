@@ -10,8 +10,10 @@ import {
   adicionarComposicao, adicionarCotacao, adicionarEtapa, adicionarInsumo, adicionarItemCotado, aprovarOrcamento,
   cancelarOrcamento, criarOrcamento, editarItem, novaVersao, removerCotacao, removerEtapa, removerItem, renomearEtapa, salvarMedidas,
   salvarCronograma, salvarDadosGerais, trocarBase, type CriterioCotacao,
-  configurarMontagem, etapaPeloNome, moverEtapa, moverItem, alterarQuantidade,
+  configurarMontagem, etapaPeloNome, moverEtapa, moverItem, alterarQuantidade, salvarMedidasDaObra,
 } from "@/servicos/orcamentos";
+import { ehMedidaDaObra } from "@/servicos/pacotes";
+import { lerNumeroBr, texto } from "@/lib/decimal";
 import { SemPermissao } from "@/servicos/permissoes";
 import type { TipoInsumo } from "@/servicos/precos";
 import type { Regra } from "@/lib/decimal";
@@ -224,6 +226,28 @@ export async function acaoIncluirDoAssistente(id: string, _: Estado, f: FormData
   }, "Incluído no orçamento.");
 }
 
+/** Lê campos `<prefixo><chave>` como medidas (vírgula decimal); vazio = retirar a medida. */
+function lerMedidasDoForm(f: FormData, prefixo: string): Record<string, number | null> {
+  const m: Record<string, number | null> = {};
+  for (const [k, v] of f.entries()) {
+    if (!k.startsWith(prefixo)) continue;
+    const chave = k.slice(prefixo.length);
+    if (!ehMedidaDaObra(chave)) continue;
+    const bruto = String(v).trim();
+    if (!bruto) { m[chave] = null; continue; }
+    const d = lerNumeroBr(bruto);
+    if (d == null) throw new ErroDeRegra("Use apenas números nas medidas.");
+    m[chave] = Number(texto(d, 6));
+  }
+  return m;
+}
+
+/** Medidas da obra: informadas uma vez e usadas em todos os assuntos. */
+export async function acaoMedidasDaObra(id: string, _: Estado, f: FormData): Promise<Estado> {
+  const a = await ator();
+  return executar(id, () => salvarMedidasDaObra(a, id, lerMedidasDoForm(f, "obra_")), "Medidas da obra salvas.");
+}
+
 /** Inclui de uma vez os serviços pré-selecionados pelo tamanho (pacote do assunto). */
 export async function acaoIncluirPacote(id: string, _: Estado, f: FormData): Promise<Estado> {
   const a = await ator();
@@ -242,6 +266,9 @@ export async function acaoIncluirPacote(id: string, _: Estado, f: FormData): Pro
       incluidos++;
     }
     if (!incluidos) throw new ErroDeRegra("Marque ao menos um serviço com composição escolhida.");
+    // As medidas usadas viram medidas da obra: os próximos assuntos já começam com elas.
+    const usadas = lerMedidasDoForm(f, "obra_");
+    if (Object.keys(usadas).length) await salvarMedidasDaObra(a, id, usadas);
   });
   if (r.erro) return r;
   return { ok: incluidos === 1 ? "1 serviço incluído." : `${incluidos} serviços incluídos.` };

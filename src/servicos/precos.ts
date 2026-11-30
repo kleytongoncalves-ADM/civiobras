@@ -13,6 +13,11 @@ export type TipoInsumo = "material" | "mao_de_obra" | "equipamento" | "servico" 
 export const ROTULO_FONTE: Record<Fonte, string> = {
   sinapi: "SINAPI", sicro: "SICRO", sco: "SCO-Rio", propria: "Própria", cotacao: "Cotação", demonstracao: "Demonstração",
 };
+/** Fonte de um item no formato curto usado em todas as telas: "SINAPI 103328", "Cotação". */
+export const rotuloFonteItem = (fonte: string, codigo?: string | null) => {
+  const nome = ROTULO_FONTE[fonte as Fonte] ?? fonte;
+  return codigo && fonte !== "cotacao" ? `${nome} ${codigo}` : nome;
+};
 export const ROTULO_REGIME: Record<Regime, string> = { desonerado: "Desonerado", nao_desonerado: "Não desonerado" };
 export const ROTULO_TIPO_INSUMO: Record<TipoInsumo, string> = {
   material: "Material", mao_de_obra: "Mão de obra", equipamento: "Equipamento", servico: "Serviço", taxa: "Taxa",

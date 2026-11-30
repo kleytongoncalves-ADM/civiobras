@@ -1055,3 +1055,29 @@ tr.linha-3d > td:first-child, tr[id^="item-"]:target > td:first-child { box-shad
 .chip-bloqueado { display: inline-flex; align-items: center; gap: 4px; opacity: .55; cursor: not-allowed; }
 .chip-bloqueado svg { width: 12px; height: 12px; }
 @media (max-width: 480px) { .secao-bloqueada { padding: 10px; gap: 8px; } }
+.medidas-grupos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 14px; }
+.medidas-grupo { border: 1px solid var(--linha); border-radius: 14px; padding: 12px 14px 14px; margin: 0; display: grid; gap: 10px; }
+.medidas-grupo legend { padding: 0 6px; font-weight: 750; font-size: 14px; color: var(--texto); }
+.medidas-derivadas { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 10px; }
+.medidas-derivadas li { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 10px 12px; border-radius: 12px; background: var(--chip); }
+.medidas-derivadas small { grid-column: 1 / -1; color: var(--texto-suave); font-size: 12px; }
+.medida-da-obra { margin-left: 6px; font-style: normal; font-size: 10.5px; }
+.servicos-quadro > .passo-cabecalho { flex-wrap: wrap; }
+.servicos-quadro > .passo-cabecalho > div:nth-child(2) { flex: 1 1 340px !important; }
+/* Ciclo da obra na ficha: cada parte com situação, origem e próximo passo. */
+.ciclo-obra { margin-bottom: 18px; }
+.ciclo-cabecalho { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+.ciclo-partes { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+.ciclo-partes li { display: flex; gap: 10px; padding: 12px; border-radius: 14px; border: 1px solid var(--linha); background: var(--cartao); min-width: 0; }
+.ciclo-icone svg { width: 20px; height: 20px; }
+.ciclo-texto { display: grid; gap: 2px; min-width: 0; font-size: 13px; }
+.ciclo-texto b { font-size: 14px; }
+.ciclo-texto > span { color: var(--texto-suave); line-height: 1.35; }
+.ciclo-texto .botao-texto { justify-self: start; margin-top: 4px; font-size: 13px; }
+.ciclo-estado { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--texto-suave); }
+.ciclo-feito .ciclo-icone, .ciclo-feito .ciclo-estado { color: var(--destaque); }
+.ciclo-andamento, .ciclo-livre { border-color: var(--laranja) !important; }
+.ciclo-andamento .ciclo-icone, .ciclo-andamento .ciclo-estado, .ciclo-livre .ciclo-icone, .ciclo-livre .ciclo-estado { color: var(--laranja-escuro); }
+.ciclo-bloqueado { border-style: dashed !important; opacity: .8; }
+@media (max-width: 1100px) { .ciclo-partes { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 520px) { .ciclo-partes { grid-template-columns: 1fr; } }

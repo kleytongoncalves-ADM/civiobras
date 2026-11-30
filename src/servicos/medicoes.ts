@@ -446,7 +446,7 @@ export async function registrarPagamento(a: Ator, id: string, d: { data: string;
 // Leitura
 // ---------------------------------------------------------------------------
 export type LinhaMedida = {
-  itemServicoId: string; etapa: string; numero: string; codigo: string | null; descricao: string; unidade: string; executor: string;
+  itemServicoId: string; etapa: string; numero: string; fonte: string; codigo: string | null; descricao: string; unidade: string; executor: string;
   contratado: string; precoUnitario: string; totalContratado: string;
   anterior: string; nesta: string; acumulado: string; saldo: string; valorNesta: string; valorAcumulado: string; pctAcumulado: number;
   memoria: string | null; medivel: boolean;
@@ -471,7 +471,7 @@ export async function obterMedicao(a: Ator, id: string): Promise<MedicaoCompleta
   const r = await comContexto(ctx(a), async (c) => {
     const m = await cabecalho(c, a, id);
     const linhas = (await c.query(
-      `select i.id as "itemServicoId", i.etapa, i.numero, i.codigo, i.descricao, i.unidade, i.executor, quantidade_vigente(i.id)::text as contratado,
+      `select i.id as "itemServicoId", i.etapa, i.numero, i.fonte::text as fonte, i.codigo, i.descricao, i.unidade, i.executor, quantidade_vigente(i.id)::text as contratado,
               i.quantidade::text as "contratadoInicial", i.aditivo_id is not null as "incluidoPorAditivo",
               i.preco_unitario::text as "precoUnitario", total_vigente(i.id)::text as "totalContratado",
               coalesce((select sum(x.quantidade) from item_medido x join medicao y on y.id = x.medicao_id

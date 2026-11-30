@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import { Info } from "lucide-react";
 import { dataCurta, numero } from "@/lib/formato";
-import { listarVinculos } from "@/servicos/obras";
+import { cicloDaObra, listarVinculos } from "@/servicos/obras";
 import { pode } from "@/servicos/permissoes";
 import { proximasSituacoes, ROTULO_PAPEL, ROTULO_PERFIL, ROTULO_SITUACAO } from "@/servicos/rotulos";
 import { listarUsuarios } from "@/servicos/usuarios";
 import { CabecalhoObra } from "./CabecalhoObra";
+import { CicloObra } from "./CicloObra";
 import { carregarObra } from "./carregar";
 import { BotaoEncerrarVinculo, FormVinculo, PainelSituacao } from "./Paineis";
 
@@ -15,9 +16,10 @@ export default async function FichaObra({ params }: { params: Promise<{ id: stri
   const { id } = await params;
   const { ator, obra } = await carregarObra(id);
   const podeVincular = pode(ator, "obra.vincular");
-  const [vinculos, usuarios] = await Promise.all([
+  const [vinculos, usuarios, ciclo] = await Promise.all([
     listarVinculos(ator, id),
     podeVincular ? listarUsuarios(ator, { somenteAtivos: true }) : Promise.resolve([]),
+    cicloDaObra(ator, id),
   ]);
   const proximas = proximasSituacoes(obra.situacao, obra.formaExecucao);
   const podeMudar = pode(ator, "obra.mudar_situacao");
@@ -33,6 +35,7 @@ export default async function FichaObra({ params }: { params: Promise<{ id: stri
   return (
     <>
       <CabecalhoObra obra={obra} aba="resumo" podeEditar={pode(ator, "obra.editar")} />
+      <CicloObra obraId={id} c={ciclo} />
       <div className="grade duas-colunas" style={{ gridTemplateColumns: "minmax(0, 1.6fr) minmax(0, 1fr)", alignItems: "start" }}>
         <div className="grade">
           <section className="cartao surgir" style={{ "--i": 0 } as React.CSSProperties}>

@@ -263,6 +263,32 @@ export async function configurarMontagem(a: Ator, orcamentoId: string, d: { modo
   });
 }
 
+/** Medidas da obra guardadas no orçamento (chave -> número). */
+export async function medidasDaObra(a: Ator, orcamentoId: string): Promise<Record<string, number>> {
+  return comContexto(ctx(a), async (c) => {
+    const r = await c.query("select medidas from orcamento where id = $1", [orcamentoId]);
+    if (!r.rowCount) throw new ErroDeRegra("Orçamento não encontrado.");
+    const m = (r.rows[0].medidas ?? {}) as Record<string, unknown>;
+    return Object.fromEntries(Object.entries(m).filter(([, v]) => typeof v === "number" && Number.isFinite(v))) as Record<string, number>;
+  });
+}
+
+/** Grava as medidas da obra (só números válidos, não negativos). Medida vazia é retirada. */
+export async function salvarMedidasDaObra(a: Ator, orcamentoId: string, medidas: Record<string, number | null>) {
+  await comContexto(ctx(a), async (c) => {
+    await emRascunho(c, a, orcamentoId);
+    const atual = ((await c.query("select medidas from orcamento where id = $1", [orcamentoId])).rows[0]?.medidas ?? {}) as Record<string, number>;
+    const nova: Record<string, number> = { ...atual };
+    for (const [k, v] of Object.entries(medidas)) {
+      if (!/^[a-zA-Z]{1,40}$/.test(k)) continue;
+      if (v == null) delete nova[k];
+      else if (Number.isFinite(v) && v >= 0) nova[k] = Math.round(v * 10000) / 10000;
+      else throw new ErroDeRegra("Use apenas números positivos nas medidas.");
+    }
+    await c.query("update orcamento set medidas = $2 where id = $1", [orcamentoId, JSON.stringify(nova)]);
+  });
+}
+
 /** Etapa com o nome dado; cria no fim quando não existe (usado ao lançar pelo assunto). */
 export async function etapaPeloNome(a: Ator, orcamentoId: string, nome: string): Promise<string> {
   const n = nome.trim();
@@ -934,10 +960,10 @@ export async function novaVersao(a: Ator, id: string): Promise<string> {
     const novo = (await c.query(
       `insert into orcamento (orgao_id, obra_id, numero, versao, versao_anterior_id, nome, tabela_id, fonte, uf, mes, regime, arredondamento,
                               tipo_obra_bdi, bdi_obra, bdi_fornecimento, encargos_horista, encargos_mensalista, responsavel_tecnico,
-                              registro_profissional, art, periodos, unidade_periodo, inicio, tabelas_extras, modo_montagem)
+                              registro_profissional, art, periodos, unidade_periodo, inicio, tabelas_extras, modo_montagem, medidas)
        select orgao_id, obra_id, numero, $2, id, nome, tabela_id, fonte, uf, mes, regime, arredondamento, tipo_obra_bdi, bdi_obra, bdi_fornecimento,
               encargos_horista, encargos_mensalista, responsavel_tecnico, registro_profissional, art, periodos, unidade_periodo, inicio,
-              tabelas_extras, modo_montagem
+              tabelas_extras, modo_montagem, medidas
          from orcamento where id = $1 returning id`, [id, versao])).rows[0].id as string;
     const etapas = (await c.query("select id, ordem, nome from orcamento_etapa where orcamento_id = $1", [id])).rows;
     for (const e of etapas) {

@@ -1,15 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, Calculator, ChevronRight, CircleCheck, LayoutGrid, Package, Plus, Search, SearchCode, Zap } from "lucide-react";
+import { ArrowRight, Calculator, Ruler, ChevronRight, CircleCheck, LayoutGrid, Package, Plus, Search, SearchCode, Zap } from "lucide-react";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
 import { FotoOuIcone } from "@/componentes/IconeAssunto";
 import { fotoDoAssunto, fotoDoServico, fotoTela } from "@/lib/fotos-obra";
 import { mesAno, moeda, nomeLegivel, resumir, unidadeMedida } from "@/lib/formato";
 import { buscarMateriais, buscarServicos, fichaDoServico, gruposDoAssunto, listarAssuntos, type ServicoComCusto } from "@/servicos/assistente";
-import { basesDisponiveis } from "@/servicos/orcamentos";
-import { pacoteDoAssunto } from "@/servicos/pacotes";
+import { basesDisponiveis, medidasDaObra } from "@/servicos/orcamentos";
+import { MEDIDAS_OBRA, medidasDerivadas, pacoteDoAssunto } from "@/servicos/pacotes";
 import { ROTULO_FONTE, ROTULO_REGIME, ROTULO_TIPO_INSUMO, type TipoInsumo } from "@/servicos/precos";
-import { acaoIncluirDoAssistente, acaoMontagem } from "../../acoes";
+import { acaoIncluirDoAssistente, acaoMedidasDaObra, acaoMontagem } from "../../acoes";
 import { carregarOrcamento } from "../carregar";
 import { NavPassos, ResumoOrcamento } from "../ResumoOrcamento";
 import { FichaServico } from "./FichaServico";
@@ -17,7 +17,7 @@ import { PacoteAssunto } from "./PacoteAssunto";
 
 export const metadata: Metadata = { title: "Montar orçamento" };
 
-type Busca = { calc?: string; escolher?: string; assunto?: string; grupo?: string; busca?: string; servico?: string; tabela?: string; ver?: string; tipo?: string; medidas?: string };
+type Busca = { calc?: string; escolher?: string; obra?: string; assunto?: string; grupo?: string; busca?: string; servico?: string; tabela?: string; ver?: string; tipo?: string; medidas?: string };
 
 export default async function Montar({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Busca> }) {
   const { id } = await params;
@@ -32,6 +32,54 @@ export default async function Montar({ params, searchParams }: { params: Promise
   const bases = await basesDisponiveis(ator, id);
   const escolhidas = bases.filter((b) => b.escolhida);
   const tabelaIds = escolhidas.map((b) => b.tabelaId);
+  const medidasObra = await medidasDaObra(ator, id);
+  const qtdMedidas = Object.keys(medidasObra).length;
+
+  // Medidas da obra: informadas uma vez, usadas por todos os assuntos.
+  if (q.obra) {
+    const derivadas = medidasDerivadas(medidasObra);
+    const fmt = (v: number) => (Math.round(v * 100) / 100).toLocaleString("pt-BR", { maximumFractionDigits: 2 });
+    return (
+      <div className="assistente">
+        <FormAcao acao={acaoMedidasDaObra.bind(null, id)} className="assistente-principal">
+          <section className="cartao">
+            <div className="passo-cabecalho">
+              <span className="passo-icone"><Ruler /></span>
+              <div><h2 className="cartao-titulo">Medidas da obra</h2><p className="cartao-sub">Informe uma vez, tirando do projeto. Cada assunto usa estas medidas para calcular as quantidades dos serviços que andam juntos, e a conta fica guardada em cada item. Deixe em branco o que não se aplica.</p></div>
+            </div>
+            <div className="medidas-grupos">
+              {MEDIDAS_OBRA.map((g) => (
+                <fieldset key={g.grupo} className="medidas-grupo">
+                  <legend>{g.grupo}</legend>
+                  {g.medidas.map((x) => (
+                    <div key={x.chave} className="campo">
+                      <label htmlFor={`obra_${x.chave}`}>{x.rotulo}{x.unidade && <small> ({x.unidade})</small>}</label>
+                      <input id={`obra_${x.chave}`} name={`obra_${x.chave}`} className="entrada-texto num" inputMode="decimal" defaultValue={medidasObra[x.chave] != null ? fmt(medidasObra[x.chave]) : ""} />
+                    </div>
+                  ))}
+                </fieldset>
+              ))}
+            </div>
+          </section>
+          {Object.keys(derivadas).length > 0 && (
+            <section className="cartao">
+              <h2 className="cartao-titulo">Calculado a partir das medidas</h2>
+              <ul className="medidas-derivadas">
+                {derivadas.areaParede && <li><b>Área de parede (uma face)</b><span className="num">{fmt(derivadas.areaParede.valor)} m²</span><small>{derivadas.areaParede.conta} · usada em alvenaria e revestimento</small></li>}
+                {derivadas.paredesPintar && <li><b>Paredes a pintar</b><span className="num">{fmt(derivadas.paredesPintar.valor)} m²</span><small>{derivadas.paredesPintar.conta} · usada em pintura</small></li>}
+                {derivadas.areaTeto && <li><b>Área de teto</b><span className="num">{fmt(derivadas.areaTeto.valor)} m²</span><small>{derivadas.areaTeto.conta} · usada em pintura do teto</small></li>}
+              </ul>
+            </section>
+          )}
+          <div className="nav-passos">
+            <Link href={base} className="botao botao-neutro">Voltar aos serviços</Link>
+            <BotaoEnviar enviando="Salvando…">Salvar medidas</BotaoEnviar>
+          </div>
+        </FormAcao>
+        <ResumoOrcamento o={o} />
+      </div>
+    );
+  }
 
   // Forma de montar e bases de preços (aberto só quando a pessoa quer mudar).
   if (q.escolher) {
@@ -142,6 +190,7 @@ export default async function Montar({ params, searchParams }: { params: Promise
               <button type="submit" name="modo" value="assunto" aria-pressed={porAssunto} title="Escolher pela parte da obra">Por assunto</button>
               <button type="submit" name="modo" value="livre" aria-pressed={!porAssunto} title="Procurar qualquer serviço pelo nome ou código">Busca livre</button>
             </FormAcao>
+            <Link href={`${base}?obra=1`} className="botao botao-texto botao-pequeno"><Ruler /> Medidas da obra{qtdMedidas > 0 && <small className="num"> ({qtdMedidas})</small>}</Link>
             <Link href={`${base}?escolher=1`} className="botao botao-texto botao-pequeno">Bases de preços</Link>
           </div>
 
@@ -195,7 +244,7 @@ export default async function Montar({ params, searchParams }: { params: Promise
                     <details className="pacote-caixa" open={q.calc === "1" || q.medidas === "1"}>
                       <summary><Calculator /> Calcular pelas medidas <small>{pacote.resumo}</small></summary>
                       <PacoteAssunto ator={ator} orcamentoId={id} pacote={pacote} assuntoId={assunto.id} assuntoNome={assunto.nome} regra={o.arredondamento}
-                        bases={escolhidas} etapas={o.etapas} valores={q as Record<string, string | undefined>} acaoGet={base} />
+                        bases={escolhidas} etapas={o.etapas} valores={q as Record<string, string | undefined>} acaoGet={base} medidasObra={medidasObra} />
                     </details>
                   )}
                   {assunto.id === "alvenaria" && (
