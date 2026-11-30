@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/componentes/Ligacao";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
 import { formatarCnpj } from "@/servicos/contratos";
 import { contatosDeFornecedores } from "@/servicos/comunicacao";

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/componentes/Ligacao";
 import { notFound } from "next/navigation";
 import { ChevronLeft, ChevronRight, Copy, FileText, PenLine, Plus, ShieldCheck, Stamp, Trash2, Users } from "lucide-react";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";

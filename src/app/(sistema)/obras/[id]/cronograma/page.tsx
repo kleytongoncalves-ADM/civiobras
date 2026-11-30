@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/componentes/Ligacao";
 import { CircleAlert, CopyPlus, FileSignature, FileSpreadsheet, Lock, Plus, Save, Trash2, TriangleAlert } from "lucide-react";
 import { CurvaSComparada } from "@/componentes/CurvaSComparada";
 import { EtiquetaCronograma } from "@/componentes/Etiquetas";

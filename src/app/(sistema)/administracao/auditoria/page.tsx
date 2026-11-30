@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/componentes/Ligacao";
 import { SemAcesso } from "@/componentes/SemAcesso";
 import { dataCurta, dataHora } from "@/lib/formato";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";

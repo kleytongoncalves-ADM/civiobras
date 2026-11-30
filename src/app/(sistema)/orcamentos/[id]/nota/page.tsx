@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/componentes/Ligacao";
 import { CircleAlert, CopyPlus, FileSpreadsheet, Stamp, XCircle } from "lucide-react";
 import { BotaoImprimir } from "@/componentes/BotaoImprimir";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";

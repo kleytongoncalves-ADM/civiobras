@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/componentes/Ligacao";
 import { ClipboardPen, Mail, RefreshCw, Send, X } from "lucide-react";
 import { dataHoraCurta, EtiquetaConvite } from "@/componentes/cotacao/Pecas";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/componentes/Ligacao";
 import { FileSpreadsheet, FileText, Filter } from "lucide-react";
 import { ColunasMensais, COR } from "@/componentes/relatorio/Graficos";
 import { EtiquetaSituacao } from "@/componentes/Situacao";

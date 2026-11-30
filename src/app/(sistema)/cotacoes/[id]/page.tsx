@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/componentes/Ligacao";
 import { ArrowRight, EyeOff } from "lucide-react";
 import { dataHoraCurta, difPct } from "@/componentes/cotacao/Pecas";
 import { moeda, percentual, quantidade, valor } from "@/lib/formato";

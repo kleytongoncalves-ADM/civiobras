@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/componentes/Ligacao";
 import { usePathname } from "next/navigation";
 import { Check, Lock } from "lucide-react";
 

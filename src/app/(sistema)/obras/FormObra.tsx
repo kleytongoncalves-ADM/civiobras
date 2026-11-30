@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/componentes/Ligacao";
 import { useActionState } from "react";
 import { Save } from "lucide-react";
 import { Avisos } from "@/componentes/Avisos";

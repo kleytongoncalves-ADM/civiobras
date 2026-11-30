@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/componentes/Ligacao";
 import { CircleAlert, ExternalLink, Plus, X } from "lucide-react";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
 import { FotoOuIcone } from "@/componentes/IconeAssunto";

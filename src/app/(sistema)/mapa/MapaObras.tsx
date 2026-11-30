@@ -3,7 +3,7 @@
 import "leaflet/dist/leaflet.css";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
+import Link from "@/componentes/Ligacao";
 import { Copy, Crosshair, ExternalLink, LocateFixed, MapPin, Navigation, ScanEye, X } from "lucide-react";
 import type { Circle, LayerGroup, Map as MapaLeaflet, Marker, TileLayer } from "leaflet";
 import { EtiquetaSituacao } from "@/componentes/Situacao";

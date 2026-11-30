@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/componentes/Ligacao";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { BotaoImprimir } from "@/componentes/BotaoImprimir";
@@ -33,7 +33,7 @@ export default async function TermoApostilamento({ params }: { params: Promise<{
   return (
     <div className="grade">
       <div className="barra-acoes nao-imprimir">
-        <Link href={`/contratos/${k.id}#aditivos`} className="botao botao-neutro"><ArrowLeft /> Voltar ao contrato</Link>
+        <Link href={`/contratos/${k.id}#aditivos`} className="botao botao-neutro" data-voltar><ArrowLeft /> Voltar ao contrato</Link>
         <BotaoImprimir />
       </div>
 

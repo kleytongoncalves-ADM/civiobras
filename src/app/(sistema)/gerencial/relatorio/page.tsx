@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/componentes/Ligacao";
 import { notFound } from "next/navigation";
 import { ArrowLeft, FileSpreadsheet } from "lucide-react";
 import { BotaoImprimir } from "@/componentes/BotaoImprimir";
@@ -44,7 +44,7 @@ export default async function RelatorioGerencial({ searchParams }: { searchParam
   return (
     <div className="grade">
       <div className="barra-acoes nao-imprimir">
-        <Link href={`/gerencial${qs ? `?${qs}` : ""}`} className="botao botao-neutro"><ArrowLeft /> Voltar</Link>
+        <Link href={`/gerencial${qs ? `?${qs}` : ""}`} className="botao botao-neutro" data-voltar><ArrowLeft /> Voltar</Link>
         <a href={`/gerencial/excel${qs ? `?${qs}` : ""}`} className="botao botao-neutro"><FileSpreadsheet /> Excel</a>
         <BotaoImprimir />
       </div>

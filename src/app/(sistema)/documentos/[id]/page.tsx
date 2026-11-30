@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/componentes/Ligacao";
 import { notFound } from "next/navigation";
 import { Download, Eye, FileCheck2, Replace, Save, Upload } from "lucide-react";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";

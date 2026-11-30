@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/componentes/Ligacao";
 import { usePathname } from "next/navigation";
 
 const ABAS: [string, string][] = [["", "Resumo"], ["/fornecedores", "Fornecedores"], ["/comparativo", "Comparativo"], ["/apuracao", "Apuração"], ["/relatorio", "Relatório"], ["/historico", "Histórico"]];

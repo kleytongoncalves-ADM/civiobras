@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/componentes/Ligacao";
 import { ArrowRight, Building2, Calculator, FileSignature, Search, Send, Truck } from "lucide-react";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
 import { buscaGeral, type Achado } from "@/servicos/busca-geral";
 import { pode } from "@/servicos/permissoes";
+import Form from "next/form";
 
 export const metadata: Metadata = { title: "Busca" };
 
@@ -30,7 +31,7 @@ export default async function Busca({ searchParams }: { searchParams: Promise<{ 
           <p className="subtitulo">Procura em obras, orçamentos, contratos, cotações e empresas. Acentos e maiúsculas não importam; CNPJ pode ir com ou sem pontuação.</p>
         </div>
       </div>
-      <form className="cartao obras-busca" role="search" action="/busca">
+      <Form className="cartao obras-busca" role="search" action="/busca" scroll={false}>
         <div className="campo obras-busca-termo">
           <label htmlFor="b-q">Termo</label>
           <div className="entrada-icone"><Search aria-hidden="true" />
@@ -38,7 +39,7 @@ export default async function Busca({ searchParams }: { searchParams: Promise<{ 
           </div>
         </div>
         <div className="filtros-acoes"><button className="botao botao-primario"><Search /> Buscar</button></div>
-      </form>
+      </Form>
 
       {termo.length < 2 ? (
         <div className="cartao vazio"><b>Digite pelo menos 2 letras</b><span>Dica: o código da obra, o número do contrato ou o nome da empresa costumam achar mais rápido.</span></div>

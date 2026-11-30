@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/componentes/Ligacao";
+import Form from "next/form";
 import { Plus, Search } from "lucide-react";
 import { dataHora, mesAno, moeda, unidadeMedida } from "@/lib/formato";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
@@ -52,7 +53,7 @@ export default async function Precos({ searchParams }: { searchParams: Promise<B
       </nav>
 
       {(ver === "composicoes" || ver === "insumos") && tabela && (
-        <form className="form-linha" action="/precos" style={{ marginBottom: 16 }}>
+        <Form className="form-linha" action="/precos" scroll={false} style={{ marginBottom: 16 }}>
           <input type="hidden" name="ver" value={ver} />
           <select name="tabela" className="entrada-texto" defaultValue={tabela.id} aria-label="Base" style={{ width: 300 }}>
             {liberadas.map((t) => <option key={t.id} value={t.id}>{rotuloTabela(t)}</option>)}
@@ -68,7 +69,7 @@ export default async function Precos({ searchParams }: { searchParams: Promise<B
             </select>
           )}
           <button className="botao botao-neutro">Buscar</button>
-        </form>
+        </Form>
       )}
 
       {(ver === "composicoes" || ver === "insumos") && !tabela && (

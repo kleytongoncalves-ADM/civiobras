@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/componentes/Ligacao";
 import { ArrowLeft, Plus, Save, Search } from "lucide-react";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
 import { numero, unidadeMedida } from "@/lib/formato";
@@ -7,6 +7,7 @@ import { comoAtor, exigirUsuario } from "@/lib/sessao";
 import { pode } from "@/servicos/permissoes";
 import { listarMateriais } from "@/servicos/suprimentos";
 import { acaoSalvarMaterial } from "../acoes";
+import Form from "next/form";
 
 export const metadata: Metadata = { title: "Materiais" };
 
@@ -23,10 +24,10 @@ export default async function Materiais({ searchParams }: { searchParams: Promis
         <Link href="/suprimentos" className="botao botao-neutro"><ArrowLeft /> Suprimentos</Link>
       </div>
       <div className="grade">
-        <form className="form-linha" action="/suprimentos/materiais">
+        <Form className="form-linha" action="/suprimentos/materiais" scroll={false}>
           <input name="busca" defaultValue={busca ?? ""} className="entrada-texto" placeholder="Descrição ou código" aria-label="Buscar material" style={{ flex: 1, minWidth: 200 }} />
           <button className="botao botao-neutro"><Search /> Buscar</button>
-        </form>
+        </Form>
         {editar && (
           <details className="detalhe-acao">
             <summary>Novo material</summary>

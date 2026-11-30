@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/componentes/Ligacao";
 import { dataHoraCurta, EtiquetaCotacao, tempoRestante } from "@/componentes/cotacao/Pecas";
 import { moeda, percentual } from "@/lib/formato";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
 import { painelCotacoes, ROTULO_SITUACAO_COTACAO, type SituacaoSolicitacao } from "@/servicos/cotacoes";
 import { pode } from "@/servicos/permissoes";
 import "@/estilos/cotacoes.css";
+import Form from "next/form";
 
 export const metadata: Metadata = { title: "Cotações" };
 
@@ -53,14 +54,14 @@ export default async function Cotacoes({ searchParams }: { searchParams: Promise
               ))}
             </div>
             {p.obras.length > 1 && (
-              <form action="/cotacoes" style={{ marginLeft: "auto", display: "flex", gap: 8 }}>
+              <Form action="/cotacoes" scroll={false} style={{ marginLeft: "auto", display: "flex", gap: 8 }}>
                 {situacao && <input type="hidden" name="situacao" value={situacao} />}
                 <select name="obra" defaultValue={obra ?? ""} className="entrada-texto" style={{ height: 36, minWidth: 200 }} aria-label="Obra">
                   <option value="">Todas as obras</option>
                   {p.obras.map((o) => <option key={o.id} value={o.id}>{o.codigo} · {o.nome}</option>)}
                 </select>
                 <button className="botao botao-neutro botao-pequeno" style={{ height: 36 }}>Filtrar</button>
-              </form>
+              </Form>
             )}
           </div>
 

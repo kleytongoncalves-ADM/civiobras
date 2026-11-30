@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/componentes/Ligacao";
 import { CalendarClock, Lock, RotateCcw, Trash2, XCircle } from "lucide-react";
 import { dataHoraCurta, EtiquetaCotacao, Passos, prazoDaqui, tempoRestante } from "@/componentes/cotacao/Pecas";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";

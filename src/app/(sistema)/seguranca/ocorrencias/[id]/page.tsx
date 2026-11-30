@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/componentes/Ligacao";
 import { notFound } from "next/navigation";
 import { ArrowLeft, CheckCheck } from "lucide-react";
 import { BotaoImprimir } from "@/componentes/BotaoImprimir";
@@ -30,7 +30,7 @@ export default async function PaginaOcorrencia({ params }: { params: Promise<{ i
   return (
     <div className="grade">
       <div className="barra-acoes nao-imprimir">
-        <Link href={`/obras/${o.obraId}/seguranca`} className="botao botao-neutro"><ArrowLeft /> Voltar à obra</Link>
+        <Link href={`/obras/${o.obraId}/seguranca`} className="botao botao-neutro" data-voltar><ArrowLeft /> Voltar à obra</Link>
         {o.diarioId && <Link href={`/diario/${o.diarioId}`} className="botao botao-neutro">Diário do dia</Link>}
         <BotaoImprimir />
       </div>
