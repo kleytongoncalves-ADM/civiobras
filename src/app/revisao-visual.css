@@ -1384,6 +1384,7 @@ label[title] { cursor: help; }
 /* O ponto colorido mantém a cor da fase; o texto escurece para ser lido sobre o fundo claro. */
 :root:not([data-tema="escuro"]) .fase-etiqueta { color: color-mix(in srgb, var(--cor-fase, #8aa3aa) 52%, #0b2a33); }
 :root:not([data-tema="escuro"]) .pendencias-campo a:not(.pendencia-grave) { color: #944705; }
+<<<<<<< HEAD
 
 /* Item ativo do menu: texto escuro sobre o laranja, para leitura (contraste acima de 7). */
 .casca .item-ativo, .casca a.item-ativo:hover { color: #1f1204; font-weight: 700; }
@@ -1400,3 +1401,5 @@ label[title] { cursor: help; }
 .conta-qr img { width: 168px; height: 168px; border-radius: 12px; background: #fff; padding: 8px; border: 1px solid var(--linha); }
 .conta-chave { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 14px; letter-spacing: 0.06em; overflow-wrap: anywhere; background: var(--chip); border-radius: 8px; padding: 8px 10px; display: inline-block; }
 .conta-passos { margin: 0 0 14px; padding-left: 22px; list-style: decimal; font-size: 14px; line-height: 1.6; }
+=======
+>>>>>>> origin/claude/project-thread-yp1zxs

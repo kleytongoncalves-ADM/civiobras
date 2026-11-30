@@ -1,6 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server";
 
+<<<<<<< HEAD
 const PUBLICAS = ["/login", "/login/codigo", "/plataforma/entrar", "/fornecedor/cadastro", "/privacidade", "/cookies", "/termos", "/api/saude", "/robots.txt"];
+=======
+const PUBLICAS = ["/login", "/plataforma/entrar", "/fornecedor/cadastro", "/privacidade", "/cookies", "/termos", "/api/saude", "/robots.txt"];
+>>>>>>> origin/claude/project-thread-yp1zxs
 
 /**
  * Política de conteúdo: só roda script do próprio sistema, liberado por um código novo a cada página.
