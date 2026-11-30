@@ -119,7 +119,7 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
                   <thead>
                     <tr>
                       <th>Item</th><th>Descrição</th><th>Und.</th><th className="dir">Contratado</th><th className="dir">Anterior</th>
-                      <th className="dir">Nesta medição</th><th className="dir">Acumulado</th><th className="dir">Saldo</th><th className="dir">Valor</th><th>Memória de cálculo</th>
+                      <th className="dir">Nesta medição</th><th className="dir">Acumulado</th><th className="dir">Saldo</th><th className="dir">Valor</th><th>Memória de cálculo e local</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -155,6 +155,10 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
                                   <input name={`m_${l.itemServicoId}`} className="entrada-texto entrada-memoria" defaultValue={l.memoria ?? ""} placeholder="Ex.: 4,00 x 2,50 m"
                                     aria-label={`Memória de cálculo do item ${l.numero}`} />
                                 ) : <span className="fraco">{l.memoria ?? ""}</span>}
+                                {editar && l.medivel ? (
+                                  <input name={`l_${l.itemServicoId}`} className="entrada-texto entrada-memoria" style={{ marginTop: 4 }} defaultValue={l.local ?? ""} placeholder="Local: pavimento, eixo, trecho"
+                                    aria-label={`Local do item ${l.numero}`} />
+                                ) : l.local && <><br /><span className="fraco">Local: {l.local}</span></>}
                               </td>
                             </tr>
                           );

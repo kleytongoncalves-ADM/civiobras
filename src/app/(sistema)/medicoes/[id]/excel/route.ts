@@ -53,14 +53,14 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
       { titulo: "Contratado", largura: 12, formato: FORMATO.quantidade }, { titulo: "Anterior", largura: 12, formato: FORMATO.quantidade },
       { titulo: "Nesta medição", largura: 13, formato: FORMATO.quantidade }, { titulo: "Acumulado", largura: 12, formato: FORMATO.quantidade },
       { titulo: "Saldo", largura: 12, formato: FORMATO.quantidade }, { titulo: "Preço unitário", largura: 14, formato: FORMATO.moeda },
-      { titulo: "Valor nesta medição", largura: 16, formato: FORMATO.moeda }, { titulo: "Memória de cálculo", largura: 36 },
+      { titulo: "Valor nesta medição", largura: 16, formato: FORMATO.moeda }, { titulo: "Memória de cálculo e local", largura: 40 },
     ],
     linhas: [
       ...m.etapas.flatMap((e): Linha[] => [
         { tipo: "grupo", valores: [e.nome, null, null, null, null, null, null, null, null, n(e.valorNesta), null] },
         ...e.linhas.map((l): Linha => ({ valores: [
           l.numero, l.descricao, unidadeMedida(l.unidade), n(l.contratado), n(l.anterior), Number(l.nesta) ? n(l.nesta) : null, n(l.acumulado), n(l.saldo),
-          n(l.precoUnitario), Number(l.nesta) ? n(l.valorNesta) : null, l.memoria ?? "",
+          n(l.precoUnitario), Number(l.nesta) ? n(l.valorNesta) : null, [l.memoria, l.local && `Local: ${l.local}`].filter(Boolean).join(" · "),
         ] })),
       ]),
       { tipo: "total", valores: ["Valor medido", null, null, null, null, null, null, null, null, n(m.bruto), null] },

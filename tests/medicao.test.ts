@@ -69,10 +69,11 @@ describe("medição", () => {
     const { contratoId, cronogramaId, alvenaria, chapisco } = await contratoComLinhaBase();
     const id = await criarMedicao(eng, contratoId, periodo);
     await salvarBoletim(eng, id, { ...periodo, linhas: [
-      { itemServicoId: alvenaria.id, quantidade: "8", memoria: "Pano A: 4,00 x 2,00" },
+      { itemServicoId: alvenaria.id, quantidade: "8", memoria: "Pano A: 4,00 x 2,00", local: "Divisa norte" },
       { itemServicoId: chapisco.id, quantidade: "", memoria: "" },
     ] });
     let m = await obterMedicao(eng, id);
+    expect(m.linhas.find((l) => l.itemServicoId === alvenaria.id)!.local).toBe("Divisa norte");
     expect(m.numero).toBe(1);
     expect(m.bruto).toBe("698.64");
     expect(m.linhas[0]).toMatchObject({ nesta: "8.0000", acumulado: "8.0000", saldo: "12.0000", pctAcumulado: 40 });

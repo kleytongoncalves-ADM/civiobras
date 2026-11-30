@@ -125,7 +125,7 @@ export default async function Boletim({ params }: { params: Promise<{ id: string
                   ...linhas.map((l) => (
                     <tr key={l.itemServicoId}>
                       <td className="num">{l.numero}</td>
-                      <td>{l.descricao}<div className="rel-memoria">Fonte: {rotuloFonteItem(l.fonte, l.codigo)}</div>{l.memoria && <div className="rel-memoria">Memória: {l.memoria}</div>}</td>
+                      <td>{l.descricao}<div className="rel-memoria">Fonte: {rotuloFonteItem(l.fonte, l.codigo)}</div>{l.memoria && <div className="rel-memoria">Memória: {l.memoria}</div>}{l.local && <div className="rel-memoria">Local: {l.local}</div>}</td>
                       <td>{unidadeMedida(l.unidade)}</td>
                       <td className="dir num">{quantidade(l.contratado)}</td>
                       <td className="dir num">{quantidade(l.anterior)}</td>

@@ -50,7 +50,7 @@ export async function acaoBoletim(id: string, _: Estado, f: FormData): Promise<E
   const a = await ator();
   const linhas = f.getAll("item").map((v) => {
     const item = String(v);
-    return { itemServicoId: item, quantidade: t(f, `q_${item}`), memoria: t(f, `m_${item}`) };
+    return { itemServicoId: item, quantidade: t(f, `q_${item}`), memoria: t(f, `m_${item}`), local: t(f, `l_${item}`) || null };
   });
   return executar(id, () => salvarBoletim(a, id, {
     periodoInicio: t(f, "periodoInicio"), periodoFim: t(f, "periodoFim"), observacao: t(f, "observacao"), linhas, versao: t(f, "versao") || null,
