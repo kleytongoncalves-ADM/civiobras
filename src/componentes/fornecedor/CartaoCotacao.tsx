@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/componentes/Ligacao";
 import { ArrowRight, CalendarClock, FileText, Landmark } from "lucide-react";
 import { dataHoraCurta, tempoRestante } from "@/componentes/cotacao/Pecas";
 import { ROTULO_ESTADO, type CotacaoNaArea, type EstadoNaArea } from "@/servicos/fornecedores";

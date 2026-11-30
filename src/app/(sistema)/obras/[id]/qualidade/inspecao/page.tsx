@@ -1,6 +1,6 @@
 import { resumir } from "@/lib/formato";
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/componentes/Ligacao";
 import { notFound } from "next/navigation";
 import { ArrowLeft, ClipboardCheck } from "lucide-react";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
@@ -31,7 +31,7 @@ export default async function NovaInspecao({ params, searchParams }: { params: P
           <h1 className="titulo">Inspeção · {m.titulo}</h1>
           <p className="subtitulo">{obra.nome}</p>
         </div>
-        <Link href={volta} className="botao botao-neutro"><ArrowLeft /> Voltar</Link>
+        <Link href={volta} className="botao botao-neutro" data-voltar><ArrowLeft /> Voltar</Link>
       </div>
       <FormAcao acao={acaoInspecao.bind(null, id, m.chave)} className="grade">
         <section className="cartao grade-form">

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/componentes/Ligacao";
 import { notFound } from "next/navigation";
 import { ArrowLeft, FileSpreadsheet } from "lucide-react";
 import { BotaoImprimir } from "@/componentes/BotaoImprimir";
@@ -45,7 +45,7 @@ export default async function RelatorioDiario({ params, searchParams }: { params
   return (
     <div className="grade">
       <div className="barra-acoes nao-imprimir">
-        <Link href={`/obras/${id}/diario`} className="botao botao-neutro"><ArrowLeft /> Voltar ao diário</Link>
+        <Link href={`/obras/${id}/diario`} className="botao botao-neutro" data-voltar><ArrowLeft /> Voltar ao diário</Link>
         <a href={`/obras/${id}/diario/excel?de=${de}&ate=${ate}`} className="botao botao-neutro"><FileSpreadsheet /> Excel</a>
         <BotaoImprimir />
       </div>

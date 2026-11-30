@@ -1406,3 +1406,22 @@ label[title] { cursor: help; }
 /* Fundo da tela de entrada: foto de canteiro com véu petróleo para o cartão ficar legível. */
 .login { background: linear-gradient(100deg, rgba(5,28,35,0.92) 0%, rgba(5,28,35,0.78) 45%, rgba(5,28,35,0.5) 100%), url("/marca/login-fundo.webp") center / cover no-repeat; }
 @media (max-width: 700px) { .login { background: linear-gradient(rgba(5,28,35,0.86), rgba(5,28,35,0.86)), url("/marca/login-fundo-celular.webp") center / cover no-repeat; } }
+
+/* Botão Voltar no alto das páginas internas. Some quando a página já tem o seu próprio "Voltar". */
+.voltar-topo {
+  display: inline-flex; align-items: center; gap: 6px; margin: -6px 0 12px -6px; padding: 6px 10px 6px 8px;
+  border: 0; border-radius: 10px; background: transparent; color: var(--texto-suave); font: inherit; font-size: 0.875rem; font-weight: 600;
+  cursor: pointer; transition: background 0.15s, color 0.15s;
+}
+.voltar-topo svg { width: 16px; height: 16px; }
+.voltar-topo:hover { background: var(--chip); color: var(--texto); }
+.voltar-topo:focus-visible { outline: 2px solid var(--laranja); outline-offset: 2px; }
+.painel:has([data-voltar]) > .voltar-topo { display: none; }
+@media print { .voltar-topo { display: none; } }
+
+/* Linha de carregamento entre páginas. */
+.barra-progresso { position: fixed; inset: 0 0 auto 0; height: 3px; z-index: 1000; overflow: hidden; pointer-events: none; background: rgba(242,140,40,0.18); }
+.barra-progresso::after { content: ""; position: absolute; inset: 0 auto 0 0; width: 40%; background: var(--laranja); animation: progresso-ir 1.1s ease-in-out infinite; }
+@keyframes progresso-ir { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+@media (prefers-reduced-motion: reduce) { .barra-progresso::after { animation: none; width: 100%; opacity: 0.7; } }
+@media print { .barra-progresso { display: none; } }

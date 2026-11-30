@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { LogoHorizontal } from "@/componentes/Logo";
 import { fornecedorAtual, usuarioAtual } from "@/lib/sessao";
-import Link from "next/link";
+import Link from "@/componentes/Ligacao";
 import { EscolhaEntrada } from "./EscolhaEntrada";
 import "@/estilos/fornecedores.css";
 import "@/estilos/legal.css";

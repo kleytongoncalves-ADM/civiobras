@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/componentes/Ligacao";
 import { ArrowRight, Pencil } from "lucide-react";
 import { AbasRolagem } from "@/componentes/AbasRolagem";
 import { EtiquetaSituacao } from "@/componentes/Situacao";

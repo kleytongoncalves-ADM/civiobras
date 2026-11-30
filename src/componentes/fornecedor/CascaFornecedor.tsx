@@ -1,10 +1,13 @@
 "use client";
 
-import Link from "next/link";
+import Link, { ManterRolagem } from "@/componentes/Ligacao";
 import { usePathname } from "next/navigation";
 import { Bell, Building2, LayoutDashboard, LogOut, MessagesSquare, Moon, Send, Sun } from "lucide-react";
 import { acaoSairFornecedor } from "@/app/fornecedor/acoes";
 import { LogoHorizontal } from "@/componentes/Logo";
+import { BotaoVoltar } from "@/componentes/BotaoVoltar";
+import { BarraProgresso } from "@/componentes/BarraProgresso";
+import { Suspense } from "react";
 
 const iniciais = (nome: string) => nome.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]?.toUpperCase()).join("");
 
@@ -28,6 +31,7 @@ export function CascaFornecedor({ nome, empresa, naoLidas, conversas, pendentes,
   ];
   return (
     <div className="casca-plataforma casca-fornecedor">
+      <Suspense fallback={null}><BarraProgresso /></Suspense>
       <header className="vidro topo">
         <Link href="/fornecedor" aria-label="Área do fornecedor, ir para o início" style={{ display: "flex", alignItems: "center", gap: 12, paddingLeft: 8, minWidth: 0 }}>
           <LogoHorizontal largura={150} />
@@ -53,7 +57,8 @@ export function CascaFornecedor({ nome, empresa, naoLidas, conversas, pendentes,
         </div>
         <form action={acaoSairFornecedor}><button className="redondo" aria-label="Sair" title="Sair"><LogOut /></button></form>
       </header>
-      <main className="painel">{children}</main>
+      <main className="painel"><BotaoVoltar inicio="/fornecedor" nivel={2} ocultarEm={itens.map((i) => i.href)} />{children}</main>
+      <Suspense fallback={null}><ManterRolagem /></Suspense>
     </div>
   );
 }

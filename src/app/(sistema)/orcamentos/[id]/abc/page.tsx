@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/componentes/Ligacao";
 import { moeda, percentual, quantidade, unidadeMedida } from "@/lib/formato";
 import { curvaAbcInsumos, curvaAbcServicos } from "@/servicos/orcamentos";
 import { ROTULO_FONTE, ROTULO_TIPO_INSUMO } from "@/servicos/precos";

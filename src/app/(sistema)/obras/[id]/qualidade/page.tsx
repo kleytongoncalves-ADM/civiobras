@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/componentes/Ligacao";
 import { FileSpreadsheet, FileText, FlaskConical } from "lucide-react";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
 import { dataCurta, numero, unidadeMedida, resumir } from "@/lib/formato";

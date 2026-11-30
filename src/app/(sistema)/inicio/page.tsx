@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/componentes/Ligacao";
 import { ArrowRight, Building2, Calculator, History, ListChecks, Plus, UserPlus, Users } from "lucide-react";
 import { Contador } from "@/componentes/Contador";
 import { dataCurta, dataExtenso, haQuantoTempo, horaLocal, moeda } from "@/lib/formato";

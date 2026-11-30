@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/componentes/Ligacao";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { BotaoImprimir } from "@/componentes/BotaoImprimir";
@@ -28,7 +28,7 @@ export default async function ComprovanteNaArea({ params }: { params: Promise<{ 
     <div>
       <div>
         <div className="barra-acoes nao-imprimir" style={{ marginBottom: 14 }}>
-          <Link href={`/fornecedor/cotacoes/${id}`} className="botao botao-neutro"><ArrowLeft /> Voltar</Link>
+          <Link href={`/fornecedor/cotacoes/${id}`} className="botao botao-neutro" data-voltar><ArrowLeft /> Voltar</Link>
           <BotaoImprimir />
         </div>
         <article className="rel">

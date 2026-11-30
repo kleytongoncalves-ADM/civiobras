@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/componentes/Ligacao";
 import { ArrowRight, CircleCheck, CircleDot, Lock } from "lucide-react";
 import { dataCurta, moeda } from "@/lib/formato";
 import type { CicloDaObra } from "@/servicos/obras";

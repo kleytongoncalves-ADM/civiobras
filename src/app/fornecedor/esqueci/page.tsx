@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/componentes/Ligacao";
 import { ArrowLeft } from "lucide-react";
 import { LogoHorizontal } from "@/componentes/Logo";
 import { recuperacaoPorEmail } from "@/servicos/fornecedores";

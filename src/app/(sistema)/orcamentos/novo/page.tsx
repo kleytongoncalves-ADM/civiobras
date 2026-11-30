@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/componentes/Ligacao";
 import { ArrowRight, CircleCheck, ClipboardList, Info, Zap } from "lucide-react";
 import { FotoOuIcone } from "@/componentes/IconeAssunto";
 import { fotoTela } from "@/lib/fotos-obra";

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/componentes/Ligacao";
 import type { ResumoConversa } from "@/servicos/comunicacao";
 
 const quando = (d: Date | string) => {

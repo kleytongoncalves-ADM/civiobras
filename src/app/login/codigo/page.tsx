@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/componentes/Ligacao";
 import { redirect } from "next/navigation";
 import { LogoHorizontal } from "@/componentes/Logo";
 import { tokenEtapa2, usuarioAtual } from "@/lib/sessao";

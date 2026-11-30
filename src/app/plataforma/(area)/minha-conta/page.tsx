@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/componentes/Ligacao";
 import { ArrowLeft } from "lucide-react";
 import { exigirDono } from "@/lib/sessao";
 import { FormMinhaSenha } from "../Formularios";

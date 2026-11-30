@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/componentes/Ligacao";
 import { EtiquetaOrcamento } from "@/componentes/EtiquetaOrcamento";
 import { dataHora, moeda, quantidade, unidadeMedida } from "@/lib/formato";
 import { compararComAnterior, rotuloOrcamento, versoes } from "@/servicos/orcamentos";

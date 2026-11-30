@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/componentes/Ligacao";
 import { Smartphone } from "lucide-react";
 import { dataCurta } from "@/lib/formato";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";

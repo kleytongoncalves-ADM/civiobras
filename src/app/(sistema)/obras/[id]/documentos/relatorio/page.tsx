@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/componentes/Ligacao";
 import { notFound } from "next/navigation";
 import { ArrowLeft, FileSpreadsheet } from "lucide-react";
 import { BotaoImprimir } from "@/componentes/BotaoImprimir";
@@ -41,7 +41,7 @@ export default async function RelatorioDocumentos({ params }: { params: Promise<
   return (
     <div className="grade">
       <div className="barra-acoes nao-imprimir">
-        <Link href={`/obras/${id}/documentos`} className="botao botao-neutro"><ArrowLeft /> Voltar</Link>
+        <Link href={`/obras/${id}/documentos`} className="botao botao-neutro" data-voltar><ArrowLeft /> Voltar</Link>
         <a href={`/obras/${id}/documentos/excel`} className="botao botao-neutro"><FileSpreadsheet /> Excel</a>
         <BotaoImprimir />
       </div>

@@ -1,9 +1,12 @@
 "use client";
 
-import Link from "next/link";
+import Link, { ManterRolagem } from "@/componentes/Ligacao";
 import { KeyRound, LogOut, Moon, ShieldCheck, Sun } from "lucide-react";
 import { acaoSairPlataforma } from "@/app/plataforma/acoes";
 import { LogoHorizontal } from "./Logo";
+import { BotaoVoltar } from "./BotaoVoltar";
+import { BarraProgresso } from "./BarraProgresso";
+import { Suspense } from "react";
 
 const iniciais = (nome: string) =>
   nome.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]?.toUpperCase()).join("");
@@ -17,6 +20,7 @@ export function CascaPlataforma({ nome, children }: { nome: string; children: Re
   }
   return (
     <div className="casca-plataforma">
+      <Suspense fallback={null}><BarraProgresso /></Suspense>
       <header className="vidro topo">
         <Link href="/plataforma" aria-label="Administração da plataforma, ir para as empresas" style={{ display: "flex", alignItems: "center", gap: 12, paddingLeft: 8, minWidth: 0 }}>
           <LogoHorizontal largura={150} />
@@ -43,7 +47,8 @@ export function CascaPlataforma({ nome, children }: { nome: string; children: Re
           </button>
         </form>
       </header>
-      <main className="painel">{children}</main>
+      <main className="painel"><BotaoVoltar inicio="/plataforma" ocultarEm={["/plataforma"]} />{children}</main>
+      <Suspense fallback={null}><ManterRolagem /></Suspense>
     </div>
   );
 }

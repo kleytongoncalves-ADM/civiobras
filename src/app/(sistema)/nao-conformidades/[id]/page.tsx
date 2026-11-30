@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/componentes/Ligacao";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Ban, CheckCheck, Wrench } from "lucide-react";
 import { BotaoImprimir } from "@/componentes/BotaoImprimir";
@@ -50,7 +50,7 @@ export default async function PaginaNc({ params }: { params: Promise<{ id: strin
   return (
     <div className="grade">
       <div className="barra-acoes nao-imprimir">
-        <Link href={`/obras/${n.obraId}/${n.area}`} className="botao botao-neutro"><ArrowLeft /> Voltar à obra</Link>
+        <Link href={`/obras/${n.obraId}/${n.area}`} className="botao botao-neutro" data-voltar><ArrowLeft /> Voltar à obra</Link>
         <BotaoImprimir />
       </div>
 

@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/componentes/Ligacao";
 import { useActionState } from "react";
 import { ArrowRight, Building2, CircleAlert, CircleCheck } from "lucide-react";
 import { acaoEntrarFornecedor, type EstadoEntrada } from "@/app/fornecedor/acoes";

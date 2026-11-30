@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/componentes/Ligacao";
 import { Plus } from "lucide-react";
 import { EtiquetaContrato } from "@/componentes/Etiquetas";
 import { dataCurta, moeda } from "@/lib/formato";

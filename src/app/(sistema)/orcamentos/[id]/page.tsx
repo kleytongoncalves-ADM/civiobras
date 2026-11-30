@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/componentes/Ligacao";
 import { ArrowDown, ArrowDownUp, ArrowUp, BrickWall, Check, ChevronRight, CircleAlert, Info, LayoutGrid, ListChecks, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { FotoOuIcone } from "@/componentes/IconeAssunto";
 import { fotoDoServico } from "@/lib/fotos-obra";
