@@ -1,3 +1,4 @@
+import { conteudoConfere } from "../lib/assinatura-arquivo";
 import { createHash, randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import { armazenamento, caminhoDoArquivo, type Armazenamento } from "../lib/armazenamento";
@@ -55,6 +56,7 @@ function conferirArquivo(f: Arquivo) {
   if (!EXTENSOES[ext]) throw new ErroDeRegra("Tipo de arquivo não aceito. Envie PDF, imagem, DWG, DXF, IFC, planilha, texto ou ZIP.");
   if (f.conteudo.length > TAMANHO_MAXIMO_ARQUIVO) throw new ErroDeRegra("O arquivo passa de 4 MB.");
   if (ext === "pdf" && f.conteudo.subarray(0, 5).toString("latin1") !== "%PDF-") throw new ErroDeRegra("O arquivo não é um PDF válido.");
+  if (!conteudoConfere(ext, f.conteudo)) throw new ErroDeRegra(`O conteúdo do arquivo não corresponde a um .${ext}. Confira o arquivo e envie de novo.`);
   return { nome, ext, mime: EXTENSOES[ext] };
 }
 

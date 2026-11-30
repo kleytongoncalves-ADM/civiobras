@@ -6,6 +6,7 @@ import { BotaoImprimir } from "@/componentes/BotaoImprimir";
 import { BarraComposicao, COR } from "@/componentes/relatorio/Graficos";
 import { CabecalhoRelatorio, Indicadores, RodapeRelatorio, Secao } from "@/componentes/relatorio/Estrutura";
 import { ErroDeRegra } from "@/lib/db";
+import { SemPermissao } from "@/servicos/permissoes";
 import { rotuloFonteItem } from "@/servicos/precos";
 import { dataCurta, dataHora, dataLonga, moeda, percentual, quantidade, valor, unidadeMedida } from "@/lib/formato";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
@@ -21,7 +22,7 @@ export default async function Boletim({ params }: { params: Promise<{ id: string
   try {
     m = await obterMedicao(comoAtor(usuario), id);
   } catch (e) {
-    if (e instanceof ErroDeRegra) notFound();
+    if (e instanceof ErroDeRegra || e instanceof SemPermissao) notFound();
     throw e;
   }
   const n = Number;

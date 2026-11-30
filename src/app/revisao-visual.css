@@ -1086,7 +1086,7 @@ tr.linha-3d > td:first-child, tr[id^="item-"]:target > td:first-child { box-shad
 /* Faixa do orçamento com foto e trilha das partes (visual das telas de referência) */
 .orc-faixa { position: relative; overflow: hidden; align-items: center; padding: 18px 22px; border-radius: 18px; background: var(--cartao); border: 1px solid var(--linha); }
 .orc-faixa > :not(.orc-faixa-foto) { position: relative; z-index: 1; }
-.orc-faixa-foto { position: absolute; inset: 0 0 0 auto; width: 55%; background: url("/fotos/obra/concreto.jpg") center 40% / cover no-repeat; -webkit-mask-image: linear-gradient(90deg, transparent 0%, rgba(0,0,0,.55) 45%, #000 100%); mask-image: linear-gradient(90deg, transparent 0%, rgba(0,0,0,.55) 45%, #000 100%); opacity: .55; pointer-events: none; }
+.orc-faixa-foto { position: absolute; inset: 0 0 0 auto; width: 55%; background: url("/fotos/obra/p/concreto-faixa.webp") center 40% / cover no-repeat; -webkit-mask-image: linear-gradient(90deg, transparent 0%, rgba(0,0,0,.55) 45%, #000 100%); mask-image: linear-gradient(90deg, transparent 0%, rgba(0,0,0,.55) 45%, #000 100%); opacity: .55; pointer-events: none; }
 .orc-faixa .cabecalho-total { padding: 10px 14px; border-radius: 14px; background: color-mix(in srgb, var(--cartao) 88%, transparent); }
 @media (max-width: 700px) { .orc-faixa-foto { width: 100%; opacity: .18; } }
 
@@ -1370,3 +1370,17 @@ label[title] { cursor: help; }
 .compra-cotacao { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-end; justify-content: space-between; }
 .compra-cotacao > div { min-width: min(280px, 100%); flex: 1; }
 .compra-cotacao-form { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+
+/* ---------- Leitura (contraste mínimo de 4,5 para textos pequenos, tema claro) ---------- */
+.grupo { color: rgba(232,243,245,0.62); }
+:root:not([data-tema="escuro"]) .et-neutra { color: #4a5e65; }
+:root:not([data-tema="escuro"]) .et-azul { color: #075e69; }
+:root:not([data-tema="escuro"]) .et-laranja { color: #944705; }
+:root:not([data-tema="escuro"]) .et-verde { color: #0f6337; }
+:root:not([data-tema="escuro"]) .et-vermelha { color: #a82e2e; }
+:root:not([data-tema="escuro"]) .pendencias-campo a.pendencia-grave { color: #a82e2e; }
+:root:not([data-tema="escuro"]) .agenda-vencida .agenda-data { color: #b02c2c; }
+:root:not([data-tema="escuro"]) .rev-materiais .chip em { color: #a04e06; }
+/* O ponto colorido mantém a cor da fase; o texto escurece para ser lido sobre o fundo claro. */
+:root:not([data-tema="escuro"]) .fase-etiqueta { color: color-mix(in srgb, var(--cor-fase, #8aa3aa) 52%, #0b2a33); }
+:root:not([data-tema="escuro"]) .pendencias-campo a:not(.pendencia-grave) { color: #944705; }

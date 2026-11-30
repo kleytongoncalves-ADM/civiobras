@@ -58,7 +58,10 @@ describe("documentos", () => {
     await expect(enviarDocumento(outro, obraId, base, pdf("a"))).rejects.toThrow();
     await expect(enviarDocumento(eng, obraId, { categoria: "art_rrt", tipo: "ART de execução", titulo: "ART" }, pdf("a"))).rejects.toThrow(/número/);
     await expect(enviarDocumento(eng, obraId, { categoria: "art_rrt", tipo: "ART de execução", titulo: "ART", numero: "RJ1" }, pdf("a"))).rejects.toThrow(/conselho/);
-    const png = await enviarDocumento(eng, obraId, { ...base, titulo: "Foto" }, { nome: "C:\\fotos\\furo.PNG", conteudo: Buffer.from([0x89, 0x50]) });
+    const png = await enviarDocumento(eng, obraId, { ...base, titulo: "Foto" }, { nome: "C:\\fotos\\furo.PNG", conteudo: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0]) });
+    // Extensão de imagem com conteúdo de outro tipo é recusada.
+    await expect(enviarDocumento(eng, obraId, base, { nome: "disfarce.png", conteudo: Buffer.from("<script>alert(1)</script>") })).rejects.toThrow(/não corresponde/);
+    await expect(enviarDocumento(eng, obraId, base, { nome: "programa.xlsx", conteudo: Buffer.from("MZ\x90\x00executável") })).rejects.toThrow(/não corresponde/);
     const d = await obterDocumento(eng, png);
     expect(d.arquivo).toBe("furo.PNG");
     expect(d.mime).toBe("image/png");

@@ -6,7 +6,7 @@ import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
 import { ErroDeRegra } from "@/lib/db";
 import { dataHora, mesAno, moeda, valor, unidadeMedida } from "@/lib/formato";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
-import { pode } from "@/servicos/permissoes";
+import { pode, SemPermissao } from "@/servicos/permissoes";
 import {
   buscarComposicoes, buscarInsumos, listarTabelas, obterComposicao, ROTULO_FONTE, ROTULO_REGIME, ROTULO_TIPO_INSUMO,
 } from "@/servicos/precos";
@@ -25,7 +25,7 @@ export default async function Composicao({ params, searchParams }: { params: Pro
   try {
     k = await obterComposicao(ator, id, tabelaId);
   } catch (e) {
-    if (e instanceof ErroDeRegra) notFound();
+    if (e instanceof ErroDeRegra || e instanceof SemPermissao) notFound();
     throw e;
   }
   const propria = k.fonte === "propria";

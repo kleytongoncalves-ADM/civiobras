@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { headers } from "next/headers";
 import "./globals.css";
 import "./revisao-visual.css";
 
@@ -18,11 +19,13 @@ export const viewport: Viewport = { themeColor: "#03161c", width: "device-width"
 // Aplica o tema escolhido antes da primeira pintura, para a tela não piscar.
 const aplicarTema = `try{var t=localStorage.getItem("civiobra-tema");if(t==="escuro"||(!t&&matchMedia("(prefers-color-scheme: dark)").matches))document.documentElement.dataset.tema="escuro"}catch(e){}`;
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  // Código da política de conteúdo, gerado a cada página pelo proxy.
+  const nonce = (await headers()).get("x-nonce") ?? undefined;
   return (
     <html lang="pt-BR" data-scroll-behavior="smooth" suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: aplicarTema }} />
+        <script nonce={nonce} dangerouslySetInnerHTML={{ __html: aplicarTema }} />
       </head>
       <body>
         <div className="fundo" aria-hidden="true">

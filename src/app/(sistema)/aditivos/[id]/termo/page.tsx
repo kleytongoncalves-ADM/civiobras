@@ -6,6 +6,7 @@ import { BotaoImprimir } from "@/componentes/BotaoImprimir";
 import { BarraComposicao, COR, Participacao } from "@/componentes/relatorio/Graficos";
 import { CabecalhoRelatorio, Indicadores, RodapeRelatorio, Secao } from "@/componentes/relatorio/Estrutura";
 import { ErroDeRegra } from "@/lib/db";
+import { SemPermissao } from "@/servicos/permissoes";
 import { dataCurta, dataHora, moeda, percentual, quantidade, valor, unidadeMedida } from "@/lib/formato";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
 import { obterAditivo, ROTULO_SITUACAO_ADITIVO, rotuloAditivo } from "@/servicos/aditivos";
@@ -20,7 +21,7 @@ export default async function TermoAditivo({ params }: { params: Promise<{ id: s
   try {
     d = await obterAditivo(comoAtor(usuario), id);
   } catch (e) {
-    if (e instanceof ErroDeRegra) notFound();
+    if (e instanceof ErroDeRegra || e instanceof SemPermissao) notFound();
     throw e;
   }
   const k = d.contrato;

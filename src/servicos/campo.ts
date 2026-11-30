@@ -1,3 +1,4 @@
+import { tipoDaImagem } from "../lib/assinatura-arquivo";
 import type { PoolClient } from "pg";
 import { randomUUID } from "node:crypto";
 import { armazenamento, armazenamentoObrigatorio, caminhoDoArquivo, extensaoDoMime } from "../lib/armazenamento";
@@ -499,7 +500,10 @@ export async function enviarFoto(a: Ator, f: NovaFoto): Promise<string> {
   const acao: Acao = tipo === "diarioId" ? "diario.lancar" : tipo === "ocorrenciaSegurancaId" ? "seguranca.registrar"
     : tipo === "naoConformidadeId" ? (f.momento === "depois" ? "qualidade.corrigir" : "qualidade.registrar") : "qualidade.registrar";
   if (!pode(a, acao) && !(tipo === "naoConformidadeId" && pode(a, "qualidade.verificar"))) throw new SemPermissao();
-  if (!["image/jpeg", "image/png", "image/webp"].includes(f.mime)) throw new ErroDeRegra("Envie uma imagem JPEG, PNG ou WebP.");
+  // O tipo vem do conteúdo da foto, não do que o navegador informou.
+  const tipoReal = tipoDaImagem(f.conteudo);
+  if (!tipoReal || !tipoDaImagem(f.miniatura)) throw new ErroDeRegra("Envie uma imagem JPEG, PNG ou WebP.");
+  f = { ...f, mime: tipoReal };
   if (f.conteudo.length === 0 || f.conteudo.length > TAMANHO_MAXIMO_FOTO) throw new ErroDeRegra("A foto passa de 3 MB.");
   if (f.miniatura.length === 0 || f.miniatura.length > 200_000) throw new ErroDeRegra("Miniatura inválida.");
   if (!(f.largura > 0 && f.largura <= 4000 && f.altura > 0 && f.altura <= 4000)) throw new ErroDeRegra("Dimensões da foto inválidas.");

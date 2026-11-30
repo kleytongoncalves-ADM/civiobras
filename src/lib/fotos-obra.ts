@@ -1,6 +1,6 @@
 /**
  * Fotos reais de obra usadas para identificar assuntos e serviços no orçamento.
- * As fotos ficam em public/fotos/obra/<chave>.jpg; os créditos (autor, licença e origem)
+ * Os originais ficam em public/fotos/obra/<chave>.jpg e as telas usam a versão leve em public/fotos/obra/p/<chave>.webp (640 px); os créditos (autor, licença e origem)
  * ficam em CREDITOS, e a página de créditos lista todos.
  *
  * Uma foto só aparece se a chave estiver em CREDITOS (quer dizer que o arquivo existe e a licença foi conferida).
@@ -72,7 +72,7 @@ export const FOTO_DO_ASSUNTO: Record<string, string> = {
 };
 
 const semAcento = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
-const url = (chave: string | undefined) => (chave && CREDITOS[chave] ? `/fotos/obra/${chave}.jpg` : null);
+const url = (chave: string | undefined) => (chave && CREDITOS[chave] ? `/fotos/obra/p/${chave}.webp` : null);
 
 /** Foto que identifica um serviço pela descrição; se não houver, a do assunto. Null quando não há foto. */
 export function fotoDoServico(descricao: string | null | undefined, assuntoId?: string | null): string | null {

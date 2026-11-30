@@ -178,7 +178,7 @@ describe("documentos no armazenamento", () => {
     usarStorage();
     const obraId = await criarObra(eng, dadosObra());
     const id = await enviarDocumento(eng, obraId, { categoria: "projeto", tipo: "Projeto estrutural", titulo: "Bloco A" }, pdf("rev0"));
-    expect(await novaVersao(eng, id, { nome: "planilha.xlsx", conteudo: Buffer.from("PK planilha") }, "Quantitativos")).toBe(2);
+    expect(await novaVersao(eng, id, { nome: "planilha.xlsx", conteudo: Buffer.concat([Buffer.from([0x50, 0x4b, 0x03, 0x04]), Buffer.from("planilha")]) }, "Quantitativos")).toBe(2);
     const d = await obterDocumento(eng, id);
     const v1 = d.versoes.find((v) => v.numero === 1)!;
     expect(v1.sha256).toBe(sha(pdf("rev0").conteudo));
