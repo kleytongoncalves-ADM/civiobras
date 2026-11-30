@@ -108,3 +108,18 @@ export function nomeLegivel(descricao: string | null | undefined): string {
   const minus = d.toLowerCase().replace(/[a-zà-ú0-9]+/gi, (p) => SIGLAS[p] ?? p).replace(/\*(\d+)\*/g, "$1").replace(/(\d)x(?=\d)/g, "$1×");
   return minus.charAt(0).toUpperCase() + minus.slice(1);
 }
+
+/** O que a quantidade representa, pela unidade do serviço (para explicar o número a quem orça). */
+export function sentidoDaUnidade(u: string | null | undefined): string {
+  const t = (u ?? "").trim().toUpperCase().replace("²", "2").replace("³", "3");
+  if (t === "M2") return "área a executar";
+  if (t === "M3") return "volume a executar";
+  if (t === "M") return "comprimento a executar";
+  if (t === "UN" || t === "UND" || t === "CJ" || t === "PC") return "número de unidades";
+  if (t === "KG" || t === "T") return "peso total";
+  if (t === "H" || t === "CHP" || t === "CHI") return "horas de trabalho";
+  if (t === "MES") return "meses";
+  if (t === "L") return "volume em litros";
+  if (t.includes("XKM") || t.includes("KM")) return "transporte (quantidade × distância)";
+  return "quantidade a executar";
+}

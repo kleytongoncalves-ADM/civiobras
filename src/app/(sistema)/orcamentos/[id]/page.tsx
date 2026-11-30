@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowDown, ArrowDownUp, ArrowUp, BrickWall, Check, ChevronRight, CircleAlert, LayoutGrid, ListChecks, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowDownUp, ArrowUp, BrickWall, Check, ChevronRight, CircleAlert, Info, LayoutGrid, ListChecks, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { FotoOuIcone } from "@/componentes/IconeAssunto";
 import { fotoDoServico } from "@/lib/fotos-obra";
 import { pool } from "@/lib/db";
 import { NavPassos, ResumoOrcamento } from "./ResumoOrcamento";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
-import { mesAno, moeda, nomeLegivel, percentual, quantidade, resumir, unidadeMedida } from "@/lib/formato";
+import { mesAno, moeda, nomeLegivel, percentual, quantidade, sentidoDaUnidade, unidadeMedida } from "@/lib/formato";
 import { buscarComposicoes, buscarInsumos, ROTULO_FONTE, ROTULO_TIPO_INSUMO, type TipoInsumo } from "@/servicos/precos";
 import { acaoAdicionarItem, acaoEtapa, acaoLinhaItem, acaoMoverEtapa, acaoMoverItem, acaoNovaEtapa } from "../acoes";
 import { carregarOrcamento } from "./carregar";
@@ -238,18 +238,19 @@ export default async function Planilha({ params, searchParams }: { params: Promi
                   </div>
                   {editavel ? (
                     <FormAcao acao={acaoLinhaItem.bind(null, id, i.id)} className="rev-qtd" mostrarOk={false}>
-                      <label htmlFor={`q-${i.id}`}>Quantidade</label>
+                      <label htmlFor={`q-${i.id}`} title={dicaQuantidade(i.unidade)}>Quantidade ({unidadeMedida(i.unidade)}) <Info className="dica-icone" aria-hidden="true" /></label>
                       <span className="form-linha">
                         <input id={`q-${i.id}`} name="quantidade" className="entrada-texto num" inputMode="decimal" defaultValue={quantidade(i.quantidade)} required />
                         <BotaoEnviar className="botao botao-texto botao-pequeno" enviando="…" title="Salvar quantidade" ariaLabel={`Salvar quantidade do item ${i.numero}`}><Check /></BotaoEnviar>
                         <BotaoEnviar className="botao botao-texto botao-pequeno rev-excluir" name="acao" value="remover" title="Excluir item" ariaLabel={`Excluir item ${i.numero}`} confirmar="Excluir este item do orçamento?"><Trash2 /></BotaoEnviar>
                       </span>
+                      <small className="fraco rev-sentido">{sentidoDaUnidade(i.unidade)}</small>
                     </FormAcao>
                   ) : (
-                    <div className="rev-qtd"><label>Quantidade</label><b className="num">{quantidade(i.quantidade)}</b></div>
+                    <div className="rev-qtd"><label title={dicaQuantidade(i.unidade)}>Quantidade ({unidadeMedida(i.unidade)}) <Info className="dica-icone" aria-hidden="true" /></label><b className="num">{quantidade(i.quantidade)}</b><small className="fraco">{sentidoDaUnidade(i.unidade)}</small></div>
                   )}
-                  <div className="rev-valor"><label>Valor unitário (com BDI)</label><b className="num">{i.semPreco ? "—" : moeda(i.precoUnitario)}</b>{!i.semPreco && i.custoUnitario && <small className="fraco num">sem BDI {moeda(i.custoUnitario)}/{unidadeMedida(i.unidade)}</small>}</div>
-                  <div className="rev-valor"><label>Total</label><b className="num rev-total">{i.semPreco ? "—" : moeda(i.total)}</b></div>
+                  <div className="rev-valor"><label title={`Preço de 1 ${unidadeMedida(i.unidade)} já com o BDI de ${percentual(i.tipoBdi === "fornecimento" ? o.bdiFornecimentoPct : o.bdiObraPct)}: custo da composição da base mais o BDI.`}>Valor unitário com BDI <Info className="dica-icone" aria-hidden="true" /></label><b className="num">{i.semPreco ? "—" : moeda(i.precoUnitario)}</b>{!i.semPreco && i.custoUnitario && <small className="fraco num">por {unidadeMedida(i.unidade)} · sem BDI {moeda(i.custoUnitario)}</small>}</div>
+                  <div className="rev-valor"><label title="Quantidade × valor unitário com BDI.">Total do item <Info className="dica-icone" aria-hidden="true" /></label><b className="num rev-total">{i.semPreco ? "—" : moeda(i.total)}</b>{!i.semPreco && <small className="fraco num">{quantidade(i.quantidade)} × {moeda(i.precoUnitario)}</small>}</div>
                   <ComposicaoDoItem item={i} insumos={insumos.get(i.id) ?? []} />
                   {organizar && (e.itens.length > 1 || o.etapas.length > 1) && (
                     <div className="rev-organizar">
@@ -307,7 +308,7 @@ function ComposicaoDoItem({ item, insumos }: { item: Item; insumos: InsumoDoItem
         {materiais.length > 0 && (
           <span className="rev-materiais">
             {materiais.map((l) => (
-              <span key={l.codigo} className="chip"><b className="num">{fmtQ(l.total)} {unidadeMedida(l.unidade)}</b>{emEmbalagem(l.descricao, l.unidade, l.total) && <em className="num"> (≈ {emEmbalagem(l.descricao, l.unidade, l.total)})</em>} {resumir(nomeLegivel(l.descricao), 40)}</span>
+              <span key={l.codigo} className="chip"><b className="num">{fmtQ(l.total)} {unidadeMedida(l.unidade)}</b>{emEmbalagem(l.descricao, l.unidade, l.total) && <em className="num"> (≈ {emEmbalagem(l.descricao, l.unidade, l.total)})</em>} {nomeLegivel(l.descricao)}</span>
             ))}
           </span>
         )}
@@ -349,3 +350,6 @@ function ComposicaoDoItem({ item, insumos }: { item: Item; insumos: InsumoDoItem
     </details>
   );
 }
+
+const dicaQuantidade = (u: string) =>
+  `Quanto deste serviço será executado na obra, em ${unidadeMedida(u)} (${sentidoDaUnidade(u)}). É o número que multiplica o valor unitário. Tire do projeto ou da memória de cálculo.`;

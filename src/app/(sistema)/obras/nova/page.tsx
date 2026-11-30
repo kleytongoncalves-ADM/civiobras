@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
 import { pode } from "@/servicos/permissoes";
+import { proximoCodigoObra } from "@/servicos/obras";
 import { FormObra } from "../FormObra";
 
 export const metadata: Metadata = { title: "Nova obra" };
@@ -24,7 +25,7 @@ export default async function NovaObra() {
           <h1 className="titulo">Nova obra</h1>
         </div>
       </div>
-      <FormObra id={null} iniciais={{ uf: "RJ" }} cancelar="/obras" />
+      <FormObra id={null} iniciais={{ uf: "RJ", codigo: await proximoCodigoObra(comoAtor(u)) }} cancelar="/obras" />
     </>
   );
 }

@@ -25,9 +25,9 @@ export default async function NovaSolicitacao({ params }: { params: Promise<{ id
     <FormAcao acao={acaoCriarSolicitacao.bind(null, id)} className="grade">
       <div className="barra-acoes">
         <Link href={`/orcamentos/${id}/cotacoes`} className="botao botao-neutro botao-pequeno"><ArrowLeft /> Cotações</Link>
-        <span className="fraco">Referência: {ROTULO_FONTE[o.fonte]} {o.uf} {mesAno(o.mes)}</span>
+        <span className="fraco">Preços de referência: {(o.bases.length ? o.bases : [{ fonte: o.fonte, mes: o.mes }]).map((b) => `${ROTULO_FONTE[b.fonte]} ${o.uf} ${mesAno(b.mes)}`).join(" + ")}</span>
       </div>
-      <FormSolicitacao materiais={materiais} fonte={ROTULO_FONTE[o.fonte]}
+      <FormSolicitacao materiais={materiais} fonte={[...new Set((o.bases.length ? o.bases : [{ fonte: o.fonte }]).map((b) => ROTULO_FONTE[b.fonte]))].join(" ou ")}
         prazoPadrao={prazoDaqui(7 * 86400000).slice(0, 11) + "18:00"} prazoMinimo={prazoDaqui(3600000)} />
       <div className="rodape-form">
         <BotaoEnviar enviando="Salvando…">Escolher fornecedores <ArrowRight /></BotaoEnviar>

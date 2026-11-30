@@ -97,7 +97,7 @@ export default async function Montar({ params, searchParams }: { params: Promise
                 <FotoOuIcone className="modo-foto" src={fotoTela("modo-assunto")} icone="House" alt="Edificação em construção" />
                 <span className="modo-texto">
                   <b>Por assunto</b>
-                  <span>Você escolhe a parte da obra (alvenaria, pintura, instalações…) e vê só os serviços dela, organizados por tipo.</span>
+                  <span>Escolha a parte da obra, como alvenaria, pintura ou instalações. Cada assunto vira uma etapa da planilha.</span>
                   <em><CircleCheck /> Ideal para obras completas</em>
                 </span>
               </label>
@@ -106,7 +106,7 @@ export default async function Montar({ params, searchParams }: { params: Promise
                 <FotoOuIcone className="modo-foto modo-foto-livre" src={fotoTela("modo-livre")} icone="ClipboardList" alt="Projeto com lupa e capacete" />
                 <span className="modo-texto">
                   <b>Livre</b>
-                  <span>Você procura qualquer serviço ou material pelo nome ou pelo código, misturando assuntos.</span>
+                  <span>Procure serviço ou material (tijolo, cimento, areia…) pelo nome ou código. Você organiza as etapas.</span>
                   <em><Zap /> Ideal para orçamentos pontuais</em>
                 </span>
               </label>
@@ -152,7 +152,8 @@ export default async function Montar({ params, searchParams }: { params: Promise
   const verMateriais = !porAssunto && q.ver !== "servicos";
   const termo = q.busca?.trim() ?? "";
   // Por assunto: os cartões aparecem ao escolher o tipo de serviço ou ao procurar. Assunto com um tipo só já mostra os serviços.
-  const listarServicos = porAssunto ? !!assunto && (!!grupo || !!termo || grupos.length <= 1) : !!termo && verServicos;
+  // Por assunto: a busca sem assunto escolhido procura em todos (quem sabe o código não precisa navegar).
+  const listarServicos = porAssunto ? (!!assunto && (!!grupo || !!termo || grupos.length <= 1)) || (!assunto && !!termo) : !!termo && verServicos;
   const servicos: ServicoComCusto[] = listarServicos
     ? await buscarServicos(ator, { tabelaIds, assuntoId: assunto?.id, grupo: grupo?.chave, busca: termo, regra: o.arredondamento, limite: porAssunto || q.ver ? 48 : 24 })
     : [];
@@ -203,7 +204,7 @@ export default async function Montar({ params, searchParams }: { params: Promise
               <FotoOuIcone className="modo-foto" src={fotoTela("modo-assunto")} icone="House" alt="" />
               <span className="modo-texto">
                 <b>Por assunto</b>
-                <span>Escolha a parte da obra, como alvenaria, pintura ou instalações, e veja só os serviços dela.</span>
+                <span>Escolha a parte da obra, como alvenaria, pintura ou instalações. Cada assunto vira uma etapa da planilha.</span>
                 <em><CircleCheck /> Ideal para obras completas</em>
               </span>
               {porAssunto && <span className="modo-marca" aria-hidden="true"><CircleCheck /></span>}
@@ -212,7 +213,7 @@ export default async function Montar({ params, searchParams }: { params: Promise
               <FotoOuIcone className="modo-foto modo-foto-livre" src={fotoTela("modo-livre")} icone="ClipboardList" alt="" />
               <span className="modo-texto">
                 <b>Orçamento livre</b>
-                <span>Procure o que quiser, serviço ou material (tijolo, cimento, areia…), misturando assuntos.</span>
+                <span>Procure serviço ou material (tijolo, cimento, areia…) pelo nome ou código. Você organiza as etapas.</span>
                 <em><Zap /> Ideal para orçamentos pontuais</em>
               </span>
               {!porAssunto && <span className="modo-marca" aria-hidden="true"><CircleCheck /></span>}
@@ -238,7 +239,7 @@ export default async function Montar({ params, searchParams }: { params: Promise
                 <form action={base} className="busca-campo">
                   <Search />
                   {assunto && <input type="hidden" name="assunto" value={assunto.id} />}
-                  <input name="busca" type="search" defaultValue={q.busca} placeholder={assunto ? `Buscar em ${assunto.nome.toLowerCase()}` : "Buscar por descrição ou código"} aria-label="Buscar" />
+                  <input name="busca" type="search" defaultValue={q.busca} placeholder={assunto ? `Buscar em ${assunto.nome.toLowerCase()}` : "Buscar em todos os assuntos"} aria-label="Buscar" />
                 </form>
                 <ul>
                   {comServicos.map((s) => (
@@ -265,7 +266,7 @@ export default async function Montar({ params, searchParams }: { params: Promise
               )}
 
               {porAssunto && !assunto && termo && (
-                <p className="cartao-sub">Escolha um assunto à esquerda para procurar dentro dele, ou use a montagem livre para procurar em tudo.</p>
+                <p className="cartao-sub">Resultado em todos os assuntos para “{termo}”. Escolha um assunto à esquerda para procurar só nele.</p>
               )}
 
               {assunto && (

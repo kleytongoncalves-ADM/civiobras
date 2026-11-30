@@ -112,11 +112,11 @@ export function consumoDoItem(item: Item, insumos: InsumoDoItem[]): ConsumoInsum
 /** Conversão prática para quem compra: cimento e cal em kg viram sacos. */
 export function emEmbalagem(descricao: string, unidade: string, total: number): string | null {
   const u = unidade.trim().toUpperCase(), d = descricao.toUpperCase();
-  if (u === "UN" || u === "UND") return total % 1 ? `${Math.ceil(total).toLocaleString("pt-BR")} peças` : null;
+  const n = (v: number, um: string, varios: string) => `${v.toLocaleString("pt-BR")} ${v === 1 ? um : varios}`;
+  if (u === "UN" || u === "UND") return total % 1 ? n(Math.ceil(total), "peça", "peças") : null;
   if (u !== "KG" || d.includes("GRANEL")) return null;
-  if (d.includes("CIMENTO")) return `${Math.ceil(total / 50).toLocaleString("pt-BR")} sacos de 50 kg`;
-  if (d.includes("CAL ")) return `${Math.ceil(total / 20).toLocaleString("pt-BR")} sacos de 20 kg`;
-  if (d.includes("ARGAMASSA")) return `${Math.ceil(total / 20).toLocaleString("pt-BR")} sacos de 20 kg`;
+  if (d.includes("CIMENTO")) return n(Math.ceil(total / 50), "saco de 50 kg", "sacos de 50 kg");
+  if (d.includes("CAL ") || d.includes("ARGAMASSA")) return n(Math.ceil(total / 20), "saco de 20 kg", "sacos de 20 kg");
   return null;
 }
 

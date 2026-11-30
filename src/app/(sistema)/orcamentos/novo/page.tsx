@@ -96,7 +96,7 @@ export default async function NovoOrcamento({ searchParams }: { searchParams: Pr
               <FotoOuIcone className="modo-foto" src={fotoTela("modo-assunto")} icone="House" alt="" />
               <span className="modo-texto">
                 <b>Orçamento por assunto</b>
-                <span>Escolha a parte da obra, como alvenaria, pintura ou instalações, e veja só os serviços dela.</span>
+                <span>Escolha a parte da obra, como alvenaria, pintura ou instalações. Cada assunto vira uma etapa da planilha.</span>
                 <em><CircleCheck /> Ideal para obras completas</em>
               </span>
             </label>
@@ -105,7 +105,7 @@ export default async function NovoOrcamento({ searchParams }: { searchParams: Pr
               <FotoOuIcone className="modo-foto modo-foto-livre" src={fotoTela("modo-livre")} icone="ClipboardList" alt="" />
               <span className="modo-texto">
                 <b>Orçamento livre</b>
-                <span>Procure o que quiser, serviço ou material (tijolo, cimento, areia…), misturando assuntos.</span>
+                <span>Procure serviço ou material (tijolo, cimento, areia…) pelo nome ou código. Você organiza as etapas.</span>
                 <em><Zap /> Ideal para orçamentos pontuais</em>
               </span>
             </label>

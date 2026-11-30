@@ -1144,3 +1144,41 @@ button.modo-cartao { width: 100%; font: inherit; color: inherit; text-align: lef
 .rev-valor small { display: block; font-size: 11.5px; margin-top: 2px; }
 .pendencias-lista { margin: 4px 0 0; padding-left: 18px; display: grid; gap: 2px; } .pendencias-lista .botao-texto { margin-left: 6px; font-weight: 650; }
 .modo-barra .modo-barra-foto { width: 72px !important; max-width: 72px; height: 48px; flex: 0 0 72px; overflow: hidden; }
+
+/* Textos que estouravam a tela no celular */
+.nav-passos { flex-wrap: wrap; }
+.nav-passos .botao { max-width: 100%; white-space: normal; text-align: center; }
+.modo-barra { flex-wrap: wrap; }
+.passo-cabecalho { flex-wrap: wrap; min-width: 0; }
+.passo-cabecalho > div { min-width: 0; }
+.rev-materiais .chip { height: auto; min-height: 30px; padding: 5px 12px; white-space: normal; max-width: 100%; line-height: 1.35; }
+.rev-etapa-cabecalho { flex-wrap: wrap; }
+.rev-nome, .rev-texto .fraco, .pendencias-lista li { overflow-wrap: anywhere; }
+.aviso > span { min-width: 0; }
+.planilhas-alternar { flex-wrap: wrap; max-width: 100%; }
+@media (max-width: 700px) {
+  .planilhas-alternar a { min-width: 0; flex: 1 1 140px; padding: 8px 10px; }
+  .rev-etapa-total { flex-basis: 100%; text-align: right; }
+  .modo-barra .botao { flex-basis: 100%; }
+  .servicos-quadro .passo-cabecalho .botao-texto { padding-left: 0; }
+}
+.rev-item > *, .rev-composicao, .rev-composicao .rolagem-x { min-width: 0; }
+@media (max-width: 700px) { .rev-materiais { padding-left: 0; } }
+.dica-icone { width: 13px !important; height: 13px !important; vertical-align: -2px; color: var(--texto-suave); cursor: help; }
+label[title] { cursor: help; }
+.rev-sentido, .rev-qtd small { display: block; font-size: 11.5px; margin-top: 3px; }
+.vazio-passos { text-align: left; margin: 12px auto 0; padding-left: 20px; display: grid; gap: 4px; max-width: 520px; font-size: 13.5px; }
+.rev-qtd label, .rev-valor label { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+.cabecalho-bases { flex-basis: 100%; }
+@media (max-width: 1200px) { .assistente { grid-template-columns: minmax(0, 1fr); } .resumo-orc { position: static; } }
+@media (max-width: 900px) { .rev-item > .rev-texto { grid-column: 2 / -1; } .rev-item > .rev-qtd + .rev-valor { grid-column: 2; } }
+/* Descrição completa do serviço, sem cortar (o engenheiro precisa da especificação inteira) */
+.rev-nome { display: block; -webkit-line-clamp: unset; overflow: visible; }
+.rev-texto .num, .rev-valor small, .rev-qtd small { white-space: normal; }
+.rev-materiais .chip { display: inline-block; }
+@media (max-width: 600px) {
+  .rev-qtd label, .rev-valor label { white-space: normal; align-items: flex-start; font-size: 11.5px; }
+  .rev-valor b { font-size: 14px; }
+}
+.servico-nome { display: block !important; -webkit-line-clamp: unset !important; overflow: visible !important; }
+.boletim-descricao { display: block; -webkit-line-clamp: unset; overflow: visible; max-width: 360px; }

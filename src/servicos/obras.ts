@@ -305,3 +305,14 @@ export async function cicloDaObra(a: Ator, obraId: string): Promise<CicloDaObra>
     };
   });
 }
+
+/** Sugestão do próximo código no padrão OB-AAAA-NNN do ano corrente (a pessoa pode trocar). */
+export async function proximoCodigoObra(a: Ator): Promise<string> {
+  const ano = new Date().getFullYear();
+  return comContexto(ctx(a), async (c) => {
+    const r = await c.query(
+      `select coalesce(max(substring(codigo from '^OB-${ano}-(\\d+)$')::int), 0) as n from obra where codigo ~ $1`,
+      [`^OB-${ano}-\\d+$`]);
+    return `OB-${ano}-${String(Number(r.rows[0]?.n ?? 0) + 1).padStart(3, "0")}`;
+  });
+}
