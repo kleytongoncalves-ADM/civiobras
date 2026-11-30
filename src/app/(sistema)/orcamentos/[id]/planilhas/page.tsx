@@ -80,7 +80,7 @@ export default async function Planilhas({ params, searchParams }: { params: Prom
         <RodapeRelatorio texto={`CiviObras · ${usuario.orgaoNome} · ${o.obraCodigo} ${rotuloOrcamento(o)} · gerada em ${dataHora(new Date())}`} />
       </article>
 
-      <NavPassos voltar={base} />
+      <NavPassos voltar={base} rotuloVoltar="Voltar à revisão" />
     </div>
   );
 }

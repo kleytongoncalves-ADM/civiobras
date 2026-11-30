@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, Calculator, ChevronRight, CircleCheck, LayoutGrid, Package, Plus, Search, SearchCode, Zap } from "lucide-react";
+import { ArrowRight, Calculator, ChevronRight, CircleCheck, LayoutGrid, Package, Plus, Search, SearchCode, Zap } from "lucide-react";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
 import { FotoOuIcone } from "@/componentes/IconeAssunto";
 import { fotoDoAssunto, fotoDoServico, fotoTela } from "@/lib/fotos-obra";
@@ -33,15 +33,15 @@ export default async function Montar({ params, searchParams }: { params: Promise
   const escolhidas = bases.filter((b) => b.escolhida);
   const tabelaIds = escolhidas.map((b) => b.tabelaId);
 
-  // Passo 2: como montar e quais bases usar.
-  if (!o.modoMontagem || q.escolher) {
+  // Forma de montar e bases de preços (aberto só quando a pessoa quer mudar).
+  if (q.escolher) {
     return (
       <div className="assistente">
         <FormAcao acao={acaoMontagem.bind(null, id)} className="assistente-principal" mostrarOk={false}>
           <section className="cartao">
             <div className="passo-cabecalho">
               <span className="passo-icone"><LayoutGrid /></span>
-              <div><h2 className="cartao-titulo">Como montar o orçamento</h2><p className="cartao-sub">Escolha a forma que for mais fácil para você. As duas geram as mesmas planilhas.</p></div>
+              <div><h2 className="cartao-titulo">Forma de montar</h2><p className="cartao-sub">Escolha a forma que for mais fácil para você. As duas geram as mesmas planilhas e dá para trocar a qualquer momento.</p></div>
             </div>
             <div className="montar-modos">
               <label className="modo-cartao">
@@ -80,8 +80,8 @@ export default async function Montar({ params, searchParams }: { params: Promise
             </div>
           </section>
           <div className="nav-passos">
-            <Link href={`/orcamentos/${id}/dados`} className="botao botao-neutro"><ArrowLeft /> Voltar</Link>
-            <BotaoEnviar enviando="Salvando…">Próximo passo <ArrowRight /></BotaoEnviar>
+            <Link href={base} className="botao botao-neutro">Cancelar</Link>
+            <BotaoEnviar enviando="Salvando…">Salvar e ver os serviços <ArrowRight /></BotaoEnviar>
           </div>
         </FormAcao>
         <ResumoOrcamento o={o} />
@@ -89,8 +89,8 @@ export default async function Montar({ params, searchParams }: { params: Promise
     );
   }
 
-  // Passo 3: serviços.
-  const porAssunto = o.modoMontagem === "assunto";
+  // Serviços. Sem forma escolhida, começa por assunto.
+  const porAssunto = o.modoMontagem !== "livre";
   const assuntos = porAssunto ? await listarAssuntos(ator, tabelaIds) : [];
   const comServicos = assuntos.filter((s) => s.servicos > 0);
   const assunto = comServicos.find((s) => s.id === q.assunto) ?? null;
@@ -137,7 +137,12 @@ export default async function Montar({ params, searchParams }: { params: Promise
               <h2 className="cartao-titulo">Selecione os serviços</h2>
               <p className="cartao-sub">{porAssunto ? "Escolha o assunto à esquerda, depois o tipo de serviço. Clique em Selecionar para ver a ficha e informar a quantidade." : "Procure pelo nome ou pelo código. Clique em Selecionar para ver a ficha e informar a quantidade."}</p>
             </div>
-            <Link href={`${base}?escolher=1`} className="botao botao-texto botao-pequeno">Trocar forma ou bases</Link>
+            <FormAcao acao={acaoMontagem.bind(null, id)} className="modo-troca" mostrarOk={false}>
+              {escolhidas.filter((b) => !b.principal).map((b) => <input key={b.tabelaId} type="hidden" name="base" value={b.tabelaId} />)}
+              <button type="submit" name="modo" value="assunto" aria-pressed={porAssunto} title="Escolher pela parte da obra">Por assunto</button>
+              <button type="submit" name="modo" value="livre" aria-pressed={!porAssunto} title="Procurar qualquer serviço pelo nome ou código">Busca livre</button>
+            </FormAcao>
+            <Link href={`${base}?escolher=1`} className="botao botao-texto botao-pequeno">Bases de preços</Link>
           </div>
 
           <div className={porAssunto ? "servicos-colunas" : ""}>
@@ -296,7 +301,7 @@ export default async function Montar({ params, searchParams }: { params: Promise
             </div>
           </div>
         </section>
-        <NavPassos voltar={`${base}?escolher=1`} proximo={`/orcamentos/${id}`} rotuloProximo="Revisar" />
+        {o.etapas.some((e) => e.itens.length > 0) && <NavPassos proximo={`/orcamentos/${id}`} rotuloProximo="Revisar o orçamento" />}
       </div>
       <ResumoOrcamento o={o} />
     </div>

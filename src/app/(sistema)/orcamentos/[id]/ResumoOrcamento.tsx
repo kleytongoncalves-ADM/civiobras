@@ -57,11 +57,11 @@ export function ResumoOrcamento({ o, detalhe = true }: { o: OrcamentoCompleto; d
   );
 }
 
-/** Voltar e Próximo passo, sempre no mesmo lugar. */
-export function NavPassos({ voltar, proximo, rotuloProximo = "Próximo passo" }: { voltar?: string; proximo?: string; rotuloProximo?: string }) {
+/** Atalhos para a parte seguinte do orçamento, sempre no mesmo lugar. */
+export function NavPassos({ voltar, rotuloVoltar = "Voltar", proximo, rotuloProximo }: { voltar?: string; rotuloVoltar?: string; proximo?: string; rotuloProximo?: string }) {
   return (
     <div className="nav-passos nao-imprimir">
-      {voltar ? <Link href={voltar} className="botao botao-neutro"><ArrowLeft /> Voltar</Link> : <span />}
+      {voltar ? <Link href={voltar} className="botao botao-neutro"><ArrowLeft /> {rotuloVoltar}</Link> : <span />}
       {proximo && <Link href={proximo} className="botao botao-primario">{rotuloProximo} <ArrowRight /></Link>}
     </div>
   );

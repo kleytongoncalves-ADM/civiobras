@@ -12,10 +12,9 @@ import { acaoCriarOrcamento } from "../acoes";
 
 export const metadata: Metadata = { title: "Novo orçamento" };
 
-const PASSOS: [string, string][] = [["Identificação", "Dados do orçamento"], ["Como montar", "Escolha o método"], ["Serviços", "Selecione os itens"], ["Revisão", "Confira e organize"], ["Planilhas", "Veja e baixe"]];
 const ORDEM_FONTES: Fonte[] = ["sinapi", "sicro", "sco", "demonstracao"];
 
-/** Passo 1 do assistente: obra, nome, base de preços principal e regras do BDI. */
+/** Novo orçamento: obra, nome, base de preços principal e regras do BDI. */
 export default async function NovoOrcamento({ searchParams }: { searchParams: Promise<{ obra?: string }> }) {
   const { obra } = await searchParams;
   const ator = comoAtor(await exigirUsuario());
@@ -36,13 +35,6 @@ export default async function NovoOrcamento({ searchParams }: { searchParams: Pr
           <h1 className="titulo">Novo orçamento</h1>
         </div>
       </div>
-      <ol className="passos" aria-label="Passos do orçamento">
-        {PASSOS.map(([p, sub], i) => (
-          <li key={p} className={i === 0 ? "passo-ativo" : ""}>
-            <span className="passo-link" aria-current={i === 0 ? "step" : undefined}><span className="passo-numero">{i + 1}</span><span className="passo-rotulo"><b>{p}</b><small>{sub}</small></span></span>
-          </li>
-        ))}
-      </ol>
       {abertas.length === 0 ? (
         <div className="cartao vazio"><b>Nenhuma obra disponível</b><Link href="/obras/nova" className="botao botao-texto">Cadastrar obra</Link></div>
       ) : tabelas.length === 0 ? (
@@ -76,7 +68,7 @@ export default async function NovoOrcamento({ searchParams }: { searchParams: Pr
                   </optgroup>
                 ))}
               </select>
-              <small className="ajuda">O BDI e as etapas seguem esta base. No próximo passo você pode somar serviços do SICRO e do SCO-Rio; cada item guarda a base e a data-base de onde veio.</small>
+              <small className="ajuda">O BDI e as etapas seguem esta base. Depois você pode somar serviços do SICRO e do SCO-Rio; cada item guarda a base e a data-base de onde veio.</small>
             </div>
             <div className="campo c6">
               <label htmlFor="tipoObraBdi">Tipo de obra (para o BDI)</label>
@@ -95,7 +87,7 @@ export default async function NovoOrcamento({ searchParams }: { searchParams: Pr
           </div>
           <div className="nav-passos">
             <Link href="/orcamentos" className="botao botao-neutro">Cancelar</Link>
-            <BotaoEnviar enviando="Criando…">Próximo passo <ArrowRight /></BotaoEnviar>
+            <BotaoEnviar enviando="Criando…">Criar e escolher os serviços <ArrowRight /></BotaoEnviar>
           </div>
         </FormAcao>
       )}

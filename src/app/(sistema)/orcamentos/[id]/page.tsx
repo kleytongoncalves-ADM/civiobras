@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowDown, ArrowUp, BrickWall, Check, CircleAlert, LayoutGrid, ListChecks, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowDownUp, ArrowUp, BrickWall, Check, CircleAlert, LayoutGrid, ListChecks, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { FotoOuIcone } from "@/componentes/IconeAssunto";
 import { fotoDoServico } from "@/lib/fotos-obra";
 import { pool } from "@/lib/db";
@@ -13,13 +13,14 @@ import { carregarOrcamento } from "./carregar";
 
 export const metadata: Metadata = { title: "Orçamento" };
 
-type Busca = { incluir?: string; busca?: string; etapa?: string; tipo?: string };
+type Busca = { incluir?: string; busca?: string; etapa?: string; tipo?: string; organizar?: string };
 
 export default async function Planilha({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Busca> }) {
   const { id } = await params;
   const q = await searchParams;
   const { ator, orcamento: o, editavel } = await carregarOrcamento(id);
   const incluir = editavel && o.etapas.length ? (q.incluir as "composicao" | "insumo" | "cotacao" | undefined) : undefined;
+  const organizar = editavel && !!q.organizar;
   const etapaPadrao = q.etapa && o.etapas.some((e) => e.id === q.etapa) ? q.etapa : o.etapas.at(-1)?.id;
 
   const resultadosComp = incluir === "composicao" && q.busca ? await buscarComposicoes(ator, { tabelaId: o.tabelaId, busca: q.busca, regra: o.arredondamento }) : [];
@@ -38,22 +39,6 @@ export default async function Planilha({ params, searchParams }: { params: Promi
     <div className="assistente-principal">
       {o.pendencias.length > 0 && o.situacao === "rascunho" && (
         <div className="aviso aviso-info surgir"><CircleAlert /><span>Para aprovar: {o.pendencias.join(" ")}</span></div>
-      )}
-
-      {editavel && (
-        <div className="barra-acoes surgir">
-          {o.etapas.length > 0 && (
-            <>
-              <Link href={`/orcamentos/${id}/montar`} className="botao botao-primario"><LayoutGrid /> Incluir serviços</Link>
-              <Link href={linkIncluir("composicao")} className="botao botao-neutro"><Search /> Busca rápida</Link>
-              <Link href={`/orcamentos/${id}/muro`} className="botao botao-neutro"><BrickWall /> Assistente de muro</Link>
-            </>
-          )}
-          <FormAcao acao={acaoNovaEtapa.bind(null, id)} className="form-linha" mostrarOk={false} limpar>
-            <input name="nome" className="entrada-texto" placeholder={o.etapas.length ? "Nova etapa" : "Nome da primeira etapa"} aria-label="Nome da etapa" required style={{ height: 42, width: 220 }} />
-            <BotaoEnviar className="botao botao-neutro" enviando="Criando…"><Plus /> Etapa</BotaoEnviar>
-          </FormAcao>
-        </div>
       )}
 
       {incluir && (
@@ -159,16 +144,41 @@ export default async function Planilha({ params, searchParams }: { params: Promi
       )}
 
       {o.etapas.length === 0 ? (
-        <div className="cartao vazio"><b>Nenhum serviço ainda</b>{editavel ? <>Use <Link href={`/orcamentos/${id}/montar`} className="botao-texto">Incluir serviços</Link> para escolher pelo assunto ou pela busca.</> : null}</div>
+        <div className="cartao vazio">
+          <b>Nenhum serviço ainda</b>
+          {editavel && <>Escolha os serviços pela parte da obra ou pela busca.<Link href={`/orcamentos/${id}/montar`} className="botao botao-primario" style={{ marginTop: 12 }}><LayoutGrid /> Escolher serviços</Link></>}
+        </div>
       ) : (
         <section className="cartao revisao">
           <div className="passo-cabecalho">
             <span className="passo-icone"><ListChecks /></span>
             <div style={{ flex: 1 }}>
               <h2 className="cartao-titulo">Revisão do orçamento</h2>
-              <p className="cartao-sub">Confira os serviços por etapa, ajuste as quantidades e organize a ordem. O preço já inclui o BDI.</p>
+              <p className="cartao-sub">{organizar ? "Renomeie as etapas, mude a ordem e mova serviços de uma etapa para outra." : "Confira os serviços por etapa e ajuste as quantidades. O preço já inclui o BDI."}</p>
             </div>
+            {editavel && (
+              <div className="revisao-acoes">
+                <Link href={`/orcamentos/${id}/montar`} className="botao botao-primario botao-pequeno"><Plus /> Incluir serviços</Link>
+                <Link href={organizar ? `/orcamentos/${id}` : `/orcamentos/${id}?organizar=1`} className={`botao botao-pequeno ${organizar ? "botao-primario" : "botao-neutro"}`} aria-pressed={organizar}>
+                  {organizar ? <><Check /> Concluir</> : <><ArrowDownUp /> Organizar etapas</>}
+                </Link>
+              </div>
+            )}
           </div>
+          {editavel && (
+            <div className="revisao-atalhos">
+              <span>Outros jeitos de incluir:</span>
+              <Link href={linkIncluir("composicao")} className="botao-texto"><Search /> Busca rápida por código</Link>
+              <Link href={`/orcamentos/${id}/muro`} className="botao-texto"><BrickWall /> Calcular muro</Link>
+              <Link href={linkIncluir("cotacao")} className="botao-texto"><Pencil /> Item por cotação</Link>
+            </div>
+          )}
+          {organizar && (
+            <FormAcao acao={acaoNovaEtapa.bind(null, id)} className="form-linha" mostrarOk={false} limpar style={{ marginBottom: 12 }}>
+              <input name="nome" className="entrada-texto" placeholder="Nome da nova etapa" aria-label="Nome da etapa" required style={{ height: 38, width: 260 }} />
+              <BotaoEnviar className="botao botao-neutro botao-pequeno" enviando="Criando…"><Plus /> Nova etapa</BotaoEnviar>
+            </FormAcao>
+          )}
           {o.etapas.map((e, n) => (
             <details key={e.id} className="rev-etapa" open>
               <summary className="rev-etapa-cabecalho">
@@ -177,7 +187,7 @@ export default async function Planilha({ params, searchParams }: { params: Promi
                 <span className="fraco num">{e.itens.length} {e.itens.length === 1 ? "serviço" : "serviços"}</span>
                 <span className="rev-etapa-total num">{moeda(e.totais.total)}</span>
               </summary>
-              {editavel && (
+              {organizar && (
                 <div className="rev-etapa-acoes">
                   <FormAcao acao={acaoEtapa.bind(null, id, e.id)} className="form-linha" mostrarOk={false}>
                     <input name="nome" defaultValue={e.nome} className="entrada-texto" aria-label="Nome da etapa" required style={{ height: 32, width: 240, fontSize: 13 }} />
@@ -223,7 +233,7 @@ export default async function Planilha({ params, searchParams }: { params: Promi
                   )}
                   <div className="rev-valor"><label>Valor unitário (com BDI)</label><b className="num">{i.semPreco ? "—" : moeda(i.precoUnitario)}</b></div>
                   <div className="rev-valor"><label>Total</label><b className="num rev-total">{i.semPreco ? "—" : moeda(i.total)}</b></div>
-                  {editavel && (e.itens.length > 1 || o.etapas.length > 1) && (
+                  {organizar && (e.itens.length > 1 || o.etapas.length > 1) && (
                     <div className="rev-organizar">
                       {k > 0 && <FormAcao acao={acaoMoverItem.bind(null, id, i.id)} mostrarOk={false}><input type="hidden" name="sentido" value="subir" /><BotaoEnviar className="botao botao-texto botao-pequeno" ariaLabel={`Subir item ${i.numero}`} title="Subir"><ArrowUp /></BotaoEnviar></FormAcao>}
                       {k < e.itens.length - 1 && <FormAcao acao={acaoMoverItem.bind(null, id, i.id)} mostrarOk={false}><input type="hidden" name="sentido" value="descer" /><BotaoEnviar className="botao botao-texto botao-pequeno" ariaLabel={`Descer item ${i.numero}`} title="Descer"><ArrowDown /></BotaoEnviar></FormAcao>}
@@ -243,7 +253,7 @@ export default async function Planilha({ params, searchParams }: { params: Promi
           ))}
         </section>
       )}
-      <NavPassos voltar={editavel ? `/orcamentos/${id}/montar` : undefined} proximo={`/orcamentos/${id}/planilhas`} rotuloProximo="Ver resultado" />
+      {o.etapas.some((e) => e.itens.length > 0) && <NavPassos voltar={editavel ? `/orcamentos/${id}/montar` : undefined} rotuloVoltar="Incluir mais serviços" proximo={`/orcamentos/${id}/planilhas`} rotuloProximo="Ver as planilhas" />}
     </div>
     <ResumoOrcamento o={o} detalhe={false} />
     </div>

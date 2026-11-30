@@ -1018,3 +1018,40 @@ tr.linha-3d > td:first-child, tr[id^="item-"]:target > td:first-child { box-shad
 .resumo-orc-garantias svg { width: 16px; height: 16px; flex: none; color: var(--destaque); }
 .resumo-excel svg { color: #1d6f42; }
 .resumo-pdf svg { color: #c62828; }
+
+/* Orçamento: partes principais sempre abertas (sem passos numerados) e ferramentas em "Mais". */
+.cabecalho-total { display: grid; justify-items: end; gap: 2px; text-align: right; }
+.cabecalho-total span { font-size: 12px; font-weight: 650; color: var(--texto-suave); }
+.cabecalho-total b { font-size: 26px; font-weight: 800; color: var(--texto); line-height: 1.1; }
+.cabecalho-total small { font-size: 12px; color: var(--texto-suave); }
+@media (max-width: 760px) { .cabecalho-total { justify-items: start; text-align: left; } .cabecalho-total b { font-size: 22px; } }
+.secoes-orc { margin: 0 0 18px; display: grid; gap: 10px; }
+.secoes-principais { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+.secoes-principais a { display: flex; align-items: center; gap: 12px; height: 100%; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--linha); background: var(--cartao); color: var(--texto); text-decoration: none; transition: border-color .2s, box-shadow .2s; }
+.secoes-principais a:hover { border-color: var(--petroleo); }
+.secao-icone { display: grid; place-items: center; width: 40px; height: 40px; flex: none; border-radius: 12px; background: var(--chip); color: var(--petroleo); }
+.secao-icone svg { width: 20px; height: 20px; }
+.secao-texto { display: grid; gap: 1px; min-width: 0; }
+.secao-texto b { display: flex; align-items: center; gap: 6px; font-size: 14.5px; }
+.secao-texto b em { font-style: normal; font-size: 11px; font-weight: 750; padding: 1px 7px; border-radius: 999px; background: var(--chip); color: var(--texto-suave); }
+.secao-texto small { font-size: 12px; color: var(--texto-suave); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.secao-ativa { border-color: var(--laranja) !important; box-shadow: 0 0 0 3px rgba(242,140,40,0.15); }
+.secao-ativa .secao-icone { background: var(--laranja); color: #fff; }
+.secoes-outras { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; }
+.secoes-outras > span { color: var(--texto-suave); font-weight: 650; margin-right: 2px; }
+.acoes-fim { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.modo-troca { display: inline-flex; gap: 4px; padding: 4px; border-radius: 12px; background: var(--chip); }
+.modo-troca button { border: 0; background: none; padding: 6px 12px; border-radius: 9px; font: inherit; font-size: 13px; font-weight: 650; color: var(--texto-suave); cursor: pointer; }
+.modo-troca button[aria-pressed="true"] { background: var(--cartao); color: var(--texto); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+@media (max-width: 900px) { .secoes-principais { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 480px) { .secoes-principais a { padding: 10px; gap: 8px; } .secao-icone { width: 34px; height: 34px; } .secao-texto small { display: none; } }
+.revisao-acoes { display: flex; flex-wrap: wrap; gap: 8px; }
+.revisao-atalhos { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin: -4px 0 14px; font-size: 13px; color: var(--texto-suave); }
+.revisao-atalhos .botao-texto { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; }
+.revisao-atalhos svg { width: 14px; height: 14px; }
+@media (max-width: 640px) { .revisao .passo-cabecalho { flex-wrap: wrap; } }
+.secao-bloqueada { display: flex; align-items: center; gap: 12px; height: 100%; padding: 12px 14px; border-radius: 14px; border: 1px dashed var(--linha); color: var(--texto-suave); cursor: not-allowed; opacity: .75; }
+.secao-bloqueada .secao-texto b { color: var(--texto-suave); }
+.chip-bloqueado { display: inline-flex; align-items: center; gap: 4px; opacity: .55; cursor: not-allowed; }
+.chip-bloqueado svg { width: 12px; height: 12px; }
+@media (max-width: 480px) { .secao-bloqueada { padding: 10px; gap: 8px; } }

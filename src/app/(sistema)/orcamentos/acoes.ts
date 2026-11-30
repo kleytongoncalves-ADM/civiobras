@@ -49,7 +49,7 @@ export async function acaoCriarOrcamento(_: Estado, f: FormData): Promise<Estado
     return falha(e);
   }
   revalidatePath("/orcamentos");
-  redirect(`/orcamentos/${id}/montar?escolher=1`);
+  redirect(`/orcamentos/${id}/montar`);
 }
 
 export async function acaoEtapa(id: string, etapaId: string, _: Estado, f: FormData): Promise<Estado> {
@@ -197,7 +197,7 @@ export async function acaoMedidas3d(id: string, itemId: string, _: Estado, f: Fo
   return executar(id, () => salvarMedidas(a, id, itemId, { local: t(f, "local"), altura: metros(t(f, "altura")), comprimento: metros(t(f, "comprimento")), etapaInteira: f.get("etapaInteira") === "on" }));
 }
 
-/** Passo 2 do assistente: como montar e quais bases usar. */
+/** Forma de montar (por assunto ou livre) e bases de preços extras. */
 export async function acaoMontagem(id: string, _: Estado, f: FormData): Promise<Estado> {
   const a = await ator();
   const modo = t(f, "modo") as "assunto" | "livre";
