@@ -962,6 +962,8 @@ tr.linha-3d > td:first-child, tr[id^="item-"]:target > td:first-child { box-shad
 .foto-obra img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .foto-obra-icone { display: grid; place-items: center; }
 .foto-obra-icone svg { width: 40%; height: 40%; max-width: 30px; max-height: 30px; color: var(--petroleo); }
+.foto-obra-icone .icone-assunto { width: 70%; height: 70%; max-width: 64px; max-height: 64px; object-fit: contain; background: none; }
+img.icone-assunto { display: block; border-radius: 22%; }
 
 /* Passos com círculos ligados por uma linha, rótulo e explicação curta */
 .passos { position: relative; gap: 0; margin: 4px 0 18px; overflow: visible; }
@@ -1086,7 +1088,7 @@ tr.linha-3d > td:first-child, tr[id^="item-"]:target > td:first-child { box-shad
 /* Faixa do orçamento com foto e trilha das partes (visual das telas de referência) */
 .orc-faixa { position: relative; overflow: hidden; align-items: center; padding: 18px 22px; border-radius: 18px; background: var(--cartao); border: 1px solid var(--linha); }
 .orc-faixa > :not(.orc-faixa-foto) { position: relative; z-index: 1; }
-.orc-faixa-foto { position: absolute; inset: 0 0 0 auto; width: 55%; background: url("/fotos/obra/p/concreto-faixa.webp") center 40% / cover no-repeat; -webkit-mask-image: linear-gradient(90deg, transparent 0%, rgba(0,0,0,.55) 45%, #000 100%); mask-image: linear-gradient(90deg, transparent 0%, rgba(0,0,0,.55) 45%, #000 100%); opacity: .55; pointer-events: none; }
+.orc-faixa-foto { position: absolute; inset: 0 0 0 auto; width: 55%; background: url("/fotos/obra/p/faixa-obra.webp") center 40% / cover no-repeat; -webkit-mask-image: linear-gradient(90deg, transparent 0%, rgba(0,0,0,.55) 45%, #000 100%); mask-image: linear-gradient(90deg, transparent 0%, rgba(0,0,0,.55) 45%, #000 100%); opacity: .55; pointer-events: none; }
 .orc-faixa .cabecalho-total { padding: 10px 14px; border-radius: 14px; background: color-mix(in srgb, var(--cartao) 88%, transparent); }
 @media (max-width: 700px) { .orc-faixa-foto { width: 100%; opacity: .18; } }
 
@@ -1400,3 +1402,7 @@ label[title] { cursor: help; }
 .conta-qr img { width: 168px; height: 168px; border-radius: 12px; background: #fff; padding: 8px; border: 1px solid var(--linha); }
 .conta-chave { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 14px; letter-spacing: 0.06em; overflow-wrap: anywhere; background: var(--chip); border-radius: 8px; padding: 8px 10px; display: inline-block; }
 .conta-passos { margin: 0 0 14px; padding-left: 22px; list-style: decimal; font-size: 14px; line-height: 1.6; }
+
+/* Fundo da tela de entrada: foto de canteiro com véu petróleo para o cartão ficar legível. */
+.login { background: linear-gradient(100deg, rgba(5,28,35,0.92) 0%, rgba(5,28,35,0.78) 45%, rgba(5,28,35,0.5) 100%), url("/marca/login-fundo.webp") center / cover no-repeat; }
+@media (max-width: 700px) { .login { background: linear-gradient(rgba(5,28,35,0.86), rgba(5,28,35,0.86)), url("/marca/login-fundo-celular.webp") center / cover no-repeat; } }
