@@ -8,7 +8,9 @@
  */
 import { comContexto, ErroDeRegra } from "../lib/db";
 import { abrirDiario, adicionarLinha, assinarDiario, salvarDiario, vistarDiario, type Clima, type Condicao } from "./campo";
-import { adicionarGarantia, assinarContrato, criarContrato, listarContratos, obterContrato } from "./contratos";
+import { autorizarContratacao, contratacaoDoOrcamento, iniciarContratacao, julgarProposta, lancarProposta, salvarContratacao } from "./contratacoes";
+import { adicionarGarantia, assinarContrato, criarContrato, listarContratos, listarEmpresas, obterContrato, salvarEmpresa } from "./contratos";
+import { adicionarPendenciaDaReuniao, registrarReuniao, resolverPendenciaDaReuniao, reunioesDoContrato } from "./formalizacao";
 import { criarCronograma, gravarLinhaBase, obterCronograma, registrarAvanco } from "./cronogramas";
 import {
   adicionarRetencao, aprovarMedicao, atestarMedicao, criarMedicao, hoje, listarMedicoes, obterMedicao, registrarNotaFiscal, registrarPagamento, salvarBoletim,
@@ -126,6 +128,22 @@ export async function prepararDemonstracaoCrea(orgaoId: string): Promise<PassoDe
   let contratoId = (await listarContratos(gestor, { obraId })).find((k) => k.situacao === "vigente" || k.situacao === "rascunho")?.id;
   const novoContrato = !contratoId;
   if (!contratoId) {
+    // Seleção simulada: três propostas, uma desclassificada, e a primeira classificada autorizada.
+    if (!(await contratacaoDoOrcamento(gestor, orcamentoId))) {
+      const empresas = await listarEmpresas(direcao);
+      const concorrente = async (razaoSocial: string, cnpj: string) =>
+        empresas.find((e) => e.cnpj === cnpj)?.id ?? salvarEmpresa(direcao, { razaoSocial, cnpj, tipo: "contratada" });
+      const segunda = await concorrente("Construtora Modelo Ltda (simulada)", "00000158000161");
+      const terceira = await concorrente("Engenharia Padrão S.A. (simulada)", "00000159000106");
+      const selecao = await iniciarContratacao(gestor, orcamentoId, "selecao");
+      await salvarContratacao(gestor, selecao, { objeto: `Reforma e adequação da Unidade CREA-RJ Rio das Ostras (${SIMULADO})`, criterio: "menor_preco" });
+      await lancarProposta(gestor, selecao, { empresaId, desconto: "3", prazoDias: PRAZO_DIAS, recebidaEm: "2026-09-08", validade: "2026-11-07" });
+      await lancarProposta(gestor, selecao, { empresaId: segunda, desconto: "1,2", prazoDias: PRAZO_DIAS, recebidaEm: "2026-09-09", validade: "2026-11-08" });
+      const fora = await lancarProposta(gestor, selecao, { empresaId: terceira, desconto: "4,1", prazoDias: 330, recebidaEm: "2026-09-09", validade: "2026-11-08" });
+      await julgarProposta(gestor, selecao, fora, "desclassificada", "Não comprovou a capacidade técnica exigida (simulado).");
+      await autorizarContratacao(direcao, selecao);
+      marcar("Seleção da contratada com três propostas, autorizada", true);
+    }
     contratoId = await criarContrato(gestor, {
       orcamentoId, empresaId, numero: CONTRATO, processo: "PA 2026/000158 (simulado)",
       objeto: `Reforma e adequação da Unidade CREA-RJ Rio das Ostras (${SIMULADO})`,
@@ -144,6 +162,18 @@ export async function prepararDemonstracaoCrea(orgaoId: string): Promise<PassoDe
     k = await obterContrato(gestor, contratoId);
   }
   marcar(`Contrato ${CONTRATO} de ${PRAZO_DIAS} dias assinado, com garantia`, novoContrato);
+  if (novoContrato && !(await reunioesDoContrato(gestor, contratoId)).length) {
+    const reuniao = await registrarReuniao(gestor, contratoId, {
+      data: "2026-09-28", local: `Sede do contratante (${SIMULADO})`,
+      participantes: "Gestor do contrato\nFiscal da obra\nPreposto da contratada\nResponsável técnico da contratada",
+      pauta: "Apresentação das equipes, canteiro, cronograma, medições e comunicação.",
+      ata: "Definidos o local do canteiro, o dia da medição mensal e os contatos de cada parte. A contratada apresentou o plano de segurança.",
+    });
+    await adicionarPendenciaDaReuniao(gestor, contratoId, reuniao, { descricao: "Entregar a ART de execução", responsavel: "Contratada", prazo: "2026-09-30" });
+    await adicionarPendenciaDaReuniao(gestor, contratoId, reuniao, { descricao: "Liberar o acesso ao imóvel", responsavel: "Contratante", prazo: ORDEM_SERVICO });
+    for (const p of (await reunioesDoContrato(gestor, contratoId))[0].pendencias) await resolverPendenciaDaReuniao(gestor, contratoId, p.id, true);
+    marcar("Reunião de formalização registrada", true);
+  }
 
   // 4. Cronograma do contrato em linha de base.
   const cronos = await comContexto({ usuarioId: engenheiro.id, orgaoId }, async (c) =>

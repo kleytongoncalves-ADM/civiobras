@@ -5,9 +5,10 @@ import { redirect } from "next/navigation";
 import { ErroDeRegra } from "@/lib/db";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
 import {
-  adicionarGarantia, assinarContrato, criarContrato, definirExecutor, designar, salvarContrato, salvarEmpresa,
+  adicionarGarantia, assinarContrato, criarContrato, definirExecutor, designar, justificarDiferencas, salvarContrato, salvarEmpresa,
   type DadosContrato, type Executor, type Modalidade, type Natureza, type Regime, type TipoEmpresa,
 } from "@/servicos/contratos";
+import { adicionarPendenciaDaReuniao, registrarReuniao, resolverPendenciaDaReuniao } from "@/servicos/formalizacao";
 import { SemPermissao } from "@/servicos/permissoes";
 
 export type Estado = { erro?: string; ok?: string };
@@ -100,4 +101,35 @@ export async function acaoEmpresa(id: string | null, _: Estado, f: FormData): Pr
   revalidatePath("/contratos/empresas");
   revalidatePath("/contratos/novo");
   return { ok: id ? "Empresa atualizada." : "Empresa cadastrada." };
+}
+
+export async function acaoJustificarDiferencas(id: string, _: Estado, f: FormData): Promise<Estado> {
+  const a = await ator();
+  const r = await executar(id, () => justificarDiferencas(a, id, t(f, "justificativa")), "Justificativa salva.");
+  revalidatePath(`/contratos/${id}/formalizacao`);
+  return r;
+}
+
+export async function acaoReuniao(id: string, reuniaoId: string | null, _: Estado, f: FormData): Promise<Estado> {
+  const a = await ator();
+  const r = await executar(id, () => registrarReuniao(a, id, {
+    data: t(f, "data"), local: t(f, "local"), participantes: t(f, "participantes"), pauta: t(f, "pauta"), ata: t(f, "ata"),
+  }, reuniaoId ?? undefined), reuniaoId ? "Reunião atualizada." : "Reunião registrada.");
+  revalidatePath(`/contratos/${id}/formalizacao`);
+  return r;
+}
+
+export async function acaoPendenciaDaReuniao(id: string, reuniaoId: string, _: Estado, f: FormData): Promise<Estado> {
+  const a = await ator();
+  const r = await executar(id, () => adicionarPendenciaDaReuniao(a, id, reuniaoId, { descricao: t(f, "descricao"), responsavel: t(f, "responsavel"), prazo: t(f, "prazo") }));
+  revalidatePath(`/contratos/${id}/formalizacao`);
+  return r;
+}
+
+export async function acaoResolverPendencia(id: string, pendenciaId: string, resolvida: boolean): Promise<Estado> {
+  const a = await ator();
+  const r = await executar(id, () => resolverPendenciaDaReuniao(a, id, pendenciaId, resolvida));
+  revalidatePath(`/contratos/${id}/formalizacao`);
+  revalidatePath("/", "layout");
+  return r;
 }

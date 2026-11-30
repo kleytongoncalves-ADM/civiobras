@@ -55,6 +55,8 @@ export type DadosFase = {
   linhaBase?: boolean;
   medicaoAberta?: { id: string; numero: number; situacao: "rascunho" | "atestada" } | null;
   aPagar?: number;
+  /** Escolha da contratada do orçamento aprovado, quando registrada. */
+  contratacao?: { situacao: "em_analise" | "autorizada"; empresa: string | null } | null;
 };
 
 export type PanoramaFase = {
@@ -144,8 +146,10 @@ export function faseDaObra(obraId: string, d: DadosFase, hojeIso = new Date().to
       proximo = { rotulo: "Revisar e aprovar orçamento", href: `/orcamentos/${orcamento?.id ?? principalCot!.orcamentoId}` };
       break;
     case "aprovado":
-      detalhe = orc;
-      proximo = { rotulo: "Criar contrato", href: `/contratos/novo?orcamento=${aprovado!.id}` };
+      detalhe = d.contratacao?.situacao === "autorizada" ? `${orc} · contratada definida${d.contratacao.empresa ? `: ${d.contratacao.empresa}` : ""}`
+        : d.contratacao ? `${orc} · escolha da contratada em análise` : orc;
+      proximo = d.contratacao?.situacao === "em_analise" ? { rotulo: "Concluir escolha da contratada", href: `/orcamentos/${aprovado!.id}/contratacao` }
+        : { rotulo: d.contratacao ? "Cadastrar contrato" : "Criar contrato", href: `/contratos/novo?orcamento=${aprovado!.id}` };
       break;
     case "contratacao":
       detalhe = `Contrato ${k!.numero}${k!.empresa ? ` · ${k!.empresa}` : ""} · falta assinar`;
@@ -242,8 +246,8 @@ export async function panoramaDasObras(a: Ator, f: FiltrosPanorama = {}) {
               o.criado_em as "criadoEm", ${encontrado} as "encontradoEm"
          from obra o ${cond.length ? `where ${cond.join(" and ")}` : ""}`, params)).rows;
     const ids = obras.map((o) => o.id as string);
-    if (!ids.length) return { obras, itens: [], cotacoes: [], contratos: [], municipios: [] };
-    const [itens, cotacoes, contratos, municipios] = await Promise.all([
+    if (!ids.length) return { obras, itens: [], cotacoes: [], contratos: [], municipios: [], contratacoes: [] };
+    const [itens, cotacoes, contratos, municipios, contratacoes] = await Promise.all([
       verOrc ? c.query(
         `select r.id, count(i.id)::int as itens from orcamento r left join orcamento_item i on i.orcamento_id = r.id
           where r.obra_id = any($1::uuid[]) group by r.id`, [ids]) : Promise.resolve({ rows: [] }),
@@ -271,8 +275,13 @@ export async function panoramaDasObras(a: Ator, f: FiltrosPanorama = {}) {
           where k.obra_id = any($1::uuid[]) and k.situacao <> 'rescindido'
           order by k.obra_id, k.situacao = 'vigente' desc, k.criado_em desc`, [ids]),
       c.query(`select distinct municipio from obra where municipio is not null and btrim(municipio) <> '' order by 1`),
+      verCot ? c.query(
+        `select t.obra_id as "obraId", t.situacao, e.razao_social as empresa
+           from contratacao t join orcamento r on r.id = t.orcamento_id and r.situacao = 'aprovado'
+           left join contratacao_proposta p on p.id = t.vencedora_id left join empresa e on e.id = p.empresa_id
+          where t.obra_id = any($1::uuid[]) and t.situacao <> 'cancelada'`, [ids]) : Promise.resolve({ rows: [] }),
     ]);
-    return { obras, itens: itens.rows, cotacoes: cotacoes.rows, contratos: contratos.rows, municipios: municipios.rows.map((r) => r.municipio as string) };
+    return { obras, itens: itens.rows, cotacoes: cotacoes.rows, contratos: contratos.rows, municipios: municipios.rows.map((r) => r.municipio as string), contratacoes: contratacoes.rows };
   });
 
   const orcs = verOrc && base.obras.length ? await listarOrcamentos(a, f.obraId ? { obraId: f.obraId } : {}) : [];
@@ -286,6 +295,7 @@ export async function panoramaDasObras(a: Ator, f: FiltrosPanorama = {}) {
     .map((o) => ({ obraId: o.obraId, id: o.id, numero: o.numero, versao: o.versao, situacao: o.situacao, itens: itensPorOrc.get(o.id) ?? 0, total: o.total })));
   const cotPorObra = porObra(base.cotacoes.map((r) => ({ ...r, prazo: new Date(r.prazo).toISOString() }) as CotacaoResumo & { obraId: string }));
   const kPorObra = new Map(base.contratos.map((k) => [k.obraId as string, k]));
+  const tPorObra = new Map(base.contratacoes.map((t) => [t.obraId as string, { situacao: t.situacao, empresa: t.empresa }]));
 
   let lista: ObraNoPanorama[] = base.obras.map((o) => {
     const k = kPorObra.get(o.id);
@@ -294,6 +304,7 @@ export async function panoramaDasObras(a: Ator, f: FiltrosPanorama = {}) {
       situacaoObra: o.situacao, orcamentos: orcPorObra.get(o.id) ?? [], cotacoes: cotPorObra.get(o.id) ?? [],
       contrato, medido: k?.medido ?? "0", medicoes: k?.medicoes ?? 0, pago: k?.pago ?? "0",
       linhaBase: k ? !!k.linhaBase : undefined, medicaoAberta: k?.medicaoAberta ?? null, aPagar: k?.aPagar ?? 0,
+      contratacao: tPorObra.get(o.id) ?? null,
     });
     return { ...o, ...p, contrato, medido: k?.medido ?? "0", pago: k?.pago ?? "0" } as ObraNoPanorama;
   });

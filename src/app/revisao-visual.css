@@ -1621,3 +1621,16 @@ button.dia-abrir { font: inherit; text-align: left; cursor: pointer; } button.di
 .rerrat-textos > div { padding: 8px 10px; border-radius: 8px; background: var(--chip, rgba(11,42,51,0.05)); }
 .rerrat-textos small { display: block; font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--texto-suave); }
 .rerrat-textos p { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Contratação: caminhos para definir a contratada e conferência em três colunas */
+.caminhos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 12px; }
+.caminho { display: grid; gap: 8px; align-content: start; padding: 14px 16px; border: 1px solid var(--linha); border-radius: 12px; }
+.caminho p { color: var(--texto-suave); font-size: 13.5px; min-height: 2.8em; }
+.conf th.conf-grupo { text-align: center; border-left: 1px solid var(--linha); }
+.conf td.conf-inicio, .conf th.conf-inicio { border-left: 1px solid var(--linha); }
+.conf tr.conf-difere td { background: rgba(242,140,40,0.12); }
+.checklist { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 6px; font-size: 13.5px; }
+.checklist li { display: flex; gap: 8px; align-items: baseline; }
+.checklist li svg { width: 15px; height: 15px; flex: none; transform: translateY(2px); }
+.checklist .ok { color: var(--texto-suave); } .checklist .ok svg { color: #17834a; }
+.checklist .falta svg { color: #c9650a; }
