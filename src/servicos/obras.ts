@@ -272,6 +272,8 @@ export type CicloDaObra = {
   cronograma: { id: string; versao: number; linhaBase: boolean } | null;
   medicoes: { total: number; aprovadas: number; ultima: { id: string; numero: number; situacao: string } | null; medido: string };
   pagamentos: { total: number; pago: string };
+  cotacoes: { abertas: number; apuradas: number; respostas: number; convidados: number; prazo: string | null; economia: string | null;
+    principal: { id: string; numero: number | null; situacao: string } | null };
 };
 
 export async function cicloDaObra(a: Ator, obraId: string): Promise<CicloDaObra> {
@@ -298,10 +300,26 @@ export async function cicloDaObra(a: Ator, obraId: string): Promise<CicloDaObra>
       "select id, numero, situacao from medicao where contrato_id = $1 and situacao <> 'cancelada' order by numero desc limit 1", [k.id])).rows[0] ?? null : null;
     const pag = k ? (await c.query(
       `select count(*)::int as total, coalesce(sum(p.valor), 0)::text as pago from pagamento p join medicao m on m.id = p.medicao_id where m.contrato_id = $1`, [k.id])).rows[0] : { total: 0, pago: "0" };
+    const cot = pode(a, "cotacao.ver") ? (await c.query(
+      `select s.id, s.numero, s.situacao, s.prazo,
+              (select count(*)::int from convite_cotacao v where v.solicitacao_id = s.id) as convidados,
+              (select count(*)::int from convite_cotacao v where v.solicitacao_id = s.id and v.situacao = 'respondeu') as respostas,
+              (select p.economia from apuracao p where p.solicitacao_id = s.id order by p.numero desc limit 1)::text as economia
+         from solicitacao_cotacao s where s.obra_id = $1 and s.situacao <> 'cancelada'
+        order by s.situacao in ('aberta', 'encerrada') desc, s.prazo, s.criado_em desc`, [obraId])).rows : [];
+    const ativas = cot.filter((x) => x.situacao === "aberta" || x.situacao === "encerrada");
+    const apuradas = cot.filter((x) => x.situacao === "apurada");
+    const cotacoes = {
+      abertas: ativas.length, apuradas: apuradas.length,
+      respostas: ativas.reduce((t, x) => t + x.respostas, 0), convidados: ativas.reduce((t, x) => t + x.convidados, 0),
+      prazo: ativas[0] ? new Date(ativas[0].prazo).toISOString() : null,
+      economia: apuradas.length ? apuradas.reduce((t, x) => t + Number(x.economia ?? 0), 0).toFixed(2) : null,
+      principal: cot[0] ? { id: cot[0].id, numero: cot[0].numero, situacao: cot[0].situacao } : null,
+    };
     const curto = (o: { id: string; numero: number; versao: number }) => ({ id: o.id, numero: o.numero, versao: o.versao });
     return {
       orcamentos: { total: orc.length, aprovado: aprovado ? curto(aprovado) : null, rascunho: rascunho ? curto(rascunho) : null, itens: (rascunho ?? aprovado)?.itens ?? 0 },
-      contrato: k, cronograma: cro, medicoes: { ...med, ultima }, pagamentos: pag,
+      contrato: k, cronograma: cro, medicoes: { ...med, ultima }, pagamentos: pag, cotacoes,
     };
   });
 }

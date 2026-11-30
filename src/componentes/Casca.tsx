@@ -134,9 +134,9 @@ export function Casca(p: Props) {
           <button className="redondo so-celular" onClick={() => setAberta(true)} aria-label="Abrir menu">
             <Menu />
           </button>
-          <form action="/obras" className="busca" role="search">
+          <form action="/busca" className="busca" role="search">
             <Search />
-            <input name="busca" type="search" placeholder="Buscar obra" aria-label="Buscar obra" />
+            <input name="q" type="search" placeholder="Buscar obra, contrato, orçamento, empresa…" aria-label="Buscar no sistema" />
           </form>
           <span className="espaco" style={{ flex: 1 }} />
           <button className="redondo" onClick={alternarTema} aria-label="Alternar entre tema claro e escuro" title="Tema claro ou escuro">

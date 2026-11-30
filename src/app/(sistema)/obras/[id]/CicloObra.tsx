@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ArrowRight, CircleCheck, CircleDot, Lock } from "lucide-react";
-import { moeda } from "@/lib/formato";
+import { dataCurta, moeda } from "@/lib/formato";
 import type { CicloDaObra } from "@/servicos/obras";
 import { rotuloOrcamento } from "@/servicos/orcamentos";
 
@@ -10,19 +10,29 @@ type Parte = { nome: string; estado: Estado; linha: string; acao?: { rotulo: str
 const ROTULO_ESTADO: Record<Estado, string> = { feito: "Concluído", andamento: "Em andamento", livre: "Pode começar", bloqueado: "Aguardando" };
 
 /**
- * Ciclo da obra: orçamento, contrato, cronograma, medições e pagamentos. Cada parte mostra de onde veio
+ * Ciclo da obra: orçamento, cotação (opcional), contrato, cronograma, medições e pagamentos. Cada parte mostra de onde veio
  * (número do orçamento, do contrato, da medição) e o próximo passo; o que ainda não pode ser feito diz o
  * motivo e leva ao que resolve.
  */
 export function CicloObra({ obraId, c }: { obraId: string; c: CicloDaObra }) {
   const o = c.orcamentos, k = c.contrato, m = c.medicoes;
   const vigente = k?.situacao === "vigente" || k?.situacao === "encerrado";
+  const ct = c.cotacoes;
+  const orcCotar = o.rascunho ?? o.aprovado;
+  const cotacao: Parte = ct.abertas
+    ? { nome: "Cotação", estado: "andamento", linha: `${ct.respostas} de ${ct.convidados} fornecedores responderam${ct.prazo ? ` · prazo ${dataCurta(ct.prazo.slice(0, 10))}` : ""}`, acao: { rotulo: "Acompanhar", href: `/cotacoes/${ct.principal!.id}` } }
+    : ct.apuradas
+      ? { nome: "Cotação", estado: "feito", linha: `${ct.apuradas === 1 ? "Cotação apurada" : `${ct.apuradas} cotações apuradas`}${ct.economia && Number(ct.economia) > 0 ? ` · economia de ${moeda(ct.economia)}` : ""}`, acao: { rotulo: "Abrir", href: `/cotacoes/${ct.principal!.id}` } }
+      : orcCotar && o.itens > 0
+        ? { nome: "Cotação", estado: "livre", linha: "Opcional: pedir preço dos materiais a fornecedores", acao: { rotulo: "Pedir cotação", href: `/orcamentos/${orcCotar.id}/cotacoes/nova` } }
+        : { nome: "Cotação", estado: "bloqueado", linha: "Opcional, depois que o orçamento tiver serviços" };
   const partes: Parte[] = [
     o.aprovado
       ? { nome: "Orçamento", estado: "feito", linha: `Orçamento ${rotuloOrcamento(o.aprovado)} aprovado`, acao: { rotulo: "Abrir", href: `/orcamentos/${o.aprovado.id}` } }
       : o.rascunho
         ? { nome: "Orçamento", estado: "andamento", linha: `Orçamento ${rotuloOrcamento(o.rascunho)} em elaboração · ${o.itens} ${o.itens === 1 ? "serviço" : "serviços"}`, acao: { rotulo: "Continuar", href: o.itens ? `/orcamentos/${o.rascunho.id}` : `/orcamentos/${o.rascunho.id}/montar` } }
         : { nome: "Orçamento", estado: "livre", linha: "Nenhum orçamento ainda", acao: { rotulo: "Criar orçamento", href: `/orcamentos/novo?obra=${obraId}` } },
+    cotacao,
     k
       ? { nome: "Contrato", estado: vigente ? "feito" : "andamento", linha: `Contrato ${k.numero}${k.empresa ? ` · ${k.empresa}` : ""} · ${moeda(k.valor)}`, acao: { rotulo: vigente ? "Abrir" : "Concluir", href: `/contratos/${k.id}` } }
       : o.aprovado
@@ -42,7 +52,8 @@ export function CicloObra({ obraId, c }: { obraId: string; c: CicloDaObra }) {
       ? { nome: "Pagamentos", estado: "bloqueado", linha: "Depois de uma medição aprovada" }
       : { nome: "Pagamentos", estado: c.pagamentos.total ? "andamento" : "livre", linha: c.pagamentos.total ? `${moeda(c.pagamentos.pago)} pagos em ${c.pagamentos.total} ${c.pagamentos.total === 1 ? "pagamento" : "pagamentos"}` : "Medição aprovada aguardando pagamento", acao: { rotulo: "Abrir", href: "/pagamentos" } },
   ];
-  const proxima = partes.find((p) => p.estado === "andamento" || p.estado === "livre");
+  // A cotação é opcional: só vira o próximo passo quando está aberta e a obra ainda não tem contrato.
+  const proxima = partes.find((p) => p === cotacao ? p.estado === "andamento" && !k : p.estado === "andamento" || p.estado === "livre");
   return (
     <section className="cartao ciclo-obra surgir" aria-label="Ciclo da obra">
       <div className="ciclo-cabecalho">
