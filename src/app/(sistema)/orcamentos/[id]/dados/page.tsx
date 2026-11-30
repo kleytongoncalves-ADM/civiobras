@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { RefreshCw } from "lucide-react";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
-import { mesAno, moeda, paraCampo, percentual } from "@/lib/formato";
-import { compararRegimes, responsavelTecnicoDaObra } from "@/servicos/orcamentos";
+import { mesAno, moeda, percentual } from "@/lib/formato";
+import { compararRegimes, predefinidos, responsavelTecnicoDaObra } from "@/servicos/orcamentos";
 import { listarTabelas, ROTULO_FONTE, ROTULO_REGIME } from "@/servicos/precos";
 import { acaoDadosGerais, acaoTrocarBase } from "../../acoes";
 import { carregarOrcamento } from "../carregar";
@@ -23,9 +23,13 @@ export default async function Dados({ params }: { params: Promise<{ id: string }
       <FormDados
         acao={acaoDadosGerais.bind(null, id)}
         editavel={editavel}
+        base={{
+          desonerado: o.regime === "desonerado", ano: Number(o.mes.slice(0, 4)),
+          encargos: predefinidos(o.tipoObraBdi, o).encargos,
+          rotulo: `${ROTULO_FONTE[o.fonte]} ${o.uf} ${mesAno(o.mes)}`,
+        }}
         iniciais={{
           nome: o.nome, arredondamento: o.arredondamento, tipoObraBdi: o.tipoObraBdi, bdiObra: o.bdiObra, bdiFornecimento: o.bdiFornecimento,
-          encargosHorista: paraCampo(o.encargosHorista), encargosMensalista: paraCampo(o.encargosMensalista),
           responsavelTecnico: o.responsavelTecnico ?? rt?.nome ?? "", registroProfissional: o.registroProfissional ?? rt?.registro ?? "", art: o.art ?? rt?.art ?? "",
         }}
       />

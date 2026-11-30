@@ -2,8 +2,8 @@ import type { PoolClient } from "pg";
 import { comContexto, ErroDeRegra, type Contexto } from "../lib/db";
 import { ajustar, dec, lerNumeroBr, lerValorBr, mul, soma, texto, ZERO, type Dec, type Regra } from "../lib/decimal";
 import {
-  bdiPadrao, calcularBdi, calcularCronograma, calcularItem, conferirBdi, cprbDoAno, curvaAbc, custoUnitario,
-  precoDasCotacoes, validarBdi, PARCELAS_BDI, TIPOS_OBRA_BDI, type AvisoBdi, type Bdi, type TipoObraBdi,
+  bdiPadrao, encargosDaBase, calcularBdi, calcularCronograma, calcularItem, conferirBdi, cprbDoAno, curvaAbc, custoUnitario,
+  precoDasCotacoes, TIPOS_OBRA_BDI, type AvisoBdi, type Bdi, type TipoObraBdi,
 } from "./calculo";
 import { obterObra, type Ator } from "./obras";
 import { exigir, pode, SemPermissao } from "./permissoes";
@@ -166,15 +166,16 @@ export async function criarOrcamento(a: Ator, d: NovoOrcamento): Promise<string>
     const regra = d.arredondamento ?? (await c.query("select arredondamento from orgao where id = $1", [a.orgaoId])).rows[0].arredondamento;
     const numero = (await c.query("select coalesce(max(numero), 0) + 1 as n from orcamento where obra_id = $1", [d.obraId])).rows[0].n;
     const des = t.regime === "desonerado";
+    const enc = encargosDaBase(t.fonte, t.uf, t.ano, t.regime);
     // Responsável técnico, registro e ART já vêm da obra: quem está vinculado como responsável técnico.
     const rt = await rtDaObra(c as unknown as Consulta, d.obraId);
     const r = await c.query(
       `insert into orcamento (orgao_id, obra_id, numero, nome, tabela_id, fonte, uf, mes, regime, arredondamento, tipo_obra_bdi, bdi_obra, bdi_fornecimento,
-                              responsavel_tecnico, registro_profissional, art)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) returning id`,
+                              responsavel_tecnico, registro_profissional, art, encargos_horista, encargos_mensalista)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) returning id`,
       [a.orgaoId, d.obraId, numero, d.nome.trim(), d.tabelaId, t.fonte, t.uf, t.mes, t.regime, regra, tipoBdi,
         JSON.stringify(bdiPadrao(tipoBdi, des, t.ano)), JSON.stringify(bdiPadrao("fornecimento", des, t.ano)),
-        rt.nome ?? null, rt.registro_profissional ?? null, rt.art_numero?.trim() || null],
+        rt.nome ?? null, rt.registro_profissional ?? null, rt.art_numero?.trim() || null, enc?.horista ?? null, enc?.mensalista ?? null],
     );
     return r.rows[0].id as string;
   });
@@ -196,37 +197,34 @@ export async function responsavelTecnicoDaObra(a: Ator, obraId: string) {
 }
 
 export type DadosGerais = {
-  nome: string; arredondamento: Regra; tipoObraBdi: TipoObraBdi; bdiObra: Bdi; bdiFornecimento: Bdi;
-  encargosHorista?: string | null; encargosMensalista?: string | null;
+  nome: string; arredondamento: Regra; tipoObraBdi: TipoObraBdi;
   responsavelTecnico?: string | null; registroProfissional?: string | null; art?: string | null;
 };
+
+/** BDI e encargos que a tabela define para o orçamento: não há edição manual. */
+export function predefinidos(tipo: TipoObraBdi, o: { fonte: string; uf: string; mes: string; regime: string }) {
+  const ano = Number(o.mes.slice(0, 4));
+  const des = o.regime === "desonerado";
+  return {
+    bdiObra: bdiPadrao(tipo, des, ano), bdiFornecimento: bdiPadrao("fornecimento", des, ano),
+    encargos: encargosDaBase(o.fonte, o.uf, ano, o.regime),
+  };
+}
 
 export async function salvarDadosGerais(a: Ator, id: string, d: DadosGerais) {
   if (!d.nome.trim()) throw new ErroDeRegra("Informe o nome do orçamento.");
   if (!["arredondar", "truncar"].includes(d.arredondamento)) throw new ErroDeRegra("Escolha arredondar ou truncar.");
-  if (!TIPOS_OBRA_BDI.includes(d.tipoObraBdi)) throw new ErroDeRegra("Escolha o tipo de obra do BDI.");
-  const limpa = (b: Bdi) => Object.fromEntries(PARCELAS_BDI.map((p) => {
-    const v = lerNumeroBr(String(b[p] ?? ""));
-    return [p, v == null ? "" : texto(v)];
-  })) as Bdi;
-  const obra = limpa(d.bdiObra), forn = limpa(d.bdiFornecimento);
-  const erro = validarBdi(obra) ?? validarBdi(forn);
-  if (erro) throw new ErroDeRegra(erro);
-  const enc = (v?: string | null) => {
-    if (!v?.trim()) return null;
-    const x = lerNumeroBr(v);
-    if (x == null || x < 0n || x > dec(300)) throw new ErroDeRegra("Encargos sociais entre 0% e 300%.");
-    return texto(x);
-  };
+  if (!TIPOS_OBRA_BDI.includes(d.tipoObraBdi) || d.tipoObraBdi === "fornecimento") throw new ErroDeRegra("Escolha o tipo de obra do BDI.");
   const t = (v?: string | null) => v?.trim() || null;
   await comContexto(ctx(a), async (c) => {
-    await emRascunho(c, a, id);
+    const o = await emRascunho(c, a, id);
+    const p = predefinidos(d.tipoObraBdi, o);
     await c.query(
       `update orcamento set nome=$2, arredondamento=$3, tipo_obra_bdi=$4, bdi_obra=$5, bdi_fornecimento=$6,
               encargos_horista=$7, encargos_mensalista=$8, responsavel_tecnico=$9, registro_profissional=$10, art=$11
         where id=$1`,
-      [id, d.nome.trim(), d.arredondamento, d.tipoObraBdi, JSON.stringify(obra), JSON.stringify(forn),
-        enc(d.encargosHorista), enc(d.encargosMensalista), t(d.responsavelTecnico), t(d.registroProfissional), t(d.art)],
+      [id, d.nome.trim(), d.arredondamento, d.tipoObraBdi, JSON.stringify(p.bdiObra), JSON.stringify(p.bdiFornecimento),
+        p.encargos?.horista ?? null, p.encargos?.mensalista ?? null, t(d.responsavelTecnico), t(d.registroProfissional), t(d.art)],
     );
     // O ajuste de casas vale para os custos já congelados nos itens.
     await recalcularTodos(c, id, d.arredondamento);
@@ -713,12 +711,14 @@ export async function trocarBase(a: Ator, orcamentoId: string, tabelaId: string)
       await gravarLinhas(c, a.orgaoId, i.id, linhas);
       await c.query("update orcamento_item set tabela_id = $2 where id = $1", [i.id, tabelaId]);
     }
-    const cprb = t.regime === "desonerado" ? cprbDoAno(t.ano) : "0.00";
+    // BDI e encargos acompanham a nova data-base e o regime.
+    const p = predefinidos(o.tipoObraBdi, { fonte: t.fonte, uf: t.uf, mes: `${t.ano}-01`, regime: t.regime });
     await c.query(
-      `update orcamento set tabela_id = $2, uf = $3, mes = $4, regime = $5,
-              bdi_obra = jsonb_set(bdi_obra, '{cprb}', to_jsonb($6::text)), bdi_fornecimento = jsonb_set(bdi_fornecimento, '{cprb}', to_jsonb($6::text))
+      `update orcamento set tabela_id = $2, uf = $3, mes = $4, regime = $5, bdi_obra = $6, bdi_fornecimento = $7,
+              encargos_horista = $8, encargos_mensalista = $9
         where id = $1`,
-      [orcamentoId, tabelaId, t.uf, t.mes, t.regime, cprb]);
+      [orcamentoId, tabelaId, t.uf, t.mes, t.regime, JSON.stringify(p.bdiObra), JSON.stringify(p.bdiFornecimento),
+        p.encargos?.horista ?? null, p.encargos?.mensalista ?? null]);
     await recalcularTodos(c, orcamentoId, o.arredondamento);
   });
 }

@@ -12,6 +12,7 @@ import {
 } from "../src/servicos/orcamentos";
 import { SemPermissao } from "../src/servicos/permissoes";
 import { buscarComposicoes, buscarInsumos } from "../src/servicos/precos";
+import { encargosDaBase } from "../src/servicos/calculo";
 import { dadosObra, novoOrgao, novoUsuario } from "./apoio";
 
 let orgao: string, eng: Ator, direcao: Ator, campo: Ator, outro: Ator;
@@ -74,6 +75,26 @@ describe("orçamento por serviço", () => {
     const depois = await obterOrcamento(eng, id);
     expect(depois.arredondamento).toBe("truncar");
     expect(dec(depois.totais.total) <= dec(antes.totais.total)).toBe(true);
+  });
+});
+
+describe("BDI pelo tipo de obra", () => {
+  it("trocar o tipo de obra preenche o BDI da tabela e recalcula os itens; valores digitados são ignorados", async () => {
+    const { id } = await novo();
+    const etapa = await adicionarEtapa(eng, id, "Alvenaria");
+    await adicionarComposicao(eng, id, (await comp("alvenaria")).id, { etapaId: etapa, quantidade: "20" });
+    const antes = await obterOrcamento(eng, id);
+    expect(antes.bdiObraPct).toBe("23.54");
+    const tentativa = { ...antes, tipoObraBdi: "saneamento" as const, bdiObra: { ...antes.bdiObra, l: "30.00" } };
+    await salvarDadosGerais(eng, id, tentativa);
+    const o = await obterOrcamento(eng, id);
+    expect(o.tipoObraBdi).toBe("saneamento");
+    expect(o.bdiObra.l).toBe("8.04");
+    expect(o.bdiObraPct).toBe("24.84");
+    expect(o.bdiFornecimento.iss).toBe("0.00");
+    expect(o.etapas[0].itens[0].precoUnitario).toBe("88.25"); // 70,69 x 1,2484
+    // Encargos vêm da tabela da Caixa para a UF, o ano e o regime da base (vazio quando não há tabela).
+    expect(o.encargosHorista).toBe(encargosDaBase(o.fonte, o.uf, Number(o.mes.slice(0, 4)), o.regime)?.horista ?? null);
   });
 });
 
