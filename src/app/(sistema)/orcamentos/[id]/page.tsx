@@ -176,7 +176,7 @@ export default async function Planilha({ params, searchParams }: { params: Promi
             {editavel && (
               <div className="revisao-acoes">
                 <Link href={`/orcamentos/${id}/montar`} className="botao botao-primario botao-pequeno"><Plus /> Incluir serviços</Link>
-                <Link href={organizar ? `/orcamentos/${id}` : `/orcamentos/${id}?organizar=1`} className={`botao botao-pequeno ${organizar ? "botao-primario" : "botao-neutro"}`} aria-pressed={organizar}>
+                <Link href={organizar ? `/orcamentos/${id}` : `/orcamentos/${id}?organizar=1`} className={`botao botao-pequeno ${organizar ? "botao-primario" : "botao-neutro"}`} aria-current={organizar ? "true" : undefined}>
                   {organizar ? <><Check /> Concluir</> : <><ArrowDownUp /> Organizar etapas</>}
                 </Link>
               </div>
@@ -313,7 +313,7 @@ function ComposicaoDoItem({ item, insumos }: { item: Item; insumos: InsumoDoItem
           </span>
         )}
       </summary>
-      <div className="rolagem-x">
+      <div className="rolagem-x" tabIndex={0}>
         <table className="tabela rev-tabela">
           <thead>
             <tr>

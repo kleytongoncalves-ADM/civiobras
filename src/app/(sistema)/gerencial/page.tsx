@@ -83,7 +83,7 @@ export default async function PainelGerencial({ searchParams }: { searchParams: 
               <tbody>{p.obras.map((o) => (
                 <tr key={o.id}>
                   <td style={{ minWidth: 150 }}>
-                    <span className={`sinal ${NIVEL[o.nivel].classe}`} title={NIVEL[o.nivel].rotulo} aria-label={NIVEL[o.nivel].rotulo} />
+                    <span role="img" className={`sinal ${NIVEL[o.nivel].classe}`} title={NIVEL[o.nivel].rotulo} aria-label={NIVEL[o.nivel].rotulo} />
                     <Link href={`/obras/${o.id}`} className="forte num">{o.codigo}</Link>
                     <div className="fraco">{o.nome}{o.unidade ? ` · ${o.unidade}` : ""}</div></td>
                   <td><EtiquetaSituacao situacao={o.situacao} /></td>

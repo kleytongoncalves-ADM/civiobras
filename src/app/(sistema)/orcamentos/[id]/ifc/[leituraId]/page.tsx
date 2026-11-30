@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, Boxes, Plus, Search } from "lucide-react";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
 import { ErroDeRegra } from "@/lib/db";
+import { SemPermissao } from "@/servicos/permissoes";
 import { dataHora, moeda, quantidade, unidadeMedida, resumir } from "@/lib/formato";
 import { medidaDaUnidade, obterLeituraIfc, ROTULO_MEDIDA, SEM_TIPO, UNIDADE_MEDIDA, type MedidaLancamento, type QuantitativoIfc } from "@/servicos/ifc";
 import { buscarComposicoes, buscarInsumos, ROTULO_FONTE, ROTULO_TIPO_INSUMO } from "@/servicos/precos";
@@ -30,7 +31,7 @@ export default async function LeituraIfc({ params, searchParams }: { params: Pro
   try {
     l = await obterLeituraIfc(ator, leituraId);
   } catch (e) {
-    if (e instanceof ErroDeRegra) notFound();
+    if (e instanceof ErroDeRegra || e instanceof SemPermissao) notFound();
     throw e;
   }
   if (l.orcamentoId !== id) notFound();

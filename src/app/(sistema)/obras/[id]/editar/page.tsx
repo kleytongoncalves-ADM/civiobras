@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { ErroDeRegra } from "@/lib/db";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
 import { obterObra, type Obra } from "@/servicos/obras";
-import { pode } from "@/servicos/permissoes";
+import { pode, SemPermissao } from "@/servicos/permissoes";
 import { FormObra } from "../../FormObra";
 import { SemAcesso } from "@/componentes/SemAcesso";
 
@@ -19,7 +19,7 @@ export default async function EditarObra({ params }: { params: Promise<{ id: str
   try {
     o = await obterObra(ator, id);
   } catch (e) {
-    if (e instanceof ErroDeRegra) notFound();
+    if (e instanceof ErroDeRegra || e instanceof SemPermissao) notFound();
     throw e;
   }
   if (!pode(ator, "obra.editar")) {

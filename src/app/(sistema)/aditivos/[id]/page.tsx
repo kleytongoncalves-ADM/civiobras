@@ -5,6 +5,7 @@ import { Ban, CircleAlert, FileSignature, FileSpreadsheet, FileText, Plus, Save,
 import { EtiquetaAditivo } from "@/componentes/Etiquetas";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
 import { ErroDeRegra } from "@/lib/db";
+import { SemPermissao } from "@/servicos/permissoes";
 import { dataCurta, dataHora, moeda, paraCampo, percentual, quantidade, unidadeMedida } from "@/lib/formato";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
 import { FUNDAMENTOS, obterAditivo, rotuloAditivo } from "@/servicos/aditivos";
@@ -27,7 +28,7 @@ export default async function FichaAditivo({ params }: { params: Promise<{ id: s
   try {
     d = await obterAditivo(ator, id);
   } catch (e) {
-    if (e instanceof ErroDeRegra) notFound();
+    if (e instanceof ErroDeRegra || e instanceof SemPermissao) notFound();
     throw e;
   }
   const k = d.contrato;

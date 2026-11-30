@@ -1,10 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { ErroDeRegra } from "@/lib/db";
-import { apagarCookieFornecedor, exigirFornecedor, gravarCookieFornecedor, tokenFornecedor } from "@/lib/sessao";
+import { apagarCookieFornecedor, exigirFornecedor, fornecedorAtual, gravarCookieFornecedor, tokenFornecedor } from "@/lib/sessao";
 import type { DadosProposta } from "@/servicos/cotacoes";
 import {
   adicionarExperiencia, cadastrarFornecedor, declinarNaArea, EmpresaJaCadastrada, entrarFornecedor, enviarPropostaNaArea, marcarLidas, removerExperiencia,
@@ -12,14 +11,13 @@ import {
   alterarUsuarioDaEmpresa, criarNovaSenha, criarUsuarioDaEmpresa, pedirNovaSenha, redefinirSenhaDoUsuario,
 } from "@/servicos/fornecedores";
 import { abrirConversaDoConvite, enviarMensagemFornecedor } from "@/servicos/comunicacao";
+import { anotarEntrada, AVISO_BLOQUEIO, AVISO_MUITAS_TENTATIVAS, entradaTravada, redeDaRequisicao } from "@/lib/protecao-entrada";
 import { DadosInvalidos } from "@/servicos/obras";
+import { pedidosDemais, registrarAcesso } from "@/servicos/registro-acesso";
 
 const t = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 
-async function rede() {
-  const h = await headers();
-  return (h.get("x-nf-client-connection-ip") ?? h.get("x-forwarded-for")?.split(",")[0] ?? h.get("x-real-ip") ?? "").trim() || null;
-}
+const rede = redeDaRequisicao;
 
 /** Só volta para páginas do próprio sistema que o fornecedor usa. */
 function destinoSeguro(v: string) {
@@ -32,10 +30,13 @@ export async function acaoEntrarFornecedor(_: EstadoEntrada, f: FormData): Promi
   const email = t(f, "email");
   const senha = String(f.get("senha") ?? "");
   if (!email || !senha) return { erro: "Informe o e-mail e a senha.", email };
+  const { rede: origem, travada } = await entradaTravada("fornecedor");
+  if (travada) return { erro: AVISO_MUITAS_TENTATIVAS, email };
   const r = await entrarFornecedor(email, senha);
+  const { bloqueio } = await anotarEntrada("fornecedor", email, origem, r.ok ? "ok" : r.motivo);
   if (!r.ok) {
-    const m = { credenciais: "E-mail ou senha incorretos.", bloqueado: "Acesso bloqueado por 15 minutos após várias tentativas.", inativo: "Acesso inativo." };
-    return { erro: m[r.motivo], email };
+    const m = { credenciais: "E-mail ou senha incorretos.", bloqueado: AVISO_BLOQUEIO, inativo: "Acesso inativo." };
+    return { erro: bloqueio ? AVISO_BLOQUEIO : m[r.motivo], email };
   }
   await gravarCookieFornecedor(r.token, r.expiraEm);
   redirect(destinoSeguro(t(f, "voltar")));
@@ -47,8 +48,11 @@ export async function acaoCadastrarFornecedor(_: EstadoCadastro, f: FormData): P
   const campos = ["cnpj", "razaoSocial", "nomeFantasia", "telefone", "cidade", "uf", "nome", "email"] as const;
   const valores = Object.fromEntries(campos.map((k) => [k, t(f, k)])) as Record<(typeof campos)[number], string>;
   let sessao;
+  const origem = await rede();
+  if (await pedidosDemais("fornecedor", origem)) return { erro: AVISO_MUITAS_TENTATIVAS, valores };
   try {
-    sessao = await cadastrarFornecedor({ ...valores, senha: String(f.get("senha") ?? "") }, await rede());
+    sessao = await cadastrarFornecedor({ ...valores, senha: String(f.get("senha") ?? "") }, origem);
+    await registrarAcesso("fornecedor", "cadastro", { email: valores.email, rede: origem });
   } catch (e) {
     if (e instanceof DadosInvalidos) return { erros: e.erros, valores };
     if (e instanceof EmpresaJaCadastrada) return { jaTem: e.emailMascarado, valores };
@@ -66,6 +70,8 @@ export async function acaoConferirCnpj(cnpj: string): Promise<{ livre: boolean; 
 }
 
 export async function acaoSairFornecedor() {
+  const atual = await fornecedorAtual();
+  if (atual) await registrarAcesso("fornecedor", "saida", { email: atual.email, rede: await rede() });
   await sairFornecedor(await tokenFornecedor());
   await apagarCookieFornecedor();
   redirect("/login?perfil=fornecedor");
@@ -145,7 +151,9 @@ export async function acaoSalvarAvisos(_: Estado, f: FormData): Promise<Estado> 
 export async function acaoTrocarSenhaFornecedor(_: Estado, f: FormData): Promise<Estado> {
   const forn = await exigirFornecedor();
   if (String(f.get("nova") ?? "") !== String(f.get("confirmar") ?? "")) return { erro: "A confirmação não confere com a nova senha." };
-  return formulario(() => trocarSenhaFornecedor(forn, String(f.get("atual") ?? ""), String(f.get("nova") ?? "")), "Senha alterada.");
+  const r = await formulario(() => trocarSenhaFornecedor(forn, String(f.get("atual") ?? ""), String(f.get("nova") ?? "")), "Senha alterada.");
+  if (r.ok) await registrarAcesso("fornecedor", "senha_trocada", { email: forn.email, rede: await rede() });
+  return r;
 }
 
 export async function acaoAdicionarExperiencia(_: Estado, f: FormData): Promise<Estado> {
@@ -186,8 +194,11 @@ export async function acaoSenhaDoUsuario(id: string, _: Estado, f: FormData): Pr
 export async function acaoPedirNovaSenha(_: Estado, f: FormData): Promise<Estado> {
   const email = t(f, "email");
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { erro: "Informe o e-mail de acesso." };
+  const origem = await rede();
+  if (await pedidosDemais("fornecedor", origem)) return { erro: AVISO_MUITAS_TENTATIVAS };
+  await registrarAcesso("fornecedor", "senha_pedida", { email, rede: origem });
   try {
-    await pedirNovaSenha(email, await rede());
+    await pedirNovaSenha(email, origem);
   } catch (e) {
     if (e instanceof ErroDeRegra) return { erro: e.message };
     throw e;
@@ -204,6 +215,7 @@ export async function acaoCriarNovaSenha(token: string, _: Estado, f: FormData):
     if (e instanceof ErroDeRegra) return { erro: e.message };
     throw e;
   }
+  await registrarAcesso("fornecedor", "senha_redefinida", { rede: await rede() });
   redirect("/login?perfil=fornecedor&senha=nova");
 }
 

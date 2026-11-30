@@ -3,8 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { ErroDeRegra } from "@/lib/db";
-import { apagarCookiePlataforma, exigirDono, gravarCookiePlataforma, tokenPlataforma } from "@/lib/sessao";
+import { apagarCookiePlataforma, donoAtual, exigirDono, gravarCookiePlataforma, tokenPlataforma } from "@/lib/sessao";
+import { anotarEntrada, AVISO_BLOQUEIO, AVISO_MUITAS_TENTATIVAS, entradaTravada, redeDaRequisicao } from "@/lib/protecao-entrada";
 import { DadosInvalidos } from "@/servicos/obras";
+import { registrarAcesso } from "@/servicos/registro-acesso";
 import {
   alterarEmpresa, alterarFuncionario, criarEmpresa, criarFuncionario, definirEmpresaAtiva, definirFuncionarioAtivo,
   entrarPlataforma, redefinirSenha, sairPlataforma, trocarSenhaDono,
@@ -17,18 +19,18 @@ export async function acaoEntrarPlataforma(_anterior: EstadoEntrada, f: FormData
   const email = String(f.get("email") ?? "");
   const senha = String(f.get("senha") ?? "");
   if (!email.trim() || !senha) return { erro: "Informe o e-mail e a senha.", email };
+  const { rede, travada } = await entradaTravada("plataforma");
+  if (travada) return { erro: AVISO_MUITAS_TENTATIVAS, email };
   const r = await entrarPlataforma(email, senha);
-  if (!r.ok) {
-    return {
-      erro: r.motivo === "bloqueado" ? "Acesso bloqueado por 15 minutos após várias tentativas." : "E-mail ou senha incorretos.",
-      email,
-    };
-  }
+  const { bloqueio } = await anotarEntrada("plataforma", email, rede, r.ok ? "ok" : r.motivo);
+  if (!r.ok) return { erro: bloqueio ? AVISO_BLOQUEIO : "E-mail ou senha incorretos.", email };
   await gravarCookiePlataforma(r.token, r.expiraEm);
   redirect("/plataforma");
 }
 
 export async function acaoSairPlataforma() {
+  const d = await donoAtual();
+  if (d) await registrarAcesso("plataforma", "saida", { email: d.email, rede: await redeDaRequisicao() });
   await sairPlataforma(await tokenPlataforma());
   await apagarCookiePlataforma();
   redirect("/plataforma/entrar");
@@ -141,5 +143,6 @@ export async function acaoTrocarMinhaSenha(_anterior: Estado, f: FormData): Prom
   } catch (e) {
     return falha(e);
   }
+  await registrarAcesso("plataforma", "senha_trocada", { email: dono.email, rede: await redeDaRequisicao() });
   return { ok: "Senha alterada." };
 }

@@ -5,6 +5,7 @@ import { ArrowLeft } from "lucide-react";
 import { BotaoImprimir } from "@/componentes/BotaoImprimir";
 import { CabecalhoRelatorio, Indicadores, RodapeRelatorio, Secao } from "@/componentes/relatorio/Estrutura";
 import { ErroDeRegra } from "@/lib/db";
+import { SemPermissao } from "@/servicos/permissoes";
 import { dataCurta, dataHora, moeda, percentual } from "@/lib/formato";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
 import { obterRevisao, ROTULO_REVISAO } from "@/servicos/aditivos";
@@ -21,7 +22,7 @@ export default async function TermoApostilamento({ params }: { params: Promise<{
   try {
     r = await obterRevisao(comoAtor(usuario), id);
   } catch (e) {
-    if (e instanceof ErroDeRegra) notFound();
+    if (e instanceof ErroDeRegra || e instanceof SemPermissao) notFound();
     throw e;
   }
   const k = r.contrato;

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ErroDeRegra } from "@/lib/db";
+import { SemPermissao } from "@/servicos/permissoes";
 import { mesAno, moeda, percentual, unidadeMedida } from "@/lib/formato";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
 import { obterInsumo, ROTULO_FONTE, ROTULO_REGIME, ROTULO_TIPO_INSUMO, type Regime } from "@/servicos/precos";
@@ -15,7 +16,7 @@ export default async function Insumo({ params }: { params: Promise<{ id: string 
   try {
     i = await obterInsumo(ator, id);
   } catch (e) {
-    if (e instanceof ErroDeRegra) notFound();
+    if (e instanceof ErroDeRegra || e instanceof SemPermissao) notFound();
     throw e;
   }
   const porRegime = (r: Regime) => i.historico.filter((h) => h.regime === r);

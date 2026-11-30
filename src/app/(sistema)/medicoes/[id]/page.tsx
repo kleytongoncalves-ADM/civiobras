@@ -14,7 +14,7 @@ import {
   obterMedicao, ROTULO_RETENCAO, ROTULO_TRAMITE, rotuloMedicao, SUGESTAO_RETENCAO, valorRetencaoSugerido, type TipoRetencao,
 } from "@/servicos/medicoes";
 import { evidenciasDoPeriodo } from "@/servicos/campo";
-import { pode } from "@/servicos/permissoes";
+import { pode, SemPermissao } from "@/servicos/permissoes";
 import {
   acaoAprovar, acaoAtestar, acaoBoletim, acaoCancelar, acaoDevolver, acaoGlosa, acaoNotaFiscal, acaoPagamento, acaoRemoverGlosa,
   acaoRemoverRetencao, acaoRetencao,
@@ -29,7 +29,7 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
   try {
     m = await obterMedicao(ator, id);
   } catch (e) {
-    if (e instanceof ErroDeRegra) notFound();
+    if (e instanceof ErroDeRegra || e instanceof SemPermissao) notFound();
     throw e;
   }
   const ev = await evidenciasDoPeriodo(ator, m.obraId, m.periodoInicio, m.periodoFim).catch(() => null);
@@ -222,7 +222,7 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
           <section className="cartao surgir">
             <h2 className="cartao-titulo">Glosas</h2>
             {m.glosas.length === 0 ? <p className="cartao-sub" style={{ marginTop: 8 }}>Nenhuma glosa.</p> : (
-              <div className="rolagem-x"><table className="tabela tabela-compacta" style={{ marginTop: 10 }}>
+              <div className="rolagem-x" tabIndex={0}><table className="tabela tabela-compacta" style={{ marginTop: 10 }}>
                 <tbody>
                   {m.glosas.map((g) => (
                     <tr key={g.id}>
@@ -255,7 +255,7 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
             <section className="cartao surgir">
               <h2 className="cartao-titulo">Retenções</h2>
               {m.retencoes.length === 0 ? <p className="cartao-sub" style={{ marginTop: 8 }}>Nenhuma retenção.</p> : (
-                <div className="rolagem-x"><table className="tabela tabela-compacta" style={{ marginTop: 10 }}>
+                <div className="rolagem-x" tabIndex={0}><table className="tabela tabela-compacta" style={{ marginTop: 10 }}>
                   <thead><tr><th>Tipo</th><th className="dir">Base</th><th className="dir">Alíquota</th><th className="dir">Valor</th>{ajustar && <th />}</tr></thead>
                   <tbody>
                     {m.retencoes.map((r) => (
@@ -311,7 +311,7 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
               <div>
                 <h3 className="cartao-sub forte">Pagamentos</h3>
                 {m.pagamentos.length === 0 ? <p className="cartao-sub">Nenhum pagamento.</p> : (
-                  <div className="rolagem-x"><table className="tabela tabela-compacta">
+                  <div className="rolagem-x" tabIndex={0}><table className="tabela tabela-compacta">
                     <thead><tr><th>Data</th><th>Empenho</th><th>Ordem bancária</th><th className="dir">Valor</th></tr></thead>
                     <tbody>
                       {m.pagamentos.map((p) => <tr key={p.id}><td className="num">{dataCurta(p.data)}</td><td>{p.empenho}</td><td>{p.ordemBancaria ?? "—"}</td><td className="dir num forte">{moeda(p.valor)}</td></tr>)}

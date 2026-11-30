@@ -2,8 +2,10 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { LogoHorizontal } from "@/componentes/Logo";
 import { fornecedorAtual, usuarioAtual } from "@/lib/sessao";
+import Link from "next/link";
 import { EscolhaEntrada } from "./EscolhaEntrada";
 import "@/estilos/fornecedores.css";
+import "@/estilos/legal.css";
 
 export const metadata: Metadata = { title: "Entrar" };
 
@@ -20,6 +22,11 @@ export default async function PaginaLogin({ searchParams }: { searchParams: Prom
           <div style={{ fontSize: 12.5, color: "var(--texto-escuro-fundo-suave)", marginTop: 6, paddingLeft: 3 }}>Gestão de obras civis</div>
         </div>
         <EscolhaEntrada inicial={deFornecedor ? "fornecedor" : perfil === "contratante" ? "contratante" : null} aviso={deFornecedor && senha === "nova" ? "Senha criada. Entre com a nova senha." : undefined} />
+        <nav className="rodape-legal" aria-label="Documentos">
+          <Link href="/privacidade">Privacidade</Link>
+          <Link href="/cookies">Cookies</Link>
+          <Link href="/termos">Termos de uso</Link>
+        </nav>
       </div>
     </main>
   );

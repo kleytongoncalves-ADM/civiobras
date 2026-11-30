@@ -17,13 +17,13 @@ export function IconeAssunto({ nome, className }: { nome: string; className?: st
 
 /**
  * Foto real que identifica o assunto ou o serviço; sem foto, o ícone ocupa o mesmo espaço.
- * Usa <img> simples: as fotos já são pequenas (até 640 px) e servidas de /public.
+ * Usa <img> simples: as fotos já são leves (WebP de até 640 px) e servidas de /public.
  */
 export function FotoOuIcone({ src, icone, alt, className }: { src: string | null; icone: string; alt: string; className?: string }) {
   return (
     <span className={`foto-obra ${src ? "" : "foto-obra-icone"} ${className ?? ""}`}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      {src ? <img src={src} alt={alt} loading="lazy" decoding="async" /> : <IconeAssunto nome={icone} />}
+      {src ? <img src={src} alt={alt} width={640} height={480} loading="lazy" decoding="async" /> : <IconeAssunto nome={icone} />}
     </span>
   );
 }

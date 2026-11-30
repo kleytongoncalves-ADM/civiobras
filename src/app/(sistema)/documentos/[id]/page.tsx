@@ -7,7 +7,7 @@ import { ErroDeRegra } from "@/lib/db";
 import { dataCurta, dataHora, diaLocal } from "@/lib/formato";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
 import { EXIGENCIAS, EXTENSOES_ACEITAS, obterDocumento, ROTULO_CATEGORIA } from "@/servicos/documentos";
-import { pode } from "@/servicos/permissoes";
+import { pode, SemPermissao } from "@/servicos/permissoes";
 import { acaoBaixarArt, acaoNovaVersao, acaoSalvarDocumento, acaoSuperar } from "../acoes";
 import { EtiquetaDocumento, opcoesDocumento, tamanhoArquivo } from "../Apoio";
 import { CamposDocumento } from "../CamposDocumento";
@@ -21,7 +21,7 @@ export default async function PaginaDocumento({ params }: { params: Promise<{ id
   const ator = comoAtor(await exigirUsuario());
   if (!pode(ator, "documentos.ver")) return <div className="cartao vazio"><b>Seu perfil não acessa os documentos</b></div>;
   let d;
-  try { d = await obterDocumento(ator, id); } catch (e) { if (e instanceof ErroDeRegra) notFound(); throw e; }
+  try { d = await obterDocumento(ator, id); } catch (e) { if (e instanceof ErroDeRegra || e instanceof SemPermissao) notFound(); throw e; }
   const vigente = !d.superadoPor;
   const editavel = d.podeEnviar && vigente;
   const art = d.categoria === "art_rrt";

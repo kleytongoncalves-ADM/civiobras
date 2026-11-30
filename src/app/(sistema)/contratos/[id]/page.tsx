@@ -11,7 +11,7 @@ import {
   formatarCnpj, listarEmpresas, obterContrato, pessoasDesignaveis, ROTULO_EXECUTOR, ROTULO_MODALIDADE, ROTULO_NATUREZA,
   ROTULO_REGIME_EXECUCAO, rotuloContrato, type Executor, type Modalidade,
 } from "@/servicos/contratos";
-import { pode } from "@/servicos/permissoes";
+import { pode, SemPermissao } from "@/servicos/permissoes";
 import { ROTULO_FONTE } from "@/servicos/precos";
 import { ROTULO_PERFIL, type Perfil } from "@/servicos/rotulos";
 import { acaoAssinar, acaoDesignar, acaoExecutor, acaoGarantia, acaoSalvarContrato } from "../acoes";
@@ -28,7 +28,7 @@ export default async function FichaContrato({ params }: { params: Promise<{ id: 
   try {
     k = await obterContrato(ator, id);
   } catch (e) {
-    if (e instanceof ErroDeRegra) notFound();
+    if (e instanceof ErroDeRegra || e instanceof SemPermissao) notFound();
     throw e;
   }
   const editar = pode(ator, "contrato.editar");
