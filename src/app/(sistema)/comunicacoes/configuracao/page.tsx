@@ -69,7 +69,7 @@ export default async function Configuracao() {
           </details>
         </section>
       </div>
-      {!admin && <p className="fraco">Só o administrador do órgão altera estas configurações.</p>}
+      {!admin && <p className="fraco" style={{ fontSize: 13 }}>Só o administrador do órgão altera estas configurações.</p>}
     </div>
   );
 }

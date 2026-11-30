@@ -293,7 +293,7 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
         {aprovada && !direta && (
           <section className="cartao surgir">
             <h2 className="cartao-titulo">Nota fiscal e pagamentos</h2>
-            <div className="grade" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", marginTop: 12 }}>
+            <div className="grade" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(320px, 100%), 1fr))", marginTop: 12 }}>
               <div>
                 <h3 className="cartao-sub forte">Notas fiscais</h3>
                 {m.notas.length === 0 ? <p className="cartao-sub">Nenhuma nota fiscal.</p> : (

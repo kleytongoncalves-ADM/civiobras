@@ -107,8 +107,6 @@ export default async function Obras({ searchParams }: { searchParams: Promise<Bu
           <button className="botao botao-primario"><Filter /> Filtrar</button>
           {filtrando && <Link href={quadro ? "/obras?ver=quadro" : "/obras"} className="botao botao-neutro">Limpar</Link>}
         </div>
-      </form>
-
       <div className="obras-barra">
         <div className="chips" aria-label="Fase da obra">
           <Link href={link({ fase: undefined })} className={`chip ${!q.fase ? "chip-ativo" : ""}`}>Todas as fases <small className="num">{total}</small></Link>
@@ -123,6 +121,8 @@ export default async function Obras({ searchParams }: { searchParams: Promise<Bu
           <Link href={link({ ver: "quadro" })} className={`chip ${quadro ? "chip-ativo" : ""}`} aria-current={quadro ? "page" : undefined}><Columns3 /> Quadro por fase</Link>
         </div>
       </div>
+      </form>
+
 
       {q.busca && <p className="obras-resultado">{p.obras.length} {p.obras.length === 1 ? "obra encontrada" : "obras encontradas"} para <b>“{q.busca}”</b>.</p>}
 
@@ -138,7 +138,7 @@ export default async function Obras({ searchParams }: { searchParams: Promise<Bu
           {COLUNAS.map((c) => {
             const lista = p.obras.filter((o) => c.fases.includes(o.fase));
             return (
-              <section key={c.titulo} className="obras-coluna" aria-label={c.titulo}>
+              <section key={c.titulo} className={`obras-coluna${lista.length ? "" : " obras-coluna-vazia"}`} aria-label={c.titulo}>
                 <h2>{c.titulo} <small className="num">{lista.length}</small></h2>
                 {lista.length ? lista.map((o) => <CartaoObra key={o.id} o={o} compacto verOrc={p.verOrcamento} />) : <p className="fraco">Nenhuma obra nesta fase.</p>}
               </section>
@@ -184,8 +184,8 @@ function CartaoObra({ o, compacto, verOrc }: { o: ObraNoPanorama; compacto?: boo
               {o.orcamento && <small>{o.orcamento.situacao === "aprovado" ? "aprovado" : "em elaboração"} · {o.orcamento.rotulo}</small>}</div>
           )}
           <div><dt>Cotação</dt>
-            <dd>{c.abertas ? `${c.respostas} de ${c.convidados} responderam` : c.apuradas ? "Apurada" : "—"}</dd>
-            {c.abertas > 0 && c.prazo && <small>prazo {dataCurta(c.prazo.slice(0, 10))}</small>}
+            <dd>{c.abertas ? `${c.respostas} de ${c.convidados}` : c.apuradas ? "Apurada" : "Não pedida"}</dd>
+            {c.abertas > 0 && <small>responderam{c.prazo ? ` · prazo ${dataCurta(c.prazo.slice(0, 10))}` : ""}</small>}
             {!c.abertas && c.economia != null && Number(c.economia) > 0 && <small>economia de {moeda(c.economia)}</small>}
             {!c.abertas && !c.apuradas && <small>opcional</small>}
           </div>

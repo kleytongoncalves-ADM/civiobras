@@ -151,7 +151,7 @@ export default async function Inicio() {
                 <Link key={e.id} href={`/obras/${e.obraId}/linha-do-tempo`} className="atividade">
                   <span className="atividade-icone"><History /></span>
                   <span style={{ minWidth: 0 }}>
-                    <span style={{ display: "block", fontSize: 13.5, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{e.obraNome}</span>
+                    <span style={{ display: "block", fontSize: 13.5, fontWeight: 600 }}>{e.obraNome}</span>
                     <span style={{ display: "block", fontSize: 12.5, color: "rgba(232,243,245,0.62)" }}>{e.resumo}</span>
                     <span style={{ display: "block", fontSize: 11.5, color: "rgba(232,243,245,0.4)", marginTop: 2 }}>
                       {haQuantoTempo(new Date(e.quando), agora)}{e.autor ? ` · ${e.autor}` : ""}

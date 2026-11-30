@@ -67,8 +67,8 @@ export default async function FichaObra({ params }: { params: Promise<{ id: stri
             ) : (
               <div style={{ display: "grid", gap: 8 }}>
                 {vinculos.map((v) => (
-                  <div key={v.id} style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) auto auto", gap: 10, alignItems: "center", padding: "8px 12px", borderRadius: 14, background: "var(--chip)" }}>
-                    <span style={{ fontWeight: 600, fontSize: 14 }}>{v.nome}<br /><span className="cartao-sub">desde {dataCurta(v.inicio)}</span></span>
+                  <div key={v.id} className="vinculo-linha">
+                    <span className="vinculo-nome"><b>{v.nome}</b><span className="cartao-sub">desde {dataCurta(v.inicio)}</span></span>
                     <span className="etiqueta et-azul">{ROTULO_PAPEL[v.papel]}</span>
                     {podeVincular ? <BotaoEncerrarVinculo obraId={id} vinculoId={v.id} nome={v.nome} /> : <span />}
                   </div>
