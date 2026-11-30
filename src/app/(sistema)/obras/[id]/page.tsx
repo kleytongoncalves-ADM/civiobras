@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Info } from "lucide-react";
+import Link from "@/componentes/Ligacao";
 import { dataCurta, numero } from "@/lib/formato";
 import { cicloDaObra, listarVinculos } from "@/servicos/obras";
 import { pode } from "@/servicos/permissoes";
@@ -24,11 +25,16 @@ export default async function FichaObra({ params }: { params: Promise<{ id: stri
   const proximas = proximasSituacoes(obra.situacao, obra.formaExecucao);
   const podeMudar = pode(ator, "obra.mudar_situacao");
   const temFiscal = vinculos.some((v) => v.papel === "fiscal");
-  const faltas: string[] = [];
+  const faltas: { texto: string; href?: string }[] = [];
   if (proximas.includes("em_execucao")) {
-    if (!obra.ordemServicoNumero || !obra.ordemServicoData) faltas.push("ordem de serviço com data");
-    if (!obra.artNumero) faltas.push("ART ou RRT");
-    if (!temFiscal) faltas.push("fiscal vinculado");
+    if (!obra.ordemServicoNumero || !obra.ordemServicoData) faltas.push({ texto: "ordem de serviço com data", href: `/obras/${id}/editar` });
+    if (!obra.artNumero) faltas.push({ texto: "ART ou RRT", href: `/obras/${id}/editar` });
+    if (!temFiscal) faltas.push({ texto: "fiscal vinculado", href: "#equipe-da-obra" });
+    if (!ciclo.orcamentos.aprovado) faltas.push({ texto: "orçamento aprovado", href: ciclo.orcamentos.rascunho ? `/orcamentos/${ciclo.orcamentos.rascunho.id}` : `/orcamentos/novo?obra=${id}` });
+    if (obra.formaExecucao === "contratada") {
+      if (ciclo.contrato?.situacao !== "vigente") faltas.push({ texto: "contrato vigente", href: ciclo.contrato ? `/contratos/${ciclo.contrato.id}` : ciclo.orcamentos.aprovado ? `/contratos/novo?orcamento=${ciclo.orcamentos.aprovado.id}` : undefined });
+      if (!ciclo.cronograma?.linhaBase) faltas.push({ texto: "linha de base do cronograma", href: ciclo.contrato ? `/obras/${id}/cronograma` : undefined });
+    }
   }
   const d = (rotulo: string, valor: React.ReactNode) => (<div><dt>{rotulo}</dt><dd>{valor || "—"}</dd></div>);
 
@@ -82,7 +88,7 @@ export default async function FichaObra({ params }: { params: Promise<{ id: stri
           </section>
         </div>
 
-        <section className="cartao surgir" style={{ "--i": 3 } as React.CSSProperties}>
+        <section className="cartao surgir" id="situacao" style={{ "--i": 3 } as React.CSSProperties}>
           <h2 className="cartao-titulo">Situação</h2>
           <p className="cartao-sub" style={{ marginBottom: 14 }}>
             Hoje: <b style={{ color: "var(--texto)" }}>{ROTULO_SITUACAO[obra.situacao]}</b>.
@@ -90,7 +96,9 @@ export default async function FichaObra({ params }: { params: Promise<{ id: stri
           {faltas.length > 0 && (
             <div className="aviso aviso-info" style={{ marginBottom: 12 }}>
               <Info />
-              <span>Para iniciar a execução, falta: {faltas.join(", ")}.</span>
+              <span>Para iniciar a execução, falta: {faltas.map((f, i) => (
+                <span key={f.texto}>{i > 0 && ", "}{f.href ? <Link href={f.href}>{f.texto}</Link> : f.texto}</span>
+              ))}.</span>
             </div>
           )}
           {proximas.length === 0 ? (

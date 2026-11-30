@@ -7,7 +7,8 @@ import { repartirDias } from "../src/servicos/cronogramas";
 import {
   adicionarRetencao, aprovarMedicao, atestarMedicao, criarMedicao, hoje, listarMedicoes, obterMedicao, registrarNotaFiscal, registrarPagamento, salvarBoletim,
 } from "../src/servicos/medicoes";
-import { criarObra, mudarSituacao, vincular, type Ator } from "../src/servicos/obras";
+import { criarObra, destinoDoEvento, linhaDoTempo, mudarSituacao, vincular, type Ator } from "../src/servicos/obras";
+import { emitirPosicao, listarPosicoes, obterPosicao } from "../src/servicos/posicoes";
 import { painelPagamentos, registrarRecolhimento } from "../src/servicos/pagamentos";
 import { SemPermissao } from "../src/servicos/permissoes";
 import { dadosObra, novoOrgao, novoUsuario, prepararExecucao } from "./apoio";
@@ -103,6 +104,54 @@ describe("pagamentos", () => {
     await expect(salvarBoletim(eng, abril.id, { periodoInicio: "2026-04-01", periodoFim: "2026-04-30", linhas: [{ itemServicoId: item.id, quantidade: "6", memoria: "x" }] }))
       .rejects.toThrow(/passa da contratada/);
     await salvarBoletim(eng, abril.id, { periodoInicio: "2026-04-01", periodoFim: "2026-06-30", linhas: [{ itemServicoId: item.id, quantidade: "6", memoria: "x" }] });
+  });
+});
+
+describe("posição do contrato", () => {
+  it("emite retrato numerado no corte, não repete sem mudança e versiona quando um número muda", async () => {
+    const m = await obterMedicao(direcao, medicaoId);
+    const antes = await emitirPosicao(gestor, contratoId, "2026-03-01");
+    const p0 = await obterPosicao(gestor, antes.id);
+    expect([p0.numero, p0.versao, p0.retrato.medido, p0.retrato.aditivos, p0.retrato.medicoes.length]).toEqual([1, 1, "0.00", "0.00", 0]);
+
+    const a = await emitirPosicao(gestor, contratoId, hoje());
+    expect(a.nova).toBe(true);
+    const p1 = await obterPosicao(financeiro, a.id);
+    expect([p1.numero, p1.versao]).toEqual([2, 1]);
+    expect(p1.retrato.medido).toBe(m.bruto);
+    expect(Number(p1.retrato.contratado)).toBeGreaterThan(Number(p1.retrato.valorInicial));
+    expect(Number(p1.retrato.aPagar)).toBeCloseTo(Number(p1.retrato.liquido) - Number(p1.retrato.pago), 2);
+    expect(Number(p1.retrato.saldoAMedir)).toBeCloseTo(Number(p1.retrato.contratado) - Number(m.bruto), 2);
+    expect(p1.retrato.fisico).not.toBeNull();
+
+    const repetida = await emitirPosicao(gestor, contratoId, hoje());
+    expect(repetida).toEqual({ id: a.id, nova: false });
+
+    await registrarPagamento(financeiro, medicaoId, { data: hoje(), valor: "50,00", empenho: "2026NE4456" });
+    const b = await emitirPosicao(gestor, contratoId, hoje());
+    const p2 = await obterPosicao(gestor, b.id);
+    expect([p2.numero, p2.versao, b.nova]).toEqual([2, 2, true]);
+    expect(Number(p2.retrato.pago)).toBeCloseTo(Number(p1.retrato.pago) + 50, 2);
+    const guardada = await obterPosicao(gestor, a.id);
+    expect(guardada.retrato.pago).toBe(p1.retrato.pago);
+    expect(guardada.ultimaVersao).toBe(2);
+    expect((await listarPosicoes(gestor, contratoId)).length).toBe(3);
+
+    await expect(emitirPosicao(gestor, contratoId, "2999-01-01")).rejects.toThrow(/futura/);
+    await expect(emitirPosicao(financeiro, contratoId, hoje())).rejects.toThrow(SemPermissao);
+  });
+});
+
+describe("atividade da obra", () => {
+  it("o evento guarda o registro de origem e abre a página dele", async () => {
+    const eventos = await linhaDoTempo(direcao, obraId);
+    const med = eventos.find((e) => e.tipo === "medicao")!;
+    expect([med.registroTipo, med.registroId]).toEqual(["medicao", medicaoId]);
+    expect(destinoDoEvento(med, obraId)).toBe(`/medicoes/${medicaoId}`);
+    const contrato = eventos.find((e) => e.registroTipo === "contrato")!;
+    expect(destinoDoEvento(contrato, obraId)).toBe(`/contratos/${contratoId}`);
+    const semRegistro = eventos.find((e) => !e.registroId)!;
+    expect(destinoDoEvento(semRegistro, obraId)).toBe(`/obras/${obraId}/linha-do-tempo`);
   });
 });
 

@@ -417,6 +417,26 @@ export async function registrarAvanco(a: Ator, cronogramaId: string, atividadeId
 // ---------------------------------------------------------------------------
 // Leitura completa
 // ---------------------------------------------------------------------------
+/** Avanço físico do contrato numa data: previsto pela linha de base e realizado pelos avanços lançados até o dia. */
+export async function fisicoDoContratoEm(c: PoolClient, contratoId: string, dia: string): Promise<{ previsto: number; realizado: number } | null> {
+  const k = (await c.query(
+    `select id, to_char(inicio, 'YYYY-MM-DD') as inicio, calendario from cronograma where contrato_id = $1 and situacao = 'linha_base' order by versao desc limit 1`, [contratoId])).rows[0];
+  if (!k) return null;
+  const ats = (await c.query(
+    `select a.id, a.duracao, a.parcela::text, to_char(a.inicio, 'YYYY-MM-DD') as inicio, to_char(a.fim, 'YYYY-MM-DD') as fim, total_vigente(i.id)::text as "itemTotal"
+       from atividade a left join item_servico i on i.id = a.item_servico_id where a.cronograma_id = $1`, [k.id])).rows;
+  const avs = (await c.query(
+    `select v.atividade_id as "atividadeId", to_char(v.data, 'YYYY-MM-DD') as data, v.percentual::float8 as percentual
+       from avanco v join atividade a on a.id = v.atividade_id where a.cronograma_id = $1 and v.data <= $2 order by v.data, v.criado_em`, [k.id, dia])).rows;
+  const cal = await calendario(c, k.calendario);
+  const curva: AtividadeCurva[] = ats.map((a) => ({
+    id: a.id, inicio: a.inicio ?? k.inicio, fim: a.fim ?? k.inicio, duracao: a.duracao,
+    valor: a.itemTotal ? Number(a.itemTotal) * Number(a.parcela) / 100 : 0, avancos: avs.filter((v) => v.atividadeId === a.id),
+  }));
+  const ind = indicadoresPrazo(curva, cal, dia);
+  return { previsto: Math.round(ind.previstoPct * 100) / 100, realizado: Math.round(ind.realizadoPct * 100) / 100 };
+}
+
 export type CronogramaCompleto = CabecalhoCronograma & {
   atividades: Atividade[];
   termino: string; prazoDias: number; diasCorridos: number;

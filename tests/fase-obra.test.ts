@@ -49,3 +49,18 @@ describe("fase da obra", () => {
     expect(direta.marcos[3]).toBe("pulado");
   });
 });
+
+describe("próximo passo na execução", () => {
+  const exec = (m: Partial<DadosFase> = {}) => faseDaObra("ob", base({ situacaoObra: "em_execucao", orcamentos: [orc("aprovado")], contrato: k("vigente"), medicoes: 1, linhaBase: true, ...m })).proximo;
+  it("pede a linha de base e o início antes da primeira medição", () => {
+    const contratada = (m: Partial<DadosFase>) => faseDaObra("ob", base({ orcamentos: [orc("aprovado")], contrato: k("vigente"), ...m })).proximo;
+    expect(contratada({ linhaBase: false })).toEqual({ rotulo: "Aprovar linha de base", href: "/obras/ob/cronograma" });
+    expect(contratada({ linhaBase: true })).toEqual({ rotulo: "Iniciar execução", href: "/obras/ob#situacao" });
+  });
+  it("aponta a medição em andamento, depois o pagamento, depois a nova medição", () => {
+    expect(exec({ medicaoAberta: { id: "m2", numero: 2, situacao: "rascunho" } })).toEqual({ rotulo: "Continuar medição 02", href: "/medicoes/m2" });
+    expect(exec({ medicaoAberta: { id: "m2", numero: 2, situacao: "atestada" } })).toEqual({ rotulo: "Aprovar medição 02", href: "/medicoes/m2" });
+    expect(exec({ aPagar: 1 })).toEqual({ rotulo: "Registrar pagamento", href: "/pagamentos?obra=ob" });
+    expect(exec()).toEqual({ rotulo: "Lançar medição", href: "/obras/ob/medicoes" });
+  });
+});

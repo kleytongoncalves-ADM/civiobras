@@ -235,13 +235,29 @@ export async function encerrarVinculo(a: Ator, vinculoId: string) {
   });
 }
 
-export type Evento = { id: string; quando: Date; tipo: string; resumo: string; autor: string | null };
+export type Evento = { id: string; quando: Date; tipo: string; resumo: string; autor: string | null; registroTipo: string | null; registroId: string | null };
+
+/** Página do registro que gerou o evento; sem registro, a linha do tempo da obra. */
+export function destinoDoEvento(e: Pick<Evento, "registroTipo" | "registroId">, obraId: string): string {
+  const id = e.registroId;
+  switch (id && e.registroTipo) {
+    case "orcamento": return `/orcamentos/${id}`;
+    case "contrato": return `/contratos/${id}`;
+    case "aditivo": return `/aditivos/${id}`;
+    case "medicao": return `/medicoes/${id}`;
+    case "diario": return `/diario/${id}`;
+    case "cronograma": return `/obras/${obraId}/cronograma?versao=${id}`;
+    case "nao_conformidade": return `/nao-conformidades/${id}`;
+    case "ocorrencia_seguranca": return `/seguranca/ocorrencias/${id}`;
+    default: return `/obras/${obraId}/linha-do-tempo`;
+  }
+}
 
 export async function linhaDoTempo(a: Ator, obraId: string): Promise<Evento[]> {
   await obterObra(a, obraId);
   return comContexto(ctx(a), async (c) => {
     const r = await c.query(
-      `select e.id, e.quando, e.tipo, e.resumo, u.nome as autor
+      `select e.id, e.quando, e.tipo, e.resumo, u.nome as autor, e.registro_tipo as "registroTipo", e.registro_id as "registroId"
          from obra_evento e left join usuario u on u.id = e.usuario_id
         where e.obra_id = $1 order by e.quando desc, e.id`,
       [obraId],
@@ -254,7 +270,7 @@ export async function eventosRecentes(a: Ator, limite = 8): Promise<(Evento & { 
   return comContexto(ctx(a), async (c) => {
     const f = filtroVisibilidade(a, "o", 1);
     const r = await c.query(
-      `select e.id, e.quando, e.tipo, e.resumo, u.nome as autor, o.id as "obraId", o.nome as "obraNome"
+      `select e.id, e.quando, e.tipo, e.resumo, u.nome as autor, e.registro_tipo as "registroTipo", e.registro_id as "registroId", o.id as "obraId", o.nome as "obraNome"
          from obra_evento e join obra o on o.id = e.obra_id left join usuario u on u.id = e.usuario_id
         where ${f.sql} order by e.quando desc limit ${Number(limite)}`,
       f.params,

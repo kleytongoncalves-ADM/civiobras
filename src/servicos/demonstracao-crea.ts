@@ -15,6 +15,7 @@ import {
 } from "./medicoes";
 import { editarObra, listarVinculos, mudarSituacao, obterObra, vincular, type Ator, type DadosObra } from "./obras";
 import { aprovarOrcamento, obterOrcamento, salvarCronograma, salvarDadosGerais } from "./orcamentos";
+import { emitirPosicao, listarPosicoes } from "./posicoes";
 import type { Perfil } from "./rotulos";
 
 export const CODIGO_OBRA_CREA = "OB-2026-006";
@@ -237,6 +238,12 @@ export async function prepararDemonstracaoCrea(orgaoId: string): Promise<PassoDe
     }
     marcar("Diário de obra de 23 a 27 de novembro", true);
   } else marcar("Diário de obra de 23 a 27 de novembro", false);
+
+  // Fechamento: posição do contrato com corte no dia do preparo.
+  if (!(await listarPosicoes(gestor, contratoId)).length) {
+    await emitirPosicao(gestor, contratoId, hoje());
+    marcar("Posição do contrato emitida", true);
+  } else marcar("Posição do contrato emitida", false);
 
   return passos;
 }

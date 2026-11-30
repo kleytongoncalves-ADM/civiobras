@@ -51,6 +51,10 @@ export type DadosFase = {
   medido: string;
   medicoes: number;
   pago: string;
+  /** Só a execução usa: sem estes dados o próximo passo fica no genérico. */
+  linhaBase?: boolean;
+  medicaoAberta?: { id: string; numero: number; situacao: "rascunho" | "atestada" } | null;
+  aPagar?: number;
 };
 
 export type PanoramaFase = {
@@ -149,12 +153,22 @@ export function faseDaObra(obraId: string, d: DadosFase, hojeIso = new Date().to
       break;
     case "contratada":
       detalhe = `Contrato ${k!.numero}${k!.empresa ? ` · ${k!.empresa}` : ""} · nenhuma medição`;
-      proximo = { rotulo: "Lançar medição", href: `/obras/${obraId}/medicoes` };
+      proximo = d.linhaBase === false ? { rotulo: "Aprovar linha de base", href: `/obras/${obraId}/cronograma` }
+        : d.situacaoObra !== "em_execucao" ? { rotulo: "Iniciar execução", href: `/obras/${obraId}#situacao` }
+        : { rotulo: "Lançar medição", href: `/obras/${obraId}/medicoes` };
       break;
     case "execucao":
     case "paralisada":
       detalhe = k ? `Contrato ${k.numero}${k.empresa ? ` · ${k.empresa}` : ""} · ${n(d.medicoes, "medição", "medições")}` : "Execução direta";
-      proximo = { rotulo: "Ver medições", href: `/obras/${obraId}/medicoes` };
+      {
+        const ma = d.medicaoAberta;
+        const nn = ma ? String(ma.numero).padStart(2, "0") : "";
+        proximo = fase === "paralisada" ? { rotulo: "Ver medições", href: `/obras/${obraId}/medicoes` }
+          : ma?.situacao === "atestada" ? { rotulo: `Aprovar medição ${nn}`, href: `/medicoes/${ma.id}` }
+          : ma ? { rotulo: `Continuar medição ${nn}`, href: `/medicoes/${ma.id}` }
+          : d.aPagar ? { rotulo: "Registrar pagamento", href: `/pagamentos?obra=${obraId}` }
+          : { rotulo: k ? "Lançar medição" : "Ver medições", href: `/obras/${obraId}/medicoes` };
+      }
       break;
     case "concluida":
       detalhe = k ? `Contrato ${k.numero} encerrado` : "Obra entregue";
@@ -247,7 +261,12 @@ export async function panoramaDasObras(a: Ator, f: FiltrosPanorama = {}) {
                 e.razao_social as empresa, k.data_assinatura is not null as assinado,
                 coalesce((select sum(m.valor_bruto) from medicao m where m.contrato_id = k.id and m.situacao = 'aprovada'), 0)::text as medido,
                 (select count(*)::int from medicao m where m.contrato_id = k.id and m.situacao <> 'cancelada') as medicoes,
-                coalesce((select sum(p.valor) from pagamento p join medicao m on m.id = p.medicao_id where m.contrato_id = k.id), 0)::text as pago
+                coalesce((select sum(p.valor) from pagamento p join medicao m on m.id = p.medicao_id where m.contrato_id = k.id), 0)::text as pago,
+                exists (select 1 from cronograma g where g.contrato_id = k.id and g.situacao = 'linha_base') as "linhaBase",
+                (select json_build_object('id', m.id, 'numero', m.numero, 'situacao', m.situacao) from medicao m
+                  where m.contrato_id = k.id and m.situacao in ('rascunho', 'atestada') order by m.situacao = 'atestada' desc, m.numero limit 1) as "medicaoAberta",
+                (select count(*)::int from medicao m where m.contrato_id = k.id and m.situacao = 'aprovada'
+                    and m.valor_liquido > coalesce((select sum(p.valor) from pagamento p where p.medicao_id = m.id), 0)) as "aPagar"
            from contrato k left join empresa e on e.id = k.empresa_id
           where k.obra_id = any($1::uuid[]) and k.situacao <> 'rescindido'
           order by k.obra_id, k.situacao = 'vigente' desc, k.criado_em desc`, [ids]),
@@ -274,6 +293,7 @@ export async function panoramaDasObras(a: Ator, f: FiltrosPanorama = {}) {
     const p = faseDaObra(o.id, {
       situacaoObra: o.situacao, orcamentos: orcPorObra.get(o.id) ?? [], cotacoes: cotPorObra.get(o.id) ?? [],
       contrato, medido: k?.medido ?? "0", medicoes: k?.medicoes ?? 0, pago: k?.pago ?? "0",
+      linhaBase: k ? !!k.linhaBase : undefined, medicaoAberta: k?.medicaoAberta ?? null, aPagar: k?.aPagar ?? 0,
     });
     return { ...o, ...p, contrato, medido: k?.medido ?? "0", pago: k?.pago ?? "0" } as ObraNoPanorama;
   });
