@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "@/componentes/Ligacao";
-import { CalendarRange, CircleAlert, CopyPlus, FileSignature, FileSpreadsheet, Lock, Plus, Save, Trash2, TriangleAlert } from "lucide-react";
+import { CalendarRange, CircleAlert, CopyPlus, FileSignature, FileSpreadsheet, Lock, Plus, Printer, Save, Trash2, TriangleAlert } from "lucide-react";
 import { CurvaSComparada } from "@/componentes/CurvaSComparada";
 import { EtiquetaCronograma } from "@/componentes/Etiquetas";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
@@ -100,6 +100,7 @@ export default async function CronogramaDaObra({ params, searchParams }: { param
           </div>
           <div className="barra-acoes" style={{ marginLeft: "auto" }}>
             <Link href={`/contratos/${c.contratoId}`} className="botao botao-neutro"><FileSignature /> Contrato {c.contratoNumero}</Link>
+            <Link href={`/obras/${id}/cronograma/relatorio?versao=${c.id}`} className="botao botao-neutro"><Printer /> Imprimir</Link>
             <a href={`/obras/${id}/cronograma/excel?versao=${c.id}`} className="botao botao-neutro"><FileSpreadsheet /> Excel</a>
             {rascunho && pode(ator, "cronograma.linha_base") && (
               <FormAcao acao={acaoLinhaBase.bind(null, id, c.id)} confirmar="Gravar a linha de base? Depois dela, o cronograma só muda por nova versão." mostrarOk={false}>

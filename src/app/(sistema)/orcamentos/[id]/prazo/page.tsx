@@ -9,6 +9,9 @@ import { carregarOrcamento } from "../carregar";
 export const metadata: Metadata = { title: "Prazo estimado" };
 
 const dias = (n: number) => `${n} ${n === 1 ? "dia" : "dias"}`;
+const periodo = (n: number, u: "semana" | "mes") => `${n} ${u === "mes" ? (n === 1 ? "mês" : "meses") : n === 1 ? "semana" : "semanas"}`;
+const rotuloJanela = (de: number, ate: number, u: "semana" | "mes") =>
+  de === ate ? `${u === "mes" ? "Mês" : "Semana"} ${de}` : `${u === "mes" ? "Meses" : "Semanas"} ${de} a ${ate}`;
 
 export default async function PrazoEstimado({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -24,11 +27,12 @@ export default async function PrazoEstimado({ params }: { params: Promise<{ id: 
       <section className="cartao">
         <h2 className="cartao-titulo">Prazo estimado dos serviços</h2>
         <p className="cartao-sub" style={{ marginTop: 6 }}>
-          As tabelas de preços trazem as horas de mão de obra por unidade de serviço, não o prazo. A duração sai da conta
-          horas do ofício principal ÷ (pessoas × {JORNADA} h por dia), mais a espera técnica (cura, secagem, liberação de área). Pessoas, espera e duração informada são premissas suas.
+          O prazo da obra é o do cronograma do orçamento. Os serviços de uma etapa correm juntos dentro do período dela, por isso as durações não se somam:
+          a conta abaixo confere se cada serviço cabe no período da etapa. Duração = horas do ofício principal ÷ (pessoas × {JORNADA} h por dia), mais a espera técnica.
         </p>
         <div className="indicadores" style={{ marginTop: 14 }}>
-          <div className="indicador indicador-destaque"><span>Soma das durações</span><b className="num">{dias(p.diasEmSequencia)}</b><small>de trabalho, se tudo fosse feito em sequência</small></div>
+          <div className="indicador indicador-destaque"><span>Prazo da obra</span><b className="num">{periodo(p.periodos, p.unidade)}</b><small>pelo cronograma do orçamento, cerca de {dias(p.diasDoPrazo)} de trabalho</small></div>
+          <div className="indicador"><span>Fora do período</span><b className="num">{p.fora}</b><small>{p.fora === 0 ? "todos os serviços cabem no período da etapa" : p.fora === 1 ? "serviço precisa de mais gente ou de mais prazo na etapa" : "serviços precisam de mais gente ou de mais prazo na etapa"}</small></div>
           <div className="indicador"><span>Mão de obra</span><b className="num">{numero(p.horas, 0)} h</b><small>todos os ofícios do orçamento</small></div>
           <div className="indicador"><span>Sem duração</span><b className="num">{p.semDuracao}</b><small>{p.semDuracao === 1 ? "serviço sem mão de obra em horas" : "serviços sem mão de obra em horas"}; informe a duração</small></div>
         </div>
@@ -37,7 +41,11 @@ export default async function PrazoEstimado({ params }: { params: Promise<{ id: 
       <FormAcao acao={acaoPrazoEstimado.bind(null, id)} className="grade">
         {p.etapas.filter((e) => e.linhas.length).map((e) => (
           <section key={e.id} className="cartao">
-            <h2 className="cartao-titulo">{e.ordem}. {e.nome} <span className="fraco num" style={{ fontWeight: 500 }}>· {dias(e.diasEmSequencia)} em sequência</span></h2>
+            <h2 className="cartao-titulo">{e.ordem}. {e.nome}</h2>
+            <p className="cartao-sub num" style={{ marginTop: 4 }}>
+              {e.janela.definida ? `${rotuloJanela(e.janela.de, e.janela.ate, p.unidade)} do cronograma` : "Etapa sem distribuição no cronograma; vale o prazo inteiro"} · {dias(e.janela.dias)} de trabalho
+              {e.fora > 0 && <span className="etiqueta et-vermelha etiqueta-mini" style={{ marginLeft: 8 }}>{e.fora} fora do período</span>}
+            </p>
             <div className="rolagem-x" style={{ marginTop: 10 }}>
               <table className="tabela tabela-compacta">
                 <thead><tr><th>Serviço</th><th className="dir">Quantidade</th><th>Ofício principal</th><th className="dir">Horas</th><th className="dir">Pessoas</th><th className="dir">Espera (dias)</th><th className="dir">Duração informada</th><th className="dir">Duração</th></tr></thead>
@@ -60,7 +68,8 @@ export default async function PrazoEstimado({ params }: { params: Promise<{ id: 
                         ? <input name={`informada_${l.itemId}`} className="entrada-texto num" inputMode="numeric" style={{ width: 72, textAlign: "right" }} defaultValue={l.duracaoInformada ?? ""} aria-label={`Duração informada do serviço ${l.numero}`} />
                         : <span className="num">{l.duracaoInformada ?? "—"}</span>}</td>
                       <td className="dir num forte sem-quebra">{l.dias != null ? dias(l.dias) : <span className="fraco">Informe</span>}
-                        {l.origem === "informada" && <><br /><span className="fraco" style={{ fontWeight: 500 }}>informada</span></>}</td>
+                        {l.origem === "informada" && <><br /><span className="fraco" style={{ fontWeight: 500 }}>informada</span></>}
+                        {l.cabe === false && <><br /><span className="etiqueta et-vermelha etiqueta-mini">{l.equipeParaCaber ? `cabe com ${l.equipeParaCaber} pessoas` : "passa do período da etapa"}</span></>}</td>
                     </tr>
                   ))}
                 </tbody>

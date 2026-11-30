@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { fecharPool } from "../src/lib/db";
 import { criarObra, vincular, type Ator } from "../src/servicos/obras";
-import { equipeSugerida, estimarDias, prazoEstimado, salvarPremissasDePrazo } from "../src/servicos/prazo-estimado";
+import { equipeSugerida, estimarDias, janelaDaEtapa, prazoEstimado, salvarPremissasDePrazo } from "../src/servicos/prazo-estimado";
 import { SemPermissao } from "../src/servicos/permissoes";
 import { dadosObra, novoOrgao, novoUsuario, prepararExecucao } from "./apoio";
 
@@ -12,6 +12,11 @@ describe("conta do prazo", () => {
     expect(estimarDias({ horas, equipe: 2 })).toBe(6);
     expect(estimarDias({ horas, equipe: 1 })).toBe(12);
     expect(estimarDias({ horas, equipe: 2, esperaDias: 3 })).toBe(9);
+  });
+  it("o período da etapa vem do cronograma do orçamento e as durações não se somam", () => {
+    expect(janelaDaEtapa({ 3: "40", 4: "60" }, 12, "mes")).toEqual({ de: 3, ate: 4, dias: 44, definida: true });
+    expect(janelaDaEtapa({ 2: "0" }, 12, "mes")).toEqual({ de: 1, ate: 12, dias: 264, definida: false });
+    expect(janelaDaEtapa({ 5: "100" }, 8, "semana")).toMatchObject({ de: 5, ate: 5, dias: 5 });
   });
   it("duração informada vale no lugar da conta; sem horas não há duração", () => {
     expect(estimarDias({ horas: 500, equipe: 1, informada: 4 })).toBe(4);
@@ -39,6 +44,8 @@ describe("prazo estimado do orçamento", () => {
     expect(l.origem).toBe("calculada");
     expect(l.horas).toBeGreaterThan(0);
     expect(l.dias).toBe(estimarDias({ horas: l.coeficiente! * Number(l.quantidade), equipe: l.equipe }));
+    expect(p.diasDoPrazo).toBe(p.periodos * (p.unidade === "mes" ? 22 : 5));
+    expect(l.cabe).toBe(l.dias! <= p.etapas[0].janela.dias);
 
     await salvarPremissasDePrazo(direcao, orcamentoId, [{ itemId: l.itemId, equipe: "1", esperaDias: "2", duracaoInformada: "" }]);
     p = await prazoEstimado(direcao, orcamentoId);
@@ -48,6 +55,10 @@ describe("prazo estimado do orçamento", () => {
 
     await salvarPremissasDePrazo(direcao, orcamentoId, [{ itemId: l.itemId, equipe: "", esperaDias: "", duracaoInformada: "15" }]);
     expect((await prazoEstimado(direcao, orcamentoId)).etapas[0].linhas[0]).toMatchObject({ dias: 15, origem: "informada" });
+    await salvarPremissasDePrazo(direcao, orcamentoId, [{ itemId: l.itemId, equipe: "", esperaDias: "", duracaoInformada: "3000" }]);
+    const fora = await prazoEstimado(direcao, orcamentoId);
+    expect(fora.etapas[0].linhas[0]).toMatchObject({ cabe: false, equipeParaCaber: null });
+    expect(fora.fora).toBeGreaterThanOrEqual(1);
     await expect(salvarPremissasDePrazo(direcao, orcamentoId, [{ itemId: l.itemId, equipe: "0", esperaDias: "", duracaoInformada: "" }])).rejects.toThrow(/Pessoas/);
     await expect(salvarPremissasDePrazo(fiscal, orcamentoId, [])).rejects.toThrow(SemPermissao);
   });

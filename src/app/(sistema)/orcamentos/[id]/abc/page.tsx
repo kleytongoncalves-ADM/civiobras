@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Printer } from "lucide-react";
 import Link from "@/componentes/Ligacao";
 import { moeda, percentual, quantidade, unidadeMedida } from "@/lib/formato";
 import { curvaAbcInsumos, curvaAbcServicos } from "@/servicos/orcamentos";
@@ -38,6 +39,7 @@ export default async function CurvaAbc({ params, searchParams }: { params: Promi
     <div className="chips">
       <Link href={`/orcamentos/${id}/abc`} className={`chip ${!insumos ? "chip-ativo" : ""}`}>Serviços</Link>
       <Link href={`/orcamentos/${id}/abc?ver=insumos`} className={`chip ${insumos ? "chip-ativo" : ""}`}>Insumos</Link>
+      <Link href={`/orcamentos/${id}/abc/relatorio${insumos ? "?ver=insumos" : ""}`} className="botao botao-neutro botao-pequeno" style={{ marginLeft: "auto" }}><Printer /> Imprimir</Link>
     </div>
   );
 

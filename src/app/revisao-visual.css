@@ -1592,3 +1592,25 @@ button.dia-abrir { font: inherit; text-align: left; cursor: pointer; } button.di
 /* Tabela de duas ou três colunas curtas: ocupa só a largura do cartão, sem rolagem lateral. */
 .rolagem-x > .tabela.tabela-cabe { min-width: 0; }
 .tabela-cabe td.num { white-space: nowrap; }
+
+/* ---------- Relatório em paisagem e cronograma de barras ---------- */
+@page paisagem { size: A4 landscape; margin: 11mm 11mm 15mm;
+  @bottom-left { content: "CiviObras"; font: 600 8pt Inter, Arial, sans-serif; color: #4d6a73; }
+  @bottom-right { content: "Página " counter(page) " de " counter(pages); font: 600 8pt Inter, Arial, sans-serif; color: #4d6a73; } }
+@media print { .rel-paisagem { page: paisagem; } }
+.rel-gantt td, .rel-gantt th { vertical-align: middle; }
+.rel-gantt-meses { padding: 0 !important; }
+.rel-gantt-meses > div { display: grid; }
+.rel-gantt-meses span { padding: 5px 4px; text-align: center; border-left: 1px solid var(--rel-linha); }
+.rel-gantt-faixa { padding: 3px 0 !important; }
+.rel-gantt-faixa > div { position: relative; height: 13px; background-image: linear-gradient(to right, var(--rel-linha) 1px, transparent 1px);
+  -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.rel-gantt-barra { position: absolute; top: 2px; height: 9px; border-radius: 3px; background: #2b6777; overflow: hidden; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.rel-gantt-barra.critica { background: #f28c28; }
+.rel-gantt-barra.antes { border-top-left-radius: 0; border-bottom-left-radius: 0; clip-path: polygon(5px 0, 100% 0, 100% 100%, 5px 100%, 0 50%); }
+.rel-gantt-barra.depois { border-top-right-radius: 0; border-bottom-right-radius: 0; clip-path: polygon(0 0, calc(100% - 5px) 0, 100% 50%, calc(100% - 5px) 100%, 0 100%); }
+.rel-gantt-barra.antes.depois { clip-path: polygon(5px 0, calc(100% - 5px) 0, 100% 50%, calc(100% - 5px) 100%, 5px 100%, 0 50%); }
+.rel-gantt-barra u { position: absolute; inset: 0 auto 0 0; background: rgba(11,42,51,0.55); }
+.rel-gantt-marco { position: absolute; top: 1px; width: 10px; height: 10px; margin-left: -5px; background: #0b2a33; transform: rotate(45deg); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.rel-gantt-hoje { position: absolute; top: -3px; bottom: -3px; width: 0; border-left: 1.5px dashed #c23a3a; }
+@media print { .rel-paisagem .rel-grafico svg { max-height: 82mm; } }

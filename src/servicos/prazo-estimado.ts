@@ -28,8 +28,24 @@ export type LinhaPrazo = {
   oficio: string | null; coeficiente: number | null; horas: number; horasTodas: number;
   equipe: number; equipeSalva: boolean; esperaDias: number; duracaoInformada: number | null;
   dias: number | null; origem: "calculada" | "informada" | "sem_mao_de_obra";
+  /** O serviço termina dentro do período que o cronograma do orçamento reserva para a etapa. */
+  cabe: boolean | null;
+  /** Pessoas necessárias para caber no período da etapa, quando a equipe atual não basta. */
+  equipeParaCaber: number | null;
 };
-export type EtapaPrazo = { id: string; ordem: number; nome: string; linhas: LinhaPrazo[]; diasEmSequencia: number; semDuracao: number };
+/** Período da etapa no cronograma do orçamento: do primeiro ao último período com percentual. */
+export type JanelaEtapa = { de: number; ate: number; dias: number; definida: boolean };
+export type EtapaPrazo = { id: string; ordem: number; nome: string; linhas: LinhaPrazo[]; janela: JanelaEtapa; fora: number; semDuracao: number };
+
+/** Dias de trabalho por período do cronograma do orçamento. */
+export const DIAS_POR_PERIODO = { mes: 22, semana: 5 } as const;
+
+/** Janela da etapa a partir dos percentuais do cronograma; sem distribuição, vale o prazo inteiro. */
+export function janelaDaEtapa(percentuais: Record<string, string>, periodos: number, unidade: "semana" | "mes"): JanelaEtapa {
+  const usados = Object.entries(percentuais).filter(([, v]) => Number(v) > 0).map(([k]) => Number(k)).filter((k) => k >= 1 && k <= periodos);
+  const de = usados.length ? Math.min(...usados) : 1, ate = usados.length ? Math.max(...usados) : periodos;
+  return { de, ate, dias: (ate - de + 1) * DIAS_POR_PERIODO[unidade], definida: usados.length > 0 };
+}
 
 type Bruta = {
   itemId: string; etapaId: string; ordem: number; descricao: string; unidade: string; quantidade: string; fonte: string; codigo: string | null;
@@ -50,13 +66,17 @@ async function linhasBrutas(c: PoolClient, orcamentoId: string): Promise<Bruta[]
       where i.orcamento_id = $1 order by i.ordem`, [orcamentoId])).rows;
 }
 
-function montarLinha(b: Bruta, numero: string): LinhaPrazo {
+function montarLinha(b: Bruta, numero: string, janelaDias?: number): LinhaPrazo {
   const q = Number(b.quantidade);
   const coef = b.coeficiente != null ? Number(b.coeficiente) : null;
   const horas = coef != null ? coef * q : 0;
   const equipe = b.equipe ?? equipeSugerida(horas);
   const dias = estimarDias({ horas, equipe, esperaDias: b.esperaDias ?? 0, informada: b.duracaoInformada });
+  const cabe = dias == null || janelaDias == null ? null : dias <= janelaDias;
+  const uteis = janelaDias != null ? janelaDias - (b.esperaDias ?? 0) : 0;
+  const equipeParaCaber = cabe === false && b.duracaoInformada == null && horas > 0 && uteis > 0 ? Math.ceil(horas / (uteis * JORNADA) - 1e-9) : null;
   return {
+    cabe, equipeParaCaber,
     itemId: b.itemId, numero, descricao: b.descricao, unidade: b.unidade, quantidade: b.quantidade, fonte: b.fonte, codigo: b.codigo,
     oficio: b.oficio, coeficiente: coef, horas: Math.round(horas * 10) / 10, horasTodas: Math.round(Number(b.horasTodas ?? 0) * q * 10) / 10,
     equipe, equipeSalva: b.equipe != null, esperaDias: b.esperaDias ?? 0, duracaoInformada: b.duracaoInformada,
@@ -64,18 +84,24 @@ function montarLinha(b: Bruta, numero: string): LinhaPrazo {
   };
 }
 
-/** Prazo estimado do orçamento, serviço a serviço, com a conta de cada um. */
-export async function prazoEstimado(a: Ator, orcamentoId: string): Promise<{ etapas: EtapaPrazo[]; diasEmSequencia: number; horas: number; semDuracao: number }> {
+/**
+ * Prazo estimado do orçamento. O prazo da obra é o do cronograma do orçamento; os serviços correm em paralelo
+ * dentro do período de cada etapa, então a conta confere se cada um cabe nesse período, sem somar durações.
+ */
+export async function prazoEstimado(a: Ator, orcamentoId: string): Promise<{
+  etapas: EtapaPrazo[]; periodos: number; unidade: "semana" | "mes"; diasDoPrazo: number; horas: number; fora: number; semDuracao: number;
+}> {
   const o = await obterOrcamento(a, orcamentoId);
   const brutas = await comContexto(ctx(a), (c) => linhasBrutas(c, orcamentoId));
   const etapas: EtapaPrazo[] = o.etapas.map((e) => {
-    const linhas = brutas.filter((b) => b.etapaId === e.id).map((b, n) => montarLinha(b, `${e.ordem}.${n + 1}`));
-    return { id: e.id, ordem: e.ordem, nome: e.nome, linhas, diasEmSequencia: linhas.reduce((s, l) => s + (l.dias ?? 0), 0), semDuracao: linhas.filter((l) => l.dias == null).length };
+    const janela = janelaDaEtapa(e.percentuais, o.periodos, o.unidadePeriodo);
+    const linhas = brutas.filter((b) => b.etapaId === e.id).map((b, n) => montarLinha(b, `${e.ordem}.${n + 1}`, janela.dias));
+    return { id: e.id, ordem: e.ordem, nome: e.nome, linhas, janela, fora: linhas.filter((l) => l.cabe === false).length, semDuracao: linhas.filter((l) => l.dias == null).length };
   });
   return {
-    etapas, diasEmSequencia: etapas.reduce((s, e) => s + e.diasEmSequencia, 0),
+    etapas, periodos: o.periodos, unidade: o.unidadePeriodo, diasDoPrazo: o.periodos * DIAS_POR_PERIODO[o.unidadePeriodo],
     horas: Math.round(etapas.reduce((s, e) => s + e.linhas.reduce((t, l) => t + l.horasTodas, 0), 0)),
-    semDuracao: etapas.reduce((s, e) => s + e.semDuracao, 0),
+    fora: etapas.reduce((s, e) => s + e.fora, 0), semDuracao: etapas.reduce((s, e) => s + e.semDuracao, 0),
   };
 }
 
