@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ChevronLeft, ChevronRight, FileSpreadsheet, FileText, Plus, Smartphone } from "lucide-react";
+import { ArrowRight, ChevronLeft, ChevronRight, FileSpreadsheet, FileText, Plus, Smartphone } from "lucide-react";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
 import { dataCurta, mesAno, numero } from "@/lib/formato";
 import { resumoDiarios, ROTULO_MOTIVO } from "@/servicos/campo";
@@ -38,6 +38,24 @@ export default async function DiarioDaObra({ params, searchParams }: { params: P
   return (
     <>
       {cab}
+      {r.podeLancar && (
+        <section className="cartao faixa-acao" id="diario-de-hoje">
+          <div>
+            <b>{r.diarioDeHoje ? (r.diarioDeHoje.situacao === "assinado" ? "Diário de hoje assinado" : "Diário de hoje em elaboração") : "Diário de hoje"}</b>
+            <p className="cartao-sub">{r.diarioDeHoje
+              ? (r.diarioDeHoje.situacao === "assinado" ? "Complementos e fotos ainda podem ser incluídos." : "Falta conferir clima, equipe e serviços e assinar.")
+              : "Abre com a equipe alocada e as atividades em andamento para você só conferir. O clima fica em branco: preencha manhã e tarde."}</p>
+          </div>
+          {r.diarioDeHoje
+            ? <Link href={`/diario/${r.diarioDeHoje.id}`} className="botao botao-primario">{r.diarioDeHoje.situacao === "assinado" ? "Abrir" : "Continuar o diário de hoje"} <ArrowRight /></Link>
+            : (
+              <FormAcao acao={acaoAbrirDiario.bind(null, id)} mostrarOk={false}>
+                <input type="hidden" name="data" value={r.hoje} />
+                <BotaoEnviar enviando="Abrindo…"><Plus /> Preencher o diário de hoje</BotaoEnviar>
+              </FormAcao>
+            )}
+        </section>
+      )}
       <div className="indicadores">
         <div className="indicador"><span>Diários registrados</span><b className="num">{r.dias.length}</b><small>em {mesAno(primeiro)}</small></div>
         <div className={`indicador${r.totalPendentes ? " indicador-destaque" : ""}`}><span>Dias úteis sem diário</span><b className="num">{r.totalPendentes}</b><small>desde o início da obra</small></div>
@@ -76,28 +94,33 @@ export default async function DiarioDaObra({ params, searchParams }: { params: P
                   )}
                 </>
               );
-              return x ? <Link key={d} href={`/diario/${x.id}`} className={cls}>{corpo}</Link> : <div key={d} className={cls}>{corpo}</div>;
+              if (x) return <Link key={d} href={`/diario/${x.id}`} className={cls}>{corpo}</Link>;
+              if (pend.has(d) && r.podeLancar) {
+                return (
+                  <FormAcao key={d} acao={acaoAbrirDiario.bind(null, id)} style={{ display: "contents" }} mostrarOk={false}>
+                    <input type="hidden" name="data" value={d} />
+                    <button className={`${cls} dia-abrir`} title={`Abrir o diário de ${dataCurta(d)}`}>{corpo}</button>
+                  </FormAcao>
+                );
+              }
+              return <div key={d} className={cls}>{corpo}</div>;
             })}
           </div>
           <div className="legenda-calendario">
             <span style={{ ["--c" as string]: "rgba(23,131,74,0.25)" }}>Assinado</span>
             <span style={{ ["--c" as string]: "rgba(242,140,40,0.3)" }}>Em elaboração</span>
-            <span style={{ ["--c" as string]: "transparent", ["--b" as string]: "#c23a3a" }}>Dia útil sem diário</span>
+            <span style={{ ["--c" as string]: "transparent", ["--b" as string]: "#c23a3a" }}>Dia útil sem diário{r.podeLancar ? " (clique para abrir)" : ""}</span>
           </div>
         </section>
 
         <div className="grade">
           {r.podeLancar && (
             <section className="cartao">
-              <h2 className="cartao-titulo">{r.diarioDeHoje ? "Diário de hoje" : "Abrir diário"}</h2>
-              {r.diarioDeHoje ? (
-                <p className="cartao-sub" style={{ marginTop: 8 }}>
-                  <Link href={`/diario/${r.diarioDeHoje.id}`} className="botao botao-primario" style={{ marginTop: 6 }}>Abrir o diário de hoje</Link>
-                </p>
-              ) : null}
+              <h2 className="cartao-titulo">Diário de outra data</h2>
+              <p className="cartao-sub" style={{ marginTop: 4 }}>Para registrar um dia que ficou para trás.</p>
               <FormAcao acao={acaoAbrirDiario.bind(null, id)} className="form-linha form-base" style={{ marginTop: 12 }}>
-                <div className="campo"><label htmlFor="dt">Data</label><input id="dt" name="data" type="date" className="entrada-texto" max={r.hoje} defaultValue={r.diarioDeHoje ? (r.pendentes.at(-1) ?? "") : r.hoje} required /></div>
-                <BotaoEnviar className={r.diarioDeHoje ? "botao botao-neutro" : "botao botao-primario"} enviando="Abrindo…"><Plus /> Abrir</BotaoEnviar>
+                <div className="campo"><label htmlFor="dt">Data</label><input id="dt" name="data" type="date" className="entrada-texto" max={r.hoje} defaultValue={r.pendentes.at(-1) ?? ""} required /></div>
+                <BotaoEnviar className="botao botao-neutro" enviando="Abrindo…"><Plus /> Abrir</BotaoEnviar>
               </FormAcao>
             </section>
           )}

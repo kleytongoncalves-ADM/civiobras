@@ -65,7 +65,7 @@ export function NovaNc({ obraId, area, itens, hoje }: { obraId: string; area: Ar
             {itens.map((i) => <option key={i.id} value={i.id}>{i.numero} {resumir(i.descricao, 70)}</option>)}
           </select></div>
         <div className="campo c6"><label htmlFor="nc-r">Responsável pela correção</label><input id="nc-r" name="responsavel" className="entrada-texto" required /></div>
-        <div className="campo c3"><label htmlFor="nc-p">Prazo</label><input id="nc-p" name="prazo" type="date" min={hoje} className="entrada-texto" /></div>
+        <div className="campo c3"><label htmlFor="nc-p">Prazo</label><input id="nc-p" name="prazo" type="date" min={hoje} className="entrada-texto" /><small className="ajuda">Em branco, usa o prazo da gravidade.</small></div>
         <div className="campo c3" style={{ justifyContent: "flex-end" }}>
           <label className="opcao-check"><input type="checkbox" name="impeditiva" value="sim" /> Impeditiva (trava a medição do item)</label>
         </div>
@@ -80,6 +80,7 @@ export function ListaInspecoes({ inspecoes, obraId, area, podeRegistrar }: { ins
   return (
     <section className="cartao">
       <h2 className="cartao-titulo">Inspeções por checklist</h2>
+      {podeRegistrar && <p className="cartao-sub" style={{ marginTop: 4 }}>Escolha o checklist do serviço. Cada item não conforme pode abrir uma não conformidade na hora.</p>}
       {podeRegistrar && (
         <div className="form-linha" style={{ marginTop: 10 }}>
           {modelos.map((m) => <Link key={m.chave} href={`/obras/${obraId}/qualidade/inspecao?modelo=${m.chave}`} className="botao botao-neutro botao-pequeno"><ClipboardCheck /> {m.titulo}</Link>)}

@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Ban, CircleAlert, FileSpreadsheet, FileText, Plus, Save, Stamp, Trash2, Undo2, BadgeCheck } from "lucide-react";
+import { Ban, CircleAlert, FileSpreadsheet, FileText, Plus, Save, Stamp, Trash2, Undo2, BadgeCheck, Wand2 } from "lucide-react";
+import { PreencherSugestoes } from "@/componentes/PreencherSugestoes";
 import { EtiquetaMedicao, EtiquetaPagamento } from "@/componentes/Etiquetas";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
 import { Galeria } from "@/componentes/Fotos";
@@ -37,6 +38,7 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
   const aberta = rascunho || m.situacao === "atestada";
   const aprovada = m.situacao === "aprovada";
   const editar = rascunho && pode(ator, "medicao.elaborar");
+  const comSugestao = editar ? m.linhas.filter((l) => l.sugerido != null && l.medivel && !l.travadaPor && Number(l.nesta) === 0) : [];
   const ajustar = aberta && pode(ator, "medicao.ajustar");
   const direta = m.regime === "direta";
   const pagar = aprovada && !direta && pode(ator, "pagamento.registrar");
@@ -96,6 +98,13 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
                   Acumulado no contrato {moeda(m.acumuladoContrato)} · {percentual(m.acumuladoPct, 1)}
                 </span>
               </div>
+              {editar && comSugestao.length > 0 && (
+                <div className="aviso aviso-info" style={{ marginBottom: 12, alignItems: "center", flexWrap: "wrap" }}>
+                  <Wand2 />
+                  <span style={{ flex: "1 1 280px" }}>O avanço físico registrado no diário e no cronograma até {dataCurta(m.periodoFim)} indica quantidades para {comSugestao.length} {comSugestao.length === 1 ? "item" : "itens"}. Confira em campo antes de gravar.</span>
+                  <PreencherSugestoes total={comSugestao.length} />
+                </div>
+              )}
               {editar && (
                 <div className="form-linha" style={{ marginBottom: 12 }}>
                   <div className="campo"><label htmlFor="periodoInicio">Início do período</label><input id="periodoInicio" name="periodoInicio" type="date" className="entrada-texto" required defaultValue={m.periodoInicio} /></div>
@@ -131,7 +140,8 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
                                   <>
                                     <input type="hidden" name="item" value={l.itemServicoId} />
                                     <input name={`q_${l.itemServicoId}`} className="entrada-texto entrada-qtd num" inputMode="decimal" defaultValue={tem ? paraCampo(l.nesta) : ""}
-                                      aria-label={`Quantidade do item ${l.numero} nesta medição`} />
+                                      aria-label={`Quantidade do item ${l.numero} nesta medição`} data-sugerido={l.sugerido != null ? paraCampo(String(l.sugerido)) : undefined} />
+                                    {l.sugerido != null && <small className="sugestao-medicao" title="Avanço físico do cronograma menos o já medido">Avanço físico: {quantidade(String(l.sugerido))}</small>}
                                   </>
                                 ) : <b>{tem ? quantidade(l.nesta) : "—"}</b>}
                               </td>

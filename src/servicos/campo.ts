@@ -97,7 +97,7 @@ export type ResumoDiarios = {
 };
 
 /** Dias úteis sem diário desde o início da obra até ontem (obra em execução). */
-async function diasPendentes(c: PoolClient, obra: ObraCampo): Promise<string[]> {
+export async function diasPendentes(c: PoolClient, obra: ObraCampo): Promise<string[]> {
   if (obra.situacao !== "em_execucao" || !obra.inicio) return [];
   const feitos = new Set((await c.query("select to_char(data, 'YYYY-MM-DD') as d from diario where obra_id = $1", [obra.id])).rows.map((r) => r.d as string));
   const cal = await feriados(c);

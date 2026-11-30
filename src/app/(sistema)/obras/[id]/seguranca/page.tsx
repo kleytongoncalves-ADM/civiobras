@@ -1,18 +1,17 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { FileSpreadsheet, FileText, HardHat, Plus } from "lucide-react";
-import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
+import { ClipboardCheck, FileSpreadsheet, FileText, HardHat, Plus } from "lucide-react";
 import { dataCurta } from "@/lib/formato";
 import { pode } from "@/servicos/permissoes";
 import { EPIS, painelSeguranca, ROTULO_OCORRENCIA, TIPOS_OCORRENCIA } from "@/servicos/seguranca";
-import { acaoEpi, acaoOcorrencia } from "../../../qualidade/acoes";
+import { FormEpi, FormOcorrencia, type PessoaDaObra } from "../../../qualidade/FormsSeguranca";
+import { painelEquipes } from "@/servicos/equipes";
 import { ListaInspecoes, NovaNc, TabelaNcs } from "../../../qualidade/Componentes";
 import { CabecalhoObra } from "../CabecalhoObra";
 import { carregarObra } from "../carregar";
 
 export const metadata: Metadata = { title: "Segurança da obra" };
 const hoje = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
-const somar = (iso: string, d: number) => new Date(Date.parse(`${iso}T12:00:00Z`) + d * 864e5).toISOString().slice(0, 10);
 
 export default async function SegurancaDaObra({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -21,11 +20,22 @@ export default async function SegurancaDaObra({ params }: { params: Promise<{ id
   if (!pode(ator, "seguranca.ver")) return <>{cab}<div className="cartao vazio"><b>Seu perfil não acessa a segurança do trabalho</b></div></>;
   const p = await painelSeguranca(ator, id);
   const podeParalisar = pode(ator, "seguranca.encerrar") || ator.perfil === "fiscal";
+  const equipe = pode(ator, "equipes.ver") ? (await painelEquipes(ator, id)).pessoas.filter((x) => x.ativa) : [];
+  const pessoas: PessoaDaObra[] = equipe.map((x) => ({ nome: x.nome, funcao: x.funcao, empresa: x.empresa }));
+  const comEpi = new Set(p.epis.map((e) => e.trabalhador.toLowerCase()));
+  const semEpi = pessoas.filter((x) => !comEpi.has(x.nome.toLowerCase())).map((x) => x.nome);
   const ncs = p.qualidade.ncs.filter((n) => n.situacao === "aberta" || n.situacao === "corrigida");
 
   return (
     <>
       {cab}
+      {p.podeRegistrar && (
+        <div className="acoes-do-dia">
+          <a href="#entrega-epi" className="botao botao-primario"><HardHat /> Registrar entrega de EPI</a>
+          <a href="#inspecoes" className="botao botao-neutro"><ClipboardCheck /> Nova inspeção</a>
+          <a href="#registrar-ocorrencia" className="botao botao-neutro"><Plus /> Registrar ocorrência</a>
+        </div>
+      )}
       <div className="seguranca-topo">
         <div className="contador-seguranca">
           <span>Dias sem acidente</span>
@@ -40,7 +50,7 @@ export default async function SegurancaDaObra({ params }: { params: Promise<{ id
         </div>
       </div>
 
-      <div className="barra-acoes" style={{ margin: "18px 0 12px" }}>
+      <div className="barra-acoes" style={{ margin: "18px 0 12px" }} id="ocorrencias">
         <h2 className="cartao-titulo">Ocorrências</h2>
         <div style={{ marginLeft: "auto", display: "flex", gap: 8, flexWrap: "wrap" }}>
           <Link href={`/obras/${id}/seguranca/relatorio`} className="botao botao-neutro botao-pequeno"><FileText /> Relatório</Link>
@@ -71,45 +81,16 @@ export default async function SegurancaDaObra({ params }: { params: Promise<{ id
         {p.podeRegistrar && (
           <details className="detalhe-acao">
             <summary>Registrar ocorrência</summary>
-            <FormAcao acao={acaoOcorrencia.bind(null, id)} className="grade-form" style={{ marginTop: 10 }}>
-              <div className="campo c4"><label htmlFor="os-t">Tipo</label>
-                <select id="os-t" name="tipo" className="entrada-texto" defaultValue="quase_acidente">{TIPOS_OCORRENCIA.map((t) => <option key={t} value={t}>{ROTULO_OCORRENCIA[t]}</option>)}</select></div>
-              <div className="campo c3"><label htmlFor="os-d">Data</label><input id="os-d" name="data" type="date" max={hoje()} defaultValue={hoje()} className="entrada-texto" required /></div>
-              <div className="campo c2"><label htmlFor="os-h">Hora</label><input id="os-h" name="hora" type="time" className="entrada-texto" /></div>
-              <div className="campo c3"><label htmlFor="os-l">Local</label><input id="os-l" name="local" className="entrada-texto" /></div>
-              <div className="campo c12"><label htmlFor="os-ds">O que aconteceu</label><textarea id="os-ds" name="descricao" className="entrada-texto" rows={3} required /></div>
-              <div className="campo c4"><label htmlFor="os-e">Trabalhador envolvido</label><input id="os-e" name="envolvido" className="entrada-texto" /></div>
-              <div className="campo c4"><label htmlFor="os-em">Empresa</label><input id="os-em" name="empresa" className="entrada-texto" /></div>
-              <div className="campo c2"><label htmlFor="os-af">Dias de afastamento</label><input id="os-af" name="diasAfastamento" type="number" min={0} className="entrada-texto num" /></div>
-              <div className="campo c2"><label htmlFor="os-cat">CAT</label><input id="os-cat" name="cat" className="entrada-texto" placeholder="Nº" /></div>
-              <div className="campo c12"><label htmlFor="os-a">Ação corretiva</label><input id="os-a" name="acaoCorretiva" className="entrada-texto" required /></div>
-              <div className="campo c6"><label htmlFor="os-r">Responsável pela ação</label><input id="os-r" name="responsavel" className="entrada-texto" required /></div>
-              <div className="campo c3"><label htmlFor="os-p">Prazo</label><input id="os-p" name="prazo" type="date" defaultValue={somar(hoje(), 3)} className="entrada-texto" required /></div>
-              {podeParalisar && <>
-                <div className="campo c3" style={{ justifyContent: "flex-end" }}><label className="opcao-check"><input type="checkbox" name="paralisacao" value="sim" /> Paralisar a frente</label></div>
-                <div className="campo c3"><label htmlFor="os-hp">Horas paradas</label><input id="os-hp" name="horasParalisadas" inputMode="decimal" className="entrada-texto num" /></div>
-              </>}
-              <div className="c12 rodape-form"><BotaoEnviar enviando="Registrando…"><Plus /> Registrar ocorrência</BotaoEnviar></div>
-            </FormAcao>
+            <div id="registrar-ocorrencia"><FormOcorrencia obraId={id} tipos={TIPOS_OCORRENCIA.map((t) => ({ valor: t, rotulo: ROTULO_OCORRENCIA[t] }))} pessoas={pessoas} hoje={hoje()} podeParalisar={podeParalisar} /></div>
           </details>
         )}
 
         <div className="diario-colunas">
-          <ListaInspecoes inspecoes={p.qualidade.inspecoes} obraId={id} area="seguranca" podeRegistrar={p.podeRegistrar} />
-          <section className="cartao">
+          <div id="inspecoes"><ListaInspecoes inspecoes={p.qualidade.inspecoes} obraId={id} area="seguranca" podeRegistrar={p.podeRegistrar} /></div>
+          <section className="cartao" id="entrega-epi">
             <h2 className="cartao-titulo">Entrega de EPI</h2>
-            {p.podeRegistrar && (
-              <FormAcao acao={acaoEpi.bind(null, id)} className="grade-form form-diario" limpar>
-                <div className="campo c6"><label htmlFor="ep-t">Trabalhador</label><input id="ep-t" name="trabalhador" className="entrada-texto" required /></div>
-                <div className="campo c6"><label htmlFor="ep-f">Função</label><input id="ep-f" name="funcao" className="entrada-texto" /></div>
-                <div className="campo c12"><span className="rotulo-campo">EPI entregue</span>
-                  <div className="opcoes-epi">{EPIS.map((e) => <label key={e} className="opcao-check"><input type="checkbox" name="epi" value={e} /> {e}</label>)}</div></div>
-                <div className="campo c4"><label htmlFor="ep-d">Data</label><input id="ep-d" name="data" type="date" max={hoje()} defaultValue={hoje()} className="entrada-texto" required /></div>
-                <div className="campo c4"><label htmlFor="ep-ca">CA</label><input id="ep-ca" name="ca" className="entrada-texto" placeholder="Certificado de aprovação" /></div>
-                <div className="campo c4"><label htmlFor="ep-e">Empresa</label><input id="ep-e" name="empresa" className="entrada-texto" /></div>
-                <div className="c12 rodape-form"><BotaoEnviar className="botao botao-neutro" enviando="Registrando…"><HardHat /> Registrar entrega</BotaoEnviar></div>
-              </FormAcao>
-            )}
+            {semEpi.length > 0 && <p className="cartao-sub" style={{ marginTop: 6 }}>Na equipe sem entrega registrada: <b>{semEpi.join(", ")}</b>.</p>}
+            {p.podeRegistrar && <FormEpi obraId={id} epis={EPIS} pessoas={pessoas} hoje={hoje()} />}
             {p.epis.length === 0 ? <p className="cartao-sub" style={{ marginTop: 10 }}>Nenhuma entrega registrada.</p> : (
               <div className="tabela-caixa" style={{ marginTop: 10 }}><table className="tabela tabela-compacta">
                 <thead><tr><th>Data</th><th>Trabalhador</th><th>EPI</th><th>CA</th></tr></thead>
@@ -119,7 +100,7 @@ export default async function SegurancaDaObra({ params }: { params: Promise<{ id
           </section>
         </div>
 
-        <h2 className="cartao-titulo" style={{ marginTop: 8 }}>Não conformidades de segurança</h2>
+        <h2 className="cartao-titulo" style={{ marginTop: 8 }} id="nao-conformidades">Não conformidades de segurança</h2>
         <TabelaNcs ncs={ncs} />
         {pode(ator, "seguranca.registrar") && <NovaNc obraId={id} area="seguranca" itens={p.qualidade.itens} hoje={hoje()} />}
       </div>

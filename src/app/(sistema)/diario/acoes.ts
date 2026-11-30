@@ -42,6 +42,9 @@ export async function acaoAbrirDiario(obraId: string, _: Estado, f: FormData): P
   } catch (e) {
     return falha(e);
   }
+  // Ponto de partida para só conferir: a equipe alocada na data ou, sem ela, a do último diário.
+  // Diário assinado ou que já tem equipe fica como está.
+  await trazerEquipeAlocada(a, id).catch(() => repetirAnterior(a, id)).catch(() => 0);
   revalidatePath(`/obras/${obraId}/diario`);
   redirect(`/diario/${id}`);
 }

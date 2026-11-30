@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Plus } from "lucide-react";
+import { FileSignature, Plus } from "lucide-react";
 import { EtiquetaContrato } from "@/componentes/Etiquetas";
 import { dataCurta, moeda } from "@/lib/formato";
 import { listarContratos, ROTULO_REGIME_EXECUCAO, rotuloContrato } from "@/servicos/contratos";
@@ -30,7 +30,21 @@ export default async function ContratoDaObra({ params }: { params: Promise<{ id:
           </div>
         )}
         {lista.length === 0 ? (
-          <div className="cartao vazio"><b>Nenhum contrato</b>{!aprovado && "O contrato é cadastrado a partir do orçamento aprovado."}</div>
+          <div className="vazio-guia">
+            <FileSignature aria-hidden="true" />
+            <b>Esta obra ainda não tem contrato</b>
+            {aprovado ? (
+              <>
+                <span>O contrato sai do orçamento aprovado, com a planilha já preenchida. Falta informar número, empresa, vigência, gestor e fiscal.</span>
+                {podeCriar && <Link href={`/contratos/novo?orcamento=${aprovado.id}`} className="botao botao-primario"><Plus /> Criar contrato</Link>}
+              </>
+            ) : (
+              <>
+                <span>O contrato é feito a partir do orçamento aprovado. Aprove o orçamento da obra primeiro.</span>
+                <Link href={`/obras/${id}/orcamento`} className="botao botao-neutro">Ir para o orçamento</Link>
+              </>
+            )}
+          </div>
         ) : (
           <div className="tabela-caixa surgir">
             <table className="tabela">

@@ -154,7 +154,7 @@ const ESTOQUE_SQL = `
    where prev.material_id is not null or mov.material_id is not null or em.id is not null or req.material_id is not null
    order by m.descricao`;
 
-async function estoqueDaObra(c: PoolClient, obraId: string): Promise<LinhaEstoque[]> {
+export async function estoqueDaObra(c: PoolClient, obraId: string): Promise<LinhaEstoque[]> {
   return (await c.query(ESTOQUE_SQL, [obraId])).rows.map((r) => ({ ...r, abaixoMinimo: r.minimo != null && r.saldo < r.minimo }));
 }
 

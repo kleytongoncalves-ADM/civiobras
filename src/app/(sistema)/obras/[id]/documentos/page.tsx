@@ -13,9 +13,9 @@ import { carregarObra } from "../carregar";
 
 export const metadata: Metadata = { title: "Documentos da obra" };
 
-export default async function DocumentosDaObra({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ antigos?: string }> }) {
+export default async function DocumentosDaObra({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ antigos?: string; exigencia?: string }> }) {
   const { id } = await params;
-  const { antigos } = await searchParams;
+  const { antigos, exigencia } = await searchParams;
   const { ator, obra } = await carregarObra(id);
   const cab = <CabecalhoObra obra={obra} aba="documentos" podeEditar={pode(ator, "obra.editar")} />;
   if (!pode(ator, "documentos.ver")) return <>{cab}<div className="cartao vazio"><b>Seu perfil não acessa os documentos</b></div></>;
@@ -25,6 +25,8 @@ export default async function DocumentosDaObra({ params, searchParams }: { param
   const superados = p.documentos.length - p.documentos.filter((d) => d.situacao !== "superado").length;
   const atendidas = p.exigencias.filter((e) => e.atendida).length;
   const grupos = [...new Set(p.gerados.map((g) => g.grupo))];
+  const pedida = p.exigencias.find((e) => e.chave === exigencia && !e.atendida);
+  const exigencias = [...p.exigencias].sort((x, y) => Number(x.atendida) - Number(y.atendida));
 
   return (
     <>
@@ -36,8 +38,11 @@ export default async function DocumentosDaObra({ params, searchParams }: { param
         <div className="indicador"><span>Gerados pelo sistema</span><b className="num">{p.gerados.length}</b><small>notas, boletins, termos e relatórios</small></div>
       </div>
 
-      <div className="barra-acoes" style={{ margin: "6px 0 12px" }}>
-        <h2 className="cartao-titulo">Exigências da obra</h2>
+      <div className="barra-acoes" style={{ margin: "6px 0 12px" }} id="exigencias">
+        <div>
+          <h2 className="cartao-titulo">Exigências da obra</h2>
+          <p className="cartao-sub">Documentos que a obra precisa ter. Clique em Enviar e o formulário já abre com o tipo certo.</p>
+        </div>
         <div style={{ marginLeft: "auto", display: "flex", gap: 8, flexWrap: "wrap" }}>
           <Link href={`/obras/${id}/documentos/relatorio`} className="botao botao-neutro botao-pequeno"><FileText /> Relatório</Link>
           <a href={`/obras/${id}/documentos/excel`} className="botao botao-neutro botao-pequeno"><FileSpreadsheet /> Excel</a>
@@ -47,13 +52,14 @@ export default async function DocumentosDaObra({ params, searchParams }: { param
         <div className="tabela-caixa">
           <table className="tabela tabela-compacta">
             <thead><tr><th>Exigência</th><th>Atendida por</th><th>Situação</th>{p.podeDispensar && <th>Dispensa</th>}</tr></thead>
-            <tbody>{p.exigencias.map((e) => (
+            <tbody>{exigencias.map((e) => (
               <tr key={e.chave} className={!e.atendida && p.ativa ? "linha-vencida" : ""}>
                 <td className="forte">{e.rotulo}</td>
                 <td>{e.documento ? <Link href={`/documentos/${e.documento.id}`}>{e.documento.titulo}</Link>
                   : e.dispensa ? <span className="fraco">Dispensada: {e.dispensa.justificativa}{e.dispensa.por ? ` (${e.dispensa.por})` : ""}</span> : <span className="fraco">—</span>}</td>
                 <td>{e.documento ? <EtiquetaDocumento situacao={e.documento.situacao} /> : e.dispensa ? <span className="etiqueta et-neutra">Dispensada</span>
-                  : <span className={`etiqueta ${p.ativa ? "et-vermelha" : "et-laranja"}`}>Pendente</span>}</td>
+                  : <span className={`etiqueta ${p.ativa ? "et-vermelha" : "et-laranja"}`}>Pendente</span>}
+                  {!e.atendida && p.podeEnviar && <Link href={`/obras/${id}/documentos?exigencia=${e.chave}#enviar`} className="botao botao-neutro botao-pequeno" style={{ marginLeft: 8 }}><Upload /> Enviar</Link>}</td>
                 {p.podeDispensar && <td>{!e.atendida && !e.documento && (
                   <details>
                     <summary className="fraco" style={{ cursor: "pointer" }}>Dispensar</summary>
@@ -69,10 +75,11 @@ export default async function DocumentosDaObra({ params, searchParams }: { param
         </div>
 
         {p.podeEnviar && (
-          <details className="detalhe-acao" open={p.documentos.length === 0 || undefined}>
+          <details className="detalhe-acao" id="enviar" open={p.documentos.length === 0 || !!pedida || undefined}>
             <summary>Enviar documento</summary>
             <FormAcao acao={acaoEnviarDocumento.bind(null, id)} className="grade-form" style={{ marginTop: 10 }}>
-              <CamposDocumento prefixo="novo" opcoes={opcoesDocumento(p.contratos, p.obra.formaExecucao)} />
+              <CamposDocumento key={pedida?.chave ?? "novo"} prefixo="novo" opcoes={opcoesDocumento(p.contratos, p.obra.formaExecucao)}
+                valores={pedida ? { categoria: pedida.categoria, tipo: pedida.tipo, exigencia: pedida.chave } : undefined} />
               <div className="campo c12"><label htmlFor="novo-arq">Arquivo</label>
                 <input id="novo-arq" name="arquivo" type="file" accept={EXTENSOES_ACEITAS} className="entrada-texto" required />
                 <small className="fraco">PDF, imagem, DWG, DXF, IFC, planilha, texto ou ZIP, até 4 MB.</small></div>
@@ -81,7 +88,7 @@ export default async function DocumentosDaObra({ params, searchParams }: { param
           </details>
         )}
 
-        <section className="cartao">
+        <section className="cartao" id="enviados">
           <div className="barra-acoes">
             <h2 className="cartao-titulo">Documentos enviados</h2>
             {superados > 0 && <Link href={verAntigos ? `/obras/${id}/documentos` : `/obras/${id}/documentos?antigos=1`} className="botao botao-neutro botao-pequeno" style={{ marginLeft: "auto" }}>

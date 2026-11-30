@@ -4,13 +4,18 @@ import { SemPermissao } from "@/servicos/permissoes";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
 import { obterObra } from "@/servicos/obras";
 import { faseDeUmaObra } from "@/servicos/panorama-obras";
+import { pendenciasDaObra } from "@/servicos/pendencias-obra";
 
 /** Carrega a obra respeitando o acesso do usuário. Fora do acesso, responde "não encontrada". */
 export async function carregarObra(id: string) {
   const ator = comoAtor(await exigirUsuario());
   try {
-    const [obra, fase] = await Promise.all([obterObra(ator, id), faseDeUmaObra(ator, id).catch(() => null)]);
-    return { ator, obra: { ...obra, fase: fase ? { chave: fase.fase, proximo: fase.proximo } : null } };
+    const [obra, fase, pendencias] = await Promise.all([
+      obterObra(ator, id),
+      faseDeUmaObra(ator, id).catch(() => null),
+      pendenciasDaObra(ator, id).catch((e) => { console.error("Pendências da obra", e); return {}; }),
+    ]);
+    return { ator, obra: { ...obra, fase: fase ? { chave: fase.fase, proximo: fase.proximo } : null, pendencias } };
   } catch (e) {
     if (e instanceof ErroDeRegra || e instanceof SemPermissao) notFound();
     throw e;
