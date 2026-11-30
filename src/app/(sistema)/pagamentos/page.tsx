@@ -21,7 +21,7 @@ export default async function Pagamentos() {
     <>
       <div className="cabecalho">
         <div>
-          <div className="sobretitulo">Contratar</div>
+          <div className="sobretitulo">Contratar e medir</div>
           <h1 className="titulo">Pagamentos</h1>
         </div>
       </div>

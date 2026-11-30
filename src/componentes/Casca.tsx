@@ -58,17 +58,17 @@ export function Casca(p: Props) {
       { rotulo: "Mapa das obras", icone: IconeMapa, href: "/mapa" },
       ...(p.podeVerGerencial ? [{ rotulo: "Painel gerencial", icone: Gauge, href: "/gerencial" }] : []),
     ] },
-    { titulo: "Planejar", itens: [
+    { titulo: "Orçar", itens: [
       ...(p.podeVerOrcamento ? [
         { rotulo: "Orçamentos", icone: Calculator, href: "/orcamentos" },
         { rotulo: "Cotações", icone: Send, href: "/cotacoes" },
         { rotulo: "Comunicações", icone: MessagesSquare, href: "/comunicacoes", contagem: p.conversasNaoLidas },
         { rotulo: "Base de preços", icone: Tags, href: "/precos" },
       ] : []),
-      ...(p.podeVerCronograma ? [{ rotulo: "Cronograma", icone: CalendarRange, href: "/cronograma" }] : []),
     ] },
-    { titulo: "Contratar", itens: [
+    { titulo: "Contratar e medir", itens: [
       ...(p.podeVerContratos ? [{ rotulo: "Contratos", icone: FileSignature, href: "/contratos" }] : []),
+      ...(p.podeVerCronograma ? [{ rotulo: "Cronograma", icone: CalendarRange, href: "/cronograma" }] : []),
       ...(p.podeVerMedicoes ? [
         { rotulo: "Medições", icone: Ruler, href: "/medicoes" },
         { rotulo: "Pagamentos", icone: Wallet, href: "/pagamentos" },
@@ -106,7 +106,7 @@ export function Casca(p: Props) {
           </button>
         </div>
         <nav className="lateral-rolagem" onClick={() => setAberta(false)}>
-          {grupos.map((g) => (
+          {grupos.filter((g) => g.itens.length).map((g) => (
             <div key={g.titulo}>
               <div className="grupo">{g.titulo}</div>
               {g.itens.map((i) =>
@@ -134,9 +134,9 @@ export function Casca(p: Props) {
           <button className="redondo so-celular" onClick={() => setAberta(true)} aria-label="Abrir menu">
             <Menu />
           </button>
-          <form action="/obras" className="busca" role="search">
+          <form action="/busca" className="busca" role="search">
             <Search />
-            <input name="busca" type="search" placeholder="Buscar obra" aria-label="Buscar obra" />
+            <input name="q" type="search" placeholder="Buscar obra, contrato, orçamento, empresa…" aria-label="Buscar no sistema" />
           </form>
           <span className="espaco" style={{ flex: 1 }} />
           <button className="redondo" onClick={alternarTema} aria-label="Alternar entre tema claro e escuro" title="Tema claro ou escuro">

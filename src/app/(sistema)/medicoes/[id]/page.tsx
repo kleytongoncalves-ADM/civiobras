@@ -6,6 +6,7 @@ import { EtiquetaMedicao, EtiquetaPagamento } from "@/componentes/Etiquetas";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
 import { Galeria } from "@/componentes/Fotos";
 import { ErroDeRegra } from "@/lib/db";
+import { rotuloFonteItem } from "@/servicos/precos";
 import { dataCurta, dataHora, moeda, paraCampo, percentual, quantidade, unidadeMedida, resumir } from "@/lib/formato";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
 import { rotuloContrato } from "@/servicos/contratos";
@@ -120,7 +121,7 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
                           return (
                             <tr key={l.itemServicoId} className={tem ? "" : "linha-apagada"}>
                               <td className="num">{l.numero}</td>
-                              <td><span className="boletim-descricao" title={l.descricao}>{l.descricao}</span>{!l.medivel && <><br /><span className="fraco">Equipe própria</span></>}
+                              <td><span className="boletim-descricao" title={l.descricao}>{l.descricao}</span><br /><span className="fraco num fonte-item">{rotuloFonteItem(l.fonte, l.codigo)}</span>{!l.medivel && <><br /><span className="fraco">Equipe própria</span></>}
                                 {l.travadaPor && <><br /><Link href={`/nao-conformidades/${l.travadaPor.id}`} className="etiqueta et-vermelha etiqueta-mini">NC {String(l.travadaPor.numero).padStart(3, "0")} impeditiva</Link></>}</td>
                               <td>{unidadeMedida(l.unidade)}</td>
                               <td className="dir num">{quantidade(l.contratado)}</td>
@@ -221,7 +222,7 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
           <section className="cartao surgir">
             <h2 className="cartao-titulo">Glosas</h2>
             {m.glosas.length === 0 ? <p className="cartao-sub" style={{ marginTop: 8 }}>Nenhuma glosa.</p> : (
-              <table className="tabela tabela-compacta" style={{ marginTop: 10 }}>
+              <div className="rolagem-x"><table className="tabela tabela-compacta" style={{ marginTop: 10 }}>
                 <tbody>
                   {m.glosas.map((g) => (
                     <tr key={g.id}>
@@ -233,7 +234,7 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
                   ))}
                   <tr className="linha-total"><td>Total</td><td className="dir num">{moeda(m.glosa)}</td>{ajustar && <td />}</tr>
                 </tbody>
-              </table>
+              </table></div>
             )}
             {ajustar && (
               <FormAcao acao={acaoGlosa.bind(null, id)} className="grade-form" style={{ marginTop: 14 }} limpar>
@@ -254,7 +255,7 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
             <section className="cartao surgir">
               <h2 className="cartao-titulo">Retenções</h2>
               {m.retencoes.length === 0 ? <p className="cartao-sub" style={{ marginTop: 8 }}>Nenhuma retenção.</p> : (
-                <table className="tabela tabela-compacta" style={{ marginTop: 10 }}>
+                <div className="rolagem-x"><table className="tabela tabela-compacta" style={{ marginTop: 10 }}>
                   <thead><tr><th>Tipo</th><th className="dir">Base</th><th className="dir">Alíquota</th><th className="dir">Valor</th>{ajustar && <th />}</tr></thead>
                   <tbody>
                     {m.retencoes.map((r) => (
@@ -267,7 +268,7 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
                     ))}
                     <tr className="linha-total"><td colSpan={3}>Total</td><td className="dir num">{moeda(m.retencao)}</td>{ajustar && <td />}</tr>
                   </tbody>
-                </table>
+                </table></div>
               )}
               {ajustar && n(m.bruto) > 0 && (
                 <FormAcao acao={acaoRetencao.bind(null, id)} className="grade-form" style={{ marginTop: 14 }} limpar>
@@ -292,7 +293,7 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
         {aprovada && !direta && (
           <section className="cartao surgir">
             <h2 className="cartao-titulo">Nota fiscal e pagamentos</h2>
-            <div className="grade" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", marginTop: 12 }}>
+            <div className="grade" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(320px, 100%), 1fr))", marginTop: 12 }}>
               <div>
                 <h3 className="cartao-sub forte">Notas fiscais</h3>
                 {m.notas.length === 0 ? <p className="cartao-sub">Nenhuma nota fiscal.</p> : (
@@ -310,13 +311,13 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
               <div>
                 <h3 className="cartao-sub forte">Pagamentos</h3>
                 {m.pagamentos.length === 0 ? <p className="cartao-sub">Nenhum pagamento.</p> : (
-                  <table className="tabela tabela-compacta">
+                  <div className="rolagem-x"><table className="tabela tabela-compacta">
                     <thead><tr><th>Data</th><th>Empenho</th><th>Ordem bancária</th><th className="dir">Valor</th></tr></thead>
                     <tbody>
                       {m.pagamentos.map((p) => <tr key={p.id}><td className="num">{dataCurta(p.data)}</td><td>{p.empenho}</td><td>{p.ordemBancaria ?? "—"}</td><td className="dir num forte">{moeda(p.valor)}</td></tr>)}
                       <tr className="linha-total"><td colSpan={3}>Pago</td><td className="dir num">{moeda(m.pago)}</td></tr>
                     </tbody>
-                  </table>
+                  </table></div>
                 )}
                 {pagar && m.notas.length > 0 && n(m.aPagar) > 0 && (
                   <FormAcao acao={acaoPagamento.bind(null, id)} className="grade-form" style={{ marginTop: 12 }} limpar confirmar="Registrar o pagamento? Confira data e valor antes de continuar.">

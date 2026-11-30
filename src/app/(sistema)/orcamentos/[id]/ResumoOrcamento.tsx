@@ -1,6 +1,6 @@
 /* eslint-disable @next/next/no-img-element */
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, BarChart3, CircleCheck, Eye, FileSpreadsheet, FileText, Info } from "lucide-react";
+import { ArrowLeft, ArrowRight, BarChart3, CircleCheck, Eye, FileSpreadsheet, FileText, Info, Package } from "lucide-react";
 import { fotoTela } from "@/lib/fotos-obra";
 import { mesAno, moeda, resumir } from "@/lib/formato";
 import type { OrcamentoCompleto } from "@/servicos/orcamentos";
@@ -39,6 +39,7 @@ export function ResumoOrcamento({ o, detalhe = true }: { o: OrcamentoCompleto; d
           <Link href={`${base}/planilhas`} className="botao botao-neutro"><Eye /> Visualizar orçamento</Link>
           <a href={`${base}/planilhas/excel?tipo=sintetica`} className="resumo-baixar resumo-excel"><FileSpreadsheet /> Baixar planilha sintética <small>(.xlsx)</small></a>
           <a href={`${base}/planilhas/excel?tipo=analitica`} className="resumo-baixar resumo-excel"><FileSpreadsheet /> Baixar planilha analítica <small>(.xlsx)</small></a>
+          <Link href={`${base}/planilhas?ver=materiais`} className="resumo-baixar resumo-excel"><Package /> Lista de materiais <small>(quanto comprar)</small></Link>
           <Link href={`${base}/planilhas?ver=ambas&imprimir=1`} className="resumo-baixar resumo-pdf"><FileText /> Planilhas em PDF <small>(.pdf)</small></Link>
         </div>
       ) : (
@@ -57,11 +58,11 @@ export function ResumoOrcamento({ o, detalhe = true }: { o: OrcamentoCompleto; d
   );
 }
 
-/** Voltar e Próximo passo, sempre no mesmo lugar. */
-export function NavPassos({ voltar, proximo, rotuloProximo = "Próximo passo" }: { voltar?: string; proximo?: string; rotuloProximo?: string }) {
+/** Atalhos para a parte seguinte do orçamento, sempre no mesmo lugar. */
+export function NavPassos({ voltar, rotuloVoltar = "Voltar", proximo, rotuloProximo }: { voltar?: string; rotuloVoltar?: string; proximo?: string; rotuloProximo?: string }) {
   return (
     <div className="nav-passos nao-imprimir">
-      {voltar ? <Link href={voltar} className="botao botao-neutro"><ArrowLeft /> Voltar</Link> : <span />}
+      {voltar ? <Link href={voltar} className="botao botao-neutro"><ArrowLeft /> {rotuloVoltar}</Link> : <span />}
       {proximo && <Link href={proximo} className="botao botao-primario">{rotuloProximo} <ArrowRight /></Link>}
     </div>
   );

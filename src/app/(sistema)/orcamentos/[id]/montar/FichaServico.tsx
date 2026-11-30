@@ -61,11 +61,11 @@ export function FichaServico({ orcamentoId, ficha, tabelaId, icone, fechar, base
         <BotaoEnviar enviando="Incluindo…"><Plus /> Incluir no orçamento</BotaoEnviar>
       </FormAcao>
 
-      <details className="fs-composicao">
-        <summary>Do que é feito ({ficha.linhas.length} {ficha.linhas.length === 1 ? "item" : "itens"} da composição)</summary>
+      <details className="fs-composicao" open>
+        <summary>Do que é feito: consumo por {unidadeMedida(ficha.unidade)} ({ficha.linhas.length} {ficha.linhas.length === 1 ? "item" : "itens"} da composição)</summary>
         <p className="cartao-sub">Descrição oficial: {ficha.descricao}</p>
         <table className="tabela tabela-compacta">
-          <thead><tr><th>Código</th><th>Descrição</th><th>Und.</th><th className="dir">Coeficiente</th><th className="dir">Preço unit.</th><th className="dir">Total</th></tr></thead>
+          <thead><tr><th>Código</th><th>Descrição</th><th>Und.</th><th className="dir">Por {unidadeMedida(ficha.unidade)}</th><th className="dir">Preço unit.</th><th className="dir">Total</th></tr></thead>
           <tbody>
             {ficha.linhas.map((l) => (
               <tr key={l.id}>

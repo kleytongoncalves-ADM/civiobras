@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { CircleAlert, FileText, Stamp, X } from "lucide-react";
+import { ArrowRight, CircleAlert, FileText, ShoppingCart, Stamp, X } from "lucide-react";
 import { dataHoraCurta } from "@/componentes/cotacao/Pecas";
 import { Classificacao, fraseEconomia, ItensApurados } from "@/componentes/cotacao/Resultado";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
 import { moeda, valor } from "@/lib/formato";
 import { FATORES, ROTULO_CRITERIO_APURACAO, ROTULO_FATOR, type Apuracao } from "@/servicos/cotacao-calculo";
-import { acaoAvaliar, acaoHomologar, acaoRemoverAvaliacao } from "../../acoes";
+import { compraDaCotacao } from "@/servicos/compra-da-cotacao";
+import { ROTULO_REQUISICAO, type SituacaoRequisicao } from "@/servicos/suprimentos";
+import { acaoAvaliar, acaoHomologar, acaoRemoverAvaliacao, acaoRequisitarDaCotacao } from "../../acoes";
 import { carregarSolicitacao } from "../carregar";
 import { Fechada } from "../Fechada";
 
@@ -25,11 +27,13 @@ function Regra({ a }: { a: Apuracao }) {
 
 export default async function ApuracaoDaCotacao({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const { s } = await carregarSolicitacao(id);
+  const { s, ator } = await carregarSolicitacao(id);
+  const compra = s.situacao === "apurada" ? await compraDaCotacao(ator, id) : null;
   const gravada = s.apuracoes[0] ?? null;
   if (!s.precosVisiveis || !s.mapa) return <Fechada s={s} titulo="Apuração indisponível" />;
   if (s.situacao === "aberta") return <div className="cartao vazio"><b>Recebimento em andamento</b>A apuração começa quando o prazo terminar ou o recebimento for encerrado.</div>;
   if (s.situacao === "cancelada" && !gravada) return <div className="cartao vazio"><b>Cotação cancelada sem apuração</b></div>;
+  const hojeIso = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
   const previa = s.previa;
   const nomes = new Map(s.convites.map((c) => [c.id, c.razaoSocial]));
   const ofertas = s.mapa.linhas.flatMap((l) => l.ofertas.filter((o) => o.preco != null && !o.excluida).map((o) => ({ chave: `${o.conviteId}|${l.material.id}`, rotulo: `${nomes.get(o.conviteId)} · ${l.material.descricao} · R$ ${valor(o.preco)}${o.discrepante ? " · fora do padrão" : ""}` })));
@@ -122,6 +126,28 @@ export default async function ApuracaoDaCotacao({ params }: { params: Promise<{ 
             </section>
           </div>
         </>
+      )}
+
+      {compra && (compra.requisicao || compra.podeGerar) && (
+        <section className="cartao surgir compra-cotacao">
+          <div>
+            <h2 className="cartao-titulo" style={{ display: "flex", alignItems: "center", gap: 8 }}><ShoppingCart size={17} /> Compra dos materiais</h2>
+            {compra.requisicao ? (
+              <p className="cartao-sub">
+                Requisição nº {compra.requisicao.numero} · {ROTULO_REQUISICAO[compra.requisicao.situacao as SituacaoRequisicao]}
+                {compra.requisicao.pedidos > 0 ? ` · ${compra.requisicao.pedidos} ${compra.requisicao.pedidos === 1 ? "pedido emitido" : "pedidos emitidos"}` : compra.requisicao.situacao === "aprovada" ? " · preços dos vencedores prontos para o pedido" : ""}
+              </p>
+            ) : <p className="cartao-sub">Leva os materiais e as quantidades para Suprimentos. Depois da aprovação, os preços dos vencedores entram prontos para emitir o pedido.</p>}
+          </div>
+          {compra.requisicao ? (
+            <Link href={`/requisicoes/${compra.requisicao.id}`} className="botao botao-neutro">Abrir requisição <ArrowRight /></Link>
+          ) : (
+            <FormAcao acao={acaoRequisitarDaCotacao.bind(null, id)} className="compra-cotacao-form" mostrarOk={false}>
+              <div className="campo"><label htmlFor="necessidade">Material necessário em</label><input id="necessidade" name="necessidade" type="date" className="entrada-texto" required min={hojeIso} /></div>
+              <BotaoEnviar enviando="Gerando…"><ShoppingCart /> Gerar requisição de compra</BotaoEnviar>
+            </FormAcao>
+          )}
+        </section>
       )}
 
       {s.apuracoes.map((ap, i) => (

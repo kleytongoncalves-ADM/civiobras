@@ -1,0 +1,51 @@
+import { describe, expect, it } from "vitest";
+import { faseDaObra, type DadosFase } from "../src/servicos/panorama-obras";
+
+const base = (m: Partial<DadosFase> = {}): DadosFase => ({
+  situacaoObra: "em_estudo", orcamentos: [], cotacoes: [], contrato: null, medido: "0", medicoes: 0, pago: "0", ...m,
+});
+const orc = (situacao: string, itens = 3) => ({ id: `o-${situacao}`, numero: 1, versao: 1, situacao, itens, total: "1000.00" });
+const cot = (situacao: "aberta" | "encerrada" | "apurada", prazo = "2099-01-01T00:00:00.000Z") =>
+  ({ id: `c-${situacao}`, numero: 1, titulo: "Materiais", situacao, prazo, convidados: 3, respostas: 2, economia: situacao === "apurada" ? "150.00" : null, resultado: null, orcamentoId: "o-rascunho" });
+const k = (situacao: string, valor = "2000.00") => ({ id: "k1", numero: "01/2026", situacao, valor, empresa: "Construtora X", assinado: situacao !== "rascunho" });
+
+describe("fase da obra", () => {
+  it("segue o caminho orçamento, cotação, cotado, aprovado, contrato e execução", () => {
+    expect(faseDaObra("ob", base()).fase).toBe("sem_orcamento");
+    expect(faseDaObra("ob", base({ orcamentos: [orc("rascunho")] })).fase).toBe("elaboracao");
+    expect(faseDaObra("ob", base({ orcamentos: [orc("rascunho")], cotacoes: [cot("aberta")] })).fase).toBe("cotacao");
+    expect(faseDaObra("ob", base({ orcamentos: [orc("rascunho")], cotacoes: [cot("apurada")] })).fase).toBe("cotado");
+    expect(faseDaObra("ob", base({ orcamentos: [orc("aprovado")] })).fase).toBe("aprovado");
+    expect(faseDaObra("ob", base({ orcamentos: [orc("aprovado")], contrato: k("rascunho") })).fase).toBe("contratacao");
+    expect(faseDaObra("ob", base({ orcamentos: [orc("aprovado")], contrato: k("vigente") })).fase).toBe("contratada");
+    const ex = faseDaObra("ob", base({ orcamentos: [orc("aprovado")], contrato: k("vigente"), medicoes: 2, medido: "500" }));
+    expect(ex.fase).toBe("execucao");
+    expect(ex.percentualMedido).toBe(25);
+  });
+
+  it("cotação aberta com prazo vencido pede a apuração", () => {
+    const p = faseDaObra("ob", base({ orcamentos: [orc("rascunho")], cotacoes: [cot("aberta", "2020-01-01T00:00:00.000Z")] }), "2026-11-30T12:00:00.000Z");
+    expect(p.detalhe).toContain("falta apurar");
+    expect(p.proximo?.rotulo).toBe("Apurar cotação");
+  });
+
+  it("cotação é opcional: aprovado sem cotação marca a cotação como não usada", () => {
+    const p = faseDaObra("ob", base({ orcamentos: [orc("aprovado")] }));
+    expect(p.marcos).toEqual(["feito", "pulado", "feito", "atual", "pendente", "pendente"]);
+    expect(p.proximo?.href).toBe("/contratos/novo?orcamento=o-aprovado");
+  });
+
+  it("orçamento sem serviços leva direto para incluir serviços", () => {
+    const p = faseDaObra("ob", base({ orcamentos: [orc("rascunho", 0)] }));
+    expect(p.proximo).toEqual({ rotulo: "Incluir serviços", href: "/orcamentos/o-rascunho/montar" });
+  });
+
+  it("situação da obra manda em paralisada, concluída, cancelada e execução direta", () => {
+    expect(faseDaObra("ob", base({ situacaoObra: "paralisada", contrato: k("vigente") })).fase).toBe("paralisada");
+    expect(faseDaObra("ob", base({ situacaoObra: "recebida_definitivamente" })).fase).toBe("concluida");
+    expect(faseDaObra("ob", base({ situacaoObra: "cancelada", orcamentos: [orc("rascunho")] })).fase).toBe("cancelada");
+    const direta = faseDaObra("ob", base({ situacaoObra: "em_execucao", orcamentos: [orc("aprovado")] }));
+    expect(direta.fase).toBe("execucao");
+    expect(direta.marcos[3]).toBe("pulado");
+  });
+});

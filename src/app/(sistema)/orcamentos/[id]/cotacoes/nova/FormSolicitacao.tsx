@@ -7,7 +7,7 @@ import { unidade } from "@/lib/unidade";
 type Material = { chave: string; codigo: string; descricao: string; unidade: string; quantidade: string; preco: string | null; valor: string; classe: "A" | "B" | "C"; semSinapi: boolean; jaCotado: boolean };
 
 const moeda = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-const qtd = (v: string) => Number(v).toLocaleString("pt-BR", { maximumFractionDigits: 4 });
+const qtd = (v: string) => Number(v).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const SUGESTAO: Pesos = { preco: 70, prazo: 15, pagamento: 5, garantia: 5, historico: 5 };
 
 export function FormSolicitacao({ materiais, prazoPadrao, prazoMinimo, fonte }: { materiais: Material[]; prazoPadrao: string; prazoMinimo: string; fonte: string }) {
@@ -28,6 +28,7 @@ export function FormSolicitacao({ materiais, prazoPadrao, prazoMinimo, fonte }: 
     <>
       <section className="cartao">
         <h2 className="cartao-titulo">1. Materiais</h2>
+        <p className="cartao-sub">A quantidade de cada material é a soma do consumo em todos os serviços do orçamento (quantidade do serviço × coeficiente da composição). Classe A são os materiais que mais pesam no custo: comece por eles.</p>
         <div className="barra-acoes" style={{ margin: "12px 0" }}>
           <input className="entrada-texto" style={{ maxWidth: 300 }} placeholder="Buscar por código ou descrição" value={busca} onChange={(e) => setBusca(e.target.value)} aria-label="Buscar material" />
           <div className="chips" style={{ marginLeft: "auto" }}>
@@ -39,7 +40,7 @@ export function FormSolicitacao({ materiais, prazoPadrao, prazoMinimo, fonte }: 
         </div>
         <div className="tabela-caixa" style={{ maxHeight: 460, overflowY: "auto" }}>
           <table className="tabela tabela-compacta cot-selecao">
-            <thead><tr><th aria-label="Selecionar" /><th>Código</th><th>Material</th><th>Und.</th><th className="dir">Quantidade</th><th className="dir">Preço {fonte}</th><th className="dir">Total de referência</th><th>ABC</th></tr></thead>
+            <thead><tr><th aria-label="Selecionar" /><th>Código</th><th>Material</th><th>Und.</th><th className="dir">Quantidade</th><th className="dir" title={`Preço do insumo na base do orçamento (${fonte})`}>Preço de referência</th><th className="dir">Total de referência</th><th>ABC</th></tr></thead>
             <tbody>{visiveis.map((m) => (
               <tr key={m.chave} className={marcadas.has(m.chave) ? "marcada" : ""} onClick={() => alternar(m.chave)}>
                 <td><input type="checkbox" checked={marcadas.has(m.chave)} onChange={() => alternar(m.chave)} onClick={(e) => e.stopPropagation()} aria-label={`Incluir ${m.descricao}`} /></td>

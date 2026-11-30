@@ -34,7 +34,7 @@ export default async function Contratos({ searchParams }: { searchParams: Promis
     <>
       <div className="cabecalho">
         <div>
-          <div className="sobretitulo">Contratar</div>
+          <div className="sobretitulo">Contratar e medir</div>
           <h1 className="titulo">Contratos</h1>
         </div>
         <div className="barra-acoes">
@@ -62,7 +62,7 @@ export default async function Contratos({ searchParams }: { searchParams: Promis
       ) : (
         <div className="tabela-caixa surgir">
           <table className="tabela">
-            <thead><tr><th>Contrato</th><th>Obra</th><th>Contratada</th><th>Vigência</th><th>Situação</th><th className="dir">Valor atual</th><th className="dir">Saldo</th></tr></thead>
+            <thead><tr><th>Contrato</th><th>Obra</th><th>Contratada</th><th>Vigência</th><th>Situação</th><th className="dir" title="Valor inicial mais os aditivos assinados.">Valor atual ⓘ</th><th className="dir" title="Valor atual menos o que já foi medido e aprovado.">Saldo ⓘ</th></tr></thead>
             <tbody>
               {lista.map((k) => (
                 <tr key={k.id}>

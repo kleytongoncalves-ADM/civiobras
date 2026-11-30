@@ -23,7 +23,7 @@ export default async function Cotacoes({ searchParams }: { searchParams: Promise
     <>
       <div className="cabecalho">
         <div>
-          <div className="sobretitulo">Custos</div>
+          <div className="sobretitulo">Orçar</div>
           <h1 className="titulo">Cotações</h1>
           <p className="subtitulo">Solicitações de preço a fornecedores, criadas a partir dos orçamentos.</p>
         </div>

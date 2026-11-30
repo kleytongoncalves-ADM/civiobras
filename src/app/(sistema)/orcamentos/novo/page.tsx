@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, ClipboardList } from "lucide-react";
+import { ArrowRight, CircleCheck, ClipboardList, Info, Zap } from "lucide-react";
+import { FotoOuIcone } from "@/componentes/IconeAssunto";
+import { fotoTela } from "@/lib/fotos-obra";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
 import { mesAno } from "@/lib/formato";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
@@ -12,10 +14,9 @@ import { acaoCriarOrcamento } from "../acoes";
 
 export const metadata: Metadata = { title: "Novo orçamento" };
 
-const PASSOS: [string, string][] = [["Identificação", "Dados do orçamento"], ["Como montar", "Escolha o método"], ["Serviços", "Selecione os itens"], ["Revisão", "Confira e organize"], ["Planilhas", "Veja e baixe"]];
 const ORDEM_FONTES: Fonte[] = ["sinapi", "sicro", "sco", "demonstracao"];
 
-/** Passo 1 do assistente: obra, nome, base de preços principal e regras do BDI. */
+/** Novo orçamento: obra, nome, base de preços principal e regras do BDI. */
 export default async function NovoOrcamento({ searchParams }: { searchParams: Promise<{ obra?: string }> }) {
   const { obra } = await searchParams;
   const ator = comoAtor(await exigirUsuario());
@@ -30,37 +31,32 @@ export default async function NovoOrcamento({ searchParams }: { searchParams: Pr
 
   return (
     <>
-      <div className="cabecalho">
+      <div className="cabecalho orc-faixa">
+        <span className="orc-faixa-foto" aria-hidden="true" />
         <div>
           <div className="sobretitulo"><Link href="/orcamentos">Orçamentos</Link><span>/</span><span>Novo</span></div>
           <h1 className="titulo">Novo orçamento</h1>
+          <p className="subtitulo">Crie o orçamento de forma simples, com a origem de cada preço guardada.</p>
         </div>
       </div>
-      <ol className="passos" aria-label="Passos do orçamento">
-        {PASSOS.map(([p, sub], i) => (
-          <li key={p} className={i === 0 ? "passo-ativo" : ""}>
-            <span className="passo-link" aria-current={i === 0 ? "step" : undefined}><span className="passo-numero">{i + 1}</span><span className="passo-rotulo"><b>{p}</b><small>{sub}</small></span></span>
-          </li>
-        ))}
-      </ol>
       {abertas.length === 0 ? (
         <div className="cartao vazio"><b>Nenhuma obra disponível</b><Link href="/obras/nova" className="botao botao-texto">Cadastrar obra</Link></div>
       ) : tabelas.length === 0 ? (
         <div className="cartao vazio"><b>Nenhuma base de preços liberada</b><Link href="/precos" className="botao botao-texto">Ver base de preços</Link></div>
       ) : (
-        <FormAcao acao={acaoCriarOrcamento} className="cartao" style={{ maxWidth: 900 }}>
+        <FormAcao acao={acaoCriarOrcamento} className="cartao" style={{ maxWidth: 1000 }}>
           <div className="passo-cabecalho">
             <span className="passo-icone"><ClipboardList /></span>
             <div><h2 className="cartao-titulo">Identificação do orçamento</h2><p className="cartao-sub">Diga de qual obra é o orçamento e em qual base de preços ele será feito. Tudo isso pode ser ajustado depois em BDI e dados.</p></div>
           </div>
           <div className="grade-form">
-            <div className="campo c12">
+            <div className="campo c6">
               <label htmlFor="obraId">Obra</label>
               <select id="obraId" name="obraId" className="entrada-texto" defaultValue={obra} required>
                 {abertas.map((o) => <option key={o.id} value={o.id}>{o.codigo} · {o.nome}</option>)}
               </select>
             </div>
-            <div className="campo c12">
+            <div className="campo c6">
               <label htmlFor="nome">Nome do orçamento</label>
               <input id="nome" name="nome" className="entrada-texto" required defaultValue="Orçamento básico" />
               <small className="ajuda">Exemplo: Orçamento básico, Projeto executivo, Reforma da cobertura.</small>
@@ -76,7 +72,7 @@ export default async function NovoOrcamento({ searchParams }: { searchParams: Pr
                   </optgroup>
                 ))}
               </select>
-              <small className="ajuda">O BDI e as etapas seguem esta base. No próximo passo você pode somar serviços do SICRO e do SCO-Rio; cada item guarda a base e a data-base de onde veio.</small>
+              <small className="ajuda">O BDI e as etapas seguem esta base. Depois você pode somar serviços do SICRO e do SCO-Rio; cada item guarda a base e a data-base de onde veio.</small>
             </div>
             <div className="campo c6">
               <label htmlFor="tipoObraBdi">Tipo de obra (para o BDI)</label>
@@ -93,9 +89,31 @@ export default async function NovoOrcamento({ searchParams }: { searchParams: Pr
               </select>
             </div>
           </div>
+          <h3 className="cartao-titulo" style={{ marginTop: 20 }}>Escolha como quer montar</h3>
+          <div className="montar-modos">
+            <label className="modo-cartao">
+              <input type="radio" name="modo" value="assunto" defaultChecked required />
+              <FotoOuIcone className="modo-foto" src={fotoTela("modo-assunto")} icone="House" alt="" />
+              <span className="modo-texto">
+                <b>Orçamento por assunto</b>
+                <span>Escolha a parte da obra, como alvenaria, pintura ou instalações. Cada assunto vira uma etapa da planilha.</span>
+                <em><CircleCheck /> Ideal para obras completas</em>
+              </span>
+            </label>
+            <label className="modo-cartao">
+              <input type="radio" name="modo" value="livre" />
+              <FotoOuIcone className="modo-foto modo-foto-livre" src={fotoTela("modo-livre")} icone="ClipboardList" alt="" />
+              <span className="modo-texto">
+                <b>Orçamento livre</b>
+                <span>Procure serviço ou material (tijolo, cimento, areia…) pelo nome ou código. Você organiza as etapas.</span>
+                <em><Zap /> Ideal para orçamentos pontuais</em>
+              </span>
+            </label>
+          </div>
+          <p className="aviso-fonte"><Info /> Cada item guarda a origem do preço (por exemplo, SINAPI 103328 de 10/2026). Dá para trocar a forma de montar depois.</p>
           <div className="nav-passos">
             <Link href="/orcamentos" className="botao botao-neutro">Cancelar</Link>
-            <BotaoEnviar enviando="Criando…">Próximo passo <ArrowRight /></BotaoEnviar>
+            <BotaoEnviar enviando="Criando…">Criar e escolher os serviços <ArrowRight /></BotaoEnviar>
           </div>
         </FormAcao>
       )}

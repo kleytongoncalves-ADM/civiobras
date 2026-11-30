@@ -2,6 +2,7 @@ import type { PoolClient } from "pg";
 import { comContexto, ErroDeRegra } from "../lib/db";
 import { lerNumeroBr, lerValorBr, texto } from "../lib/decimal";
 import { ctxCampo, dataValida, exigirVer, hoje, limpo, obraNoAcesso, obrasVisiveis, uuid, type ObraCampo } from "./campo";
+import { levarPrecosDaCotacao } from "./compra-da-cotacao";
 import type { Ator } from "./obras";
 import { exigir, pode } from "./permissoes";
 import { itensDaObra, type ItemObra } from "./qualidade";
@@ -304,6 +305,8 @@ export async function decidirRequisicao(a: Ator, id: string, aprovar: boolean, m
     const r = await requisicaoNoAcesso(c, a, id);
     if (r.situacao !== "enviada") throw new ErroDeRegra("A requisição não está aguardando aprovação.");
     await c.query("update requisicao set situacao = $2, motivo = $3 where id = $1", [id, aprovar ? "aprovada" : "recusada", aprovar ? null : limpo(motivo)]);
+    // Requisição que veio de cotação homologada já recebe os preços dos vencedores.
+    if (aprovar) await levarPrecosDaCotacao(c, a.orgaoId, id);
   });
 }
 

@@ -13,7 +13,7 @@ export default async function LayoutComunicacoes({ children }: { children: React
     <>
       <div className="cabecalho">
         <div>
-          <div className="sobretitulo">Fornecedores</div>
+          <div className="sobretitulo">Orçar</div>
           <h1 className="titulo">Comunicações</h1>
           <p className="subtitulo">Conversas, contatos e o histórico de e-mails e mensagens com os fornecedores.</p>
         </div>

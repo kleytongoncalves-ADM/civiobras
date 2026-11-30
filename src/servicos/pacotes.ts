@@ -13,7 +13,8 @@ import type { Ator } from "./obras";
 import type { Fonte } from "./precos";
 import type { Regra } from "../lib/decimal";
 
-export type ParametroPacote = { chave: string; rotulo: string; unidade: string; padrao: string; dica?: string; inteiro?: boolean; minimo?: number };
+/** `medida` liga o campo à medida da obra de mesmo significado (informada uma vez, usada em todos os pacotes). */
+export type ParametroPacote = { chave: string; rotulo: string; unidade: string; padrao: string; dica?: string; inteiro?: boolean; minimo?: number; medida?: string };
 type Medidas = Record<string, number>;
 type LinhaPacote = {
   chave: string; nome: string; unidade: string;
@@ -34,10 +35,10 @@ export const PACOTES: Pacote[] = [
     assuntoId: "servicos-preliminares", titulo: "Canteiro pelo tamanho do terreno",
     resumo: "Limpeza do terreno, locação da obra e tapume no perímetro.",
     parametros: [
-      { chave: "areaTerreno", rotulo: "Área do terreno", unidade: "m²", padrao: "300" },
-      { chave: "perimetroTerreno", rotulo: "Perímetro do terreno (frente com tapume)", unidade: "m", padrao: "30" },
-      { chave: "perimetroObra", rotulo: "Perímetro da edificação", unidade: "m", padrao: "40" },
-      { chave: "alturaTapume", rotulo: "Altura do tapume", unidade: "m", padrao: "2,20" },
+      { chave: "areaTerreno", rotulo: "Área do terreno", unidade: "m²", padrao: "300", medida: "areaTerreno" },
+      { chave: "perimetroTerreno", rotulo: "Perímetro do terreno (frente com tapume)", unidade: "m", padrao: "30", medida: "perimetroTerreno" },
+      { chave: "perimetroObra", rotulo: "Perímetro da edificação", unidade: "m", padrao: "40", medida: "perimetroObra" },
+      { chave: "alturaTapume", rotulo: "Altura do tapume", unidade: "m", padrao: "2,20", medida: "alturaTapume" },
     ],
     linhas: [
       { chave: "limpeza", nome: "Limpeza do terreno", unidade: "M2", codigos: { sinapi: ["98524"] }, busca: ["limpeza manual terreno", "limpeza terreno"],
@@ -52,12 +53,12 @@ export const PACOTES: Pacote[] = [
     assuntoId: "alvenaria", titulo: "Alvenaria pelo tamanho das paredes",
     resumo: "Alvenaria descontando os vãos, vergas sobre portas e janelas e contravergas sob as janelas.",
     parametros: [
-      { chave: "comprimento", rotulo: "Comprimento total das paredes", unidade: "m", padrao: "40" },
-      { chave: "altura", rotulo: "Pé-direito", unidade: "m", padrao: "2,80" },
-      { chave: "areaVaos", rotulo: "Área de portas e janelas", unidade: "m²", padrao: "12" },
-      { chave: "vaos", rotulo: "Quantidade de portas e janelas", unidade: "un", padrao: "8", inteiro: true, minimo: 0 },
-      { chave: "janelas", rotulo: "Quantidade de janelas", unidade: "un", padrao: "4", inteiro: true, minimo: 0 },
-      { chave: "larguraVao", rotulo: "Largura média dos vãos", unidade: "m", padrao: "1,00" },
+      { chave: "comprimento", rotulo: "Comprimento total das paredes", unidade: "m", padrao: "40", medida: "comprimentoParedes" },
+      { chave: "altura", rotulo: "Pé-direito", unidade: "m", padrao: "2,80", medida: "peDireito" },
+      { chave: "areaVaos", rotulo: "Área de portas e janelas", unidade: "m²", padrao: "12", medida: "areaVaos" },
+      { chave: "vaos", rotulo: "Quantidade de portas e janelas", unidade: "un", padrao: "8", inteiro: true, minimo: 0, medida: "vaos" },
+      { chave: "janelas", rotulo: "Quantidade de janelas", unidade: "un", padrao: "4", inteiro: true, minimo: 0, medida: "janelas" },
+      { chave: "larguraVao", rotulo: "Largura média dos vãos", unidade: "m", padrao: "1,00", medida: "larguraVao" },
     ],
     linhas: [
       { chave: "alvenaria", nome: "Alvenaria de vedação", unidade: "M2", codigos: { sinapi: ["103328"] }, busca: ["alvenaria vedação blocos cerâmicos furados", "alvenaria vedação"],
@@ -72,9 +73,9 @@ export const PACOTES: Pacote[] = [
     assuntoId: "revestimentos", titulo: "Revestimento pela área de parede",
     resumo: "Chapisco em toda a área, reboco onde fica pintura e emboço com cerâmica nas áreas molhadas.",
     parametros: [
-      { chave: "area", rotulo: "Área de parede (uma face)", unidade: "m²", padrao: "100" },
-      { chave: "faces", rotulo: "Faces revestidas", unidade: "", padrao: "2", inteiro: true, minimo: 1 },
-      { chave: "ceramica", rotulo: "Área com cerâmica (cozinha, banheiros)", unidade: "m²", padrao: "20", minimo: 0 },
+      { chave: "area", rotulo: "Área de parede (uma face)", unidade: "m²", padrao: "100", medida: "areaParede" },
+      { chave: "faces", rotulo: "Faces revestidas", unidade: "", padrao: "2", inteiro: true, minimo: 1, medida: "faces" },
+      { chave: "ceramica", rotulo: "Área com cerâmica (cozinha, banheiros)", unidade: "m²", padrao: "20", minimo: 0, medida: "areaCeramica" },
     ],
     linhas: [
       { chave: "chapisco", nome: "Chapisco", unidade: "M2", codigos: { sinapi: ["87878"] }, busca: ["chapisco aplicado alvenaria", "chapisco"],
@@ -91,9 +92,9 @@ export const PACOTES: Pacote[] = [
     assuntoId: "pisos", titulo: "Piso pela área dos ambientes",
     resumo: "Contrapiso, piso cerâmico e rodapé no perímetro, descontadas as portas.",
     parametros: [
-      { chave: "area", rotulo: "Área de piso", unidade: "m²", padrao: "80" },
-      { chave: "perimetro", rotulo: "Perímetro dos ambientes", unidade: "m", padrao: "60" },
-      { chave: "portas", rotulo: "Largura somada das portas", unidade: "m", padrao: "4,80", minimo: 0 },
+      { chave: "area", rotulo: "Área de piso", unidade: "m²", padrao: "80", medida: "areaPiso" },
+      { chave: "perimetro", rotulo: "Perímetro dos ambientes", unidade: "m", padrao: "60", medida: "perimetroAmbientes" },
+      { chave: "portas", rotulo: "Largura somada das portas", unidade: "m", padrao: "4,80", minimo: 0, medida: "larguraPortas" },
     ],
     linhas: [
       { chave: "contrapiso", nome: "Contrapiso", unidade: "M2", codigos: { sinapi: ["87624"] }, busca: ["contrapiso argamassa", "contrapiso", "regularização de piso"],
@@ -108,8 +109,8 @@ export const PACOTES: Pacote[] = [
     assuntoId: "pintura", titulo: "Pintura pela área de paredes e teto",
     resumo: "Selador, massa e tinta acrílica nas paredes e no teto.",
     parametros: [
-      { chave: "paredes", rotulo: "Área de paredes a pintar", unidade: "m²", padrao: "180", minimo: 0 },
-      { chave: "teto", rotulo: "Área de teto", unidade: "m²", padrao: "80", minimo: 0 },
+      { chave: "paredes", rotulo: "Área de paredes a pintar", unidade: "m²", padrao: "180", minimo: 0, medida: "paredesPintar" },
+      { chave: "teto", rotulo: "Área de teto", unidade: "m²", padrao: "80", minimo: 0, medida: "areaTeto" },
     ],
     linhas: [
       { chave: "seladorParede", nome: "Fundo selador nas paredes", unidade: "M2", codigos: { sinapi: ["88485"] }, busca: ["fundo selador parede", "selador"],
@@ -130,9 +131,9 @@ export const PACOTES: Pacote[] = [
     assuntoId: "cobertura", titulo: "Telhado pela área coberta",
     resumo: "Estrutura de madeira, telha cerâmica e cumeeira. A área inclinada sai da área em planta e da inclinação.",
     parametros: [
-      { chave: "projecao", rotulo: "Área coberta em planta (com beirais)", unidade: "m²", padrao: "100" },
-      { chave: "inclinacao", rotulo: "Inclinação do telhado", unidade: "%", padrao: "35", minimo: 0 },
-      { chave: "cumeeira", rotulo: "Comprimento da cumeeira", unidade: "m", padrao: "10", minimo: 0 },
+      { chave: "projecao", rotulo: "Área coberta em planta (com beirais)", unidade: "m²", padrao: "100", medida: "areaCoberta" },
+      { chave: "inclinacao", rotulo: "Inclinação do telhado", unidade: "%", padrao: "35", minimo: 0, medida: "inclinacao" },
+      { chave: "cumeeira", rotulo: "Comprimento da cumeeira", unidade: "m", padrao: "10", minimo: 0, medida: "cumeeira" },
     ],
     linhas: [
       { chave: "trama", nome: "Estrutura de madeira (ripas, caibros e terças)", unidade: "M2", codigos: { sinapi: ["92539"] }, busca: ["trama madeira telha cerâmica", "estrutura madeira telhado"],
@@ -147,9 +148,9 @@ export const PACOTES: Pacote[] = [
     assuntoId: "impermeabilizacao", titulo: "Impermeabilização pela área",
     resumo: "Manta asfáltica na área e subindo nas paredes (rodapé da manta).",
     parametros: [
-      { chave: "area", rotulo: "Área a impermeabilizar", unidade: "m²", padrao: "30" },
-      { chave: "perimetro", rotulo: "Perímetro", unidade: "m", padrao: "22", minimo: 0 },
-      { chave: "subida", rotulo: "Altura da subida nas paredes", unidade: "m", padrao: "0,30", minimo: 0 },
+      { chave: "area", rotulo: "Área a impermeabilizar", unidade: "m²", padrao: "30", medida: "areaMolhada" },
+      { chave: "perimetro", rotulo: "Perímetro", unidade: "m", padrao: "22", minimo: 0, medida: "perimetroMolhado" },
+      { chave: "subida", rotulo: "Altura da subida nas paredes", unidade: "m", padrao: "0,30", minimo: 0, medida: "subida" },
     ],
     linhas: [
       { chave: "manta", nome: "Manta asfáltica", unidade: "M2", codigos: { sinapi: ["98546"] }, busca: ["impermeabilização manta asfáltica", "manta asfáltica"],
@@ -157,6 +158,70 @@ export const PACOTES: Pacote[] = [
     ],
   },
 ];
+
+/** Medidas da obra informadas uma vez, agrupadas como o engenheiro as levanta no projeto. */
+export const MEDIDAS_OBRA: { grupo: string; medidas: { chave: string; rotulo: string; unidade: string; inteiro?: boolean }[] }[] = [
+  { grupo: "Terreno e canteiro", medidas: [
+    { chave: "areaTerreno", rotulo: "Área do terreno", unidade: "m²" },
+    { chave: "perimetroTerreno", rotulo: "Perímetro do terreno (frente com tapume)", unidade: "m" },
+    { chave: "perimetroObra", rotulo: "Perímetro da edificação", unidade: "m" },
+    { chave: "alturaTapume", rotulo: "Altura do tapume", unidade: "m" },
+  ] },
+  { grupo: "Paredes e vãos", medidas: [
+    { chave: "comprimentoParedes", rotulo: "Comprimento total das paredes", unidade: "m" },
+    { chave: "peDireito", rotulo: "Pé-direito", unidade: "m" },
+    { chave: "areaVaos", rotulo: "Área de portas e janelas", unidade: "m²" },
+    { chave: "vaos", rotulo: "Quantidade de portas e janelas", unidade: "un", inteiro: true },
+    { chave: "janelas", rotulo: "Quantidade de janelas", unidade: "un", inteiro: true },
+    { chave: "larguraVao", rotulo: "Largura média dos vãos", unidade: "m" },
+    { chave: "faces", rotulo: "Faces de parede revestidas", unidade: "", inteiro: true },
+    { chave: "areaCeramica", rotulo: "Área de parede com cerâmica", unidade: "m²" },
+  ] },
+  { grupo: "Pisos e tetos", medidas: [
+    { chave: "areaPiso", rotulo: "Área de piso", unidade: "m²" },
+    { chave: "perimetroAmbientes", rotulo: "Perímetro dos ambientes", unidade: "m" },
+    { chave: "larguraPortas", rotulo: "Largura somada das portas", unidade: "m" },
+  ] },
+  { grupo: "Cobertura", medidas: [
+    { chave: "areaCoberta", rotulo: "Área coberta em planta (com beirais)", unidade: "m²" },
+    { chave: "inclinacao", rotulo: "Inclinação do telhado", unidade: "%" },
+    { chave: "cumeeira", rotulo: "Comprimento da cumeeira", unidade: "m" },
+  ] },
+  { grupo: "Áreas molhadas", medidas: [
+    { chave: "areaMolhada", rotulo: "Área a impermeabilizar", unidade: "m²" },
+    { chave: "perimetroMolhado", rotulo: "Perímetro da área molhada", unidade: "m" },
+    { chave: "subida", rotulo: "Altura da subida nas paredes", unidade: "m" },
+  ] },
+];
+const CHAVES_OBRA = new Set(MEDIDAS_OBRA.flatMap((g) => g.medidas.map((x) => x.chave)));
+export const ehMedidaDaObra = (chave: string) => CHAVES_OBRA.has(chave);
+
+/** Medidas que saem de outras: o que liga um serviço ao outro. Cada uma traz a conta, para a memória. */
+export function medidasDerivadas(m: Medidas): Record<string, { valor: number; conta: string }> {
+  const d: Record<string, { valor: number; conta: string }> = {};
+  if (m.comprimentoParedes != null && m.peDireito != null) {
+    const vaos = m.areaVaos ?? 0;
+    d.areaParede = { valor: pos(m.comprimentoParedes * m.peDireito - vaos), conta: `${n(m.comprimentoParedes)} m × ${n(m.peDireito)} m − ${n(vaos)} m² de vãos` };
+  }
+  if (d.areaParede) {
+    const faces = m.faces ?? 2, cer = m.areaCeramica ?? 0;
+    d.paredesPintar = { valor: pos(d.areaParede.valor * faces - cer), conta: `${n(d.areaParede.valor)} m² × ${n(faces, 0)} faces − ${n(cer)} m² com cerâmica` };
+  }
+  if (m.areaPiso != null) d.areaTeto = { valor: m.areaPiso, conta: `igual à área de piso (${n(m.areaPiso)} m²)` };
+  return d;
+}
+
+/** Valor inicial de cada campo do pacote: o que já foi informado na obra (ou calculado dela), senão o padrão. */
+export function valoresDaObra(p: Pacote, m: Medidas): Record<string, { valor: string; daObra: boolean; conta?: string }> {
+  const d = medidasDerivadas(m);
+  const fmt = (v: number) => (Math.round(v * 100) / 100).toLocaleString("pt-BR", { maximumFractionDigits: 2 });
+  return Object.fromEntries(p.parametros.map((x) => {
+    const chave = x.medida;
+    if (chave && m[chave] != null) return [x.chave, { valor: fmt(m[chave]), daObra: true }];
+    if (chave && d[chave]) return [x.chave, { valor: fmt(d[chave].valor), daObra: true, conta: d[chave].conta }];
+    return [x.chave, { valor: x.padrao, daObra: false }];
+  }));
+}
 
 export const pacoteDoAssunto = (assuntoId: string | null | undefined) => PACOTES.find((p) => p.assuntoId === assuntoId) ?? null;
 

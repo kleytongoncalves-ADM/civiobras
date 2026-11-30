@@ -48,7 +48,7 @@ export default async function Dados({ params }: { params: Promise<{ id: string }
           </FormAcao>
         )}
       </section>
-      {o.situacao === "rascunho" && <NavPassos proximo={`/orcamentos/${id}/montar${o.modoMontagem ? "" : "?escolher=1"}`} rotuloProximo={o.modoMontagem ? "Ir para os serviços" : "Próximo passo"} />}
+      {o.situacao === "rascunho" && <NavPassos proximo={`/orcamentos/${id}/montar`} rotuloProximo="Escolher os serviços" />}
     </div>
   );
 }

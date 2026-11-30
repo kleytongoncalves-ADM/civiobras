@@ -24,7 +24,7 @@ export default async function Orcamentos({ searchParams }: { searchParams: Promi
     <>
       <div className="cabecalho">
         <div>
-          <div className="sobretitulo">Custos</div>
+          <div className="sobretitulo">Orçar</div>
           <h1 className="titulo">Orçamentos</h1>
         </div>
         {pode(ator, "orcamento.editar") && <Link href="/orcamentos/novo" className="botao botao-primario"><Plus /> Novo orçamento</Link>}
@@ -42,7 +42,7 @@ export default async function Orcamentos({ searchParams }: { searchParams: Promi
       ) : (
         <div className="tabela-caixa surgir">
           <table className="tabela">
-            <thead><tr><th>Orçamento</th><th>Obra</th><th>Base</th><th>Criado</th><th>Situação</th><th className="dir">Total</th></tr></thead>
+            <thead><tr><th>Orçamento</th><th>Obra</th><th>Base</th><th>Criado</th><th>Situação</th><th className="dir" title="Soma dos serviços com BDI, nos preços da base e do mês indicados.">Total com BDI ⓘ</th></tr></thead>
             <tbody>
               {lista.map((o) => (
                 <tr key={o.id}>
@@ -51,7 +51,7 @@ export default async function Orcamentos({ searchParams }: { searchParams: Promi
                   <td>{ROTULO_FONTE[o.fonte]} {o.uf} {mesAno(o.mes)}<br /><span className="fraco">{ROTULO_REGIME[o.regime]}</span></td>
                   <td className="num">{dataHora(o.criadoEm)}</td>
                   <td><EtiquetaOrcamento situacao={o.situacao} /></td>
-                  <td className="dir num forte">{moeda(o.total)}</td>
+                  <td className="dir num forte">{Number(o.total) > 0 ? moeda(o.total) : <Link href={`/orcamentos/${o.id}/montar`} className="fraco">Sem serviços · incluir</Link>}</td>
                 </tr>
               ))}
             </tbody>

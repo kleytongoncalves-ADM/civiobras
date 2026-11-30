@@ -71,7 +71,7 @@ export function moedaCurta(v: number) {
 /** Símbolos das unidades de medida como devem ser escritos (SI). Siglas sem símbolo, como UN e CJ, ficam como estão. */
 const SIMBOLO_UNIDADE: Record<string, string> = {
   M: "m", M2: "m²", M3: "m³", CM: "cm", CM2: "cm²", CM3: "cm³", MM: "mm", KM: "km", KM2: "km²",
-  KG: "kg", G: "g", T: "t", L: "L", ML: "mL", H: "h", MIN: "min", KW: "kW", KWH: "kWh", MPA: "MPa",
+  KG: "kg", G: "g", T: "t", L: "L", ML: "mL", H: "h", MIN: "min", KW: "kW", KWH: "kWh", MPA: "MPa", UN: "un", UND: "un", CHP: "h prod.", CHI: "h improd.",
 };
 /** "M2" vira "m²", "M3XKM" vira "m³×km", "H/M2" vira "h/m²". */
 export function unidadeMedida(u: string | null | undefined): string {
@@ -107,4 +107,19 @@ export function nomeLegivel(descricao: string | null | undefined): string {
   if (d !== d.toUpperCase()) return d.charAt(0).toUpperCase() + d.slice(1);
   const minus = d.toLowerCase().replace(/[a-zà-ú0-9]+/gi, (p) => SIGLAS[p] ?? p).replace(/\*(\d+)\*/g, "$1").replace(/(\d)x(?=\d)/g, "$1×");
   return minus.charAt(0).toUpperCase() + minus.slice(1);
+}
+
+/** O que a quantidade representa, pela unidade do serviço (para explicar o número a quem orça). */
+export function sentidoDaUnidade(u: string | null | undefined): string {
+  const t = (u ?? "").trim().toUpperCase().replace("²", "2").replace("³", "3");
+  if (t === "M2") return "área a executar";
+  if (t === "M3") return "volume a executar";
+  if (t === "M") return "comprimento a executar";
+  if (t === "UN" || t === "UND" || t === "CJ" || t === "PC") return "número de unidades";
+  if (t === "KG" || t === "T") return "peso total";
+  if (t === "H" || t === "CHP" || t === "CHI") return "horas de trabalho";
+  if (t === "MES") return "meses";
+  if (t === "L") return "volume em litros";
+  if (t.includes("XKM") || t.includes("KM")) return "transporte (quantidade × distância)";
+  return "quantidade a executar";
 }

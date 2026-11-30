@@ -1,25 +1,28 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowDown, ArrowUp, BrickWall, Check, CircleAlert, LayoutGrid, ListChecks, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowDownUp, ArrowUp, BrickWall, Check, ChevronRight, CircleAlert, Info, LayoutGrid, ListChecks, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { FotoOuIcone } from "@/componentes/IconeAssunto";
 import { fotoDoServico } from "@/lib/fotos-obra";
 import { pool } from "@/lib/db";
 import { NavPassos, ResumoOrcamento } from "./ResumoOrcamento";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
-import { mesAno, moeda, nomeLegivel, quantidade, unidadeMedida } from "@/lib/formato";
+import { mesAno, moeda, nomeLegivel, percentual, quantidade, sentidoDaUnidade, unidadeMedida } from "@/lib/formato";
 import { buscarComposicoes, buscarInsumos, ROTULO_FONTE, ROTULO_TIPO_INSUMO, type TipoInsumo } from "@/servicos/precos";
 import { acaoAdicionarItem, acaoEtapa, acaoLinhaItem, acaoMoverEtapa, acaoMoverItem, acaoNovaEtapa } from "../acoes";
 import { carregarOrcamento } from "./carregar";
+import { insumosDoOrcamento, type InsumoDoItem, type Item } from "@/servicos/orcamentos";
+import { consumoDoItem, emEmbalagem } from "@/servicos/planilhas";
 
 export const metadata: Metadata = { title: "Orçamento" };
 
-type Busca = { incluir?: string; busca?: string; etapa?: string; tipo?: string };
+type Busca = { incluir?: string; busca?: string; etapa?: string; tipo?: string; organizar?: string };
 
 export default async function Planilha({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Busca> }) {
   const { id } = await params;
   const q = await searchParams;
   const { ator, orcamento: o, editavel } = await carregarOrcamento(id);
   const incluir = editavel && o.etapas.length ? (q.incluir as "composicao" | "insumo" | "cotacao" | undefined) : undefined;
+  const organizar = editavel && !!q.organizar;
   const etapaPadrao = q.etapa && o.etapas.some((e) => e.id === q.etapa) ? q.etapa : o.etapas.at(-1)?.id;
 
   const resultadosComp = incluir === "composicao" && q.busca ? await buscarComposicoes(ator, { tabelaId: o.tabelaId, busca: q.busca, regra: o.arredondamento }) : [];
@@ -33,26 +36,25 @@ export default async function Planilha({ params, searchParams }: { params: Promi
   );
 
   const icones = await iconesDosAssuntos();
+  const insumos = o.etapas.some((e) => e.itens.length) ? await insumosDoOrcamento(ator, id) : new Map();
   return (
     <div className="assistente">
     <div className="assistente-principal">
       {o.pendencias.length > 0 && o.situacao === "rascunho" && (
-        <div className="aviso aviso-info surgir"><CircleAlert /><span>Para aprovar: {o.pendencias.join(" ")}</span></div>
-      )}
-
-      {editavel && (
-        <div className="barra-acoes surgir">
-          {o.etapas.length > 0 && (
-            <>
-              <Link href={`/orcamentos/${id}/montar`} className="botao botao-primario"><LayoutGrid /> Incluir serviços</Link>
-              <Link href={linkIncluir("composicao")} className="botao botao-neutro"><Search /> Busca rápida</Link>
-              <Link href={`/orcamentos/${id}/muro`} className="botao botao-neutro"><BrickWall /> Assistente de muro</Link>
-            </>
-          )}
-          <FormAcao acao={acaoNovaEtapa.bind(null, id)} className="form-linha" mostrarOk={false} limpar>
-            <input name="nome" className="entrada-texto" placeholder={o.etapas.length ? "Nova etapa" : "Nome da primeira etapa"} aria-label="Nome da etapa" required style={{ height: 42, width: 220 }} />
-            <BotaoEnviar className="botao botao-neutro" enviando="Criando…"><Plus /> Etapa</BotaoEnviar>
-          </FormAcao>
+        <div className="aviso aviso-info surgir">
+          <CircleAlert />
+          <span>
+            <b>Falta para aprovar:</b>
+            <ul className="pendencias-lista">
+              {o.pendencias.map((p) => {
+                const destino = p.startsWith("Cronograma") ? ["/cronograma", "Abrir cronograma"]
+                  : p.startsWith("Responsável") ? ["/dados", "Informar em Dados e BDI"]
+                    : p.includes("sem preço") || p.includes("cotações") ? ["", "Ver os itens abaixo"]
+                      : p.startsWith("Nenhum item") ? ["/montar", "Incluir serviços"] : null;
+                return <li key={p}>{p} {destino && destino[0] !== "" && <Link href={`/orcamentos/${id}${destino[0]}`} className="botao-texto">{destino[1]}</Link>}</li>;
+              })}
+            </ul>
+          </span>
         </div>
       )}
 
@@ -159,25 +161,50 @@ export default async function Planilha({ params, searchParams }: { params: Promi
       )}
 
       {o.etapas.length === 0 ? (
-        <div className="cartao vazio"><b>Nenhum serviço ainda</b>{editavel ? <>Use <Link href={`/orcamentos/${id}/montar`} className="botao-texto">Incluir serviços</Link> para escolher pelo assunto ou pela busca.</> : null}</div>
+        <div className="cartao vazio">
+          <b>Nenhum serviço ainda</b>
+          {editavel && <>Escolha os serviços pela parte da obra ou pela busca.<Link href={`/orcamentos/${id}/montar`} className="botao botao-primario" style={{ marginTop: 12 }}><LayoutGrid /> Escolher serviços</Link></>}
+        </div>
       ) : (
         <section className="cartao revisao">
           <div className="passo-cabecalho">
             <span className="passo-icone"><ListChecks /></span>
             <div style={{ flex: 1 }}>
               <h2 className="cartao-titulo">Revisão do orçamento</h2>
-              <p className="cartao-sub">Confira os serviços por etapa, ajuste as quantidades e organize a ordem. O preço já inclui o BDI.</p>
+              <p className="cartao-sub">{organizar ? "Renomeie as etapas, mude a ordem e mova serviços de uma etapa para outra." : "Confira os serviços por etapa e ajuste as quantidades. O preço já inclui o BDI."}</p>
             </div>
+            {editavel && (
+              <div className="revisao-acoes">
+                <Link href={`/orcamentos/${id}/montar`} className="botao botao-primario botao-pequeno"><Plus /> Incluir serviços</Link>
+                <Link href={organizar ? `/orcamentos/${id}` : `/orcamentos/${id}?organizar=1`} className={`botao botao-pequeno ${organizar ? "botao-primario" : "botao-neutro"}`} aria-pressed={organizar}>
+                  {organizar ? <><Check /> Concluir</> : <><ArrowDownUp /> Organizar etapas</>}
+                </Link>
+              </div>
+            )}
           </div>
+          {editavel && (
+            <div className="revisao-atalhos">
+              <span>Outros jeitos de incluir:</span>
+              <Link href={linkIncluir("composicao")} className="botao-texto"><Search /> Busca rápida por código</Link>
+              <Link href={`/orcamentos/${id}/muro`} className="botao-texto"><BrickWall /> Calcular muro</Link>
+              <Link href={linkIncluir("cotacao")} className="botao-texto"><Pencil /> Item por cotação</Link>
+            </div>
+          )}
+          {organizar && (
+            <FormAcao acao={acaoNovaEtapa.bind(null, id)} className="form-linha" mostrarOk={false} limpar style={{ marginBottom: 12 }}>
+              <input name="nome" className="entrada-texto" placeholder="Nome da nova etapa" aria-label="Nome da etapa" required style={{ height: 38, width: 260 }} />
+              <BotaoEnviar className="botao botao-neutro botao-pequeno" enviando="Criando…"><Plus /> Nova etapa</BotaoEnviar>
+            </FormAcao>
+          )}
           {o.etapas.map((e, n) => (
             <details key={e.id} className="rev-etapa" open>
               <summary className="rev-etapa-cabecalho">
                 <span className="etapa-numero num">{e.ordem}</span>
                 <b className="rev-etapa-nome">{e.nome}</b>
                 <span className="fraco num">{e.itens.length} {e.itens.length === 1 ? "serviço" : "serviços"}</span>
-                <span className="rev-etapa-total num">{moeda(e.totais.total)}</span>
+                <span className="rev-etapa-total num">{moeda(e.totais.total)}{Number(o.totais.total) > 0 && <small className="rev-etapa-peso"> · {percentual((Number(e.totais.total) / Number(o.totais.total)) * 100, 1)} do total</small>}</span>
               </summary>
-              {editavel && (
+              {organizar && (
                 <div className="rev-etapa-acoes">
                   <FormAcao acao={acaoEtapa.bind(null, id, e.id)} className="form-linha" mostrarOk={false}>
                     <input name="nome" defaultValue={e.nome} className="entrada-texto" aria-label="Nome da etapa" required style={{ height: 32, width: 240, fontSize: 13 }} />
@@ -211,19 +238,21 @@ export default async function Planilha({ params, searchParams }: { params: Promi
                   </div>
                   {editavel ? (
                     <FormAcao acao={acaoLinhaItem.bind(null, id, i.id)} className="rev-qtd" mostrarOk={false}>
-                      <label htmlFor={`q-${i.id}`}>Quantidade</label>
+                      <label htmlFor={`q-${i.id}`} title={dicaQuantidade(i.unidade)}>Quantidade ({unidadeMedida(i.unidade)}) <Info className="dica-icone" aria-hidden="true" /></label>
                       <span className="form-linha">
                         <input id={`q-${i.id}`} name="quantidade" className="entrada-texto num" inputMode="decimal" defaultValue={quantidade(i.quantidade)} required />
                         <BotaoEnviar className="botao botao-texto botao-pequeno" enviando="…" title="Salvar quantidade" ariaLabel={`Salvar quantidade do item ${i.numero}`}><Check /></BotaoEnviar>
                         <BotaoEnviar className="botao botao-texto botao-pequeno rev-excluir" name="acao" value="remover" title="Excluir item" ariaLabel={`Excluir item ${i.numero}`} confirmar="Excluir este item do orçamento?"><Trash2 /></BotaoEnviar>
                       </span>
+                      <small className="fraco rev-sentido">{sentidoDaUnidade(i.unidade)}</small>
                     </FormAcao>
                   ) : (
-                    <div className="rev-qtd"><label>Quantidade</label><b className="num">{quantidade(i.quantidade)}</b></div>
+                    <div className="rev-qtd"><label title={dicaQuantidade(i.unidade)}>Quantidade ({unidadeMedida(i.unidade)}) <Info className="dica-icone" aria-hidden="true" /></label><b className="num">{quantidade(i.quantidade)}</b><small className="fraco">{sentidoDaUnidade(i.unidade)}</small></div>
                   )}
-                  <div className="rev-valor"><label>Valor unitário (com BDI)</label><b className="num">{i.semPreco ? "—" : moeda(i.precoUnitario)}</b></div>
-                  <div className="rev-valor"><label>Total</label><b className="num rev-total">{i.semPreco ? "—" : moeda(i.total)}</b></div>
-                  {editavel && (e.itens.length > 1 || o.etapas.length > 1) && (
+                  <div className="rev-valor"><label title={`Preço de 1 ${unidadeMedida(i.unidade)} já com o BDI de ${percentual(i.tipoBdi === "fornecimento" ? o.bdiFornecimentoPct : o.bdiObraPct)}: custo da composição da base mais o BDI.`}>Valor unitário com BDI <Info className="dica-icone" aria-hidden="true" /></label><b className="num">{i.semPreco ? "—" : moeda(i.precoUnitario)}</b>{!i.semPreco && i.custoUnitario && <small className="fraco num">por {unidadeMedida(i.unidade)} · sem BDI {moeda(i.custoUnitario)}</small>}</div>
+                  <div className="rev-valor"><label title="Quantidade × valor unitário com BDI.">Total do item <Info className="dica-icone" aria-hidden="true" /></label><b className="num rev-total">{i.semPreco ? "—" : moeda(i.total)}</b>{!i.semPreco && <small className="fraco num">{quantidade(i.quantidade)} × {moeda(i.precoUnitario)}</small>}</div>
+                  <ComposicaoDoItem item={i} insumos={insumos.get(i.id) ?? []} />
+                  {organizar && (e.itens.length > 1 || o.etapas.length > 1) && (
                     <div className="rev-organizar">
                       {k > 0 && <FormAcao acao={acaoMoverItem.bind(null, id, i.id)} mostrarOk={false}><input type="hidden" name="sentido" value="subir" /><BotaoEnviar className="botao botao-texto botao-pequeno" ariaLabel={`Subir item ${i.numero}`} title="Subir"><ArrowUp /></BotaoEnviar></FormAcao>}
                       {k < e.itens.length - 1 && <FormAcao acao={acaoMoverItem.bind(null, id, i.id)} mostrarOk={false}><input type="hidden" name="sentido" value="descer" /><BotaoEnviar className="botao botao-texto botao-pequeno" ariaLabel={`Descer item ${i.numero}`} title="Descer"><ArrowDown /></BotaoEnviar></FormAcao>}
@@ -243,7 +272,7 @@ export default async function Planilha({ params, searchParams }: { params: Promi
           ))}
         </section>
       )}
-      <NavPassos voltar={editavel ? `/orcamentos/${id}/montar` : undefined} proximo={`/orcamentos/${id}/planilhas`} rotuloProximo="Ver resultado" />
+      {o.etapas.some((e) => e.itens.length > 0) && <NavPassos voltar={editavel ? `/orcamentos/${id}/montar` : undefined} rotuloVoltar="Incluir mais serviços" proximo={`/orcamentos/${id}/planilhas`} rotuloProximo="Ver as planilhas" />}
     </div>
     <ResumoOrcamento o={o} detalhe={false} />
     </div>
@@ -255,3 +284,72 @@ async function iconesDosAssuntos() {
   const r = await pool().query("select id, icone from assunto");
   return new Map<string, string>(r.rows.map((l) => [l.id, l.icone]));
 }
+
+const TITULO_TIPO: Record<string, string> = { material: "Materiais", mao_de_obra: "Mão de obra", equipamento: "Equipamentos", servico: "Serviços", taxa: "Taxas" };
+const fmtQ = (v: number) => v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const fmtCoef = (v: number) => v.toLocaleString("pt-BR", { maximumFractionDigits: 4 });
+
+/**
+ * Setinha que abre o que forma o serviço: cada insumo com o consumo por unidade (coeficiente da base)
+ * e a quantidade total para a quantidade lançada. Valores de custo sem BDI, como na composição.
+ */
+function ComposicaoDoItem({ item, insumos }: { item: Item; insumos: InsumoDoItem[] }) {
+  if (!insumos.length) return null;
+  const linhas = consumoDoItem(item, insumos);
+  const materiais = linhas.filter((l) => l.tipo === "material").slice(0, 3);
+  const un = unidadeMedida(item.unidade);
+  const grupos = [...new Set(linhas.map((l) => l.tipo))];
+  return (
+    <details className="rev-composicao">
+      <summary>
+        <ChevronRight className="rev-seta" />
+        <b>O que forma este serviço</b>
+        <span className="fraco">{linhas.length} {linhas.length === 1 ? "insumo" : "insumos"} para {quantidade(item.quantidade)} {un}</span>
+        {materiais.length > 0 && (
+          <span className="rev-materiais">
+            {materiais.map((l) => (
+              <span key={l.codigo} className="chip"><b className="num">{fmtQ(l.total)} {unidadeMedida(l.unidade)}</b>{emEmbalagem(l.descricao, l.unidade, l.total) && <em className="num"> (≈ {emEmbalagem(l.descricao, l.unidade, l.total)})</em>} {nomeLegivel(l.descricao)}</span>
+            ))}
+          </span>
+        )}
+      </summary>
+      <div className="rolagem-x">
+        <table className="tabela rev-tabela">
+          <thead>
+            <tr>
+              <th>Insumo</th><th>Und.</th>
+              <th className="num" title={`Consumo por ${un} do serviço (coeficiente da composição)`}>Por {un}</th>
+              <th className="num">Total na obra</th><th className="num">Preço unit.</th><th className="num">Custo</th>
+            </tr>
+          </thead>
+          {grupos.map((t) => (
+            <tbody key={t}>
+              <tr className="rev-grupo"><td colSpan={6}>{TITULO_TIPO[t] ?? t}</td></tr>
+              {linhas.filter((l) => l.tipo === t).map((l) => {
+                const emb = emEmbalagem(l.descricao, l.unidade, l.total);
+                return (
+                  <tr key={`${l.fonte}-${l.codigo}-${l.unidade}`}>
+                    <td>
+                      <span title={l.descricao}>{nomeLegivel(l.descricao)}</span>
+                      <small className="fraco rev-origem num">{l.fonte ? ROTULO_FONTE[l.fonte] : "Cotação"} {l.codigo}</small>
+                      {l.origens.some((x) => x !== "Direto") && <small className="fraco rev-origem">Vem de: {l.origens.join(" · ")}</small>}
+                    </td>
+                    <td>{unidadeMedida(l.unidade)}</td>
+                    <td className="num">{fmtCoef(l.porUnidade)}</td>
+                    <td className="num"><b>{fmtQ(l.total)}</b>{emb && <small className="rev-embalagem">≈ {emb}</small>}</td>
+                    <td className="num">{l.preco == null ? "—" : moeda(l.preco)}</td>
+                    <td className="num">{l.custo == null ? "—" : moeda(l.custo)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          ))}
+        </table>
+      </div>
+      <p className="fraco rev-nota">Coeficientes e preços da composição {item.fonte === "cotacao" ? "cotada" : `${ROTULO_FONTE[item.fonte]} ${item.codigo ?? ""}`}{item.baseMes ? `, data-base ${mesAno(item.baseMes)}` : ""}. Custos sem BDI; o total da linha do serviço já inclui o BDI.</p>
+    </details>
+  );
+}
+
+const dicaQuantidade = (u: string) =>
+  `Quanto deste serviço será executado na obra, em ${unidadeMedida(u)} (${sentidoDaUnidade(u)}). É o número que multiplica o valor unitário. Tire do projeto ou da memória de cálculo.`;

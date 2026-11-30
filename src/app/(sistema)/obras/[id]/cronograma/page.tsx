@@ -189,7 +189,7 @@ export default async function CronogramaDaObra({ params, searchParams }: { param
               </div>
             </section>
 
-            <div className="grade" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))" }}>
+            <div className="grade" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(320px, 100%), 1fr))" }}>
               <section className="cartao surgir">
                 <h2 className="cartao-titulo">Distribuição dos itens</h2>
                 <div className="tabela-caixa" style={{ marginTop: 12 }}>
@@ -224,7 +224,7 @@ export default async function CronogramaDaObra({ params, searchParams }: { param
         )}
 
         {base && (
-          <div className="grade" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(340px, 1fr))" }}>
+          <div className="grade" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(340px, 100%), 1fr))" }}>
             {pode(ator, "cronograma.avanco") && (
               <section className="cartao surgir">
                 <h2 className="cartao-titulo">Registrar avanço</h2>

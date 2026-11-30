@@ -42,7 +42,16 @@ export default async function CotacoesDoOrcamento({ params }: { params: Promise<
       {lista.length === 0 ? (
         <div className="cartao vazio">
           <b>Nenhuma cotação neste orçamento</b>
-          {materiais.length === 0 ? "Lance serviços ou materiais na planilha para poder cotar." : "A cotação é opcional. O orçamento vale sem ela."}
+          {materiais.length === 0 ? "Lance serviços ou materiais na planilha para poder cotar." : (
+            <>
+              <span>A cotação é opcional: o orçamento vale com os preços da base. Use para conferir o preço de mercado dos materiais que mais pesam.</span>
+              <ol className="vazio-passos">
+                <li><b>Escolha os materiais</b> (as quantidades já vêm somadas dos serviços).</li>
+                <li><b>Convide os fornecedores</b> por link, e-mail ou WhatsApp.</li>
+                <li><b>Compare as propostas</b> com o preço da base e decida se usa algum preço cotado.</li>
+              </ol>
+            </>
+          )}
         </div>
       ) : (
         <div className="tabela-caixa">

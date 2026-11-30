@@ -29,7 +29,7 @@ export function TabelaNcs({ ncs, obra }: { ncs: (NaoConformidade & { obraCodigo?
             <tr key={n.id} className={`${n.vencida ? "linha-vencida" : ""} ${n.situacao === "cancelada" ? "linha-apagada" : ""}`}>
               <td><Link href={`/nao-conformidades/${n.id}`} className="forte sem-quebra num">{rotuloNc(n)}</Link></td>
               {obra && <td><Link href={`/obras/${n.obraId}/${n.area}`}>{n.obraNome}</Link><div className="fraco num">{n.obraCodigo}</div></td>}
-              <td style={{ minWidth: 220 }}>
+              <td style={{ minWidth: 170 }}>
                 <b>{n.titulo}</b>
                 <div className="fraco">{[n.local, n.itemNumero ? `item ${n.itemNumero}` : null].filter(Boolean).join(" · ")}</div>
                 {n.impeditiva && (n.situacao === "aberta" || n.situacao === "corrigida") && <span className="etiqueta et-vermelha etiqueta-mini">Trava a medição</span>}
