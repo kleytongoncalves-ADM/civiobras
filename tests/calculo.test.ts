@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ajustar, dec, lerNumeroBr, texto } from "../src/lib/decimal";
 import {
-  bdiPadrao, calcularBdi, calcularCronograma, calcularItem, conferirBdi, cprbDoAno, curvaAbc, custoUnitario,
+  bdiPadrao, encargosDaBase, origemBdi, calcularBdi, calcularCronograma, calcularItem, conferirBdi, cprbDoAno, curvaAbc, custoUnitario,
   distribuirIgual, precoDasCotacoes,
 } from "../src/servicos/calculo";
 
@@ -32,6 +32,22 @@ describe("BDI", () => {
     expect(cprbDoAno(2028)).toBe("0.00");
     expect(bdiPadrao("edificacoes", true, 2026).cprb).toBe("2.70");
     expect(calcularBdi(bdiPadrao("edificacoes", true, 2026)) > calcularBdi(bdiPadrao("edificacoes", false, 2026))).toBe(true);
+  });
+  it("fornecimento de materiais não tem ISS e fica na faixa do TCU", () => {
+    const f = bdiPadrao("fornecimento", false, 2026);
+    expect(f.iss).toBe("0.00");
+    expect(texto(calcularBdi(f))).toBe("15.28");
+    expect(conferirBdi(f, "fornecimento")).toHaveLength(0);
+  });
+  it("a faixa do TCU é conferida sem a CPRB", () => {
+    expect(conferirBdi(bdiPadrao("edificacoes", true, 2026), "edificacoes")).toHaveLength(0);
+  });
+  it("mostra a origem de cada parcela e os encargos da base", () => {
+    expect(origemBdi("edificacoes", true, 2026).ac).toMatch(/TCU 2\.622\/2013/);
+    expect(origemBdi("edificacoes", true, 2026).cprb).toMatch(/14\.973/);
+    expect(encargosDaBase("sinapi", "RJ", 2026, "desonerado")).toMatchObject({ horista: "96.88", mensalista: "57.20" });
+    expect(encargosDaBase("sinapi", "RJ", 2026, "nao_desonerado")).toMatchObject({ horista: "112.49", mensalista: "69.66" });
+    expect(encargosDaBase("sicro", "RJ", 2026, "nao_desonerado")).toBeNull();
   });
   it("avisa parcelas e BDI fora da faixa de referência", () => {
     const b = { ...bdiPadrao("edificacoes", false, 2026), l: "12.00" };

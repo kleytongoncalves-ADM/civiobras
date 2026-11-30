@@ -55,13 +55,49 @@ export function cprbDoAno(ano: number): string {
   return "0.00";
 }
 
-/** BDI padrão: valores médios do TCU para o tipo de obra. Tributos: PIS, COFINS, ISS de 3% e CPRB se desonerado. */
+/**
+ * BDI do orçamento: definido pela tabela, sem edição manual.
+ * AC, S+G, R, DF e L: valor médio do Acórdão TCU 2.622/2013 para o tipo de obra.
+ * PIS 0,65% e COFINS 3,00% (regime cumulativo); ISS 3,00% sobre serviços (no fornecimento de materiais não incide ISS);
+ * CPRB da Lei 14.973/2024 quando a base é desonerada.
+ */
 export function bdiPadrao(tipo: TipoObraBdi, desonerado: boolean, ano: number): Bdi {
   const f = FAIXAS_TCU[tipo];
   return {
     ac: f.ac![1], sg: f.sg![1], r: f.r![1], df: f.df![1], l: f.l![1],
-    pis: "0.65", cofins: "3.00", iss: "3.00", cprb: desonerado ? cprbDoAno(ano) : "0.00",
+    pis: "0.65", cofins: "3.00", iss: tipo === "fornecimento" ? "0.00" : "3.00", cprb: desonerado ? cprbDoAno(ano) : "0.00",
   };
+}
+
+/** De onde sai cada parcela do BDI, para mostrar ao lado do valor. */
+export function origemBdi(tipo: TipoObraBdi, desonerado: boolean, ano: number): Record<ParcelaBdi, string> {
+  const tcu = `Acórdão TCU 2.622/2013, valor médio (${ROTULO_TIPO_BDI[tipo].toLowerCase()})`;
+  return {
+    ac: tcu, sg: tcu, r: tcu, df: tcu, l: tcu,
+    pis: "Lei 10.637/2002, regime cumulativo",
+    cofins: "Lei 10.833/2003, regime cumulativo",
+    iss: tipo === "fornecimento" ? "Não incide sobre fornecimento de materiais (LC 116/2003)" : "Alíquota municipal de referência sobre serviços",
+    cprb: desonerado ? `Lei 14.973/2024, base desonerada em ${ano}` : "Não se aplica: base não desonerada",
+  };
+}
+
+/**
+ * Encargos sociais da Caixa (Livro SINAPI: Cálculos e Parâmetros, 8ª edição), por UF, ano e regime.
+ * Os preços da mão de obra do SINAPI já trazem esses encargos; aqui eles ficam só como informação.
+ */
+const ENCARGOS_SINAPI: Record<string, { desonerado: [string, string]; nao_desonerado: [string, string] }> = {
+  "RJ-2026": { desonerado: ["96.88", "57.20"], nao_desonerado: ["112.49", "69.66"] },
+};
+
+export type EncargosDaBase = { horista: string; mensalista: string; origem: string } | null;
+
+export function encargosDaBase(fonte: string, uf: string, ano: number, regime: string): EncargosDaBase {
+  if (fonte !== "sinapi") return null;
+  const e = ENCARGOS_SINAPI[`${uf}-${ano}`];
+  if (!e) return null;
+  const des = regime === "desonerado";
+  const [horista, mensalista] = des ? e.desonerado : e.nao_desonerado;
+  return { horista, mensalista, origem: `SINAPI ${uf} ${ano}, ${des ? "com" : "sem"} desoneração (Caixa, Cálculos e Parâmetros, 8ª ed.)` };
 }
 
 const pct = (v: string) => div(dec(v), dec(100));
@@ -77,7 +113,7 @@ export function calcularBdi(b: Bdi): Dec {
 
 export type AvisoBdi = { parcela: ParcelaBdi | "bdi"; valor: Dec; faixa: Faixa };
 
-/** Parcelas e BDI fora da faixa de referência do TCU (entre o 1º e o 3º quartil). */
+/** Parcelas e BDI fora da faixa de referência do TCU (entre o 1º e o 3º quartil). As faixas do TCU não incluem a CPRB. */
 export function conferirBdi(b: Bdi, tipo: TipoObraBdi): AvisoBdi[] {
   const f = FAIXAS_TCU[tipo];
   const avisos: AvisoBdi[] = [];
@@ -87,7 +123,7 @@ export function conferirBdi(b: Bdi, tipo: TipoObraBdi): AvisoBdi[] {
     if (valor < dec(faixa[0]) || valor > dec(faixa[2])) avisos.push({ parcela, valor, faixa });
   };
   for (const p of ["ac", "sg", "r", "df", "l"] as const) conferir(p, dec(b[p]));
-  conferir("bdi", calcularBdi(b));
+  conferir("bdi", calcularBdi({ ...b, cprb: "0.00" }));
   return avisos;
 }
 

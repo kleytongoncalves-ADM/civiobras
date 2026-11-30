@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { ErroDeRegra } from "@/lib/db";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
 import { lancarMuro, sugerirMuro, type LinhaMuro, type ParametrosMuro } from "@/servicos/assistente-muro";
-import { PARCELAS_BDI, type Bdi, type TipoObraBdi } from "@/servicos/calculo";
+import type { TipoObraBdi } from "@/servicos/calculo";
 import {
   adicionarComposicao, adicionarCotacao, adicionarEtapa, adicionarInsumo, adicionarItemCotado, aprovarOrcamento,
   cancelarOrcamento, criarOrcamento, editarItem, novaVersao, removerCotacao, removerEtapa, removerItem, renomearEtapa, salvarMedidas,
@@ -110,11 +110,8 @@ export async function acaoCotacao(id: string, itemId: string, _: Estado, f: Form
 
 export async function acaoDadosGerais(id: string, _: Estado, f: FormData): Promise<Estado> {
   const a = await ator();
-  const bdi = (prefixo: string) => Object.fromEntries(PARCELAS_BDI.map((p) => [p, t(f, `${prefixo}_${p}`)])) as Bdi;
   return executar(id, () => salvarDadosGerais(a, id, {
     nome: t(f, "nome"), arredondamento: t(f, "arredondamento") as Regra, tipoObraBdi: t(f, "tipoObraBdi") as TipoObraBdi,
-    bdiObra: bdi("obra"), bdiFornecimento: bdi("forn"),
-    encargosHorista: t(f, "encargosHorista"), encargosMensalista: t(f, "encargosMensalista"),
     responsavelTecnico: t(f, "responsavelTecnico"), registroProfissional: t(f, "registroProfissional"), art: t(f, "art"),
   }), "Dados salvos.");
 }
