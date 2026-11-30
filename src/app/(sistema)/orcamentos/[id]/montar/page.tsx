@@ -173,6 +173,9 @@ export default async function Montar({ params, searchParams }: { params: Promise
   const etapaDoNome = o.etapas.find((e) => e.nome.toLowerCase() === nomeEtapa.toLowerCase());
   const etapaPadrao = etapaDoNome?.id ?? (!porAssunto && o.etapas.length ? o.etapas.at(-1)!.id : "nova");
   const icone = (assuntoId: string | null | undefined) => assuntos.find((s) => s.id === assuntoId)?.icone ?? "Layers";
+  // Serviços que já estão no orçamento: avisa na ficha e no cartão, para não incluir duas vezes sem querer.
+  const noOrcamento = new Map<string, { numero: string; quantidade: string; unidade: string }[]>();
+  for (const e of o.etapas) for (const i of e.itens) if (i.composicaoId) noOrcamento.set(i.composicaoId, [...(noOrcamento.get(i.composicaoId) ?? []), { numero: i.numero, quantidade: i.quantidade, unidade: i.unidade }]);
 
   return (
     <div className="assistente">
@@ -180,7 +183,7 @@ export default async function Montar({ params, searchParams }: { params: Promise
         {ficha && baseFicha && (
           <FichaServico orcamentoId={id} ficha={ficha} tabelaId={q.tabela!} icone={icone(ficha.assunto?.id ?? assunto?.id)} fechar={link({})}
             base={baseFicha} principal={{ mes: o.mes, regime: o.regime }} etapas={o.etapas} etapaPadrao={etapaPadrao}
-            nomeEtapaNova={nomeEtapa} assuntoId={ficha.assunto?.id ?? assunto?.id ?? null} />
+            nomeEtapaNova={nomeEtapa} assuntoId={ficha.assunto?.id ?? assunto?.id ?? null} jaIncluido={noOrcamento.get(ficha.id) ?? []} />
         )}
 
         {temItens ? (
@@ -366,7 +369,9 @@ export default async function Montar({ params, searchParams }: { params: Promise
                           <b className="servico-nome" title={k.descricao}>{nomeLegivel(k.descricao)}</b>
                           <span className="servico-origem num">{ROTULO_FONTE[k.fonte]} | {k.codigo}<em>{unidadeMedida(k.unidade)}</em></span>
                           <span className="servico-valor num">{k.custo ? <>{moeda(k.custo)}<small> /{unidadeMedida(k.unidade)}</small></> : <span className="etiqueta et-vermelha">Sem preço</span>}</span>
-                          <Link href={linkFicha(k)} className="botao botao-neutro botao-pequeno servico-selecionar"><Plus /> {ativo ? "Selecionado" : "Selecionar"}</Link>
+                          {noOrcamento.has(k.id) && <span className="etiqueta et-verde etiqueta-mini servico-no-orcamento">No orçamento: item {noOrcamento.get(k.id)!.map((x) => x.numero).join(", ")}</span>}
+                          {ativo ? <span className="botao botao-neutro botao-pequeno servico-selecionar" aria-current="true">Aberto acima</span>
+                            : <Link href={linkFicha(k)} className="botao botao-neutro botao-pequeno servico-selecionar"><Plus /> Selecionar</Link>}
                         </article>
                       );
                     })}

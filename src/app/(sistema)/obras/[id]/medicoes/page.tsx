@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "@/componentes/Ligacao";
-import { Plus } from "lucide-react";
+import { Plus, Ruler } from "lucide-react";
 import { EtiquetaMedicao, EtiquetaPagamento } from "@/componentes/Etiquetas";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
 import { dataCurta, moeda, percentual } from "@/lib/formato";
@@ -28,7 +28,12 @@ export default async function MedicoesDaObra({ params }: { params: Promise<{ id:
     <>
       {cab}
       {extratos.length === 0 ? (
-        <div className="cartao vazio"><b>Nenhum contrato assinado</b>A medição é lançada sobre a planilha do contrato assinado.</div>
+        <div className="vazio-guia">
+          <Ruler aria-hidden="true" />
+          <b>Ainda não há contrato assinado</b>
+          <span>A medição é lançada sobre a planilha do contrato. Assim que o contrato for assinado, esta aba sugere o período de cada medição.</span>
+          <Link href={`/obras/${id}/contrato`} className="botao botao-neutro">Ir para o contrato</Link>
+        </div>
       ) : (
         <div className="grade">
           {extratos.map(({ k, e, sugestao }) => {
@@ -59,11 +64,13 @@ export default async function MedicoesDaObra({ params }: { params: Promise<{ id:
                         <div className="campo"><label htmlFor={`ini-${k.id}`}>Início do período</label><input id={`ini-${k.id}`} name="periodoInicio" type="date" className="entrada-texto" required defaultValue={sugestao.inicio} /></div>
                         <div className="campo"><label htmlFor={`fim-${k.id}`}>Fim do período</label><input id={`fim-${k.id}`} name="periodoFim" type="date" className="entrada-texto" required defaultValue={sugestao.fim} /></div>
                         <BotaoEnviar enviando="Abrindo…"><Plus /> Nova medição</BotaoEnviar>
+                        <small className="ajuda" style={{ flexBasis: "100%" }}>O período já vem do fim da última medição até o fim do mês. Ao abrir, as quantidades sugeridas saem do avanço registrado no cronograma e no diário.</small>
                       </FormAcao>
                     )}
                     {e.medicoes.some((m) => m.situacao === "aprovada") && (
                       <details className="detalhe-acao" style={{ marginTop: 12 }}>
                         <summary>Medição de ajuste</summary>
+                        <p className="cartao-sub" style={{ marginTop: 8 }}>Use só para corrigir quantidades de medições já aprovadas, como um erro de levantamento. Não substitui a medição do mês.</p>
                         <FormAcao acao={acaoNovaMedicao.bind(null, k.id)} className="form-linha form-base" style={{ marginTop: 10 }}>
                           <input type="hidden" name="ajuste" value="sim" />
                           <div className="campo"><label htmlFor={`aini-${k.id}`}>Início</label><input id={`aini-${k.id}`} name="periodoInicio" type="date" className="entrada-texto" required defaultValue={k.dataOrdemServico ?? ""} /></div>

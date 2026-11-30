@@ -131,7 +131,7 @@ export async function registrarHabilitacao(a: Ator, pessoaId: string, d: DadosHa
   if (!uuid(pessoaId)) throw new ErroDeRegra("Pessoa não encontrada.");
   if (d.tipo !== "aso" && d.tipo !== "treinamento") throw new ErroDeRegra("Escolha ASO ou treinamento.");
   if (!limpo(d.descricao)) throw new ErroDeRegra(d.tipo === "aso" ? "Informe o tipo de ASO." : "Informe o treinamento.");
-  if (!dataValida(d.data) || d.data > hoje()) throw new ErroDeRegra("Data inválida.");
+  if (!dataValida(d.data)) throw new ErroDeRegra("Informe a data."); if (d.data > hoje()) throw new ErroDeRegra("A data não pode ser futura.");
   if (!dataValida(d.validade) || d.validade < d.data) throw new ErroDeRegra("Informe a validade.");
   const ch = d.cargaHoraria ? Number(d.cargaHoraria) : null;
   if (ch != null && !(Number.isInteger(ch) && ch > 0 && ch <= 1000)) throw new ErroDeRegra("Carga horária inválida.");
@@ -212,7 +212,7 @@ export async function obterEquipamento(a: Ator, id: string): Promise<Equipamento
 export async function registrarManutencao(a: Ator, equipamentoId: string, d: { data: string; tipo: string; descricao: string; proximaRevisao?: string | null; custo?: string | null }) {
   exigir(a, "equipes.gerenciar");
   if (!uuid(equipamentoId)) throw new ErroDeRegra("Equipamento não encontrado.");
-  if (!dataValida(d.data) || d.data > hoje()) throw new ErroDeRegra("Data inválida.");
+  if (!dataValida(d.data)) throw new ErroDeRegra("Informe a data."); if (d.data > hoje()) throw new ErroDeRegra("A data não pode ser futura.");
   if (!ROTULO_MANUTENCAO[d.tipo]) throw new ErroDeRegra("Escolha o tipo de manutenção.");
   if (!limpo(d.descricao)) throw new ErroDeRegra("Descreva o serviço feito.");
   if (d.proximaRevisao && (!dataValida(d.proximaRevisao) || d.proximaRevisao <= d.data)) throw new ErroDeRegra("A próxima revisão é posterior à manutenção.");
@@ -244,7 +244,7 @@ export async function documentosDasEmpresas(a: Ator): Promise<EmpresaDocumentos[
 
 export async function registrarDocumentoEmpresa(a: Ator, empresaId: string, d: { tipo: string; numero?: string | null; emissao?: string | null; validade: string; observacao?: string | null }) {
   exigir(a, "equipes.gerenciar");
-  if (!uuid(empresaId)) throw new ErroDeRegra("Empresa não encontrada.");
+  if (!uuid(empresaId)) throw new ErroDeRegra("Escolha a empresa.");
   if (!ROTULO_DOC_EMPRESA[d.tipo]) throw new ErroDeRegra("Escolha o documento.");
   if (d.emissao && !dataValida(d.emissao)) throw new ErroDeRegra("Data de emissão inválida.");
   if (!dataValida(d.validade) || (d.emissao && d.validade < d.emissao)) throw new ErroDeRegra("Informe a validade.");
@@ -410,7 +410,7 @@ export type DadosApontamento = { data: string; itemServicoId?: string | null; li
 /** Apontamento de horas da turma no dia, num item de serviço. */
 export async function apontarHoras(a: Ator, obraId: string, d: DadosApontamento): Promise<number> {
   exigir(a, "equipes.apontar");
-  if (!dataValida(d.data) || d.data > hoje()) throw new ErroDeRegra("Data inválida.");
+  if (!dataValida(d.data)) throw new ErroDeRegra("Informe a data."); if (d.data > hoje()) throw new ErroDeRegra("A data não pode ser futura.");
   const linhas = d.linhas.map((l) => ({
     id: l.pessoaId, n: quantidade(l.normais || "0", "Horas normais", true), x: quantidade(l.extras || "0", "Horas extras", true),
   })).filter((l) => Number(l.n) + Number(l.x) > 0);
@@ -429,7 +429,7 @@ export async function apontarHoras(a: Ator, obraId: string, d: DadosApontamento)
 
 export async function apontarEquipamento(a: Ator, obraId: string, d: { data: string; equipamentoId: string; itemServicoId?: string | null; horas: string }) {
   exigir(a, "equipes.apontar");
-  if (!dataValida(d.data) || d.data > hoje()) throw new ErroDeRegra("Data inválida.");
+  if (!dataValida(d.data)) throw new ErroDeRegra("Informe a data."); if (d.data > hoje()) throw new ErroDeRegra("A data não pode ser futura.");
   if (!uuid(d.equipamentoId)) throw new ErroDeRegra("Escolha o equipamento.");
   const h = quantidade(d.horas, "Horas");
   if (Number(h) > 24) throw new ErroDeRegra("Horas acima de 24 no dia.");

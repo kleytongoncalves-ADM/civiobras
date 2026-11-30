@@ -1,12 +1,36 @@
 import Link from "@/componentes/Ligacao";
-import { ArrowRight, Pencil } from "lucide-react";
+import { ArrowRight, CircleAlert, CircleCheck, Pencil } from "lucide-react";
 import { AbasRolagem } from "@/componentes/AbasRolagem";
 import { EtiquetaSituacao } from "@/componentes/Situacao";
 import type { Obra } from "@/servicos/obras";
 import { ROTULO_FASE, type Fase } from "@/servicos/panorama-obras";
+import { contarPorAba, type AbaObra, type PendenciasDaObra } from "@/servicos/pendencias-obra";
 import { ROTULO_FORMA, ROTULO_TIPO } from "@/servicos/rotulos";
 
-export function CabecalhoObra({ obra, aba, podeEditar }: { obra: Obra & { fase?: { chave: Fase; proximo: { rotulo: string; href: string } | null } | null }; aba: "resumo" | "linha" | "orcamento" | "contrato" | "cronograma" | "medicoes" | "diario" | "qualidade" | "seguranca" | "suprimentos" | "equipes" | "documentos"; podeEditar: boolean }) {
+type Aba = AbaObra | "linha";
+
+const ABAS: { aba: Aba; rotulo: string; caminho: string }[] = [
+  { aba: "resumo", rotulo: "Resumo", caminho: "" },
+  { aba: "orcamento", rotulo: "Orçamento", caminho: "/orcamento" },
+  { aba: "contrato", rotulo: "Contrato", caminho: "/contrato" },
+  { aba: "cronograma", rotulo: "Cronograma", caminho: "/cronograma" },
+  { aba: "medicoes", rotulo: "Medições", caminho: "/medicoes" },
+  { aba: "diario", rotulo: "Diário", caminho: "/diario" },
+  { aba: "qualidade", rotulo: "Qualidade", caminho: "/qualidade" },
+  { aba: "seguranca", rotulo: "Segurança", caminho: "/seguranca" },
+  { aba: "suprimentos", rotulo: "Suprimentos", caminho: "/suprimentos" },
+  { aba: "equipes", rotulo: "Equipes", caminho: "/equipes" },
+  { aba: "documentos", rotulo: "Documentos", caminho: "/documentos" },
+  { aba: "linha", rotulo: "Linha do tempo", caminho: "/linha-do-tempo" },
+];
+
+type ObraCab = Obra & { fase?: { chave: Fase; proximo: { rotulo: string; href: string } | null } | null; pendencias?: PendenciasDaObra };
+
+export function CabecalhoObra({ obra, aba, podeEditar }: { obra: ObraCab; aba: Aba; podeEditar: boolean }) {
+  const contagem = contarPorAba(obra.pendencias ?? {});
+  const daAba = aba === "linha" ? [] : (obra.pendencias?.[aba] ?? []);
+  const aqui = `/obras/${obra.id}${ABAS.find((x) => x.aba === aba)?.caminho ?? ""}`;
+  const proximo = obra.fase?.proximo && aba !== "resumo" && obra.fase.proximo.href.split(/[?#]/)[0] !== aqui ? obra.fase.proximo : null;
   return (
     <>
       <div className="cabecalho">
@@ -18,29 +42,44 @@ export function CabecalhoObra({ obra, aba, podeEditar }: { obra: Obra & { fase?:
           <p className="subtitulo" style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center" }}>
             {obra.fase && !["execucao", "concluida", "cancelada", "paralisada"].includes(obra.fase.chave) && <span className={`fase-etiqueta fase-${obra.fase.chave}`} title="Fase da obra no caminho orçamento, cotação, contrato e execução">{ROTULO_FASE[obra.fase.chave]}</span>}
             <EtiquetaSituacao situacao={obra.situacao} />
-            <span>{ROTULO_TIPO[obra.tipo]} · {ROTULO_FORMA[obra.formaExecucao]}</span>
-            {(obra.municipio || obra.uf) && <span>· {[obra.municipio, obra.uf].filter(Boolean).join(" / ")}</span>}
+            <span>{[ROTULO_TIPO[obra.tipo], ROTULO_FORMA[obra.formaExecucao], [obra.municipio, obra.uf].filter(Boolean).join(" / ")].filter(Boolean).join(" · ")}</span>
           </p>
         </div>
         <div className="barra-acoes">
-          {obra.fase?.proximo && aba !== "resumo" && <Link href={obra.fase.proximo.href} className="botao botao-neutro">{obra.fase.proximo.rotulo} <ArrowRight /></Link>}
+          {proximo && <Link href={proximo.href} className="botao botao-neutro">{proximo.rotulo} <ArrowRight /></Link>}
           {podeEditar && <Link href={`/obras/${obra.id}/editar`} className="botao botao-neutro"><Pencil /> Editar dados</Link>}
         </div>
       </div>
       <AbasRolagem rotulo="Seções da obra">
-        <Link href={`/obras/${obra.id}`} className={`aba ${aba === "resumo" ? "aba-ativa" : ""}`}>Resumo</Link>
-        <Link href={`/obras/${obra.id}/orcamento`} className={`aba ${aba === "orcamento" ? "aba-ativa" : ""}`}>Orçamento</Link>
-        <Link href={`/obras/${obra.id}/contrato`} className={`aba ${aba === "contrato" ? "aba-ativa" : ""}`}>Contrato</Link>
-        <Link href={`/obras/${obra.id}/cronograma`} className={`aba ${aba === "cronograma" ? "aba-ativa" : ""}`}>Cronograma</Link>
-        <Link href={`/obras/${obra.id}/medicoes`} className={`aba ${aba === "medicoes" ? "aba-ativa" : ""}`}>Medições</Link>
-        <Link href={`/obras/${obra.id}/diario`} className={`aba ${aba === "diario" ? "aba-ativa" : ""}`}>Diário</Link>
-        <Link href={`/obras/${obra.id}/qualidade`} className={`aba ${aba === "qualidade" ? "aba-ativa" : ""}`}>Qualidade</Link>
-        <Link href={`/obras/${obra.id}/seguranca`} className={`aba ${aba === "seguranca" ? "aba-ativa" : ""}`}>Segurança</Link>
-        <Link href={`/obras/${obra.id}/suprimentos`} className={`aba ${aba === "suprimentos" ? "aba-ativa" : ""}`}>Suprimentos</Link>
-        <Link href={`/obras/${obra.id}/equipes`} className={`aba ${aba === "equipes" ? "aba-ativa" : ""}`}>Equipes</Link>
-        <Link href={`/obras/${obra.id}/documentos`} className={`aba ${aba === "documentos" ? "aba-ativa" : ""}`}>Documentos</Link>
-        <Link href={`/obras/${obra.id}/linha-do-tempo`} className={`aba ${aba === "linha" ? "aba-ativa" : ""}`}>Linha do tempo</Link>
+        {ABAS.map((x) => {
+          const n = x.aba === "linha" ? undefined : contagem[x.aba];
+          return (
+            <Link key={x.aba} href={`/obras/${obra.id}${x.caminho}`} className={`aba ${aba === x.aba ? "aba-ativa" : ""}`}
+              title={n ? `${n.n} ${n.n === 1 ? "item para preencher" : "itens para preencher"}` : undefined}>
+              {x.rotulo}{n && <span className={`aba-contador${n.grave ? " aba-contador-grave" : ""}`} aria-label={`${n.n} pendentes`}>{n.n}</span>}
+            </Link>
+          );
+        })}
       </AbasRolagem>
+      {aba !== "linha" && obra.pendencias && <FaixaPendencias pendencias={daAba} />}
     </>
+  );
+}
+
+/** "Para preencher": o que falta nesta aba, cada item com o atalho para resolver. Sem pendência, uma linha verde. */
+function FaixaPendencias({ pendencias }: { pendencias: { texto: string; href: string; acao: string; grave: boolean }[] }) {
+  if (!pendencias.length) return <p className="faixa-em-dia"><CircleCheck aria-hidden="true" /> Tudo em dia nesta aba.</p>;
+  return (
+    <section className="faixa-preencher" aria-label="Para preencher">
+      <h2><CircleAlert aria-hidden="true" /> Para preencher</h2>
+      <ul>
+        {pendencias.map((p) => (
+          <li key={p.texto} className={p.grave ? "grave" : undefined}>
+            <span>{p.texto}</span>
+            <Link href={p.href} className="botao botao-neutro botao-pequeno">{p.acao} <ArrowRight /></Link>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

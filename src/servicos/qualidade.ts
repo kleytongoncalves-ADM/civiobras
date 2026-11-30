@@ -288,7 +288,7 @@ export async function registrarInspecao(a: Ator, obraId: string, d: DadosInspeca
   const m = modelo(d.modelo);
   if (!m) throw new ErroDeRegra("Escolha o checklist.");
   exigir(a, m.area === "seguranca" ? "seguranca.registrar" : "qualidade.registrar");
-  if (!dataValida(d.data) || d.data > hoje()) throw new ErroDeRegra("Data inválida.");
+  if (!dataValida(d.data)) throw new ErroDeRegra("Informe a data."); if (d.data > hoje()) throw new ErroDeRegra("A data não pode ser futura.");
   if (d.respostas.length !== m.itens.length || d.respostas.some((r) => !["conforme", "nao_conforme", "nao_aplica"].includes(r.resposta))) {
     throw new ErroDeRegra("Responda todos os itens do checklist.");
   }

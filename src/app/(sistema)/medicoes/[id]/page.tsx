@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "@/componentes/Ligacao";
 import { notFound } from "next/navigation";
-import { Ban, CircleAlert, FileSpreadsheet, FileText, Plus, Save, Stamp, Trash2, Undo2, BadgeCheck } from "lucide-react";
+import { Ban, CircleAlert, FileSpreadsheet, FileText, Plus, Save, Stamp, Trash2, Undo2, BadgeCheck, Wand2 } from "lucide-react";
+import { PreencherSugestoes } from "@/componentes/PreencherSugestoes";
 import { EtiquetaMedicao, EtiquetaPagamento } from "@/componentes/Etiquetas";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
 import { Galeria } from "@/componentes/Fotos";
@@ -37,6 +38,7 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
   const aberta = rascunho || m.situacao === "atestada";
   const aprovada = m.situacao === "aprovada";
   const editar = rascunho && pode(ator, "medicao.elaborar");
+  const comSugestao = editar ? m.linhas.filter((l) => l.sugerido != null && l.medivel && !l.travadaPor && Number(l.nesta) === 0) : [];
   const ajustar = aberta && pode(ator, "medicao.ajustar");
   const direta = m.regime === "direta";
   const pagar = aprovada && !direta && pode(ator, "pagamento.registrar");
@@ -96,6 +98,13 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
                   Acumulado no contrato {moeda(m.acumuladoContrato)} · {percentual(m.acumuladoPct, 1)}
                 </span>
               </div>
+              {editar && comSugestao.length > 0 && (
+                <div className="aviso aviso-info" style={{ marginBottom: 12, alignItems: "center", flexWrap: "wrap" }}>
+                  <Wand2 />
+                  <span style={{ flex: "1 1 280px" }}>O avanço físico registrado no diário e no cronograma até {dataCurta(m.periodoFim)} indica quantidades para {comSugestao.length} {comSugestao.length === 1 ? "item" : "itens"}. Confira em campo antes de gravar.</span>
+                  <PreencherSugestoes total={comSugestao.length} memoria={`Avanço físico do diário e do cronograma até ${dataCurta(m.periodoFim)}`} />
+                </div>
+              )}
               {editar && (
                 <div className="form-linha" style={{ marginBottom: 12 }}>
                   <div className="campo"><label htmlFor="periodoInicio">Início do período</label><input id="periodoInicio" name="periodoInicio" type="date" className="entrada-texto" required defaultValue={m.periodoInicio} /></div>
@@ -131,7 +140,8 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
                                   <>
                                     <input type="hidden" name="item" value={l.itemServicoId} />
                                     <input name={`q_${l.itemServicoId}`} className="entrada-texto entrada-qtd num" inputMode="decimal" defaultValue={tem ? paraCampo(l.nesta) : ""}
-                                      aria-label={`Quantidade do item ${l.numero} nesta medição`} />
+                                      aria-label={`Quantidade do item ${l.numero} nesta medição`} data-sugerido={l.sugerido != null ? paraCampo(String(l.sugerido)) : undefined} />
+                                    {l.sugerido != null && <small className="sugestao-medicao" title="Avanço físico do cronograma menos o já medido">Avanço físico: {quantidade(String(l.sugerido))}</small>}
                                   </>
                                 ) : <b>{tem ? quantidade(l.nesta) : "—"}</b>}
                               </td>
@@ -181,6 +191,11 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
                 <div><dt>Fiscal</dt><dd>{m.fiscalNome ?? "A designar"}</dd></div>
                 <div><dt>Gestor</dt><dd>{m.gestorNome ?? "A designar"}</dd></div>
               </dl>
+              {!m.podeAtestar && !m.podeAprovar && (rascunho || m.situacao === "atestada") && (
+                <p className="cartao-sub" style={{ marginTop: 10 }}>
+                  <b>Próxima etapa:</b> {rascunho ? `atesto do fiscal${m.fiscalNome ? ` ${m.fiscalNome}` : ""}. Salve o boletim antes; ele aparece para o fiscal na lista de medições.` : `aprovação do gestor${m.gestorNome ? ` ${m.gestorNome}` : ""}.`}
+                </p>
+              )}
               {m.podeAtestar && (
                 <FormAcao acao={acaoAtestar.bind(null, id)} className="grade" style={{ marginTop: 14 }} confirmar="Atestar a medição? O boletim fica fechado para edição." mostrarOk={false}>
                   <input name="observacao" className="entrada-texto" placeholder="Observação do fiscal" aria-label="Observação do fiscal" />
@@ -323,7 +338,7 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
                   <FormAcao acao={acaoPagamento.bind(null, id)} className="grade-form" style={{ marginTop: 12 }} limpar confirmar="Registrar o pagamento? Confira data e valor antes de continuar.">
                     <div className="campo c4"><label htmlFor="p-data">Data</label><input id="p-data" name="data" type="date" className="entrada-texto" required defaultValue={m.hoje} max={m.hoje} /></div>
                     <div className="campo c4"><label htmlFor="p-valor">Valor (R$)</label><input id="p-valor" name="valor" className="entrada-texto num" inputMode="decimal" required defaultValue={paraCampo(m.aPagar)} /></div>
-                    <div className="campo c4"><label htmlFor="p-empenho">Empenho</label><input id="p-empenho" name="empenho" className="entrada-texto" required /></div>
+                    <div className="campo c4"><label htmlFor="p-empenho">Empenho</label><input id="p-empenho" name="empenho" className="entrada-texto" required defaultValue={m.ultimoEmpenho ?? ""} /></div>
                     <div className="campo c6"><label htmlFor="p-liquidacao">Liquidação</label><input id="p-liquidacao" name="liquidacao" className="entrada-texto" /></div>
                     <div className="campo c6"><label htmlFor="p-ob">Ordem bancária</label><input id="p-ob" name="ordemBancaria" className="entrada-texto" /></div>
                     <div className="c12 rodape-form"><BotaoEnviar className="botao botao-primario" enviando="Registrando…"><Plus /> Registrar pagamento</BotaoEnviar></div>

@@ -154,7 +154,7 @@ const ESTOQUE_SQL = `
    where prev.material_id is not null or mov.material_id is not null or em.id is not null or req.material_id is not null
    order by m.descricao`;
 
-async function estoqueDaObra(c: PoolClient, obraId: string): Promise<LinhaEstoque[]> {
+export async function estoqueDaObra(c: PoolClient, obraId: string): Promise<LinhaEstoque[]> {
   return (await c.query(ESTOQUE_SQL, [obraId])).rows.map((r) => ({ ...r, abaixoMinimo: r.minimo != null && r.saldo < r.minimo }));
 }
 
@@ -539,7 +539,7 @@ export type DadosRecebimento = {
 export async function registrarRecebimento(a: Ator, pedidoId: string, d: DadosRecebimento): Promise<string> {
   exigir(a, "suprimentos.estoque");
   if (!uuid(pedidoId)) throw new ErroDeRegra("Pedido não encontrado.");
-  if (!dataValida(d.data) || d.data > hoje()) throw new ErroDeRegra("Data inválida.");
+  if (!dataValida(d.data)) throw new ErroDeRegra("Informe a data."); if (d.data > hoje()) throw new ErroDeRegra("A data não pode ser futura.");
   if (!limpo(d.notaFiscal)) throw new ErroDeRegra("Informe a nota fiscal.");
   for (const n of [d.notaQualidade, d.notaAtendimento]) if (!(Number.isInteger(n) && n >= 1 && n <= 5)) throw new ErroDeRegra("Avalie o fornecedor de 1 a 5.");
   const itens = d.itens.map((i) => ({
@@ -576,7 +576,7 @@ export async function registrarMovimento(a: Ator, obraId: string, d: DadosMovime
   const tipo = d.tipo as TipoMovimento;
   if (!MOVIMENTOS_MANUAIS.includes(tipo)) throw new ErroDeRegra("Escolha o tipo de movimento.");
   if (!uuid(d.materialId)) throw new ErroDeRegra("Escolha o material.");
-  if (!dataValida(d.data) || d.data > hoje()) throw new ErroDeRegra("Data inválida.");
+  if (!dataValida(d.data)) throw new ErroDeRegra("Informe a data."); if (d.data > hoje()) throw new ErroDeRegra("A data não pode ser futura.");
   const q = quantidade(d.quantidade);
   if (tipo === "saida" && !uuid(d.itemServicoId)) throw new ErroDeRegra("Informe o item de serviço que recebe o material.");
   if (tipo === "transferencia_saida" && !uuid(d.obraDestinoId)) throw new ErroDeRegra("Escolha a obra de destino.");

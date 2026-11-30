@@ -87,7 +87,7 @@ export type DadosOcorrencia = {
 export async function registrarOcorrencia(a: Ator, obraId: string, d: DadosOcorrencia): Promise<string> {
   exigir(a, "seguranca.registrar");
   if (!TIPOS_OCORRENCIA.includes(d.tipo as TipoOcorrencia)) throw new ErroDeRegra("Escolha o tipo de ocorrência.");
-  if (!dataValida(d.data) || d.data > hoje()) throw new ErroDeRegra("Data inválida.");
+  if (!dataValida(d.data)) throw new ErroDeRegra("Informe a data."); if (d.data > hoje()) throw new ErroDeRegra("A data não pode ser futura.");
   if (d.hora && !/^\d{2}:\d{2}$/.test(d.hora)) throw new ErroDeRegra("Hora inválida.");
   if (!limpo(d.descricao)) throw new ErroDeRegra("Descreva o que aconteceu.");
   if (!limpo(d.acaoCorretiva)) throw new ErroDeRegra("Informe a ação corretiva.");
@@ -138,7 +138,7 @@ export type DadosEpi = { data: string; trabalhador: string; funcao?: string | nu
 
 export async function registrarEpi(a: Ator, obraId: string, d: DadosEpi): Promise<number> {
   exigir(a, "seguranca.registrar");
-  if (!dataValida(d.data) || d.data > hoje()) throw new ErroDeRegra("Data inválida.");
+  if (!dataValida(d.data)) throw new ErroDeRegra("Informe a data."); if (d.data > hoje()) throw new ErroDeRegra("A data não pode ser futura.");
   if (!limpo(d.trabalhador)) throw new ErroDeRegra("Informe o trabalhador.");
   const epis = [...new Set(d.epis.map((e) => e.trim()).filter(Boolean))];
   if (!epis.length) throw new ErroDeRegra("Escolha ao menos um EPI.");

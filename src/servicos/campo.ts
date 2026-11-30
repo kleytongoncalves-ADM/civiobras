@@ -97,7 +97,7 @@ export type ResumoDiarios = {
 };
 
 /** Dias úteis sem diário desde o início da obra até ontem (obra em execução). */
-async function diasPendentes(c: PoolClient, obra: ObraCampo): Promise<string[]> {
+export async function diasPendentes(c: PoolClient, obra: ObraCampo): Promise<string[]> {
   if (obra.situacao !== "em_execucao" || !obra.inicio) return [];
   const feitos = new Set((await c.query("select to_char(data, 'YYYY-MM-DD') as d from diario where obra_id = $1", [obra.id])).rows.map((r) => r.d as string));
   const cal = await feriados(c);
@@ -133,6 +133,20 @@ export async function resumoDiarios(a: Ator, obraId: string, mes?: string): Prom
       obra, mes: m, dias, pendentes: pendentes.filter((d) => d.startsWith(m)), totalPendentes: pendentes.length, hoje: hoje(), diarioDeHoje: hj,
       semVisto, paradas, diasChuva, podeLancar: pode(a, "diario.lancar") && OBRA_EM_CAMPO.includes(obra.situacao),
     };
+  });
+}
+
+/** Diários assinados que esperam o visto desta pessoa (não os que ela mesma assinou), do mais antigo ao mais novo. */
+export async function diariosSemVisto(a: Ator) {
+  if (!pode(a, "diario.visto")) return [];
+  return comContexto(ctxCampo(a), async (c) => {
+    const v = obrasVisiveis(a, "o.id", 2);
+    const r = await c.query(
+      `select d.id, d.numero, to_char(d.data, 'YYYY-MM-DD') as data, o.id as "obraId", o.codigo as "obraCodigo", o.nome as "obraNome", u.nome as "assinadoPor"
+         from diario d join obra o on o.id = d.obra_id left join usuario u on u.id = d.assinado_por
+        where d.situacao = 'assinado' and d.visto_em is null and d.assinado_por is distinct from $1 and ${v.sql}
+        order by d.data, o.codigo limit 50`, [a.id, ...v.params]);
+    return r.rows as { id: string; numero: number; data: string; obraId: string; obraCodigo: string; obraNome: string; assinadoPor: string | null }[];
   });
 }
 
@@ -606,7 +620,7 @@ export async function pendenciasDeCampo(a: Ator): Promise<PendenciaCampo[]> {
       }
       if (dias) p.push({ texto: `${dias} ${dias === 1 ? "dia útil" : "dias úteis"} sem diário de obra`, href: "/diario", grave: true });
       if (semHoje) p.push({ texto: `${semHoje} ${semHoje === 1 ? "obra" : "obras"} sem o diário de hoje`, href: "/diario", grave: false });
-      if (semVisto && pode(a, "diario.visto")) p.push({ texto: `${semVisto} ${semVisto === 1 ? "diário aguarda" : "diários aguardam"} o seu visto`, href: "/diario", grave: false });
+      if (semVisto && pode(a, "diario.visto")) p.push({ texto: `${semVisto} ${semVisto === 1 ? "diário aguarda" : "diários aguardam"} o seu visto`, href: "/diario#sem-visto", grave: false });
     }
     const vn = obrasVisiveis(a, "n.obra_id", 1);
     if (verQual || verSeg) {

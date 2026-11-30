@@ -133,7 +133,7 @@ export type DocumentosDaObra = {
   podeEnviar: boolean; podeDispensar: boolean;
 };
 
-async function exigenciasDaObra(c: PoolClient, obraId: string, forma: FormaExecucao, docs: Documento[]): Promise<LinhaExigencia[]> {
+export async function exigenciasDaObra(c: PoolClient, obraId: string, forma: FormaExecucao, docs: Documento[]): Promise<LinhaExigencia[]> {
   const dispensas = new Map((await c.query(
     `select x.exigencia, x.justificativa, u.nome as por, x.criado_em as em from documento_dispensa x left join usuario u on u.id = x.criado_por where x.obra_id = $1`,
     [obraId])).rows.map((r) => [r.exigencia as Exigencia, r]));
@@ -192,7 +192,7 @@ async function geradosDaObra(c: PoolClient, a: Ator, obraId: string): Promise<Do
   return g;
 }
 
-async function documentosNaTransacao(c: PoolClient, obraId: string): Promise<Documento[]> {
+export async function documentosNaTransacao(c: PoolClient, obraId: string): Promise<Documento[]> {
   return (await c.query(`select ${COLUNAS_DOC} ${DE_DOC} where d.obra_id = $1 order by d.categoria, d.superado_por is not null, d.tipo, d.titulo`, [obraId])).rows.map(situar);
 }
 

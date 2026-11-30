@@ -33,7 +33,7 @@ export function Gantt({ atividades, inicio, termino, periodos, hoje, fimContrato
             <th className="gantt-escala">
               <div className="gantt-periodos">
                 {periodos.map((p) => (
-                  <span key={p.indice} style={{ left: pos(p.inicio), width: larg(p.inicio, p.fim > fimEscala ? fimEscala : p.fim) }}>{p.rotulo}</span>
+                  <span key={p.indice} style={{ left: pos(p.inicio), width: larg(p.inicio, p.fim > fimEscala ? fimEscala : p.fim) }} title={p.rotulo}>{periodos.length > 8 ? p.rotulo.replace(/^Sem\. /, "S") : p.rotulo}</span>
                 ))}
               </div>
             </th>

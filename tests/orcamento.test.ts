@@ -137,7 +137,7 @@ describe("aprovação, nota e versões", () => {
 
   it("bloqueia a aprovação com pendências e aprova quando está tudo certo", async () => {
     const { obraId, id, etapa } = await pronto();
-    await expect(aprovarOrcamento(eng, id)).rejects.toThrow(/Cronograma.*Responsável técnico/);
+    await expect(aprovarOrcamento(eng, id)).rejects.toThrow(/Cronograma/); // o responsável técnico já vem da obra quando ela tem um
     const o = await obterOrcamento(eng, id);
     await salvarDadosGerais(eng, id, { ...o, responsavelTecnico: "Eng. Teste", registroProfissional: "CREA-RJ 1" });
     await salvarCronograma(eng, id, { periodos: 2, unidadePeriodo: "mes", percentuais: { [etapa]: { 1: "60", 2: "40" } } });

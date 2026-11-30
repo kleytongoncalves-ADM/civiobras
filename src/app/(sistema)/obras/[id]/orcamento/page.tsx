@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "@/componentes/Ligacao";
-import { Plus } from "lucide-react";
+import { Calculator, Plus } from "lucide-react";
 import { EtiquetaOrcamento } from "@/componentes/EtiquetaOrcamento";
 import { dataHora, mesAno, moeda } from "@/lib/formato";
 import { listarOrcamentos, rotuloOrcamento } from "@/servicos/orcamentos";
@@ -26,7 +26,14 @@ export default async function OrcamentoDaObra({ params }: { params: Promise<{ id
             {vigente && <span className="cartao-sub">Em vigor: <Link href={`/orcamentos/${vigente.id}/nota`} className="forte">{rotuloOrcamento(vigente)} · {moeda(vigente.total)}</Link></span>}
             {pode(ator, "orcamento.editar") && <Link href={`/orcamentos/novo?obra=${id}`} className="botao botao-primario" style={{ marginLeft: "auto" }}><Plus /> Novo orçamento</Link>}
           </div>
-          {lista.length === 0 ? <div className="cartao vazio"><b>Nenhum orçamento</b></div> : (
+          {lista.length === 0 ? (
+            <div className="vazio-guia">
+              <Calculator aria-hidden="true" />
+              <b>Esta obra ainda não tem orçamento</b>
+              <span>Monte por assunto (o sistema sugere os serviços a partir das medidas da obra) ou de forma livre, escolhendo item por item nas bases SINAPI, SICRO e SCO-Rio.</span>
+              {pode(ator, "orcamento.editar") && <Link href={`/orcamentos/novo?obra=${id}`} className="botao botao-primario"><Plus /> Criar orçamento</Link>}
+            </div>
+          ) : (
             <div className="tabela-caixa surgir">
               <table className="tabela">
                 <thead><tr><th>Orçamento</th><th>Base</th><th>Criado</th><th>Situação</th><th className="dir">Total</th></tr></thead>

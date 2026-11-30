@@ -2,6 +2,7 @@ import Link from "@/componentes/Ligacao";
 import { CircleAlert, ExternalLink, Plus, X } from "lucide-react";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
 import { FotoOuIcone } from "@/componentes/IconeAssunto";
+import { MemoriaComConta } from "@/componentes/MemoriaComConta";
 import { fotoDoServico } from "@/lib/fotos-obra";
 import { mesAno, moeda, nomeLegivel, unidadeMedida } from "@/lib/formato";
 import type { FichaDoServico } from "@/servicos/assistente";
@@ -12,10 +13,12 @@ type Props = {
   orcamentoId: string; ficha: FichaDoServico; tabelaId: string; icone: string; fechar: string;
   base: { fonte: Fonte; mes: string; regime: Regime }; principal: { mes: string; regime: Regime };
   etapas: { id: string; ordem: number; nome: string }[]; etapaPadrao: string; nomeEtapaNova: string; assuntoId: string | null;
+  /** Itens do orçamento que já usam este serviço. */
+  jaIncluido?: { numero: string; quantidade: string; unidade: string }[];
 };
 
 /** Ficha do serviço escolhido: o que é, de onde vem, quanto custa, do que é feito e onde incluir. */
-export function FichaServico({ orcamentoId, ficha, tabelaId, icone, fechar, base, principal, etapas, etapaPadrao, nomeEtapaNova, assuntoId }: Props) {
+export function FichaServico({ orcamentoId, ficha, tabelaId, icone, fechar, base, principal, etapas, etapaPadrao, nomeEtapaNova, assuntoId, jaIncluido = [] }: Props) {
   const total = Number(ficha.custo ?? 0) || 1;
   const parte = (v: string) => `${Math.round((Number(v) / total) * 100)}%`;
   return (
@@ -40,6 +43,7 @@ export function FichaServico({ orcamentoId, ficha, tabelaId, icone, fechar, base
       {base.regime !== principal.regime && <div className="aviso aviso-info"><CircleAlert /><span>Regime {ROTULO_REGIME[base.regime].toLowerCase()}, diferente do principal ({ROTULO_REGIME[principal.regime].toLowerCase()}).</span></div>}
       {ficha.semPreco > 0 && <div className="aviso aviso-erro"><CircleAlert /><span>{ficha.semPreco === 1 ? "Um insumo está" : `${ficha.semPreco} insumos estão`} sem preço nesta base. O item entra sem preço até ser resolvido.</span></div>}
 
+      {jaIncluido.length > 0 && <div className="aviso aviso-info"><CircleAlert /><span>Este serviço já está no orçamento: {jaIncluido.map((x) => `item ${x.numero} (${Number(x.quantidade).toLocaleString("pt-BR", { maximumFractionDigits: 2 })} ${unidadeMedida(x.unidade)})`).join(", ")}. Inclua de novo só se for outro local ou outra etapa.</span></div>}
       <FormAcao acao={acaoIncluirDoAssistente.bind(null, orcamentoId)} className="fs-incluir" limpar>
         <input type="hidden" name="tipo" value="composicao" />
         <input type="hidden" name="refId" value={ficha.id} />
@@ -56,7 +60,7 @@ export function FichaServico({ orcamentoId, ficha, tabelaId, icone, fechar, base
           </select>
         </div>
         <div className="campo fs-memoria"><label htmlFor="memoria">Como chegou na quantidade <small>(opcional)</small></label>
-          <input id="memoria" name="memoria" className="entrada-texto" placeholder="Ex.: 2 paredes × 12,5 m × 2,8 m" />
+          <MemoriaComConta id="memoria" name="memoria" alvo="quantidade" unidade={unidadeMedida(ficha.unidade)} placeholder="Ex.: 2 paredes × 12,5 m × 2,8 m" />
         </div>
         <BotaoEnviar enviando="Incluindo…"><Plus /> Incluir no orçamento</BotaoEnviar>
       </FormAcao>

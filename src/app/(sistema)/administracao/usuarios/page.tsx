@@ -3,7 +3,7 @@ import { comoAtor, exigirUsuario } from "@/lib/sessao";
 import { pode } from "@/servicos/permissoes";
 import { ROTULO_PERFIL } from "@/servicos/rotulos";
 import { listarUsuarios } from "@/servicos/usuarios";
-import { BotaoAtivo, FormUsuario } from "./Formularios";
+import { BotaoAtivo, EditarUsuario, FormUsuario } from "./Formularios";
 import { SemAcesso } from "@/componentes/SemAcesso";
 
 export const metadata: Metadata = { title: "Usuários" };
@@ -32,7 +32,8 @@ export default async function Usuarios() {
             <tbody>
               {usuarios.map((x) => (
                 <tr key={x.id}>
-                  <td><span className="forte">{x.nome}</span>{x.id === u.id && <span className="etiqueta et-azul" style={{ marginLeft: 8 }}>Você</span>}<br /><span className="fraco">{x.email}</span></td>
+                  <td><span className="forte">{x.nome}</span>{x.id === u.id && <span className="etiqueta et-azul" style={{ marginLeft: 8 }}>Você</span>}<br /><span className="fraco">{x.email}</span>
+                    {x.ativo && <EditarUsuario usuario={x} euMesmo={x.id === u.id} />}</td>
                   <td>{ROTULO_PERFIL[x.perfil]}{x.administrador && <><br /><span className="fraco">Administrador</span></>}</td>
                   <td><span className={`etiqueta ${x.ativo ? "et-verde" : "et-neutra"}`}>{x.ativo ? "Ativo" : "Desativado"}</span></td>
                   <td style={{ textAlign: "right" }}>{x.id !== u.id && <BotaoAtivo usuarioId={x.id} ativo={x.ativo} nome={x.nome} />}</td>

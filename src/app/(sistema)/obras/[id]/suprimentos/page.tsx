@@ -4,8 +4,9 @@ import { Check, ArrowRightLeft, FileSpreadsheet, FileText, PackagePlus, Plus } f
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
 import { dataCurta, moeda, numero, quantidade, unidadeMedida, resumir } from "@/lib/formato";
 import { pode } from "@/servicos/permissoes";
-import { MOVIMENTOS_MANUAIS, painelSuprimentos, ROTULO_MOVIMENTO, saidaDoEstoque } from "@/servicos/suprimentos";
-import { acaoImportarMateriais, acaoMinimo, acaoMovimento, acaoNovaRequisicao } from "../../../suprimentos/acoes";
+import { painelSuprimentos, ROTULO_MOVIMENTO, saidaDoEstoque } from "@/servicos/suprimentos";
+import { acaoImportarMateriais, acaoMinimo, acaoNovaRequisicao } from "../../../suprimentos/acoes";
+import { FormMovimento } from "../../../suprimentos/FormMovimento";
 import { EtiquetaPedido, EtiquetaRequisicao } from "../../../suprimentos/Componentes";
 import { CabecalhoObra } from "../CabecalhoObra";
 import { carregarObra } from "../carregar";
@@ -41,7 +42,13 @@ export default async function SuprimentosDaObra({ params }: { params: Promise<{ 
       )}
       {!p.temOrcamento && <div className="cartao" style={{ marginBottom: 16 }}><p className="cartao-sub">A obra não tem orçamento aprovado. Toda requisição pedirá justificativa.</p></div>}
 
-      <div className="barra-acoes" style={{ margin: "6px 0 12px" }}>
+      {(p.podeRequisitar || p.podeEstoque) && (
+        <div className="acoes-do-dia">
+          {p.podeRequisitar && <a href="#requisicoes" className="botao botao-primario"><Plus /> Nova requisição</a>}
+          {p.podeEstoque && <a href="#movimentar" className="botao botao-neutro"><ArrowRightLeft /> Dar saída ou movimentar</a>}
+        </div>
+      )}
+      <div className="barra-acoes" style={{ margin: "6px 0 12px" }} id="estoque">
         <h2 className="cartao-titulo">Estoque e consumo</h2>
         <div style={{ marginLeft: "auto", display: "flex", gap: 8, flexWrap: "wrap" }}>
           <Link href={`/obras/${id}/suprimentos/relatorio`} className="botao botao-neutro botao-pequeno"><FileText /> Relatório</Link>
@@ -52,7 +59,7 @@ export default async function SuprimentosDaObra({ params }: { params: Promise<{ 
         {p.estoque.length === 0 ? <div className="cartao vazio"><b>Nenhum material nesta obra</b></div> : (
           <div className="tabela-caixa">
             <table className="tabela tabela-compacta">
-              <thead><tr><th>Material</th><th className="dir">Previsto</th><th className="dir">Requisitado</th><th className="dir">Recebido</th><th className="dir">Aplicado</th><th className="dir">Perdas</th><th className="dir">Saldo</th><th className="dir">Custo médio</th><th className="dir">Valor</th><th className="dir">Mínimo</th></tr></thead>
+              <thead><tr><th>Material</th><th className="dir">Previsto</th><th className="dir">Requisitado</th><th className="dir">Recebido</th><th className="dir">Aplicado</th><th className="dir">Perdas</th><th className="dir">Saldo</th><th className="dir">Custo médio</th><th className="dir">Valor</th><th className="dir" title="Abaixo deste saldo a linha fica vermelha e aparece em Para preencher">Mínimo</th></tr></thead>
               <tbody>
                 {p.estoque.map((l) => {
                   const acima = l.previsto > 0 && l.consumido + l.perdas > l.previsto;
@@ -86,8 +93,9 @@ export default async function SuprimentosDaObra({ params }: { params: Promise<{ 
         )}
 
         <div className="diario-colunas">
-          <section className="cartao">
+          <section className="cartao" id="requisicoes">
             <h2 className="cartao-titulo">Requisições</h2>
+            {p.podeRequisitar && <p className="cartao-sub" style={{ marginTop: 4 }}>Crie a requisição com a data em que o material precisa estar na obra. Depois inclua os materiais e envie para aprovação.</p>}
             {p.podeRequisitar && (
               <FormAcao acao={acaoNovaRequisicao.bind(null, id)} className="form-linha form-base" style={{ marginTop: 10 }}>
                 <div className="campo"><label htmlFor="rq-n">Necessário em</label><input id="rq-n" name="necessidade" type="date" min={hoje()} defaultValue={somar(hoje(), 7)} className="entrada-texto" required /></div>
@@ -109,7 +117,7 @@ export default async function SuprimentosDaObra({ params }: { params: Promise<{ 
               </table></div>
             )}
           </section>
-          <section className="cartao">
+          <section className="cartao" id="pedidos">
             <h2 className="cartao-titulo">Pedidos de compra</h2>
             {p.pedidos.length === 0 ? <p className="cartao-sub" style={{ marginTop: 10 }}>Nenhum pedido.</p> : (
               <div className="tabela-caixa" style={{ marginTop: 10 }}><table className="tabela tabela-compacta">
@@ -129,32 +137,13 @@ export default async function SuprimentosDaObra({ params }: { params: Promise<{ 
         </div>
 
         {p.podeEstoque && (
-          <section className="cartao">
+          <section className="cartao" id="movimentar">
             <h2 className="cartao-titulo">Movimentar estoque</h2>
-            <FormAcao acao={acaoMovimento.bind(null, id)} className="grade-form" style={{ marginTop: 10 }} limpar>
-              <div className="campo c3"><label htmlFor="mv-t">Movimento</label>
-                <select id="mv-t" name="tipo" className="entrada-texto" defaultValue="saida">{MOVIMENTOS_MANUAIS.map((t) => <option key={t} value={t}>{ROTULO_MOVIMENTO[t]}</option>)}</select></div>
-              <div className="campo c5"><label htmlFor="mv-m">Material</label>
-                <select id="mv-m" name="materialId" className="entrada-texto" required defaultValue="">
-                  <option value="" disabled>Escolha</option>
-                  {p.estoque.map((l) => <option key={l.materialId} value={l.materialId}>{resumir(l.descricao, 60)} ({quantidade(l.saldo)} {unidadeMedida(l.unidade)})</option>)}
-                </select></div>
-              <div className="campo c2"><label htmlFor="mv-q">Quantidade</label><input id="mv-q" name="quantidade" inputMode="decimal" className="entrada-texto num" required /></div>
-              <div className="campo c2"><label htmlFor="mv-d">Data</label><input id="mv-d" name="data" type="date" max={hoje()} defaultValue={hoje()} className="entrada-texto" required /></div>
-              <div className="campo c6"><label htmlFor="mv-i">Item de serviço (saída)</label>
-                <select id="mv-i" name="itemServicoId" className="entrada-texto" defaultValue="">
-                  <option value="">—</option>
-                  {p.itens.map((i) => <option key={i.id} value={i.id}>{i.numero} {resumir(i.descricao, 70)}</option>)}
-                </select></div>
-              <div className="campo c4"><label htmlFor="mv-o">Obra de destino (transferência)</label>
-                <select id="mv-o" name="obraDestinoId" className="entrada-texto" defaultValue="">
-                  <option value="">—</option>
-                  {p.destinos.map((o) => <option key={o.id} value={o.id}>{o.codigo} · {resumir(o.nome, 40)}</option>)}
-                </select></div>
-              <div className="campo c2"><label htmlFor="mv-c">Custo unitário (ajuste +)</label><input id="mv-c" name="custoUnitario" inputMode="decimal" className="entrada-texto num" placeholder="Custo médio" /></div>
-              <div className="campo c12"><label htmlFor="mv-j">Justificativa</label><input id="mv-j" name="observacao" className="entrada-texto" /></div>
-              <div className="c12 rodape-form"><BotaoEnviar enviando="Registrando…"><ArrowRightLeft /> Registrar movimento</BotaoEnviar></div>
-            </FormAcao>
+            <p className="cartao-sub" style={{ marginTop: 4 }}>Entradas de compra são registradas no recebimento do pedido. Aqui ficam saídas, perdas, transferências e ajustes.</p>
+            <FormMovimento obraId={id} hoje={hoje()}
+              materiais={p.estoque.map((l) => ({ id: l.materialId, rotulo: `${resumir(l.descricao, 60)} (${quantidade(l.saldo)} ${unidadeMedida(l.unidade)})` }))}
+              itens={p.itens.map((i) => ({ id: i.id, rotulo: `${i.numero} ${resumir(i.descricao, 80)}` }))}
+              destinos={p.destinos.map((o) => ({ id: o.id, rotulo: `${o.codigo} · ${resumir(o.nome, 50)}` }))} />
           </section>
         )}
 

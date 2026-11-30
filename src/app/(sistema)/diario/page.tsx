@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import Link from "@/componentes/Ligacao";
-import { Smartphone } from "lucide-react";
+import { Smartphone, Stamp } from "lucide-react";
 import { dataCurta } from "@/lib/formato";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
-import { painelDiarios } from "@/servicos/campo";
+import { diariosSemVisto, painelDiarios } from "@/servicos/campo";
 import { pode } from "@/servicos/permissoes";
 
 export const metadata: Metadata = { title: "Diário de obra" };
@@ -11,7 +11,7 @@ export const metadata: Metadata = { title: "Diário de obra" };
 export default async function Diarios() {
   const ator = comoAtor(await exigirUsuario());
   if (!pode(ator, "diario.ver")) return <div className="cartao vazio"><b>Seu perfil não acessa o diário de obra</b></div>;
-  const p = await painelDiarios(ator);
+  const [p, aVistar] = await Promise.all([painelDiarios(ator), diariosSemVisto(ator)]);
   const semHoje = p.linhas.filter((l) => l.obra.situacao === "em_execucao" && !l.hoje).length;
   const pend = p.linhas.reduce((s, l) => s + l.pendentes, 0);
   const visto = p.linhas.reduce((s, l) => s + l.semVisto, 0);
@@ -31,6 +31,23 @@ export default async function Diarios() {
         <div className={`indicador surgir${pend ? " indicador-destaque" : ""}`}><span>Dias úteis sem diário</span><b className="num">{pend}</b></div>
         <div className="indicador surgir"><span>Aguardando visto do fiscal</span><b className="num">{visto}</b></div>
       </div>
+      {aVistar.length > 0 && (
+        <section className="cartao surgir" id="sem-visto" style={{ marginBottom: 16 }}>
+          <h2 className="cartao-titulo">Aguardando o seu visto</h2>
+          <p className="cartao-sub">Do mais antigo para o mais novo. Depois de cada visto, o próximo abre em um clique.</p>
+          <div className="tabela-caixa" style={{ marginTop: 10 }}><table className="tabela tabela-compacta">
+            <thead><tr><th>Obra</th><th>Diário</th><th>Assinado por</th><th /></tr></thead>
+            <tbody>{aVistar.map((d) => (
+              <tr key={d.id}>
+                <td>{d.obraNome}<div className="fraco num">{d.obraCodigo}</div></td>
+                <td className="num">nº {d.numero} · {dataCurta(d.data)}</td>
+                <td>{d.assinadoPor ?? "—"}</td>
+                <td className="dir"><Link href={`/diario/${d.id}#assinaturas`} className="botao botao-neutro botao-pequeno"><Stamp /> Conferir e dar visto</Link></td>
+              </tr>
+            ))}</tbody>
+          </table></div>
+        </section>
+      )}
       {p.linhas.length === 0 ? (
         <div className="cartao vazio"><b>Nenhuma obra em execução</b>O diário é aberto nas obras em execução.</div>
       ) : (

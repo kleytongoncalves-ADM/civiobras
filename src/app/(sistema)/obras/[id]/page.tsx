@@ -60,10 +60,11 @@ export default async function FichaObra({ params }: { params: Promise<{ id: stri
               {d("Ordem de serviço", obra.ordemServicoNumero && `${obra.ordemServicoNumero} · ${dataCurta(obra.ordemServicoData)}`)}
             </dl>
           </section>
-          <section className="cartao surgir" style={{ "--i": 2 } as React.CSSProperties}>
+          <section className="cartao surgir" id="equipe-da-obra" style={{ "--i": 2 } as React.CSSProperties}>
             <h2 className="cartao-titulo">Equipe da obra</h2>
+            <p className="cartao-sub" style={{ marginBottom: 8 }}>Quem responde pela obra. O fiscal vinculado aqui assina vistos do diário e atesta medições.</p>
             {vinculos.length === 0 ? (
-              <p className="cartao-sub">Ninguém vinculado.</p>
+              <p className="cartao-sub">Ninguém vinculado ainda.</p>
             ) : (
               <div style={{ display: "grid", gap: 8 }}>
                 {vinculos.map((v) => (

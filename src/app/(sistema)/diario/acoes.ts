@@ -42,6 +42,9 @@ export async function acaoAbrirDiario(obraId: string, _: Estado, f: FormData): P
   } catch (e) {
     return falha(e);
   }
+  // Ponto de partida para só conferir: a equipe alocada na data ou, sem ela, a do último diário.
+  // Diário assinado ou que já tem equipe fica como está.
+  await trazerEquipeAlocada(a, id).catch(() => repetirAnterior(a, id)).catch(() => 0);
   revalidatePath(`/obras/${obraId}/diario`);
   redirect(`/diario/${id}`);
 }
@@ -80,9 +83,13 @@ export async function acaoTrazerEquipe(id: string): Promise<Estado> {
   return executar(id, () => trazerEquipeAlocada(a, id));
 }
 
-export async function acaoAssinarDiario(id: string): Promise<Estado> {
+export async function acaoAssinarDiario(id: string, _?: Estado, f?: FormData): Promise<Estado> {
   const a = await ator();
-  return executar(id, () => assinarDiario(a, id), "Diário assinado.");
+  return executar(id, async () => {
+    // Condições e relato digitados e ainda não salvos vão junto com a assinatura.
+    if (f?.has("relato")) await salvarDiario(a, id, { climaManha: t(f, "climaManha"), climaTarde: t(f, "climaTarde"), condicao: t(f, "condicao"), relato: t(f, "relato") });
+    await assinarDiario(a, id);
+  }, "Diário assinado.");
 }
 
 export async function acaoVistoDiario(id: string, _: Estado, f: FormData): Promise<Estado> {

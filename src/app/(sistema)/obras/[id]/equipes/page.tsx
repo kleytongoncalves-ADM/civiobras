@@ -13,8 +13,10 @@ import { carregarObra } from "../carregar";
 export const metadata: Metadata = { title: "Equipes da obra" };
 const hoje = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
 
-export default async function EquipesDaObra({ params }: { params: Promise<{ id: string }> }) {
+export default async function EquipesDaObra({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ data?: string }> }) {
   const { id } = await params;
+  const pedida = (await searchParams).data;
+  const dataApontamento = pedida && /^\d{4}-\d{2}-\d{2}$/.test(pedida) && pedida <= hoje() ? pedida : hoje();
   const { ator, obra } = await carregarObra(id);
   const cab = <CabecalhoObra obra={obra} aba="equipes" podeEditar={pode(ator, "obra.editar")} />;
   if (!pode(ator, "equipes.ver")) return <>{cab}<div className="cartao vazio"><b>Seu perfil não acessa as equipes</b></div></>;
@@ -27,6 +29,11 @@ export default async function EquipesDaObra({ params }: { params: Promise<{ id: 
   return (
     <>
       {cab}
+      {p.podeApontar && ativas.length > 0 && (
+        <div className="acoes-do-dia">
+          <a href="#apontamento" className="botao botao-primario"><Clock /> Apontar horas da equipe</a>
+        </div>
+      )}
       <div className="indicadores">
         <div className={`indicador${pendentes ? " indicador-destaque" : ""}`}><span>Pessoas na obra</span><b className="num">{ativas.length}</b><small>{pendentes ? `${pendentes} com habilitação vencida` : `${p.alertas} ${p.alertas === 1 ? "alerta" : "alertas"} de validade`}</small></div>
         <div className="indicador"><span>Equipamentos na obra</span><b className="num">{eqAtivos.length}</b><small>{eqAtivos.filter((q) => !q.disponivel).length} com manutenção vencida</small></div>
@@ -35,7 +42,7 @@ export default async function EquipesDaObra({ params }: { params: Promise<{ id: 
       </div>
 
       <div className="barra-acoes" style={{ margin: "6px 0 12px" }}>
-        <h2 className="cartao-titulo">Equipe alocada</h2>
+        <h2 className="cartao-titulo" id="equipe-alocada">Equipe alocada</h2>
         <div style={{ marginLeft: "auto", display: "flex", gap: 8, flexWrap: "wrap" }}>
           <Link href={`/obras/${id}/equipes/relatorio`} className="botao botao-neutro botao-pequeno"><FileText /> Relatório</Link>
           <a href={`/obras/${id}/equipes/excel`} className="botao botao-neutro botao-pequeno"><FileSpreadsheet /> Excel</a>
@@ -82,24 +89,25 @@ export default async function EquipesDaObra({ params }: { params: Promise<{ id: 
         )}
 
         {p.podeApontar && ativas.length > 0 && (
-          <section className="cartao">
+          <section className="cartao" id="apontamento">
             <h2 className="cartao-titulo">Apontamento de horas</h2>
+            <p className="cartao-sub" style={{ marginTop: 4 }}>Cada pessoa já vem com 8 horas normais. Apague as horas de quem faltou, corrija as exceções e grave tudo de uma vez.</p>
             <FormAcao acao={acaoApontarHoras.bind(null, id)} className="grade-form" style={{ marginTop: 10 }} limpar>
-              <div className="campo c3"><label htmlFor="ap-d">Data</label><input id="ap-d" name="data" type="date" max={hoje()} defaultValue={hoje()} className="entrada-texto" required /></div>
+              <div className="campo c3"><label htmlFor="ap-d">Data</label><input id="ap-d" name="data" type="date" max={hoje()} defaultValue={dataApontamento} className="entrada-texto" required /></div>
               <div className="campo c9"><label htmlFor="ap-i">Item de serviço</label>
                 <select id="ap-i" name="itemServicoId" className="entrada-texto" defaultValue="">
                   <option value="">Sem item (administração local)</option>
                   {p.itens.map((i) => <option key={i.id} value={i.id}>{i.numero} {resumir(i.descricao, 80)}</option>)}
-                </select></div>
-              <div className="c12 tabela-caixa"><table className="tabela tabela-compacta">
+                </select><small className="ajuda">Serviço em que a equipe trabalhou. Serve para o custo realizado e a produtividade por serviço.</small></div>
+              <div className="c12 tabela-caixa"><table className="tabela tabela-compacta tabela-apontamento">
                 <thead><tr><th>Pessoa</th><th>Função</th><th className="dir">Horas normais</th><th className="dir">Horas extras</th></tr></thead>
                 <tbody>{ativas.map((x) => (
                   <tr key={x.id} className={x.pendencia ? "linha-vencida" : ""}>
                     <td>{x.nome}{!x.pendencia && <input type="hidden" name="pessoa" value={x.pessoaId} />}{x.pendencia && <div className="fraco">{x.pendencia.replace(/^./, (c) => c.toUpperCase())}</div>}</td>
-                    <td>{x.funcao}</td>
+                    <td className="ap-funcao">{x.funcao}</td>
                     {x.pendencia ? <td colSpan={2} className="dir fraco">Sem apontamento até regularizar</td> : <>
-                    <td className="dir"><input name={`n_${x.pessoaId}`} inputMode="decimal" className="entrada-texto num entrada-curta" placeholder="8" aria-label={`Horas normais de ${x.nome}`} /></td>
-                    <td className="dir"><input name={`x_${x.pessoaId}`} inputMode="decimal" className="entrada-texto num entrada-curta" aria-label={`Horas extras de ${x.nome}`} /></td></>}
+                    <td className="dir" data-rotulo="Normais"><input name={`n_${x.pessoaId}`} inputMode="decimal" className="entrada-texto num entrada-curta" defaultValue="8" aria-label={`Horas normais de ${x.nome}`} /></td>
+                    <td className="dir" data-rotulo="Extras"><input name={`x_${x.pessoaId}`} inputMode="decimal" className="entrada-texto num entrada-curta" aria-label={`Horas extras de ${x.nome}`} /></td></>}
                   </tr>
                 ))}</tbody>
               </table></div>

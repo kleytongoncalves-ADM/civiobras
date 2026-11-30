@@ -1,14 +1,15 @@
 import type { Metadata } from "next";
 import Link from "@/componentes/Ligacao";
 import { notFound } from "next/navigation";
-import { ChevronLeft, ChevronRight, Copy, FileText, PenLine, Plus, ShieldCheck, Stamp, Trash2, Users } from "lucide-react";
+import { ArrowRight, ChevronLeft, ChevronRight, Copy, FileText, PenLine, Plus, ShieldCheck, Stamp, Trash2, Users } from "lucide-react";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
+import { LevarCampos } from "@/componentes/LevarCampos";
 import { EnviarFoto, Galeria } from "@/componentes/Fotos";
 import { ErroDeRegra } from "@/lib/db";
 import { dataCurta, dataHora, numero } from "@/lib/formato";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
 import {
-  CLIMAS, CONDICOES, FUNCOES_SUGERIDAS, MOTIVOS, obterDiario, ROTULO_CLIMA, ROTULO_CONDICAO, ROTULO_MOTIVO, ROTULO_OCORRENCIA_DIARIO,
+  CLIMAS, CONDICOES, diariosSemVisto, FUNCOES_SUGERIDAS, MOTIVOS, obterDiario, ROTULO_CLIMA, ROTULO_CONDICAO, ROTULO_MOTIVO, ROTULO_OCORRENCIA_DIARIO,
 } from "@/servicos/campo";
 import { enviosDoDiario } from "@/servicos/diario-campo";
 import { SemPermissao } from "@/servicos/permissoes";
@@ -39,6 +40,7 @@ export default async function DiarioDoDia({ params }: { params: Promise<{ id: st
     throw e;
   }
   const envios = await enviosDoDiario(a, id);
+  const proximoSemVisto = d.vistoEm ? (await diariosSemVisto(a)).find((x) => x.id !== id) ?? null : null;
   const ed = d.podeEditar;
   const caminho = `/diario/${id}`;
 
@@ -75,7 +77,7 @@ export default async function DiarioDoDia({ params }: { params: Promise<{ id: st
           <section className="cartao">
             <h2 className="cartao-titulo">Condições do dia</h2>
             {ed ? (
-              <FormAcao acao={acaoSalvarDiario.bind(null, id)} className="grade-form" style={{ marginTop: 12 }} mostrarOk={false}>
+              <FormAcao id="condicoes-dia" acao={acaoSalvarDiario.bind(null, id)} className="grade-form" style={{ marginTop: 12 }} mostrarOk={false}>
                 <div className="campo c4"><label htmlFor="cm">Clima pela manhã</label>
                   <select id="cm" name="climaManha" className="entrada-texto" defaultValue={d.climaManha}>{CLIMAS.map((c) => <option key={c} value={c}>{ROTULO_CLIMA[c]}</option>)}</select></div>
                 <div className="campo c4"><label htmlFor="ct">Clima à tarde</label>
@@ -188,7 +190,13 @@ export default async function DiarioDoDia({ params }: { params: Promise<{ id: st
                   <div className="campo c12"><label htmlFor="sv-a">Atividade do cronograma</label>
                     <select id="sv-a" name="atividadeId" className="entrada-texto" defaultValue="">
                       <option value="">Sem vínculo com o cronograma</option>
-                      {d.atividades.map((x) => <option key={x.id} value={x.id}>{x.codigo} {x.nome} · {numero(x.avanco, 0)}%</option>)}
+                      {[["Em andamento", d.atividades.filter((x) => Number(x.avanco) > 0 && Number(x.avanco) < 100)],
+                        ["A começar", d.atividades.filter((x) => !(Number(x.avanco) > 0))],
+                        ["Concluídas", d.atividades.filter((x) => Number(x.avanco) >= 100)]].map(([rotulo, lista]) => (lista as typeof d.atividades).length > 0 && (
+                        <optgroup key={rotulo as string} label={rotulo as string}>
+                          {(lista as typeof d.atividades).map((x) => <option key={x.id} value={x.id}>{x.codigo} {x.nome} · {numero(x.avanco, 0)}%</option>)}
+                        </optgroup>
+                      ))}
                     </select></div>
                 )}
                 <div className="campo c12"><label htmlFor="sv-d">Descrição</label><input id="sv-d" name="descricao" className="entrada-texto" placeholder={d.atividades.length ? "Em branco, usa o nome da atividade" : ""} required={!d.atividades.length} /></div>
@@ -242,7 +250,7 @@ export default async function DiarioDoDia({ params }: { params: Promise<{ id: st
         </div>
       </div>
 
-      <section className="cartao">
+      <section className="cartao" id="assinaturas">
         <h2 className="cartao-titulo">Assinaturas</h2>
         <div className="assinaturas-diario">
           <div>
@@ -257,8 +265,12 @@ export default async function DiarioDoDia({ params }: { params: Promise<{ id: st
         </div>
         {d.podeAssinar && (
           <FormAcao acao={acaoAssinarDiario.bind(null, id)} confirmar="Depois de assinado, o diário só recebe complementos. Assinar?" style={{ marginTop: 12 }}>
+            <LevarCampos de="condicoes-dia" />
             <BotaoEnviar enviando="Assinando…"><PenLine /> Assinar diário</BotaoEnviar>
           </FormAcao>
+        )}
+        {proximoSemVisto && !d.podeVisto && (
+          <p style={{ marginTop: 12 }}><Link href={`/diario/${proximoSemVisto.id}#assinaturas`} className="botao botao-neutro">Próximo sem visto: {proximoSemVisto.obraCodigo} nº {proximoSemVisto.numero} · {dataCurta(proximoSemVisto.data)} <ArrowRight /></Link></p>
         )}
         {d.podeVisto && (
           <FormAcao acao={acaoVistoDiario.bind(null, id)} className="form-linha" style={{ marginTop: 12 }}>

@@ -1407,6 +1407,35 @@ label[title] { cursor: help; }
 .login { background: linear-gradient(100deg, rgba(5,28,35,0.92) 0%, rgba(5,28,35,0.78) 45%, rgba(5,28,35,0.5) 100%), url("/marca/login-fundo.webp") center / cover no-repeat; }
 @media (max-width: 700px) { .login { background: linear-gradient(rgba(5,28,35,0.86), rgba(5,28,35,0.86)), url("/marca/login-fundo-celular.webp") center / cover no-repeat; } }
 
+/* Ficha da obra: o que falta preencher em cada aba */
+.aba-contador { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; margin-left: 6px; border-radius: 9px; font-size: 11px; font-weight: 700; line-height: 1; background: rgba(242, 140, 40, 0.16); color: var(--laranja-escuro); vertical-align: 1px; font-variant-numeric: tabular-nums; }
+.aba-contador-grave { background: var(--laranja); color: #fff; }
+.faixa-preencher { margin: 0 0 16px; padding: 12px 16px; border-radius: 14px; background: var(--cartao); border: 1px solid var(--cartao-borda); border-left: 4px solid var(--laranja); }
+.faixa-preencher h2 { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--laranja-escuro); }
+.faixa-preencher h2 svg { width: 16px; height: 16px; }
+.faixa-preencher ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.faixa-preencher li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; padding: 6px 0; border-top: 1px solid var(--linha); font-size: 14px; }
+.faixa-preencher li:first-child { border-top: 0; padding-top: 0; }
+.faixa-preencher li > span { min-width: 0; flex: 1 1 260px; }
+.faixa-preencher li > span::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 8px; border-radius: 50%; background: rgba(242, 140, 40, 0.55); vertical-align: 1px; }
+.faixa-preencher li.grave > span::before { background: #c23a3a; }
+.faixa-em-dia { display: flex; align-items: center; gap: 6px; margin: 0 0 14px; font-size: 13px; color: #17834a; }
+.faixa-em-dia svg { width: 15px; height: 15px; }
+.campo .ajuda b { color: var(--texto); font-weight: 600; }
+.acoes-do-dia { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; }
+.vazio-guia .botao { margin-top: 8px; }
+[id] { scroll-margin-top: 90px; }
+.partes-pagina { display: flex; flex-wrap: wrap; gap: 8px; }
+.partes-pagina a { padding: 6px 12px; border-radius: 999px; font-size: 13px; font-weight: 600; background: var(--chip); color: var(--texto); }
+.partes-pagina a:hover { background: rgba(242, 140, 40, 0.14); }
+.lista-ajuda { margin: 8px 0 12px; padding-left: 18px; display: grid; gap: 4px; font-size: 13px; line-height: 1.45; }
+.sugestao-medicao { display: block; margin-top: 3px; font-size: 11px; color: var(--destaque); white-space: nowrap; }
+button.dia-abrir { font: inherit; text-align: left; cursor: pointer; } button.dia-abrir:hover { background: rgba(194, 58, 58, 0.06); }
+.seletor-tipo { display: flex; flex-wrap: wrap; gap: 6px; }
+.seletor-tipo label { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 10px; border: 1px solid var(--campo-borda); background: var(--campo); font-size: 13.5px; font-weight: 600; cursor: pointer; }
+.seletor-tipo label.ativo { border-color: var(--laranja); background: rgba(242, 140, 40, 0.12); }
+.seletor-tipo input { accent-color: var(--laranja); }
+
 /* Botão Voltar no alto das páginas internas. Some quando a página já tem o seu próprio "Voltar". */
 .voltar-topo {
   display: inline-flex; align-items: center; gap: 6px; margin: -6px 0 12px -6px; padding: 6px 10px 6px 8px;
@@ -1425,3 +1454,42 @@ label[title] { cursor: help; }
 @keyframes progresso-ir { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
 @media (prefers-reduced-motion: reduce) { .barra-progresso::after { animation: none; width: 100%; opacity: 0.7; } }
 @media print { .barra-progresso { display: none; } }
+
+/* Ficha da obra: acabamento (atalhos visíveis, gráficos e tabelas no celular) */
+.partes-pagina a { background: var(--cartao); border: 1px solid var(--cartao-borda); box-shadow: var(--cartao-sombra); }
+.partes-pagina a:hover { border-color: rgba(242, 140, 40, 0.5); }
+.partes-pagina { margin-bottom: 4px; }
+.gantt-periodos span { padding: 0 2px; white-space: nowrap; }
+@media (max-width: 700px) {
+  .curva-s { overflow-x: auto; }
+  .curva-s svg { min-width: 560px; }
+  .dia { min-height: 46px; padding: 6px; align-items: center; justify-content: center; }
+  .dia > span, .dia .dia-marcas { display: none; }
+  .tabela-apontamento thead { display: none; }
+  .tabela-caixa > .tabela.tabela-apontamento, .tabela-apontamento tbody { display: block; min-width: 0; width: 100%; }
+  .tabela-apontamento td:first-child { min-width: 0 !important; }
+  .tabela-apontamento tr { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; padding: 10px 12px; border-bottom: 1px solid var(--linha); }
+  .tabela-apontamento td { display: block; padding: 0 !important; border: 0 !important; text-align: left !important; }
+  .tabela-apontamento td:first-child { grid-column: 1 / -1; font-weight: 600; }
+  .tabela-apontamento td.ap-funcao { grid-column: 1 / -1; margin-top: -4px; font-size: 12.5px; color: var(--texto-suave); }
+  .tabela-apontamento td[colspan] { grid-column: 1 / -1; }
+  .tabela-apontamento td[data-rotulo]::before { content: attr(data-rotulo); display: block; margin-bottom: 3px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--texto-suave); }
+  .tabela-apontamento .entrada-curta { width: 100%; }
+}
+
+/* Usuários: alterar perfil e definir nova senha abaixo do nome */
+.editar-usuario { margin-top: 6px; }
+.editar-usuario .grade-form { max-width: 420px; }
+
+/* Login: mostrar senha e orientação para quem esqueceu */
+.senha-com-olho { position: relative; }
+.senha-com-olho .entrada-texto { padding-right: 46px; width: 100%; }
+.senha-olho { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 36px; height: 36px; display: grid; place-items: center; border: 0; background: transparent; color: inherit; opacity: .75; cursor: pointer; border-radius: 8px; }
+.senha-olho:hover, .senha-olho:focus-visible { opacity: 1; background: rgba(255,255,255,.08); }
+.senha-olho svg { width: 18px; height: 18px; }
+.dica-login { font-size: 12.5px; opacity: .8; margin-top: 6px; display: block; }
+
+/* Memória de cálculo que vira quantidade */
+.memoria-conta { display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 13px; color: var(--texto-suave); flex-wrap: wrap; }
+.memoria-conta svg { width: 15px; height: 15px; }
+.memoria-conta b { color: var(--texto); }

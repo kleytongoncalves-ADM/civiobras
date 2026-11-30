@@ -8,13 +8,13 @@ import type { Estado } from "../../acoes";
 type Etapa = { id: string; ordem: number; nome: string; total: string; percentuais: Record<number, string> };
 type Props = {
   acao: (s: Estado, f: FormData) => Promise<Estado>;
-  etapas: Etapa[]; periodos: number; unidade: "semana" | "mes"; inicio: string | null; editavel: boolean;
+  etapas: Etapa[]; periodos: number; unidade: "semana" | "mes"; inicio: string | null; editavel: boolean; sugerido?: boolean;
 };
 
 const n = (v: string | undefined) => Number(String(v ?? "").replace(",", ".")) || 0;
 const br = (v: number) => (Math.round(v * 100) / 100).toLocaleString("pt-BR", { maximumFractionDigits: 2 });
 
-export function EditorCronograma({ acao, etapas, periodos: p0, unidade: u0, inicio, editavel }: Props) {
+export function EditorCronograma({ acao, etapas, periodos: p0, unidade: u0, inicio, editavel, sugerido }: Props) {
   const [estado, enviar, enviando] = useActionState<Estado, FormData>(acao, {});
   const [periodos, setPeriodos] = useState(p0);
   const [unidade, setUnidade] = useState(u0);
@@ -23,12 +23,18 @@ export function EditorCronograma({ acao, etapas, periodos: p0, unidade: u0, inic
   const rotulo = unidade === "mes" ? "Mês" : "Semana";
   const lista = Array.from({ length: Math.max(1, Math.min(60, periodos)) }, (_, i) => i + 1);
 
-  function distribuir(etapaId: string) {
+  function linhaIgual() {
     const ate = lista.length;
     const parte = Math.floor((100 / ate) * 100) / 100;
     const linha: Record<number, string> = {};
     lista.forEach((p) => { linha[p] = br(p === ate ? 100 - parte * (ate - 1) : parte); });
-    setGrade({ ...grade, [etapaId]: linha });
+    return linha;
+  }
+  function distribuir(etapaId: string) { setGrade({ ...grade, [etapaId]: linhaIgual() }); }
+  function distribuirVazias() {
+    const nova = { ...grade };
+    for (const e of etapas) if (!lista.some((p) => n(grade[e.id]?.[p]))) nova[e.id] = linhaIgual();
+    setGrade(nova);
   }
 
   return (
@@ -50,8 +56,10 @@ export function EditorCronograma({ acao, etapas, periodos: p0, unidade: u0, inic
           <label htmlFor="inicio">Início previsto</label>
           <input id="inicio" name="inicio" type="date" className="entrada-texto" defaultValue={inicio ?? ""} disabled={!editavel} />
         </div>
+        {editavel && etapas.length > 1 && <button type="button" className="botao botao-neutro" onClick={distribuirVazias} style={{ alignSelf: "flex-end" }} title="Divide igualmente pelos períodos as etapas que ainda estão vazias"><SplitSquareHorizontal /> Distribuir as vazias</button>}
         {editavel && <button className="botao botao-primario" disabled={enviando} style={{ alignSelf: "flex-end" }}><Save />{enviando ? "Salvando…" : "Salvar cronograma"}</button>}
       </div>
+      {sugerido && <p className="ajuda" style={{ margin: "-4px 0 0" }}>Prazo e início sugeridos pelas datas previstas da obra. Confira e salve.</p>}
 
       <div className="tabela-caixa">
         <table className="tabela tabela-compacta tabela-cronograma">
