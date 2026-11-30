@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { FileSpreadsheet } from "lucide-react";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
 import { numero, quantidade, unidadeMedida } from "@/lib/formato";
 import { pode } from "@/servicos/permissoes";
@@ -39,6 +40,44 @@ export default async function PrazoEstimado({ params }: { params: Promise<{ id: 
       </section>
 
       <FormAcao acao={acaoPrazoEstimado.bind(null, id)} className="grade">
+        <section className="cartao">
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+            <h2 className="cartao-titulo">Sequência das etapas</h2>
+            <a href={`/orcamentos/${id}/prazo/excel`} className="botao botao-neutro botao-pequeno"><FileSpreadsheet /> Baixar em Excel</a>
+          </div>
+          <p className="cartao-sub" style={{ marginTop: 6 }}>
+            Informe de quais etapas cada uma depende, pelo número: <b>2</b> começa depois do término da etapa 2; <b>3II+5</b> começa 5 dias depois do início da etapa 3.
+            Separe com ponto e vírgula. A duração da etapa é a do serviço mais demorado.
+          </p>
+          {p.temDependencias && (
+            <p className={p.diasDaSequencia > p.diasDoPrazo || p.conflitos ? "aviso aviso-erro" : "aviso aviso-ok"} style={{ marginTop: 10 }}>
+              A sequência pede {dias(p.diasDaSequencia)} de trabalho e o cronograma tem cerca de {dias(p.diasDoPrazo)}.
+              {p.diasDaSequencia > p.diasDoPrazo ? " Aumente as equipes, sobreponha etapas ou reveja o prazo do cronograma." : ""}
+              {p.conflitos > 0 ? ` ${p.conflitos === 1 ? "1 dependência não está respeitada" : `${p.conflitos} dependências não estão respeitadas`} no cronograma.` : ""}
+            </p>
+          )}
+          <div className="rolagem-x" style={{ marginTop: 10 }}>
+            <table className="tabela tabela-compacta">
+              <thead><tr><th>Etapa</th><th className="dir">Duração</th><th>Depende de</th><th className="dir">Início</th><th className="dir">Término</th><th className="dir">Folga</th><th>No cronograma</th></tr></thead>
+              <tbody>
+                {p.etapas.filter((e) => e.linhas.length).map((e) => (
+                  <tr key={e.id}>
+                    <td style={{ minWidth: 200 }}><span className="forte">{e.ordem}. {e.nome}</span>{e.critica && <> <span className="etiqueta et-laranja etiqueta-mini">crítica</span></>}</td>
+                    <td className="dir num sem-quebra">{e.duracao ? dias(e.duracao) : "—"}</td>
+                    <td>{edita
+                      ? <input name={`depende_${e.id}`} className="entrada-texto num" style={{ width: 130 }} defaultValue={e.dependeDe} placeholder="nenhuma" aria-label={`Etapas de que a etapa ${e.ordem} depende`} />
+                      : <span className="num">{e.dependeDe || "—"}</span>}</td>
+                    <td className="dir num sem-quebra">{e.duracao ? `dia ${e.inicioDia}` : "—"}</td>
+                    <td className="dir num sem-quebra">{e.duracao ? `dia ${e.terminoDia}` : "—"}</td>
+                    <td className="dir num sem-quebra">{p.temDependencias && e.duracao ? dias(e.folga) : "—"}</td>
+                    <td style={{ minWidth: 190 }}>{e.janela.definida ? rotuloJanela(e.janela.de, e.janela.ate, p.unidade) : <span className="fraco">Sem distribuição</span>}
+                      {e.conflitos.map((x) => <span key={x} className="etiqueta et-vermelha etiqueta-mini" style={{ display: "block", marginTop: 4, whiteSpace: "normal" }}>{x}</span>)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
         {p.etapas.filter((e) => e.linhas.length).map((e) => (
           <section key={e.id} className="cartao">
             <h2 className="cartao-titulo">{e.ordem}. {e.nome}</h2>

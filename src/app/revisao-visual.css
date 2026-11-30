@@ -1653,3 +1653,20 @@ button.dia-abrir { font: inherit; text-align: left; cursor: pointer; } button.di
   main summary::before { content: "▸"; flex: none; }
   main details[open] > summary::before { content: "▾"; }
 }
+
+/* Primeira coluna fixa nas tabelas que rolam para o lado: o item ou a descrição continua à vista. */
+@media screen {
+  .tabela-caixa > .tabela :is(th, td):first-child:not([colspan]),
+  .rolagem-x > .tabela :is(th, td):first-child:not([colspan]) {
+    position: sticky; left: 0; z-index: 1; background-color: var(--cartao); box-shadow: 1px 0 0 var(--linha);
+  }
+  .tabela-caixa > .tabela thead th:first-child, .rolagem-x > .tabela thead th:first-child { z-index: 2; }
+  .tabela-caixa > .tabela tbody tr:hover > td:first-child:not([colspan]),
+  .rolagem-x > .tabela tbody tr:hover > td:first-child:not([colspan]) { background-image: linear-gradient(var(--chip), var(--chip)); }
+  .cartao-interno .rolagem-x > .tabela :is(th, td):first-child:not([colspan]) { background-color: var(--painel); }
+}
+/* No celular a coluna fixa ocupa no máximo 42% da largura, para sobrar espaço para os números. */
+@media screen and (max-width: 640px) {
+  .tabela-caixa > .tabela :is(th, td):first-child:not([colspan]),
+  .rolagem-x > .tabela :is(th, td):first-child:not([colspan]) { min-width: 0 !important; max-width: 42vw; white-space: normal; overflow-wrap: anywhere; }
+}

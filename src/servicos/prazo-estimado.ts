@@ -1,7 +1,8 @@
 import type { PoolClient } from "pg";
 import { comContexto, ErroDeRegra, type Contexto } from "../lib/db";
+import { calcularCpm, CicloNoCronograma, type TipoDependencia } from "./cpm";
 import type { Ator } from "./obras";
-import { obterOrcamento } from "./orcamentos";
+import { obterOrcamento, rotuloOrcamento } from "./orcamentos";
 import { exigir } from "./permissoes";
 
 const ctx = (a: Ator): Contexto => ({ usuarioId: a.id, orgaoId: a.orgaoId });
@@ -35,7 +36,54 @@ export type LinhaPrazo = {
 };
 /** Período da etapa no cronograma do orçamento: do primeiro ao último período com percentual. */
 export type JanelaEtapa = { de: number; ate: number; dias: number; definida: boolean };
-export type EtapaPrazo = { id: string; ordem: number; nome: string; linhas: LinhaPrazo[]; janela: JanelaEtapa; fora: number; semDuracao: number };
+export type DependenciaEtapa = { ordem: number; nome: string; tipo: TipoDependencia; defasagem: number };
+export type EtapaPrazo = {
+  id: string; ordem: number; nome: string; linhas: LinhaPrazo[]; janela: JanelaEtapa; fora: number; semDuracao: number;
+  /** Dias de trabalho da etapa: o serviço mais demorado, já que os serviços da etapa correm juntos. */
+  duracao: number;
+  dependencias: DependenciaEtapa[];
+  /** Texto das dependências como o engenheiro digita: "1; 2II+5". */
+  dependeDe: string;
+  /** Primeiro e último dia de trabalho pela sequência (dia 1 = primeiro dia da obra). */
+  inicioDia: number; terminoDia: number; folga: number; critica: boolean;
+  /** Dependências que o cronograma do orçamento não respeita. */
+  conflitos: string[];
+};
+
+const TIPOS: TipoDependencia[] = ["TI", "II", "TT", "IT"];
+
+/**
+ * Lê as dependências digitadas: números das etapas separados por ponto e vírgula ou vírgula,
+ * com tipo e defasagem opcionais. "2" é término para início; "3II+5" começa 5 dias depois do início da etapa 3.
+ */
+export function lerDependencias(textoDigitado: string): { ordem: number; tipo: TipoDependencia; defasagem: number }[] {
+  const partes = textoDigitado.split(/[;,]/).map((x) => x.trim()).filter(Boolean);
+  const lidas = new Map<number, { ordem: number; tipo: TipoDependencia; defasagem: number }>();
+  for (const parte of partes) {
+    const m = /^(\d{1,3})\s*(TI|II|TT|IT)?\s*([+-]\s*\d{1,3})?$/i.exec(parte);
+    if (!m) throw new ErroDeRegra(`Dependência "${parte}" não entendida. Use o número da etapa, como 2 ou 3II+5.`);
+    const tipo = (m[2]?.toUpperCase() ?? "TI") as TipoDependencia;
+    if (!TIPOS.includes(tipo)) throw new ErroDeRegra(`Tipo de dependência inválido em "${parte}".`);
+    lidas.set(Number(m[1]), { ordem: Number(m[1]), tipo, defasagem: m[3] ? Number(m[3].replace(/\s/g, "")) : 0 });
+  }
+  return [...lidas.values()].sort((x, y) => x.ordem - y.ordem);
+}
+
+export const escreverDependencias = (d: { ordem: number; tipo: TipoDependencia; defasagem: number }[]) =>
+  d.map((x) => `${x.ordem}${x.tipo === "TI" ? "" : x.tipo}${x.defasagem ? (x.defasagem > 0 ? `+${x.defasagem}` : String(x.defasagem)) : ""}`).join("; ");
+
+/** Confere se o período das duas etapas no cronograma respeita a dependência. Devolve o aviso ou nada. */
+export function conflitoNoCronograma(
+  etapa: { ordem: number; janela: JanelaEtapa }, pred: { ordem: number; nome: string; janela: JanelaEtapa }, tipo: TipoDependencia, unidade: "semana" | "mes",
+): string | null {
+  const p = unidade === "mes" ? "mês" : "semana";
+  const nome = `${pred.ordem}. ${pred.nome}`;
+  if (tipo === "TI" && etapa.janela.de < pred.janela.ate) return `Começa no ${p} ${etapa.janela.de}, antes do término de ${nome} (${p} ${pred.janela.ate}).`;
+  if (tipo === "II" && etapa.janela.de < pred.janela.de) return `Começa no ${p} ${etapa.janela.de}, antes do início de ${nome} (${p} ${pred.janela.de}).`;
+  if (tipo === "TT" && etapa.janela.ate < pred.janela.ate) return `Termina no ${p} ${etapa.janela.ate}, antes do término de ${nome} (${p} ${pred.janela.ate}).`;
+  if (tipo === "IT" && etapa.janela.ate < pred.janela.de) return `Termina no ${p} ${etapa.janela.ate}, antes do início de ${nome} (${p} ${pred.janela.de}).`;
+  return null;
+}
 
 /** Dias de trabalho por período do cronograma do orçamento. */
 export const DIAS_POR_PERIODO = { mes: 22, semana: 5 } as const;
@@ -90,15 +138,43 @@ function montarLinha(b: Bruta, numero: string, janelaDias?: number): LinhaPrazo 
  */
 export async function prazoEstimado(a: Ator, orcamentoId: string): Promise<{
   etapas: EtapaPrazo[]; periodos: number; unidade: "semana" | "mes"; diasDoPrazo: number; horas: number; fora: number; semDuracao: number;
+  /** Dias de trabalho que a sequência das etapas pede, pelas dependências. */
+  diasDaSequencia: number; temDependencias: boolean; conflitos: number;
+  orcamento: { rotulo: string; nome: string; obraNome: string; obraCodigo: string; inicio: string | null };
 }> {
   const o = await obterOrcamento(a, orcamentoId);
-  const brutas = await comContexto(ctx(a), (c) => linhasBrutas(c, orcamentoId));
-  const etapas: EtapaPrazo[] = o.etapas.map((e) => {
+  const { brutas, deps } = await comContexto(ctx(a), async (c) => ({
+    brutas: await linhasBrutas(c, orcamentoId),
+    deps: (await c.query(
+      `select d.etapa_id as "etapaId", d.predecessora_id as "predecessoraId", d.tipo, d.defasagem
+         from orcamento_etapa_dependencia d join orcamento_etapa e on e.id = d.etapa_id where e.orcamento_id = $1`, [orcamentoId])).rows as
+      { etapaId: string; predecessoraId: string; tipo: TipoDependencia; defasagem: number }[],
+  }));
+  const parciais = o.etapas.map((e) => {
     const janela = janelaDaEtapa(e.percentuais, o.periodos, o.unidadePeriodo);
     const linhas = brutas.filter((b) => b.etapaId === e.id).map((b, n) => montarLinha(b, `${e.ordem}.${n + 1}`, janela.dias));
-    return { id: e.id, ordem: e.ordem, nome: e.nome, linhas, janela, fora: linhas.filter((l) => l.cabe === false).length, semDuracao: linhas.filter((l) => l.dias == null).length };
+    return {
+      id: e.id, ordem: e.ordem, nome: e.nome, linhas, janela, fora: linhas.filter((l) => l.cabe === false).length, semDuracao: linhas.filter((l) => l.dias == null).length,
+      duracao: Math.max(0, ...linhas.map((l) => l.dias ?? 0)),
+    };
+  });
+  const porId = new Map(parciais.map((e) => [e.id, e]));
+  const cpm = calcularCpm(parciais.map((e) => ({ id: e.id, duracao: e.duracao })), deps.map((d) => ({ atividadeId: d.etapaId, predecessoraId: d.predecessoraId, tipo: d.tipo, defasagem: d.defasagem })));
+  const etapas: EtapaPrazo[] = parciais.map((e) => {
+    const minhas = deps.filter((d) => d.etapaId === e.id && porId.has(d.predecessoraId))
+      .map((d) => ({ ...d, pred: porId.get(d.predecessoraId)! })).sort((x, y) => x.pred.ordem - y.pred.ordem);
+    const r = cpm.atividades.get(e.id)!;
+    return {
+      ...e,
+      dependencias: minhas.map((d) => ({ ordem: d.pred.ordem, nome: d.pred.nome, tipo: d.tipo, defasagem: d.defasagem })),
+      dependeDe: escreverDependencias(minhas.map((d) => ({ ordem: d.pred.ordem, tipo: d.tipo, defasagem: d.defasagem }))),
+      inicioDia: r.es + 1, terminoDia: Math.max(r.es + 1, r.ef), folga: r.folga, critica: deps.length > 0 && r.critica && e.duracao > 0,
+      conflitos: minhas.map((d) => conflitoNoCronograma(e, d.pred, d.tipo, o.unidadePeriodo)).filter((x): x is string => !!x),
+    };
   });
   return {
+    diasDaSequencia: cpm.prazo, temDependencias: deps.length > 0, conflitos: etapas.reduce((s, e) => s + e.conflitos.length, 0),
+    orcamento: { rotulo: rotuloOrcamento(o), nome: o.nome, obraNome: o.obraNome, obraCodigo: o.obraCodigo, inicio: o.inicio ?? null },
     etapas, periodos: o.periodos, unidade: o.unidadePeriodo, diasDoPrazo: o.periodos * DIAS_POR_PERIODO[o.unidadePeriodo],
     horas: Math.round(etapas.reduce((s, e) => s + e.linhas.reduce((t, l) => t + l.horasTodas, 0), 0)),
     fora: etapas.reduce((s, e) => s + e.fora, 0), semDuracao: etapas.reduce((s, e) => s + e.semDuracao, 0),
@@ -144,6 +220,46 @@ export async function salvarPremissasDePrazo(a: Ator, orcamentoId: string, premi
          on conflict (item_id) do update set equipe = excluded.equipe, espera_dias = excluded.espera_dias, duracao_informada = excluded.duracao_informada,
                                              alterado_por = excluded.alterado_por, alterado_em = now()`,
         [p.itemId, a.orgaoId, equipe, espera, informada, a.id]);
+    }
+  });
+}
+
+/**
+ * Grava de quais etapas cada etapa depende. O texto de cada etapa segue o que lerDependencias aceita;
+ * vazio remove as dependências da etapa. Ciclo entre etapas não é aceito.
+ */
+export async function salvarDependenciasDasEtapas(a: Ator, orcamentoId: string, porEtapa: Record<string, string>): Promise<void> {
+  exigir(a, "orcamento.editar");
+  const o = await obterOrcamento(a, orcamentoId);
+  const porOrdem = new Map(o.etapas.map((e) => [e.ordem, e]));
+  const novas: { etapaId: string; predecessoraId: string; tipo: TipoDependencia; defasagem: number }[] = [];
+  for (const e of o.etapas) {
+    if (!(e.id in porEtapa)) continue;
+    for (const d of lerDependencias(porEtapa[e.id])) {
+      const pred = porOrdem.get(d.ordem);
+      if (!pred) throw new ErroDeRegra(`Etapa ${e.ordem}: não existe a etapa ${d.ordem}.`);
+      if (pred.id === e.id) throw new ErroDeRegra(`Etapa ${e.ordem}: a etapa não pode depender dela mesma.`);
+      novas.push({ etapaId: e.id, predecessoraId: pred.id, tipo: d.tipo, defasagem: d.defasagem });
+    }
+  }
+  await comContexto(ctx(a), async (c) => {
+    const mantidas = (await c.query(
+      `select d.etapa_id as "etapaId", d.predecessora_id as "predecessoraId", d.tipo, d.defasagem
+         from orcamento_etapa_dependencia d join orcamento_etapa e on e.id = d.etapa_id where e.orcamento_id = $1 and not (d.etapa_id = any($2::uuid[]))`,
+      [orcamentoId, Object.keys(porEtapa)])).rows as typeof novas;
+    try {
+      calcularCpm(o.etapas.map((e) => ({ id: e.id, duracao: 1 })), [...mantidas, ...novas].map((d) => ({ atividadeId: d.etapaId, predecessoraId: d.predecessoraId, tipo: d.tipo, defasagem: d.defasagem })));
+    } catch (e) {
+      if (e instanceof CicloNoCronograma) {
+        const nomes = e.ids.map((id) => o.etapas.find((x) => x.id === id)?.ordem).filter(Boolean).join(", ");
+        throw new ErroDeRegra(`As dependências formam um ciclo entre as etapas ${nomes}. Revise a sequência.`);
+      }
+      throw e;
+    }
+    await c.query("delete from orcamento_etapa_dependencia where etapa_id = any($1::uuid[])", [o.etapas.filter((e) => e.id in porEtapa).map((e) => e.id)]);
+    for (const d of novas) {
+      await c.query("insert into orcamento_etapa_dependencia (etapa_id, predecessora_id, orgao_id, tipo, defasagem) values ($1,$2,$3,$4,$5)",
+        [d.etapaId, d.predecessoraId, a.orgaoId, d.tipo, d.defasagem]);
     }
   });
 }

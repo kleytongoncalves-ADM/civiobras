@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { fecharPool } from "../src/lib/db";
 import { criarObra, vincular, type Ator } from "../src/servicos/obras";
-import { equipeSugerida, estimarDias, janelaDaEtapa, prazoEstimado, salvarPremissasDePrazo } from "../src/servicos/prazo-estimado";
+import { conflitoNoCronograma, equipeSugerida, escreverDependencias, estimarDias, janelaDaEtapa, lerDependencias, prazoEstimado, salvarDependenciasDasEtapas, salvarPremissasDePrazo } from "../src/servicos/prazo-estimado";
 import { SemPermissao } from "../src/servicos/permissoes";
 import { dadosObra, novoOrgao, novoUsuario, prepararExecucao } from "./apoio";
 
@@ -23,6 +23,26 @@ describe("conta do prazo", () => {
     expect(estimarDias({ horas: 0, equipe: 3 })).toBeNull();
     expect(estimarDias({ horas: 16, equipe: 2 })).toBe(1);
     expect(equipeSugerida(5000)).toBe(8);
+  });
+});
+
+describe("dependências entre etapas", () => {
+  it("lê o que o engenheiro digita e escreve de volta do mesmo jeito", () => {
+    expect(lerDependencias("2; 3II+5, 1tt-2")).toEqual([
+      { ordem: 1, tipo: "TT", defasagem: -2 }, { ordem: 2, tipo: "TI", defasagem: 0 }, { ordem: 3, tipo: "II", defasagem: 5 },
+    ]);
+    expect(escreverDependencias(lerDependencias("2; 3II+5, 1tt-2"))).toBe("1TT-2; 2; 3II+5");
+    expect(lerDependencias("  ")).toEqual([]);
+    expect(() => lerDependencias("depois da 2")).toThrow(/não entendida/);
+  });
+  it("avisa quando o cronograma não respeita a dependência", () => {
+    const j = (de: number, ate: number) => ({ de, ate, dias: (ate - de + 1) * 22, definida: true });
+    const fundacao = { ordem: 2, nome: "Fundação", janela: j(2, 4) };
+    expect(conflitoNoCronograma({ ordem: 3, janela: j(3, 6) }, fundacao, "TI", "mes")).toMatch(/Começa no mês 3, antes do término de 2\. Fundação \(mês 4\)/);
+    expect(conflitoNoCronograma({ ordem: 3, janela: j(4, 6) }, fundacao, "TI", "mes")).toBeNull();
+    expect(conflitoNoCronograma({ ordem: 3, janela: j(3, 6) }, fundacao, "II", "mes")).toBeNull();
+    expect(conflitoNoCronograma({ ordem: 3, janela: j(1, 6) }, fundacao, "II", "semana")).toMatch(/antes do início/);
+    expect(conflitoNoCronograma({ ordem: 3, janela: j(1, 3) }, fundacao, "TT", "mes")).toMatch(/Termina no mês 3/);
   });
 });
 
@@ -61,5 +81,17 @@ describe("prazo estimado do orçamento", () => {
     expect(fora.fora).toBeGreaterThanOrEqual(1);
     await expect(salvarPremissasDePrazo(direcao, orcamentoId, [{ itemId: l.itemId, equipe: "0", esperaDias: "", duracaoInformada: "" }])).rejects.toThrow(/Pessoas/);
     await expect(salvarPremissasDePrazo(fiscal, orcamentoId, [])).rejects.toThrow(SemPermissao);
+  });
+
+  it("guarda a sequência das etapas e recusa etapa inexistente ou a própria etapa", async () => {
+    const p = await prazoEstimado(direcao, orcamentoId);
+    const e = p.etapas[0];
+    expect([p.temDependencias, e.dependeDe, e.inicioDia]).toEqual([false, "", 1]);
+    expect(e.terminoDia).toBe(e.duracao);
+    expect(p.diasDaSequencia).toBe(e.duracao);
+    await expect(salvarDependenciasDasEtapas(direcao, orcamentoId, { [e.id]: "9" })).rejects.toThrow(/não existe a etapa 9/);
+    await expect(salvarDependenciasDasEtapas(direcao, orcamentoId, { [e.id]: String(e.ordem) })).rejects.toThrow(/dela mesma/);
+    await expect(salvarDependenciasDasEtapas(fiscal, orcamentoId, {})).rejects.toThrow(SemPermissao);
+    await salvarDependenciasDasEtapas(direcao, orcamentoId, { [e.id]: "" });
   });
 });
