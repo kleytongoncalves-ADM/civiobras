@@ -8,9 +8,9 @@ export type ResultadoEmail = { situacao: "enviado"; id: string | null } | { situ
 
 export const emailConfigurado = () => !!process.env.RESEND_API_KEY && !!process.env.EMAIL_REMETENTE;
 
-/** Endereço público do sistema, para os links dos e-mails. No Netlify, URL vem pronta. */
+/** Endereço público do sistema, para os links dos e-mails. No Netlify, URL vem pronta; na Vercel, o domínio de produção. */
 export function enderecoDoSistema() {
-  return (process.env.SITE_URL || process.env.URL || "http://localhost:3000").replace(/\/+$/, "");
+  return (process.env.SITE_URL || process.env.URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "http://localhost:3000")).replace(/\/+$/, "");
 }
 
 /** Quem envia: o órgão aparece no nome do remetente, e a resposta vai para o e-mail corporativo dele. */

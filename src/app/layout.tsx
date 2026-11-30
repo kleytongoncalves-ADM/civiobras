@@ -4,8 +4,8 @@ import "./globals.css";
 import "./revisao-visual.css";
 
 export const metadata: Metadata = {
-  // No Netlify, URL é o endereço público do site. Serve para a imagem de compartilhamento de link.
-  metadataBase: new URL(process.env.URL ?? "http://localhost:3000"),
+  // Endereço público do site (SITE_URL, URL no Netlify ou o domínio de produção na Vercel). Serve para a imagem de compartilhamento de link.
+  metadataBase: new URL(process.env.SITE_URL || process.env.URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "http://localhost:3000")),
   title: { default: "CiviObras", template: "%s · CiviObras" },
   description: "Sistema de gestão de obras civis para o setor público.",
   applicationName: "CiviObras",
