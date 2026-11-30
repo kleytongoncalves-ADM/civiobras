@@ -1,0 +1,54 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { fecharPool } from "../src/lib/db";
+import { criarObra, vincular, type Ator } from "../src/servicos/obras";
+import { equipeSugerida, estimarDias, prazoEstimado, salvarPremissasDePrazo } from "../src/servicos/prazo-estimado";
+import { SemPermissao } from "../src/servicos/permissoes";
+import { dadosObra, novoOrgao, novoUsuario, prepararExecucao } from "./apoio";
+
+describe("conta do prazo", () => {
+  it("pintura do CREA: 562,82 m² a 0,1631 h/m² com 2 pintores dá 6 dias", () => {
+    const horas = 562.82 * 0.1631;
+    expect(equipeSugerida(horas)).toBe(2);
+    expect(estimarDias({ horas, equipe: 2 })).toBe(6);
+    expect(estimarDias({ horas, equipe: 1 })).toBe(12);
+    expect(estimarDias({ horas, equipe: 2, esperaDias: 3 })).toBe(9);
+  });
+  it("duração informada vale no lugar da conta; sem horas não há duração", () => {
+    expect(estimarDias({ horas: 500, equipe: 1, informada: 4 })).toBe(4);
+    expect(estimarDias({ horas: 0, equipe: 3 })).toBeNull();
+    expect(estimarDias({ horas: 16, equipe: 2 })).toBe(1);
+    expect(equipeSugerida(5000)).toBe(8);
+  });
+});
+
+describe("prazo estimado do orçamento", () => {
+  let direcao: Ator, fiscal: Ator, orcamentoId: string;
+  beforeAll(async () => {
+    const orgao = await novoOrgao();
+    direcao = await novoUsuario(orgao, "direcao");
+    fiscal = await novoUsuario(orgao, "fiscal");
+    const obraId = await criarObra(direcao, dadosObra());
+    await vincular(direcao, obraId, fiscal.id, "fiscal");
+    orcamentoId = (await prepararExecucao(direcao, obraId, { fiscalId: fiscal.id, ate: "orcamento" })).orcamentoId;
+  });
+  afterAll(fecharPool);
+
+  it("calcula pelas horas do ofício principal e guarda as premissas", async () => {
+    let p = await prazoEstimado(direcao, orcamentoId);
+    const l = p.etapas[0].linhas[0];
+    expect(l.origem).toBe("calculada");
+    expect(l.horas).toBeGreaterThan(0);
+    expect(l.dias).toBe(estimarDias({ horas: l.coeficiente! * Number(l.quantidade), equipe: l.equipe }));
+
+    await salvarPremissasDePrazo(direcao, orcamentoId, [{ itemId: l.itemId, equipe: "1", esperaDias: "2", duracaoInformada: "" }]);
+    p = await prazoEstimado(direcao, orcamentoId);
+    const com = p.etapas[0].linhas[0];
+    expect([com.equipe, com.equipeSalva, com.esperaDias]).toEqual([1, true, 2]);
+    expect(com.dias).toBe(estimarDias({ horas: l.coeficiente! * Number(l.quantidade), equipe: 1, esperaDias: 2 }));
+
+    await salvarPremissasDePrazo(direcao, orcamentoId, [{ itemId: l.itemId, equipe: "", esperaDias: "", duracaoInformada: "15" }]);
+    expect((await prazoEstimado(direcao, orcamentoId)).etapas[0].linhas[0]).toMatchObject({ dias: 15, origem: "informada" });
+    await expect(salvarPremissasDePrazo(direcao, orcamentoId, [{ itemId: l.itemId, equipe: "0", esperaDias: "", duracaoInformada: "" }])).rejects.toThrow(/Pessoas/);
+    await expect(salvarPremissasDePrazo(fiscal, orcamentoId, [])).rejects.toThrow(SemPermissao);
+  });
+});

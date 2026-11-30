@@ -6,7 +6,7 @@ import { ErroDeRegra } from "@/lib/db";
 import { lerNumeroBr, paraNumero } from "@/lib/decimal";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
 import {
-  criarObra, DadosInvalidos, editarObra, encerrarVinculo, mudarSituacao, vincular, type DadosObra,
+  arquivarObra, criarObra, DadosInvalidos, editarObra, encerrarVinculo, mudarSituacao, restaurarObra, vincular, type DadosObra,
 } from "@/servicos/obras";
 import { SemPermissao } from "@/servicos/permissoes";
 import type { FormaExecucao, Papel, Situacao, TipoObra } from "@/servicos/rotulos";
@@ -89,4 +89,26 @@ export async function acaoEncerrarVinculo(obraId: string, vinculoId: string): Pr
   }
   revalidatePath(`/obras/${obraId}`);
   return { ok: "Vínculo encerrado." };
+}
+
+export async function acaoArquivarObra(obraId: string): Promise<Estado> {
+  const ator = comoAtor(await exigirUsuario());
+  try {
+    await arquivarObra(ator, obraId);
+  } catch (e) {
+    return falha(e);
+  }
+  revalidatePath("/", "layout");
+  redirect("/obras/arquivo");
+}
+
+export async function acaoRestaurarObra(obraId: string): Promise<Estado> {
+  const ator = comoAtor(await exigirUsuario());
+  try {
+    await restaurarObra(ator, obraId);
+  } catch (e) {
+    return falha(e);
+  }
+  revalidatePath("/", "layout");
+  return { ok: "Obra restaurada." };
 }

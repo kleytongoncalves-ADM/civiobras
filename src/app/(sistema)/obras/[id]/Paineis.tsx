@@ -4,7 +4,7 @@ import { useActionState, useState } from "react";
 import { ArrowRightLeft, UserMinus, UserPlus } from "lucide-react";
 import { Avisos } from "@/componentes/Avisos";
 import { PAPEIS, ROTULO_PAPEL, ROTULO_SITUACAO, type Papel, type Situacao } from "@/servicos/rotulos";
-import { acaoEncerrarVinculo, acaoMudarSituacao, acaoVincular, type Estado } from "../acoes";
+import { acaoArquivarObra, acaoEncerrarVinculo, acaoRestaurarObra, acaoMudarSituacao, acaoVincular, type Estado } from "../acoes";
 
 const DOCUMENTO: Partial<Record<Situacao, string>> = {
   orcada: "Orçamento aprovado (número e data)",
@@ -81,6 +81,26 @@ export function BotaoEncerrarVinculo({ obraId, vinculoId, nome }: { obraId: stri
         <UserMinus />
       </button>
       {estado.erro && <span className="erro" role="alert" style={{ gridColumn: "1 / -1", fontSize: 12, fontWeight: 600, color: "#c23a3a" }}>{estado.erro}</span>}
+    </form>
+  );
+}
+
+export function BotaoArquivarObra({ obraId }: { obraId: string }) {
+  const [estado, acao, enviando] = useActionState<Estado, FormData>(acaoArquivarObra.bind(null, obraId), {});
+  return (
+    <form action={acao} onSubmit={(e) => { if (!window.confirm("Arquivar esta obra? Ela sai das listas e dos painéis, com todos os registros guardados. A direção pode restaurar depois.")) e.preventDefault(); }}>
+      <button className="botao botao-texto botao-pequeno" disabled={enviando}>{enviando ? "Arquivando…" : "Arquivar obra"}</button>
+      {estado.erro && <span className="erro" role="alert" style={{ display: "block", fontSize: 12, fontWeight: 600, color: "#c23a3a" }}>{estado.erro}</span>}
+    </form>
+  );
+}
+
+export function BotaoRestaurarObra({ obraId }: { obraId: string }) {
+  const [estado, acao, enviando] = useActionState<Estado, FormData>(acaoRestaurarObra.bind(null, obraId), {});
+  return (
+    <form action={acao}>
+      <button className="botao botao-neutro botao-pequeno" disabled={enviando}>{enviando ? "Restaurando…" : "Restaurar"}</button>
+      {estado.erro && <span className="erro" role="alert" style={{ display: "block", fontSize: 12, fontWeight: 600, color: "#c23a3a" }}>{estado.erro}</span>}
     </form>
   );
 }

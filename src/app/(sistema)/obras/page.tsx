@@ -6,6 +6,7 @@ import { comoAtor, exigirUsuario } from "@/lib/sessao";
 import {
   FASES, MARCOS, ORDENS, ROTULO_FASE, ROTULO_FASE_CURTO, ROTULO_ORDEM, panoramaDasObras, type Fase, type ObraNoPanorama,
 } from "@/servicos/panorama-obras";
+import { obrasArquivadas } from "@/servicos/obras";
 import { pode } from "@/servicos/permissoes";
 import { FORMAS_EXECUCAO, ROTULO_FORMA, ROTULO_SITUACAO, ROTULO_TIPO, SITUACOES, TIPOS_OBRA } from "@/servicos/rotulos";
 import Form from "next/form";
@@ -27,6 +28,7 @@ export default async function Obras({ searchParams }: { searchParams: Promise<Bu
   const q = await searchParams;
   const ator = comoAtor(await exigirUsuario());
   const p = await panoramaDasObras(ator, { ...q, atrasadas: q.atrasadas === "1" });
+  const arquivadas = (await obrasArquivadas(ator)).length;
   const quadro = q.ver === "quadro";
   const link = (muda: Partial<Busca>) => {
     const u = new URLSearchParams();
@@ -150,6 +152,11 @@ export default async function Obras({ searchParams }: { searchParams: Promise<Bu
         <div className="obras-lista">
           {p.obras.map((o) => <CartaoObra key={o.id} o={o} verOrc={p.verOrcamento} />)}
         </div>
+      )}
+      {arquivadas > 0 && (
+        <p className="fraco" style={{ marginTop: 16 }}>
+          <Link href="/obras/arquivo">{arquivadas === 1 ? "1 obra arquivada" : `${arquivadas} obras arquivadas`}</Link>
+        </p>
       )}
     </>
   );

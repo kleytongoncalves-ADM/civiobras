@@ -279,6 +279,41 @@ export async function eventosRecentes(a: Ator, limite = 8): Promise<(Evento & { 
   });
 }
 
+// ---------------------------------------------------------------------------
+// Arquivo: a obra arquivada some das listas e dos painéis, com todos os registros guardados.
+// ---------------------------------------------------------------------------
+export type ObraArquivada = { id: string; codigo: string; nome: string; arquivadaEm: Date; arquivadaPor: string | null };
+
+async function comArquivadas<T>(a: Ator, fn: (c: Parameters<Parameters<typeof comContexto>[1]>[0]) => Promise<T>): Promise<T> {
+  return comContexto(ctx(a), async (c) => {
+    await c.query("select set_config('app.ver_arquivadas', 'sim', true)");
+    return fn(c);
+  });
+}
+
+export async function arquivarObra(a: Ator, obraId: string): Promise<void> {
+  exigir(a, "obra.ver_todas");
+  await comArquivadas(a, async (c) => {
+    const r = await c.query("update obra set arquivada_em = now(), arquivada_por = $2 where id = $1 and arquivada_em is null", [obraId, a.id]);
+    if (!r.rowCount) throw new ErroDeRegra("Obra não encontrada ou já arquivada.");
+  });
+}
+
+export async function restaurarObra(a: Ator, obraId: string): Promise<void> {
+  exigir(a, "obra.ver_todas");
+  await comArquivadas(a, async (c) => {
+    const r = await c.query("update obra set arquivada_em = null, arquivada_por = null where id = $1 and arquivada_em is not null", [obraId]);
+    if (!r.rowCount) throw new ErroDeRegra("Obra não encontrada no arquivo.");
+  });
+}
+
+export async function obrasArquivadas(a: Ator): Promise<ObraArquivada[]> {
+  if (!pode(a, "obra.ver_todas")) return [];
+  return comArquivadas(a, async (c) => (await c.query(
+    `select o.id, o.codigo, o.nome, o.arquivada_em as "arquivadaEm", u.nome as "arquivadaPor"
+       from obra o left join usuario u on u.id = o.arquivada_por where o.arquivada_em is not null order by o.codigo`)).rows);
+}
+
 export { SemPermissao };
 
 /** Situação de cada parte do ciclo da obra, com o número de onde veio, para a ficha da obra. */

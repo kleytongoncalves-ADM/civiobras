@@ -7,6 +7,7 @@ import {
 } from "./cpm";
 import { rotuloContrato, type Regime } from "./contratos";
 import type { Ator } from "./obras";
+import { diasPorItemDoOrcamento } from "./prazo-estimado";
 import { exigir, pode, SemPermissao } from "./permissoes";
 
 const ctx = (a: Ator): Contexto => ({ usuarioId: a.id, orgaoId: a.orgaoId });
@@ -132,9 +133,15 @@ export async function criarCronograma(a: Ator, contratoId: string, d: { inicio?:
     // janela dos períodos em que tem percentual, ajustada ao prazo do contrato; dentro da janela, os itens seguem em
     // sequência, com duração proporcional ao valor. Sem esse cronograma, todos os itens seguem em sequência no prazo.
     const itens = (await c.query(
-      `select i.id, i.numero, i.descricao, total_vigente(i.id)::text as total, oi.etapa_id as "etapaId"
+      `select i.id, i.numero, i.descricao, total_vigente(i.id)::text as total, oi.etapa_id as "etapaId", oi.id as "orcItemId", oi.orcamento_id as "orcamentoId"
          from item_servico i left join orcamento_item oi on oi.id = i.orcamento_item_id
-        where i.contrato_id = $1 and item_vigente(i.id) order by i.ordem`, [contratoId])).rows as { id: string; numero: string; descricao: string; total: string; etapaId: string | null }[];
+        where i.contrato_id = $1 and item_vigente(i.id) order by i.ordem`, [contratoId])).rows as { id: string; numero: string; descricao: string; total: string; etapaId: string | null; orcItemId: string | null; orcamentoId: string | null }[];
+    // Peso de cada item na divisão dos dias: o prazo estimado pelas horas de mão de obra do orçamento;
+    // sem estimativa para o grupo inteiro, o valor do item.
+    const orcId = itens.find((i) => i.orcamentoId)?.orcamentoId;
+    const estimado = orcId ? await diasPorItemDoOrcamento(c, orcId) : new Map<string, number>();
+    const pesos = (grupo: typeof itens) => grupo.every((i) => i.orcItemId && estimado.has(i.orcItemId))
+      ? grupo.map((i) => estimado.get(i.orcItemId!)!) : grupo.map((i) => Number(i.total));
     const prazoCorrido = k.prazo_execucao_dias ?? 30;
     const prazo = Math.max(1, cal === "uteis" ? Math.round((prazoCorrido * 5) / 7) : prazoCorrido);
     const fisico = (await c.query(
@@ -165,7 +172,7 @@ export async function criarCronograma(a: Ator, contratoId: string, d: { inicio?:
       for (const [etapaId, grupo] of grupos) {
         const j = janela.get(etapaId)!;
         const emSequencia = j.dias >= grupo.length;
-        const duracoes = emSequencia ? repartirDias(j.dias, grupo.map((i) => Number(i.total))) : grupo.map(() => j.dias);
+        const duracoes = emSequencia ? repartirDias(j.dias, pesos(grupo)) : grupo.map(() => j.dias);
         let anterior: string | null = null;
         for (const [n, i] of grupo.entries()) {
           const novo = await inserir(i.numero, i.descricao, duracoes[n], i.id);
@@ -176,7 +183,7 @@ export async function criarCronograma(a: Ator, contratoId: string, d: { inicio?:
         if (anterior) ultimas.push(anterior);
       }
     } else {
-      const duracoes = repartirDias(prazo, itens.map((i) => Number(i.total)));
+      const duracoes = repartirDias(prazo, pesos(itens));
       let anterior = inicioId;
       for (const [n, i] of itens.entries()) {
         const novo = await inserir(i.numero, i.descricao, duracoes[n], i.id);
@@ -532,7 +539,7 @@ export async function panoramaCronogramas(a: Ator) {
   const ids = await comContexto(ctx(a), async (c) => {
     const v = visivel(a, 1);
     return (await c.query(
-      `select distinct on (c.contrato_id) c.id from cronograma c where ${v.sql}
+      `select distinct on (c.contrato_id) c.id from cronograma c where ${v.sql} and exists (select 1 from obra o where o.id = c.obra_id)
         order by c.contrato_id, (c.situacao = 'linha_base') desc, (c.situacao = 'rascunho') desc, c.versao desc`, v.params)).rows.map((l) => l.id as string);
   });
   const lista: CronogramaCompleto[] = [];

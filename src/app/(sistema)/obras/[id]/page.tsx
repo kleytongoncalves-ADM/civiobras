@@ -9,7 +9,7 @@ import { listarUsuarios } from "@/servicos/usuarios";
 import { CabecalhoObra } from "./CabecalhoObra";
 import { CicloObra } from "./CicloObra";
 import { carregarObra } from "./carregar";
-import { BotaoEncerrarVinculo, FormVinculo, PainelSituacao } from "./Paineis";
+import { BotaoArquivarObra, BotaoEncerrarVinculo, FormVinculo, PainelSituacao } from "./Paineis";
 
 export const metadata: Metadata = { title: "Obra" };
 
@@ -111,6 +111,7 @@ export default async function FichaObra({ params }: { params: Promise<{ id: stri
               <span>Próximas situações possíveis: {proximas.map((s) => ROTULO_SITUACAO[s]).join(", ")}. Quem registra a mudança: direção, engenheiro responsável ou gestor de contrato.</span>
             </div>
           )}
+          {pode(ator, "obra.ver_todas") && <div style={{ marginTop: 14 }}><BotaoArquivarObra obraId={id} /></div>}
         </section>
       </div>
     </>

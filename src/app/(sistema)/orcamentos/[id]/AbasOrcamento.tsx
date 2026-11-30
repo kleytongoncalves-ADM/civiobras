@@ -12,7 +12,7 @@ type Parte = { chave: string; href: string; rotulo: string; sub: string; precisa
  * resultado, cronograma, curva ABC, cotações) só abre quando o orçamento já tem pelo menos um serviço.
  */
 const OUTRAS: [string, string, boolean][] = [
-  ["/cronograma", "Cronograma", true], ["/abc", "Curva ABC", true], ["/cotacoes", "Cotações", true],
+  ["/cronograma", "Cronograma", true], ["/prazo", "Prazo estimado", true], ["/abc", "Curva ABC", true], ["/cotacoes", "Cotações", true],
   ["/ifc", "Projeto IFC", false], ["/nota", "Nota", false], ["/versoes", "Versões", false],
 ];
 const AVISO_BLOQUEIO = "Inclua pelo menos um serviço para liberar";

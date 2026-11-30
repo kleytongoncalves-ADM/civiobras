@@ -13,12 +13,14 @@ import { criarCronograma, gravarLinhaBase, obterCronograma, registrarAvanco } fr
 import {
   adicionarRetencao, aprovarMedicao, atestarMedicao, criarMedicao, hoje, listarMedicoes, obterMedicao, registrarNotaFiscal, registrarPagamento, salvarBoletim,
 } from "./medicoes";
-import { editarObra, listarVinculos, mudarSituacao, obterObra, vincular, type Ator, type DadosObra } from "./obras";
+import { arquivarObra, editarObra, listarObras, listarVinculos, mudarSituacao, obterObra, vincular, type Ator, type DadosObra } from "./obras";
 import { aprovarOrcamento, obterOrcamento, salvarCronograma, salvarDadosGerais } from "./orcamentos";
 import { emitirPosicao, listarPosicoes } from "./posicoes";
 import type { Perfil } from "./rotulos";
 
 export const CODIGO_OBRA_CREA = "OB-2026-006";
+/** Obras criadas para teste antes da demonstração do CREA; só estas são arquivadas pelo preparo. */
+const OBRAS_DE_TESTE_ANTIGAS = ["21220-560", "OB-2026-001", "OB-2026-002", "OB-2026-003", "OB-2026-004", "OB-2026-005"];
 const SIMULADO = "dado simulado para demonstração";
 const CONTRATO = "045/2026";
 const ASSINATURA = "2026-09-25";
@@ -62,6 +64,11 @@ export async function prepararDemonstracaoCrea(orgaoId: string): Promise<PassoDe
     if (!ator[p]) throw new ErroDeRegra(`Falta um usuário ativo com o perfil ${p} para preparar a demonstração.`);
   }
   const { direcao, engenheiro, gestor_contrato: gestor, fiscal, financeiro } = ator;
+
+  // 0. As obras de teste antigas saem das listas (ficam no arquivo até serem excluídas).
+  const antigas = (await listarObras(direcao)).filter((o) => OBRAS_DE_TESTE_ANTIGAS.includes(o.codigo));
+  for (const o of antigas) await arquivarObra(direcao, o.id);
+  marcar("Obras de teste antigas arquivadas", antigas.length > 0);
 
   // 1. Ficha da obra e equipe.
   const obra = await obterObra(direcao, obraId);
