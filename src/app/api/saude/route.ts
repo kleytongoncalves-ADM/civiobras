@@ -8,7 +8,12 @@ export async function GET() {
   try {
     await pool().query("select 1");
     return Response.json({ ok: true }, { headers: cabecalhos });
-  } catch {
+  } catch (e) {
+    // Registra só o tipo do erro e o servidor tentado, para diagnóstico nos logs; nunca a URL completa.
+    const err = e as { code?: string; message?: string };
+    let servidor = "";
+    try { servidor = new URL(process.env.DATABASE_URL ?? "").hostname; } catch { servidor = "URL inválida"; }
+    console.error("saude: banco indisponível", { codigo: err.code, mensagem: err.message?.slice(0, 160), servidor });
     return Response.json({ ok: false }, { status: 503, headers: cabecalhos });
   }
 }
