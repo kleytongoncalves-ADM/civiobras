@@ -1502,3 +1502,10 @@ button.dia-abrir { font: inherit; text-align: left; cursor: pointer; } button.di
   .lista-simples li { white-space: normal; overflow-wrap: anywhere; }
   .cartao > .tabela-compacta th, .cartao > .tabela-compacta td { padding-left: 8px; padding-right: 8px; overflow-wrap: anywhere; }
 }
+
+/* Resumo do orçamento preso na lateral: em tela baixa (1366 × 768) o painel rola por dentro,
+   para os últimos botões ficarem ao alcance sem sair do lugar. */
+@media (min-width: 1201px) {
+  .resumo-orc { max-height: calc(100vh - 166px); overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+  .resumo-orc-titulo { position: sticky; top: 0; z-index: 1; }
+}
