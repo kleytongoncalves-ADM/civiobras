@@ -1365,3 +1365,8 @@ label[title] { cursor: help; }
 }
 .rev-tabela th, .rev-tabela td { padding-left: 8px; padding-right: 8px; }
 @media (max-width: 1600px) { .tabela-caixa > .tabela td .sem-quebra.forte { white-space: normal; } }
+
+/* Compra a partir da cotação homologada */
+.compra-cotacao { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-end; justify-content: space-between; }
+.compra-cotacao > div { min-width: min(280px, 100%); flex: 1; }
+.compra-cotacao-form { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }

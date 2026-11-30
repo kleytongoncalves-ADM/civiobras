@@ -178,7 +178,7 @@ export const ROTULO_ORDEM: Record<Ordem, string> = {
   recentes: "Mais recentes", nome: "Nome (A a Z)", prazo: "Término mais próximo", valor: "Maior valor", fase: "Fase da obra",
 };
 
-export type FiltrosPanorama = { busca?: string; fase?: string; tipo?: string; forma?: string; municipio?: string; situacao?: string; ordem?: string; atrasadas?: boolean };
+export type FiltrosPanorama = { busca?: string; fase?: string; tipo?: string; forma?: string; municipio?: string; situacao?: string; ordem?: string; atrasadas?: boolean; obraId?: string };
 
 /**
  * Lista das obras com a fase de cada uma, os valores (orçado, contratado, medido) e o próximo passo.
@@ -195,6 +195,7 @@ export async function panoramaDasObras(a: Ator, f: FiltrosPanorama = {}) {
       params.push(a.id);
       cond.push(`exists (select 1 from vinculo_obra v where v.obra_id = o.id and v.usuario_id = $${params.length} and (v.fim is null or v.fim >= hoje_local()))`);
     }
+    if (f.obraId) { params.push(f.obraId); cond.push(`o.id = $${params.length}`); }
     const termo = f.busca?.trim();
     let encontrado = "null::text";
     if (termo) {
@@ -255,7 +256,7 @@ export async function panoramaDasObras(a: Ator, f: FiltrosPanorama = {}) {
     return { obras, itens: itens.rows, cotacoes: cotacoes.rows, contratos: contratos.rows, municipios: municipios.rows.map((r) => r.municipio as string) };
   });
 
-  const orcs = verOrc && base.obras.length ? await listarOrcamentos(a) : [];
+  const orcs = verOrc && base.obras.length ? await listarOrcamentos(a, f.obraId ? { obraId: f.obraId } : {}) : [];
   const itensPorOrc = new Map(base.itens.map((r) => [r.id as string, r.itens as number]));
   const porObra = <T extends { obraId: string }>(lista: T[]) => {
     const m = new Map<string, T[]>();
@@ -300,4 +301,10 @@ export async function panoramaDasObras(a: Ator, f: FiltrosPanorama = {}) {
   };
   lista.sort((x, y) => cmp[ordem](x, y) || x.codigo.localeCompare(y.codigo));
   return { obras: lista, contagem, atrasadas, totais, municipios: base.municipios, verOrcamento: verOrc, verCotacao: verCot };
+}
+
+/** Fase de uma obra só, para o cabeçalho da ficha. */
+export async function faseDeUmaObra(a: Ator, obraId: string) {
+  const p = await panoramaDasObras(a, { obraId });
+  return p.obras[0] ?? null;
 }

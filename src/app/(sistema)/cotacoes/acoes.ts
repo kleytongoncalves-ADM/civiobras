@@ -9,6 +9,7 @@ import {
   adicionarConvite, avaliarItem, convidarPorEmail, gerarLinkAberto, reenviarEmail, type LinhaConvite, cancelar, escolherComparadas, criarSolicitacao, encerrarAntes, enviarSolicitacao, excluirRascunho, homologar, lancarProposta, novoLink,
   prorrogar, reabrir, removerAvaliacao, removerConvite, type DadosProposta,
 } from "@/servicos/cotacoes";
+import { requisitarDaCotacao } from "@/servicos/compra-da-cotacao";
 import { SemPermissao } from "@/servicos/permissoes";
 import { abrirConversa, registrarAberturaManual } from "@/servicos/comunicacao";
 
@@ -185,4 +186,17 @@ export async function acaoConversarComConvidado(id: string, empresaId: string): 
     return falha(e);
   }
   redirect(`/comunicacoes/conversas/${conversa}`);
+}
+
+/** Leva os materiais da cotação homologada para uma requisição de compra da obra. */
+export async function acaoRequisitarDaCotacao(id: string, _: Estado, f: FormData): Promise<Estado> {
+  const a = await ator();
+  let requisicao: string;
+  try {
+    requisicao = await requisitarDaCotacao(a, id, t(f, "necessidade"));
+  } catch (e) {
+    return falha(e);
+  }
+  revalidatePath(`/cotacoes/${id}`, "layout");
+  redirect(`/requisicoes/${requisicao}`);
 }

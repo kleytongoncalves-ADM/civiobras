@@ -22,9 +22,9 @@ export default async function Medicoes({ searchParams }: { searchParams: Promise
   const ator = comoAtor(await exigirUsuario());
   if (!pode(ator, "medicao.ver")) return <div className="cartao vazio"><b>Seu perfil não acessa medições</b></div>;
   const p = await panoramaMedicoes(ator);
-  const filtro = (m: ResumoMedicao) =>
-    !situacao ? true : situacao === "a_pagar" ? m.situacaoPagamento === "a_pagar" || m.situacaoPagamento === "parcial" : m.situacao === situacao;
-  const lista = p.lista.filter(filtro);
+  const filtro = (chave: string) => (m: ResumoMedicao) =>
+    !chave ? true : chave === "a_pagar" ? m.situacaoPagamento === "a_pagar" || m.situacaoPagamento === "parcial" : m.situacao === chave;
+  const lista = p.lista.filter(filtro(situacao));
 
   return (
     <>
@@ -45,11 +45,11 @@ export default async function Medicoes({ searchParams }: { searchParams: Promise
           <small className="num">{p.aPagar} {p.aPagar === 1 ? "medição" : "medições"}</small></div>
       </div>
 
-      <nav className="abas" aria-label="Filtrar medições">
+      <div className="chips" style={{ marginBottom: 16 }} aria-label="Filtrar medições">
         {FILTROS.map((f) => (
-          <Link key={f.chave} href={f.chave ? `/medicoes?situacao=${f.chave}` : "/medicoes"} className={`aba ${situacao === f.chave ? "aba-ativa" : ""}`}>{f.rotulo}</Link>
+          <Link key={f.chave} href={f.chave ? `/medicoes?situacao=${f.chave}` : "/medicoes"} className={`chip ${situacao === f.chave ? "chip-ativo" : ""}`}>{f.rotulo} <small className="num">{p.lista.filter(filtro(f.chave)).length}</small></Link>
         ))}
-      </nav>
+      </div>
 
       {lista.length === 0 ? (
         <div className="cartao vazio"><b>Nenhuma medição</b>{p.lista.length === 0 && "A medição é aberta na obra, sobre o contrato assinado."}</div>
