@@ -16,7 +16,7 @@ export function CabecalhoObra({ obra, aba, podeEditar }: { obra: Obra & { fase?:
           </div>
           <h1 className="titulo">{obra.nome}</h1>
           <p className="subtitulo" style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center" }}>
-            {obra.fase && !["concluida", "cancelada", "paralisada"].includes(obra.fase.chave) && <span className={`fase-etiqueta fase-${obra.fase.chave}`} title="Fase da obra no caminho orçamento, cotação, contrato e execução">{ROTULO_FASE[obra.fase.chave]}</span>}
+            {obra.fase && !["execucao", "concluida", "cancelada", "paralisada"].includes(obra.fase.chave) && <span className={`fase-etiqueta fase-${obra.fase.chave}`} title="Fase da obra no caminho orçamento, cotação, contrato e execução">{ROTULO_FASE[obra.fase.chave]}</span>}
             <EtiquetaSituacao situacao={obra.situacao} />
             <span>{ROTULO_TIPO[obra.tipo]} · {ROTULO_FORMA[obra.formaExecucao]}</span>
             {(obra.municipio || obra.uf) && <span>· {[obra.municipio, obra.uf].filter(Boolean).join(" / ")}</span>}
