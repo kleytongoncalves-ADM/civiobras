@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { cargaDemonstracao } from "./dados/base-de-teste";
 import { fecharPool, pool } from "../src/lib/db";
-import { obterAditivo } from "../src/servicos/aditivos";
+import { decidirRerratificacao, obterAditivo, registrarRerratificacao, rerratificacoesDoContrato } from "../src/servicos/aditivos";
 import { assinarContrato, criarContrato, obterContrato, salvarEmpresa } from "../src/servicos/contratos";
 import type { Calendario } from "../src/servicos/cpm";
 import { criarCronograma, gravarLinhaBase } from "../src/servicos/cronogramas";
@@ -99,5 +99,25 @@ describe("prazo do contrato", () => {
     expect(depois.pedidos[0]).toMatchObject({ situacao: "deferido", diasConcedidos: 7, diasParados: 5, aditivoId });
     expect((await obterContrato(gestor, contratoId)).prazoExecucaoDias).toBe(30);
     await expect(quadroDePrazo(outro, contratoId)).rejects.toThrow();
+  });
+
+  it("rerratificação guarda o texto original, exige outra pessoa na decisão e não aprova se tocar valores", async () => {
+    const { contratoId } = await contratoComLinhaBase();
+    const antes = await obterContrato(gestor, contratoId);
+    const base = { documento: "Contrato, cláusula 1ª", textoOriginal: "CNPJ 11.444.777/0001-16", textoCorrigido: "CNPJ 11.444.777/0001-61", motivo: "Erro de digitação" };
+    await expect(registrarRerratificacao(eng, contratoId, { ...base, textoCorrigido: base.textoOriginal })).rejects.toThrow(/igual ao original/);
+    const id = await registrarRerratificacao(eng, contratoId, base);
+    await expect(decidirRerratificacao(eng, id, { aprovar: true })).rejects.toThrow();
+    await decidirRerratificacao(gestor, id, { aprovar: true });
+    await expect(decidirRerratificacao(gestor, id, { aprovar: false, parecer: "x" })).rejects.toThrow(/já foi decidida/);
+    const comValor = await registrarRerratificacao(eng, contratoId, { ...base, documento: "Cláusula 5ª", tocaValores: true });
+    await expect(decidirRerratificacao(gestor, comValor, { aprovar: true })).rejects.toThrow(/instrumento cabível/);
+    await expect(decidirRerratificacao(gestor, comValor, { aprovar: false })).rejects.toThrow(/motivo da recusa/);
+    await decidirRerratificacao(gestor, comValor, { aprovar: false, parecer: "Fazer por aditivo." });
+    const lista = await rerratificacoesDoContrato(eng, contratoId);
+    expect(lista.map((r) => [r.numero, r.situacao])).toEqual([[2, "recusada"], [1, "aprovada"]]);
+    expect(lista[1]).toMatchObject({ textoOriginal: base.textoOriginal, textoCorrigido: base.textoCorrigido });
+    const depois = await obterContrato(gestor, contratoId);
+    expect([depois.valorContratual, depois.prazoExecucaoDias]).toEqual([antes.valorContratual, antes.prazoExecucaoDias]);
   });
 });

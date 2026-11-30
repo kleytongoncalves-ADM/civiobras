@@ -1614,3 +1614,10 @@ button.dia-abrir { font: inherit; text-align: left; cursor: pointer; } button.di
 .rel-gantt-marco { position: absolute; top: 1px; width: 10px; height: 10px; margin-left: -5px; background: #0b2a33; transform: rotate(45deg); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .rel-gantt-hoje { position: absolute; top: -3px; bottom: -3px; width: 0; border-left: 1.5px dashed #c23a3a; }
 @media print { .rel-paisagem .rel-grafico svg { max-height: 82mm; } }
+
+/* ---------- Rerratificação: onde se lê / leia-se lado a lado ---------- */
+.rerrat { margin-top: 12px; padding: 12px 14px; border: 1px solid var(--linha); border-radius: 12px; display: grid; gap: 6px; }
+.rerrat-textos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 10px; }
+.rerrat-textos > div { padding: 8px 10px; border-radius: 8px; background: var(--chip, rgba(11,42,51,0.05)); }
+.rerrat-textos small { display: block; font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--texto-suave); }
+.rerrat-textos p { white-space: pre-wrap; overflow-wrap: anywhere; }

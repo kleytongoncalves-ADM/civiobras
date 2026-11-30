@@ -16,7 +16,7 @@ import { ROTULO_FONTE } from "@/servicos/precos";
 import { ROTULO_PERFIL, type Perfil } from "@/servicos/rotulos";
 import { acaoAssinar, acaoDesignar, acaoExecutor, acaoGarantia, acaoSalvarContrato } from "../acoes";
 import { CamposContrato } from "../CamposContrato";
-import { alteracoesDoContrato } from "@/servicos/aditivos";
+import { alteracoesDoContrato, rerratificacoesDoContrato } from "@/servicos/aditivos";
 import { Alteracoes } from "./Alteracoes";
 
 export const metadata: Metadata = { title: "Contrato" };
@@ -35,6 +35,7 @@ export default async function FichaContrato({ params }: { params: Promise<{ id: 
   const rascunho = k.situacao === "rascunho";
   const [empresas, pessoas] = editar ? await Promise.all([listarEmpresas(ator), pessoasDesignaveis(ator)]) : [[], []];
   const alteracoes = rascunho ? null : await alteracoesDoContrato(ator, id);
+  const rerratificacoes = rascunho ? [] : await rerratificacoesDoContrato(ator, id);
   const aditivado = Number(k.acrescimos) !== 0 || Number(k.supressoes) !== 0;
   const reajustado = Number(k.valorAtual) !== Number(k.valorContratual);
   const prazoAditivo = k.prazoInicialDias != null && k.prazoExecucaoDias != null ? k.prazoExecucaoDias - k.prazoInicialDias : 0;
@@ -180,7 +181,7 @@ export default async function FichaContrato({ params }: { params: Promise<{ id: 
           </div>
         </section>
 
-        {alteracoes && <Alteracoes d={alteracoes} />}
+        {alteracoes && <Alteracoes d={alteracoes} rerratificacoes={rerratificacoes} podeDecidir={pode(ator, "aditivo.assinar")} />}
 
         <section className="cartao surgir">
           <h2 className="cartao-titulo">Garantias</h2>

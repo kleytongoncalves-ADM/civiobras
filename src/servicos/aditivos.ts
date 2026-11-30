@@ -73,7 +73,7 @@ export type Alteracoes = {
   base: string; limiteAcrescimoPct: number; limiteAcrescimo: string; limiteSupressao: string;
   acrescimoPct: number; supressaoPct: number; saldoAcrescimo: string; saldoSupressao: string;
   proximoReajuste: string | null; fatorAtual: string; reajustePct: number;
-  podeElaborar: boolean; podeRegistrarRevisao: boolean;
+  podeElaborar: boolean; podeRegistrarRevisao: boolean; podeElaborarRerratificacao: boolean;
 };
 
 /** Base dos limites: valor inicial atualizado pelos reajustes em vigor. */
@@ -104,6 +104,7 @@ export async function alteracoesDoContrato(a: Ator, contratoId: string): Promise
       saldoAcrescimo: texto(l.limiteAcrescimo - acr), saldoSupressao: texto(l.limiteSupressao - sup),
       proximoReajuste, fatorAtual: k.fatorRevisao, reajustePct: paraNumero((dec(k.fatorRevisao) - UM) * 100n),
       podeElaborar: k.situacao === "vigente" && pode(a, "aditivo.elaborar"),
+      podeElaborarRerratificacao: pode(a, "aditivo.elaborar"),
       podeRegistrarRevisao: k.situacao === "vigente" && k.regime !== "direta" && pode(a, "revisao.registrar"),
     };
   });
@@ -432,5 +433,63 @@ export async function obterRevisao(a: Ator, id: string): Promise<RevisaoPreco & 
     const contrato = await contratoNaTransacao(c, a, r.contrato_id);
     const rev = (await lerRevisoes(c, r.contrato_id)).find((x) => x.id === id)!;
     return { ...rev, contrato };
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Rerratificação
+// ---------------------------------------------------------------------------
+export type SituacaoRerratificacao = "em_analise" | "aprovada" | "recusada";
+export const ROTULO_RERRATIFICACAO: Record<SituacaoRerratificacao, string> = { em_analise: "Em análise", aprovada: "Aprovada", recusada: "Recusada" };
+
+export type Rerratificacao = {
+  id: string; numero: number; documento: string; textoOriginal: string; textoCorrigido: string; pontosRatificados: string | null; motivo: string;
+  tocaValores: boolean; situacao: SituacaoRerratificacao; parecer: string | null; solicitante: string | null; criadoEm: Date;
+  decididoPor: string | null; decididoEm: Date | null;
+};
+
+export async function rerratificacoesDoContrato(a: Ator, contratoId: string): Promise<Rerratificacao[]> {
+  return comContexto(ctx(a), async (c) => {
+    await contratoNaTransacao(c, a, contratoId);
+    return (await c.query(
+      `select r.id, r.numero, r.documento, r.texto_original as "textoOriginal", r.texto_corrigido as "textoCorrigido", r.pontos_ratificados as "pontosRatificados",
+              r.motivo, r.toca_valores as "tocaValores", r.situacao, r.parecer, s.nome as solicitante, r.criado_em as "criadoEm", u.nome as "decididoPor", r.decidido_em as "decididoEm"
+         from rerratificacao r left join usuario s on s.id = r.criado_por left join usuario u on u.id = r.decidido_por
+        where r.contrato_id = $1 order by r.numero desc`, [contratoId])).rows;
+  });
+}
+
+export type DadosRerratificacao = { documento: string; textoOriginal: string; textoCorrigido: string; pontosRatificados?: string | null; motivo: string; tocaValores?: boolean };
+
+/** Registra a correção de erro material. Se tocar objeto, valor, prazo ou quantidade, fica marcada e não pode ser aprovada como rerratificação. */
+export async function registrarRerratificacao(a: Ator, contratoId: string, d: DadosRerratificacao): Promise<string> {
+  exigir(a, "aditivo.elaborar");
+  if (!d.documento.trim()) throw new ErroDeRegra("Informe o documento a corrigir.");
+  if (!d.textoOriginal.trim() || !d.textoCorrigido.trim()) throw new ErroDeRegra("Informe o texto original e o texto corrigido.");
+  if (d.textoOriginal.trim() === d.textoCorrigido.trim()) throw new ErroDeRegra("O texto corrigido é igual ao original.");
+  if (!d.motivo.trim()) throw new ErroDeRegra("Informe o motivo da correção.");
+  return comContexto(ctx(a), async (c) => {
+    const k = await contratoNaTransacao(c, a, contratoId, true);
+    if (k.situacao === "rascunho") throw new ErroDeRegra("Contrato em elaboração é corrigido direto na ficha.");
+    const numero = (await c.query("select coalesce(max(numero), 0) + 1 as n from rerratificacao where contrato_id = $1", [contratoId])).rows[0].n as number;
+    return (await c.query(
+      `insert into rerratificacao (orgao_id, contrato_id, numero, documento, texto_original, texto_corrigido, pontos_ratificados, motivo, toca_valores)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9) returning id`,
+      [a.orgaoId, contratoId, numero, d.documento.trim(), d.textoOriginal.trim(), d.textoCorrigido.trim(), limpo(d.pontosRatificados), d.motivo.trim(), !!d.tocaValores])).rows[0].id as string;
+  });
+}
+
+export async function decidirRerratificacao(a: Ator, id: string, d: { aprovar: boolean; parecer?: string | null }) {
+  exigir(a, "aditivo.assinar");
+  await comContexto(ctx(a), async (c) => {
+    const r = (await c.query("select contrato_id, situacao, toca_valores, criado_por from rerratificacao where id = $1 for update", [uuid(id) ? id : null])).rows[0];
+    if (!r) throw new ErroDeRegra("Rerratificação não encontrada.");
+    await contratoNaTransacao(c, a, r.contrato_id);
+    if (r.situacao !== "em_analise") throw new ErroDeRegra("Esta rerratificação já foi decidida.");
+    if (r.criado_por === a.id) throw new ErroDeRegra("Quem registrou a correção não decide sobre ela.");
+    if (d.aprovar && r.toca_valores) throw new ErroDeRegra("A correção altera objeto, valor, prazo ou quantidade. Avalie o instrumento cabível: aditivo ou apostilamento.");
+    if (!d.aprovar && !limpo(d.parecer)) throw new ErroDeRegra("Informe o motivo da recusa.");
+    await c.query("update rerratificacao set situacao = $2, parecer = $3, decidido_por = $4, decidido_em = now() where id = $1",
+      [id, d.aprovar ? "aprovada" : "recusada", limpo(d.parecer), a.id]);
   });
 }

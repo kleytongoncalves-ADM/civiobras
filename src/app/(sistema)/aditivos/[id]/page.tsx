@@ -71,6 +71,25 @@ export default async function FichaAditivo({ params }: { params: Promise<{ id: s
           <small className="num">Antes {moeda(d.valorAnterior)} · {Number(d.liquido) >= 0 ? "+" : "−"}{moeda(Math.abs(Number(d.liquido)))}</small></div>
       </div>
 
+      <section className="cartao surgir" style={{ marginBottom: 18 }}>
+        <h2 className="cartao-titulo">Efeitos deste termo</h2>
+        <div className="rolagem-x" tabIndex={0}><table className="tabela tabela-compacta tabela-cabe" style={{ marginTop: 10 }}>
+          <thead><tr><th>Efeito</th><th className="dir">Antes</th><th className="dir">Depois</th><th className="dir">Diferença</th></tr></thead>
+          <tbody>
+            <tr><td>Valor do contrato</td><td className="dir num">{moeda(d.valorAnterior)}</td><td className="dir num forte">{moeda(d.valorNovo)}</td>
+              <td className="dir num">{Number(d.liquido) === 0 ? "Sem alteração" : `${Number(d.liquido) > 0 ? "+" : "−"}${moeda(Math.abs(Number(d.liquido)))}`}</td></tr>
+            <tr><td>Itens com quantidade alterada</td><td className="dir num">—</td><td className="dir num forte">{d.linhas.filter((l) => Number(l.variacao) !== 0 || l.novo).length}</td>
+              <td className="dir num">{Number(d.acrescimo) || Number(d.supressao) ? `+${moeda(d.acrescimo)} · −${moeda(d.supressao)}` : "Sem alteração"}</td></tr>
+            <tr><td>Prazo de execução</td><td className="dir num">{d.prazoAnterior != null ? `${d.prazoAnterior} dias` : "—"}</td><td className="dir num forte">{d.prazoNovo != null ? `${d.prazoNovo} dias` : "—"}</td>
+              <td className="dir num">{d.prazoDias > 0 ? `+${d.prazoDias} dias` : "Sem alteração"}</td></tr>
+            <tr><td>Fim da execução</td><td className="dir num">{dataCurta(d.fimExecucaoAnterior)}</td><td className="dir num forte">{dataCurta(d.fimExecucaoNovo)}</td>
+              <td className="dir num">{d.prazoDias > 0 ? `+${d.prazoDias} dias` : "Sem alteração"}</td></tr>
+            <tr><td>Vigência</td><td className="dir num">{dataCurta(d.vigenciaAnterior)}</td><td className="dir num forte">{dataCurta(d.vigenciaNova ?? d.vigenciaAnterior)}</td>
+              <td className="dir num">{d.novaVigencia && d.novaVigencia !== d.vigenciaAnterior ? "Prorrogada" : "Sem alteração"}</td></tr>
+          </tbody>
+        </table></div>
+      </section>
+
       <div className="grade">
         {d.pendencias.length > 0 && <div className="aviso aviso-info surgir"><CircleAlert /><span>Para assinar: {d.pendencias.join(" ")}</span></div>}
         {d.situacao === "cancelado" && <div className="aviso aviso-info surgir"><Ban /><span>Cancelado: {d.canceladoMotivo}</span></div>}
