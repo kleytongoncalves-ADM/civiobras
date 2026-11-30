@@ -92,8 +92,41 @@ export default async function Planilhas({ params, searchParams }: { params: Prom
   );
 }
 
+/** Larguras das colunas da planilha sintética (A4 retrato). */
+function Colunas() {
+  return (
+    <colgroup>
+      <col style={{ width: "4.5%" }} /><col style={{ width: "12%" }} /><col /><col style={{ width: "4.5%" }} />
+      <col style={{ width: "8%" }} /><col style={{ width: "9%" }} /><col style={{ width: "9%" }} /><col style={{ width: "11%" }} /><col style={{ width: "6%" }} />
+    </colgroup>
+  );
+}
+
 function Sintetica({ o, numero }: { o: OrcamentoCompleto; numero: number }) {
   const multiBase = o.bases.length > 1;
+  const corpo = o.etapas.flatMap((e) => [
+    <tr key={e.id} className="rel-linha-etapa">
+      <td className="num">{e.ordem}</td><td colSpan={6}>{e.nome}</td>
+      <td className="dir num">{valor(e.totais.total)}</td><td className="dir num">{percentual(peso(o, e.totais.total), 1)}</td>
+    </tr>,
+    ...e.itens.map((i) => (
+      <tr key={i.id}>
+        <td className="num">{i.numero}</td>
+        <td className="rel-cod">
+          {i.fonte !== "cotacao" && i.codigo && <b>{i.codigo}</b>}
+          <small>{ROTULO_FONTE[i.fonte]}{(multiBase || (i.baseMes && i.baseMes !== o.mes)) && i.baseMes ? ` · ${mesAno(i.baseMes)}` : ""}</small>
+        </td>
+        <td>{i.descricao}{i.memoria && <div className="rel-memoria">{i.memoria}</div>}</td>
+        <td>{unidadeMedida(i.unidade)}</td>
+        <td className="dir num">{quantidade(i.quantidade)}</td>
+        <td className="dir num">{i.semPreco ? "—" : valor(i.custoUnitario)}</td>
+        <td className="dir num">{i.semPreco ? "—" : valor(i.precoUnitario)}</td>
+        <td className="dir num forte">{i.semPreco ? "—" : valor(i.total)}</td>
+        <td className="dir num">{i.semPreco ? "—" : percentual(peso(o, i.total), 2)}</td>
+      </tr>
+    )),
+  ]);
+  const ultima = corpo.pop();
   return (
     <Secao numero={numero} titulo="Planilha orçamentária sintética" descricao="Preço unitário com BDI = custo unitário × (1 + BDI). Peso = participação do item no valor global. Valores em reais.">
       <Indicadores itens={[
@@ -102,40 +135,27 @@ function Sintetica({ o, numero }: { o: OrcamentoCompleto; numero: number }) {
         { rotulo: "Valor global com BDI", valor: moeda(o.totais.total), destaque: true },
       ]} />
       <table className="rel-tabela rel-tabela-planilha rel-fixa planilha-sintetica">
-        <colgroup>
-          <col style={{ width: "5.5%" }} /><col style={{ width: "8.5%" }} /><col style={{ width: "8%" }} /><col /><col style={{ width: "5%" }} />
-          <col style={{ width: "8%" }} /><col style={{ width: "9%" }} /><col style={{ width: "9%" }} /><col style={{ width: "10.5%" }} /><col style={{ width: "6%" }} />
-        </colgroup>
+        <Colunas />
         <thead>
-          <tr><th>Item</th><th>Código</th><th>Banco</th><th>Descrição</th><th>Und.</th><th className="dir">Quant.</th><th className="dir">Custo unit.</th><th className="dir">Preço c/ BDI</th><th className="dir">Total</th><th className="dir">Peso</th></tr>
+          <tr><th>Item</th><th>Código</th><th>Descrição</th><th>Und.</th><th className="dir">Quant.</th><th className="dir">Custo unit.</th><th className="dir">Preço c/ BDI</th><th className="dir">Total</th><th className="dir">Peso</th></tr>
         </thead>
         <tbody>
-          {o.etapas.map((e) => [
-            <tr key={e.id} className="rel-linha-etapa">
-              <td className="num">{e.ordem}</td><td colSpan={7}>{e.nome}</td>
-              <td className="dir num">{valor(e.totais.total)}</td><td className="dir num">{percentual(peso(o, e.totais.total), 1)}</td>
-            </tr>,
-            ...e.itens.map((i) => (
-              <tr key={i.id}>
-                <td className="num">{i.numero}</td>
-                <td className="num">{i.fonte === "cotacao" ? "—" : i.codigo ?? "—"}</td>
-                <td>{ROTULO_FONTE[i.fonte]}{(multiBase || (i.baseMes && i.baseMes !== o.mes)) && i.baseMes && <div className="rel-memoria">{mesAno(i.baseMes)}</div>}</td>
-                <td>{i.descricao}{i.memoria && <div className="rel-memoria">{i.memoria}</div>}</td>
-                <td>{unidadeMedida(i.unidade)}</td>
-                <td className="dir num">{quantidade(i.quantidade)}</td>
-                <td className="dir num">{i.semPreco ? "—" : valor(i.custoUnitario)}</td>
-                <td className="dir num">{i.semPreco ? "—" : valor(i.precoUnitario)}</td>
-                <td className="dir num forte">{i.semPreco ? "—" : valor(i.total)}</td>
-                <td className="dir num">{i.semPreco ? "—" : percentual(peso(o, i.total), 2)}</td>
-              </tr>
-            )),
-          ])}
+          {corpo}
+          {/* A última linha e os totais formam um bloco único: o fechamento nunca fica sozinho numa página. */}
+          <tr className="rel-fecho">
+            <td colSpan={9}>
+              <table className="rel-tabela rel-fixa planilha-sintetica">
+                <Colunas />
+                <tbody>
+                  {ultima}
+                  <tr className="rel-total"><td colSpan={7}>Custo direto (sem BDI)</td><td className="dir num">{valor(o.totais.custo)}</td><td /></tr>
+                  <tr className="rel-total"><td colSpan={7}>BDI ({percentual(o.bdiObraPct)})</td><td className="dir num">{valor(o.totais.bdi)}</td><td /></tr>
+                  <tr className="rel-total"><td colSpan={7}>Valor global com BDI (R$)</td><td className="dir num">{valor(o.totais.total)}</td><td className="dir num">100%</td></tr>
+                </tbody>
+              </table>
+            </td>
+          </tr>
         </tbody>
-        <tfoot>
-          <tr><td colSpan={8}>Custo direto (sem BDI)</td><td className="dir num">{valor(o.totais.custo)}</td><td /></tr>
-          <tr><td colSpan={8}>BDI ({percentual(o.bdiObraPct)})</td><td className="dir num">{valor(o.totais.bdi)}</td><td /></tr>
-          <tr><td colSpan={8}>Valor global com BDI</td><td className="dir num">{moeda(o.totais.total)}</td><td className="dir num">100%</td></tr>
-        </tfoot>
       </table>
     </Secao>
   );
@@ -158,15 +178,14 @@ function Analitica({ o, itens, numero, quebra }: { o: OrcamentoCompleto; itens: 
             </p>
             {linhas.length > 0 ? (
               <table className="rel-tabela rel-fixa">
-                <colgroup><col style={{ width: "10%" }} /><col style={{ width: "8%" }} /><col /><col style={{ width: "11%" }} /><col style={{ width: "6%" }} /><col style={{ width: "10%" }} /><col style={{ width: "10%" }} /><col style={{ width: "10%" }} /></colgroup>
-                <thead><tr><th>Código</th><th>Banco</th><th>Descrição</th><th>Tipo</th><th>Und.</th><th className="dir">Coeficiente</th><th className="dir">Preço unit.</th><th className="dir">Parcial</th></tr></thead>
+                <colgroup><col style={{ width: "12%" }} /><col /><col style={{ width: "12%" }} /><col style={{ width: "5.5%" }} /><col style={{ width: "10.5%" }} /><col style={{ width: "10%" }} /><col style={{ width: "10.5%" }} /></colgroup>
+                <thead><tr><th>Código</th><th>Descrição</th><th>Tipo</th><th>Und.</th><th className="dir">Coef.</th><th className="dir">Preço unit.</th><th className="dir">Parcial</th></tr></thead>
                 <tbody>
                   {linhas.map((l, k) => (
                     <tr key={k} className={l.tipo === "auxiliar" ? "an-auxiliar" : l.nivel === 1 ? "an-filho" : ""}>
-                      <td className="num">{l.codigo}</td>
-                      <td>{l.fonte ? ROTULO_FONTE[l.fonte] : "—"}</td>
+                      <td className="rel-cod">{l.codigo && <b>{l.codigo}</b>}{l.fonte && <small>{ROTULO_FONTE[l.fonte]}</small>}</td>
                       <td>{l.descricao}</td>
-                      <td className="fraco">{l.tipo === "auxiliar" ? "Composição auxiliar" : l.tipoInsumo ? ROTULO_TIPO_INSUMO[l.tipoInsumo] : ""}</td>
+                      <td className="fraco">{l.tipo === "auxiliar" ? "Auxiliar" : l.tipoInsumo ? ROTULO_TIPO_INSUMO[l.tipoInsumo] : ""}</td>
                       <td>{unidadeMedida(l.unidade)}</td>
                       <td className="dir num">{valor(l.coeficiente, l.nivel === 1 ? 6 : 4)}</td>
                       <td className="dir num">{l.preco == null ? "—" : valor(l.preco)}</td>
@@ -175,9 +194,10 @@ function Analitica({ o, itens, numero, quebra }: { o: OrcamentoCompleto; itens: 
                   ))}
                 </tbody>
                 <tfoot>
-                  <tr><td colSpan={7}>Custo unitário (sem BDI)</td><td className="dir num">{i.semPreco ? "—" : valor(i.custoUnitario)}</td></tr>
-                  <tr><td colSpan={7}>BDI ({percentual(i.tipoBdi === "fornecimento" ? o.bdiFornecimentoPct : o.bdiObraPct)}{i.tipoBdi === "fornecimento" ? ", fornecimento" : ""})</td><td className="dir num">{bdi == null ? "—" : valor(bdi)}</td></tr>
-                  <tr><td colSpan={7}>Preço unitário com BDI × {quantidade(i.quantidade)} {unidadeMedida(i.unidade)} = total do item</td><td className="dir num">{i.semPreco ? "—" : `${valor(i.precoUnitario)} → ${valor(i.total)}`}</td></tr>
+                  <tr><td colSpan={6}>Custo unitário (sem BDI)</td><td className="dir num">{i.semPreco ? "—" : valor(i.custoUnitario)}</td></tr>
+                  <tr><td colSpan={6}>BDI ({percentual(i.tipoBdi === "fornecimento" ? o.bdiFornecimentoPct : o.bdiObraPct)}{i.tipoBdi === "fornecimento" ? ", fornecimento" : ""})</td><td className="dir num">{bdi == null ? "—" : valor(bdi)}</td></tr>
+                  <tr><td colSpan={6}>Preço unitário com BDI</td><td className="dir num">{i.semPreco ? "—" : valor(i.precoUnitario)}</td></tr>
+                  <tr><td colSpan={6}>Total do item: preço com BDI × {quantidade(i.quantidade)} {unidadeMedida(i.unidade)}</td><td className="dir num">{i.semPreco ? "—" : valor(i.total)}</td></tr>
                 </tfoot>
               </table>
             ) : (
@@ -210,14 +230,14 @@ function ListaMateriais({ linhas }: { linhas: ConsumoTotal[] }) {
             <tbody>
               {linhas.filter((l) => l.tipo === t).map((l) => (
                 <tr key={`${l.fonte}-${l.codigo}-${l.unidade}`}>
-                  <td className="num">{l.fonte ? ROTULO_FONTE[l.fonte] : ""} {l.codigo}</td>
+                  <td className="rel-cod">{l.codigo && <b>{l.codigo}</b>}{l.fonte && <small>{ROTULO_FONTE[l.fonte]}</small>}</td>
                   <td>{l.descricao}</td>
                   <td>{unidadeMedida(l.unidade)}</td>
                   <td className="dir num"><b>{valor(l.total)}</b></td>
                   <td className="fraco">{emEmbalagem(l.descricao, l.unidade, l.total) ?? ""}</td>
                   <td className="dir num">{l.preco == null ? "—" : valor(l.preco)}</td>
                   <td className="dir num">{l.custo == null ? "—" : valor(l.custo)}</td>
-                  <td className="fraco num">{l.itens.join(", ")}</td>
+                  <td className="fraco rel-itens">{l.itens.join(", ")}</td>
                 </tr>
               ))}
             </tbody>
