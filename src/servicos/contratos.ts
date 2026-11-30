@@ -250,13 +250,19 @@ export async function orcamentosParaContratar(a: Ator) {
       : "exists (select 1 from vinculo_obra v where v.obra_id = o.obra_id and v.usuario_id = $1 and (v.fim is null or v.fim >= hoje_local()))";
     const r = await c.query(
       `select o.id, o.nome, o.numero, o.versao, o.obra_id as "obraId", b.codigo as "obraCodigo", b.nome as "obraNome",
-              b.forma_execucao as "formaExecucao", b.tipo as "tipoObra"
+              b.forma_execucao as "formaExecucao", b.tipo as "tipoObra", b.processo_administrativo as processo,
+              to_char(o.mes, 'YYYY-MM-DD') as "dataBase",
+              case when b.data_inicio_prevista is not null and b.data_fim_prevista is not null
+                   then (b.data_fim_prevista - b.data_inicio_prevista) + 1 end as "prazoDias",
+              (select v.usuario_id from vinculo_obra v where v.obra_id = b.id and v.papel = 'gestor_contrato' and v.fim is null order by v.inicio desc limit 1) as "gestorId",
+              (select v.usuario_id from vinculo_obra v where v.obra_id = b.id and v.papel = 'fiscal' and v.fim is null order by v.inicio desc limit 1) as "fiscalId"
          from orcamento o join obra b on b.id = o.obra_id
         where o.situacao = 'aprovado' and ${vis}
           and not exists (select 1 from contrato k where k.orcamento_id = o.id and k.situacao in ('rascunho', 'vigente'))
         order by b.codigo`, pode(a, "obra.ver_todas") ? [] : [a.id]);
     return r.rows.map((o) => ({ ...o, rotulo: rotuloOrcamento(o) })) as {
       id: string; nome: string; rotulo: string; obraId: string; obraCodigo: string; obraNome: string; formaExecucao: string; tipoObra: string;
+      processo: string | null; dataBase: string | null; prazoDias: number | null; gestorId: string | null; fiscalId: string | null;
     }[];
   });
 }

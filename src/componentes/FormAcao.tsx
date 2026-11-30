@@ -19,7 +19,7 @@ type Props = {
   limpar?: boolean;
 };
 
-export function FormAcao({ acao, children, className, style, confirmar, mostrarOk = true, limpar }: Props) {
+export function FormAcao({ acao, children, className, style, confirmar, mostrarOk = true, limpar, id }: Props & { id?: string }) {
   const [estado, enviar] = useActionState<Estado, FormData>(acao, {});
   const ref = useRef<HTMLFormElement>(null);
   useEffect(() => {
@@ -28,6 +28,7 @@ export function FormAcao({ acao, children, className, style, confirmar, mostrarO
   return (
     <form
       ref={ref}
+      id={id}
       action={enviar}
       className={className}
       style={style}
@@ -39,14 +40,16 @@ export function FormAcao({ acao, children, className, style, confirmar, mostrarO
   );
 }
 
-export function BotaoEnviar({ children, enviando, className = "botao botao-primario", name, value, title, ariaLabel, confirmar }: {
+export function BotaoEnviar({ children, enviando, className = "botao botao-primario", name, value, title, ariaLabel, confirmar, desativado }: {
   children: React.ReactNode; enviando?: string; className?: string; name?: string; value?: string; title?: string; ariaLabel?: string;
+  /** Desliga o botão quando ainda falta algo (o motivo vai no title). */
+  desativado?: boolean;
   /** Pergunta antes de enviar, para ações que não têm volta. */
   confirmar?: string;
 }) {
   const { pending } = useFormStatus();
   return (
-    <button className={className} disabled={pending} name={name} value={value} title={title} aria-label={ariaLabel}
+    <button className={className} disabled={pending || desativado} name={name} value={value} title={title} aria-label={ariaLabel}
       onClick={confirmar ? (e) => { if (e.currentTarget.form?.checkValidity() !== false && !window.confirm(confirmar)) e.preventDefault(); } : undefined}>
       {pending && enviando ? enviando : children}
     </button>

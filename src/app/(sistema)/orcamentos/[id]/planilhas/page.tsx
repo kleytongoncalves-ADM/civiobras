@@ -25,7 +25,7 @@ export default async function Planilhas({ params, searchParams }: { params: Prom
   const { id } = await params;
   const sp = await searchParams;
   const ver: Ver = sp.ver === "analitica" || sp.ver === "ambas" || sp.ver === "materiais" ? sp.ver : "sintetica";
-  const { ator, usuario, orcamento: o } = await carregarOrcamento(id);
+  const { ator, usuario, orcamento: o, podeAprovar } = await carregarOrcamento(id);
   const mapaInsumos = ver === "sintetica" ? null : await insumosDoOrcamento(ator, id);
   const analitica = mapaInsumos && (ver === "analitica" || ver === "ambas") ? analiticaDoOrcamento(o, mapaInsumos) : [];
   const materiais = mapaInsumos && ver === "materiais" ? consumoDoOrcamento(o, mapaInsumos) : [];
@@ -86,7 +86,8 @@ export default async function Planilhas({ params, searchParams }: { params: Prom
         <RodapeRelatorio texto={`CiviObras · ${usuario.orgaoNome} · ${o.obraCodigo} ${rotuloOrcamento(o)} · gerada em ${dataHora(new Date())}`} />
       </article>
 
-      <NavPassos voltar={base} rotuloVoltar="Voltar à revisão" />
+      <NavPassos voltar={base} rotuloVoltar="Voltar à revisão"
+        {...(o.situacao === "rascunho" && podeAprovar && o.pendencias.length === 0 ? { proximo: `/orcamentos/${id}/nota`, rotuloProximo: "Conferir e aprovar" } : {})} />
     </div>
   );
 }

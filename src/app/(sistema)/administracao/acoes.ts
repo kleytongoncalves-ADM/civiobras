@@ -6,7 +6,7 @@ import { comoAtor, exigirUsuario } from "@/lib/sessao";
 import { DadosInvalidos } from "@/servicos/obras";
 import { SemPermissao } from "@/servicos/permissoes";
 import type { Perfil } from "@/servicos/rotulos";
-import { criarUsuario, definirAtivo } from "@/servicos/usuarios";
+import { atualizarUsuario, criarUsuario, definirAtivo } from "@/servicos/usuarios";
 import type { Estado } from "../obras/acoes";
 
 function falha(e: unknown, valores?: Record<string, string>): Estado {
@@ -41,4 +41,20 @@ export async function acaoDefinirAtivo(usuarioId: string, ativo: boolean): Promi
   }
   revalidatePath("/administracao/usuarios");
   return {};
+}
+
+export async function acaoAtualizarUsuario(usuarioId: string, _anterior: Estado, f: FormData): Promise<Estado> {
+  const ator = comoAtor(await exigirUsuario());
+  const t = (k: string) => String(f.get(k) ?? "").trim();
+  const senha = String(f.get("senha") ?? "");
+  try {
+    await atualizarUsuario(ator, usuarioId, {
+      perfil: t("perfil") as Perfil, administrador: f.get("administrador") === "on", registroProfissional: t("registroProfissional"), senha,
+    });
+  } catch (e) {
+    if (e instanceof DadosInvalidos) return { erro: Object.values(e.erros).join(" ") };
+    return falha(e);
+  }
+  revalidatePath("/administracao/usuarios");
+  return { ok: senha ? "Dados salvos. Informe a nova senha à pessoa; ela pode trocá-la em Minha conta." : "Dados salvos." };
 }

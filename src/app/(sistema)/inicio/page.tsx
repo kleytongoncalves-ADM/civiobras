@@ -7,6 +7,7 @@ import { comoAtor, exigirUsuario } from "@/lib/sessao";
 import { pendenciasDeCampo } from "@/servicos/campo";
 import { pendenciasDeDocumentos } from "@/servicos/documentos";
 import { pendenciasDeEquipes } from "@/servicos/equipes";
+import { listarMedicoes } from "@/servicos/medicoes";
 import { pendenciasDeSuprimentos } from "@/servicos/suprimentos";
 import { eventosRecentes } from "@/servicos/obras";
 import { FASES, ROTULO_FASE, panoramaDasObras } from "@/servicos/panorama-obras";
@@ -30,11 +31,20 @@ const FOCO: Record<string, string> = {
 export default async function Inicio() {
   const u = await exigirUsuario();
   const ator = comoAtor(u);
-  const [pan, eventos, deCampo, sup, eq, docs] = await Promise.all([
+  const tramitaMedicao = pode(ator, "medicao.atestar") || pode(ator, "medicao.aprovar") || pode(ator, "pagamento.registrar");
+  const [pan, eventos, deCampo, sup, eq, docs, medicoes] = await Promise.all([
     panoramaDasObras(ator), eventosRecentes(ator, 7), pendenciasDeCampo(ator), pendenciasDeSuprimentos(ator), pendenciasDeEquipes(ator), pendenciasDeDocumentos(ator),
+    tramitaMedicao ? listarMedicoes(ator) : Promise.resolve([]),
   ]);
   const pendencias = [...deCampo];
   const n = (v: number, um: string, varios: string) => `${v} ${v === 1 ? um : varios}`;
+  // Medições que dependem deste perfil para andar: atesto do fiscal, aprovação do gestor, pagamento.
+  const paraAtestar = pode(ator, "medicao.atestar") ? medicoes.filter((m) => m.situacao === "rascunho" && Number(m.bruto) > 0).length : 0;
+  const paraAprovar = pode(ator, "medicao.aprovar") ? medicoes.filter((m) => m.situacao === "atestada").length : 0;
+  const aPagar = pode(ator, "pagamento.registrar") ? medicoes.filter((m) => m.situacaoPagamento === "a_pagar" || m.situacaoPagamento === "parcial").length : 0;
+  if (paraAtestar) pendencias.unshift({ texto: `${n(paraAtestar, "medição aguarda", "medições aguardam")} o seu atesto`, href: "/medicoes?situacao=rascunho", grave: false });
+  if (paraAprovar) pendencias.unshift({ texto: `${n(paraAprovar, "medição aguarda", "medições aguardam")} a sua aprovação`, href: "/medicoes?situacao=atestada", grave: false });
+  if (aPagar) pendencias.unshift({ texto: `${n(aPagar, "medição aprovada aguarda", "medições aprovadas aguardam")} pagamento`, href: "/medicoes?situacao=a_pagar", grave: false });
   if (sup) {
     if (sup.aguardando && sup.podeAprovar) pendencias.push({ texto: `${n(sup.aguardando, "requisição aguarda", "requisições aguardam")} aprovação`, href: "/suprimentos", grave: false });
     if (sup.atrasados) pendencias.push({ texto: `${n(sup.atrasados, "pedido com entrega atrasada", "pedidos com entrega atrasada")}`, href: "/suprimentos", grave: true });

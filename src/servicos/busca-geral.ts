@@ -20,7 +20,8 @@ export async function buscaGeral(a: Ator, termo: string): Promise<ResultadoBusca
   if (t.length < 2) return vazio;
   const todas = pode(a, "obra.ver_todas");
   return comContexto(ctx(a), async (c) => {
-    const p = `%${t}%`;
+    // Palavras na ordem digitada, com o que houver entre elas: "creche jardim" acha "Creche Municipal Jardim".
+    const p = `%${t.replace(/[\\%_]/g, "\\$&").split(/\s+/).join("%")}%`;
     const dig = t.replace(/\D/g, "");
     const cnpj = dig.length >= 4 ? `%${dig}%` : "-";
     // $1 = termo, $2 = usuário (quando não vê todas), $3 = dígitos do CNPJ (só onde usa).

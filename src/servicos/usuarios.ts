@@ -56,3 +56,24 @@ export async function definirAtivo(a: Ator, usuarioId: string, ativo: boolean) {
   });
   if (!ativo) await encerrarSessoesDoUsuario(usuarioId);
 }
+
+/** Altera perfil, registro e administrador de um usuário do órgão e, se informada, define uma nova senha
+ *  (para quem esqueceu a sua). Com senha nova, as sessões abertas da pessoa são encerradas. */
+export async function atualizarUsuario(a: Ator, usuarioId: string, d: { perfil: Perfil; administrador: boolean; registroProfissional?: string | null; senha?: string }) {
+  exigir(a, "usuario.gerenciar");
+  const erros: Record<string, string> = {};
+  if (!PERFIS.includes(d.perfil)) erros.perfil = "Escolha o perfil.";
+  const senha = d.senha ?? "";
+  if (senha) { const e = validarSenhaNova(senha); if (e) erros.senha = e; }
+  if (Object.keys(erros).length) throw new DadosInvalidos(erros);
+  if (usuarioId === a.id && !d.administrador) throw new ErroDeRegra("Você não pode retirar a sua própria permissão de administrador.");
+  await comContexto(ctx(a), async (c) => {
+    const r = await c.query(
+      `update usuario set perfil = $3, administrador = $4, registro_profissional = $5 ${senha ? ", senha_hash = $6" : ""}
+        where id = $1 and orgao_id = $2`,
+      [usuarioId, a.orgaoId, d.perfil, d.administrador, d.registroProfissional?.trim() || null, ...(senha ? [gerarHashSenha(senha)] : [])],
+    );
+    if (!r.rowCount) throw new ErroDeRegra("Usuário não encontrado.");
+  });
+  if (senha && usuarioId !== a.id) await encerrarSessoesDoUsuario(usuarioId);
+}

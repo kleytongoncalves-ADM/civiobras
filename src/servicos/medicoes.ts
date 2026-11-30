@@ -411,7 +411,7 @@ export async function registrarNotaFiscal(a: Ator, id: string, d: { numero: stri
   const valor = lerValorBr(d.valor);
   if (!d.numero.trim()) throw new ErroDeRegra("Informe o número da nota fiscal.");
   if (!dataValida(d.data)) throw new ErroDeRegra("Informe a data da nota fiscal.");
-  if (valor == null || valor <= ZERO) throw new ErroDeRegra("Informe o valor da nota fiscal.");
+  if (valor == null || valor <= ZERO) throw new ErroDeRegra(valor == null ? "Informe o valor da nota fiscal." : "O valor da nota fiscal deve ser maior que zero.");
   await comContexto(ctx(a), async (c) => {
     const m = await aprovadaParaPagar(c, a, id);
     const esperado = dec(m.valorBruto) + dec(m.valorReajuste) - dec(m.valorGlosa);
@@ -466,6 +466,8 @@ export type MedicaoCompleta = CabecalhoMedicao & {
   situacaoPagamento: SituacaoPagamento | null; valorNota: string;
   acumuladoContrato: string; acumuladoPct: number; previstoPeriodo: number | null; previstoAcumulado: number | null;
   pendencias: string[]; podeAtestar: boolean; podeAprovar: boolean; hoje: string;
+  /** Empenho do último pagamento deste contrato, para sugerir no próximo. */
+  ultimoEmpenho: string | null;
 };
 
 /** Quantidade sugerida: o executado pelo avanço físico menos o que já foi medido, com 2 casas. */
@@ -506,9 +508,12 @@ export async function obterMedicao(a: Ator, id: string): Promise<MedicaoCompleta
          from pagamento p left join usuario u on u.id = p.criado_por where p.medicao_id = $1 order by p.data, p.criado_em`, [id])).rows;
     const tramites = (await c.query(
       `select t.acao, t.observacao, u.nome as por, t.em from medicao_tramite t left join usuario u on u.id = t.usuario_id where t.medicao_id = $1 order by t.em`, [id])).rows;
+    const ultimoEmpenho = ((await c.query(
+      `select p.empenho from pagamento p join medicao x on x.id = p.medicao_id
+        where x.contrato_id = $1 and p.empenho is not null and p.empenho <> '' order by p.data desc, p.criado_em desc limit 1`, [m.contratoId])).rows[0]?.empenho ?? null) as string | null;
     const t = await totais(c, id);
     const travas = await impeditivasDoContrato(c, m.contratoId);
-    return { m, linhas, glosas, retencoes, notas, pagamentos, tramites, t, travas };
+    return { m, linhas, glosas, retencoes, notas, pagamentos, tramites, t, travas, ultimoEmpenho };
   });
   const { m, t } = r;
   const hj = hoje();
@@ -544,7 +549,7 @@ export async function obterMedicao(a: Ator, id: string): Promise<MedicaoCompleta
   const previsto = await previstoDoContrato(a, m.contratoId, m.periodoInicio, m.periodoFim);
   const itensMedidos = linhas.filter((l) => dec(l.nesta) !== ZERO).length;
   return {
-    ...m, linhas, etapas, glosas: r.glosas, retencoes: r.retencoes, notas: r.notas, pagamentos: r.pagamentos, tramites: r.tramites,
+    ...m, linhas, etapas, glosas: r.glosas, retencoes: r.retencoes, notas: r.notas, pagamentos: r.pagamentos, tramites: r.tramites, ultimoEmpenho: r.ultimoEmpenho,
     bruto: texto(bruto), reajuste: texto(reajuste), reajustePctAplicado: reajustePct, glosa: texto(glosa), retencao: texto(retencao), liquido: texto(liquido), pago: texto(pago),
     valorNota: texto(bruto + reajuste - glosa),
     aPagar: texto(aprovada && liquido > pago ? liquido - pago : ZERO),

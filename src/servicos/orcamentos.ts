@@ -166,14 +166,33 @@ export async function criarOrcamento(a: Ator, d: NovoOrcamento): Promise<string>
     const regra = d.arredondamento ?? (await c.query("select arredondamento from orgao where id = $1", [a.orgaoId])).rows[0].arredondamento;
     const numero = (await c.query("select coalesce(max(numero), 0) + 1 as n from orcamento where obra_id = $1", [d.obraId])).rows[0].n;
     const des = t.regime === "desonerado";
+    // Responsável técnico, registro e ART já vêm da obra: quem está vinculado como responsável técnico.
+    const rt = await rtDaObra(c as unknown as Consulta, d.obraId);
     const r = await c.query(
-      `insert into orcamento (orgao_id, obra_id, numero, nome, tabela_id, fonte, uf, mes, regime, arredondamento, tipo_obra_bdi, bdi_obra, bdi_fornecimento)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) returning id`,
+      `insert into orcamento (orgao_id, obra_id, numero, nome, tabela_id, fonte, uf, mes, regime, arredondamento, tipo_obra_bdi, bdi_obra, bdi_fornecimento,
+                              responsavel_tecnico, registro_profissional, art)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) returning id`,
       [a.orgaoId, d.obraId, numero, d.nome.trim(), d.tabelaId, t.fonte, t.uf, t.mes, t.regime, regra, tipoBdi,
-        JSON.stringify(bdiPadrao(tipoBdi, des, t.ano)), JSON.stringify(bdiPadrao("fornecimento", des, t.ano))],
+        JSON.stringify(bdiPadrao(tipoBdi, des, t.ano)), JSON.stringify(bdiPadrao("fornecimento", des, t.ano)),
+        rt.nome ?? null, rt.registro_profissional ?? null, rt.art_numero?.trim() || null],
     );
     return r.rows[0].id as string;
   });
+}
+
+type Consulta = { query: (sql: string, p?: unknown[]) => Promise<{ rows: Record<string, string | null>[] }> };
+async function rtDaObra(c: Consulta, obraId: string) {
+  return (await c.query(
+    `select u.nome, u.registro_profissional, o.art_numero
+       from obra o left join vinculo_obra v on v.obra_id = o.id and v.papel = 'responsavel_tecnico' and v.fim is null
+       left join usuario u on u.id = v.usuario_id
+      where o.id = $1 order by v.inicio desc nulls last limit 1`, [obraId])).rows[0] ?? {};
+}
+
+/** Responsável técnico da obra (nome, registro e ART) para sugerir nos dados do orçamento. */
+export async function responsavelTecnicoDaObra(a: Ator, obraId: string) {
+  const r = await comContexto(ctx(a), (c) => rtDaObra(c as unknown as Consulta, obraId));
+  return { nome: r.nome ?? "", registro: r.registro_profissional ?? "", art: r.art_numero?.trim() ?? "" };
 }
 
 export type DadosGerais = {

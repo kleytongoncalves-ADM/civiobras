@@ -47,7 +47,7 @@ export function CicloObra({ obraId, c }: { obraId: string; c: CicloDaObra }) {
       ? { nome: "Medições", estado: "bloqueado", linha: "Precisa de contrato vigente" }
       : m.total === 0
         ? { nome: "Medições", estado: "livre", linha: `Do contrato ${k!.numero}`, acao: { rotulo: "Lançar medição", href: `/obras/${obraId}/medicoes` } }
-        : { nome: "Medições", estado: "andamento", linha: `${m.aprovadas} de ${m.total} aprovadas · ${moeda(m.medido)} medidos`, acao: { rotulo: m.ultima ? `Medição ${m.ultima.numero}` : "Abrir", href: m.ultima ? `/medicoes/${m.ultima.id}` : `/obras/${obraId}/medicoes` } },
+        : { nome: "Medições", estado: "andamento", linha: `${m.aprovadas} de ${m.total} aprovadas · ${moeda(m.medido)} medidos`, acao: m.ultima && (m.ultima.situacao === "rascunho" || m.ultima.situacao === "atestada") ? { rotulo: `Continuar medição ${m.ultima.numero}`, href: `/medicoes/${m.ultima.id}` } : { rotulo: "Nova medição", href: `/obras/${obraId}/medicoes` } },
     m.aprovadas === 0
       ? { nome: "Pagamentos", estado: "bloqueado", linha: "Depois de uma medição aprovada" }
       : { nome: "Pagamentos", estado: c.pagamentos.total ? "andamento" : "livre", linha: c.pagamentos.total ? `${moeda(c.pagamentos.pago)} pagos em ${c.pagamentos.total} ${c.pagamentos.total === 1 ? "pagamento" : "pagamentos"}` : "Medição aprovada aguardando pagamento", acao: { rotulo: "Abrir", href: "/pagamentos" } },

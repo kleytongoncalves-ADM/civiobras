@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { moeda, percentual } from "@/lib/formato";
 import { cronogramaDo } from "@/servicos/orcamentos";
+import { obterObra } from "@/servicos/obras";
 import { acaoCronograma } from "../../acoes";
 import { carregarOrcamento } from "../carregar";
 import { EditorCronograma } from "./EditorCronograma";
@@ -9,7 +10,21 @@ export const metadata: Metadata = { title: "Cronograma físico-financeiro" };
 
 export default async function Cronograma({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const { orcamento: o, editavel } = await carregarOrcamento(id);
+  const { orcamento: o, editavel, ator } = await carregarOrcamento(id);
+  // Cronograma ainda não salvo: início e prazo sugeridos pelas datas previstas da obra.
+  let sugestao: { inicio: string; periodos: number } | null = null;
+  if (!o.inicio && editavel) {
+    const obra = await obterObra(ator, o.obraId).catch(() => null);
+    if (obra?.dataInicioPrevista) {
+      const [ai, mi, di] = obra.dataInicioPrevista.split("-").map(Number);
+      let meses = o.periodos;
+      if (obra.dataFimPrevista) {
+        const [af, mf, df] = obra.dataFimPrevista.split("-").map(Number);
+        meses = Math.max(1, Math.min(60, (af - ai) * 12 + (mf - mi) + (df >= di ? 1 : 0)));
+      }
+      sugestao = { inicio: obra.dataInicioPrevista, periodos: o.unidadePeriodo === "mes" ? meses : o.periodos };
+    }
+  }
   const c = cronogramaDo(o);
   const rotulo = o.unidadePeriodo === "mes" ? "Mês" : "Semana";
   const periodos = Array.from({ length: o.periodos }, (_, i) => i + 1);
@@ -19,10 +34,11 @@ export default async function Cronograma({ params }: { params: Promise<{ id: str
     <div className="grade">
       {o.etapas.length === 0 ? <div className="cartao vazio"><b>Sem etapas</b>Lance as etapas e os itens na planilha.</div> : (
         <EditorCronograma
-          key={`${o.periodos}-${o.unidadePeriodo}`}
+          key={`${o.periodos}-${o.unidadePeriodo}-${sugestao ? "s" : ""}`}
           acao={acaoCronograma.bind(null, id)} editavel={editavel}
           etapas={o.etapas.map((e) => ({ id: e.id, ordem: e.ordem, nome: e.nome, total: e.totais.total, percentuais: e.percentuais }))}
-          periodos={o.periodos} unidade={o.unidadePeriodo} inicio={o.inicio}
+          periodos={sugestao?.periodos ?? o.periodos} unidade={o.unidadePeriodo} inicio={o.inicio ?? sugestao?.inicio ?? null}
+          sugerido={!!sugestao}
         />
       )}
 

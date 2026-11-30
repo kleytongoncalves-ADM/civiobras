@@ -44,7 +44,7 @@ export default async function DiarioDaObra({ params, searchParams }: { params: P
             <b>{r.diarioDeHoje ? (r.diarioDeHoje.situacao === "assinado" ? "Diário de hoje assinado" : "Diário de hoje em elaboração") : "Diário de hoje"}</b>
             <p className="cartao-sub">{r.diarioDeHoje
               ? (r.diarioDeHoje.situacao === "assinado" ? "Complementos e fotos ainda podem ser incluídos." : "Falta conferir clima, equipe e serviços e assinar.")
-              : "Abre com a equipe alocada e as atividades em andamento para você só conferir. O clima fica em branco: preencha manhã e tarde."}</p>
+              : "Abre com a equipe alocada para você só conferir. Confira o clima, escreva o relato e lance os serviços do dia."}</p>
           </div>
           {r.diarioDeHoje
             ? <Link href={`/diario/${r.diarioDeHoje.id}`} className="botao botao-primario">{r.diarioDeHoje.situacao === "assinado" ? "Abrir" : "Continuar o diário de hoje"} <ArrowRight /></Link>

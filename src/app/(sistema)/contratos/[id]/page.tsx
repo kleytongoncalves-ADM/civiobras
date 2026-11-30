@@ -60,7 +60,7 @@ export default async function FichaContrato({ params }: { params: Promise<{ id: 
           {k.situacao !== "rascunho" && pode(ator, "medicao.ver") && <Link href={`/obras/${k.obraId}/medicoes`} className="botao botao-neutro"><Ruler /> Medições</Link>}
           {rascunho && pode(ator, "contrato.assinar") && (
             <FormAcao acao={acaoAssinar.bind(null, id)} confirmar="Assinar o contrato? Depois de assinado, ele só muda por aditivo ou apostilamento." mostrarOk={false}>
-              <BotaoEnviar enviando="Assinando…"><FileSignature /> Assinar contrato</BotaoEnviar>
+              <BotaoEnviar enviando="Assinando…" desativado={k.pendencias.length > 0} title={k.pendencias.length ? `Falta: ${k.pendencias.join(" ")}` : undefined}><FileSignature /> Assinar contrato</BotaoEnviar>
             </FormAcao>
           )}
         </div>
@@ -141,7 +141,7 @@ export default async function FichaContrato({ params }: { params: Promise<{ id: 
         <section className="surgir">
           <div className="barra-acoes" style={{ marginBottom: 10 }}>
             <h2 className="cartao-titulo">Planilha contratual</h2>
-            <span className="cartao-sub" style={{ marginLeft: "auto" }}>{k.itens.length} itens · {moeda(k.valorContratual)}{aditivado ? " com aditivos" : ""}</span>
+            <span className="cartao-sub" style={{ marginLeft: "auto" }}>{k.itens.length} {k.itens.length === 1 ? "item" : "itens"} · {moeda(k.valorContratual)}{aditivado ? " com aditivos" : ""}</span>
           </div>
           <div className="tabela-caixa">
             <table className="tabela tabela-compacta">

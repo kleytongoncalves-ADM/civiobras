@@ -102,7 +102,7 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
                 <div className="aviso aviso-info" style={{ marginBottom: 12, alignItems: "center", flexWrap: "wrap" }}>
                   <Wand2 />
                   <span style={{ flex: "1 1 280px" }}>O avanço físico registrado no diário e no cronograma até {dataCurta(m.periodoFim)} indica quantidades para {comSugestao.length} {comSugestao.length === 1 ? "item" : "itens"}. Confira em campo antes de gravar.</span>
-                  <PreencherSugestoes total={comSugestao.length} />
+                  <PreencherSugestoes total={comSugestao.length} memoria={`Avanço físico do diário e do cronograma até ${dataCurta(m.periodoFim)}`} />
                 </div>
               )}
               {editar && (
@@ -191,6 +191,11 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
                 <div><dt>Fiscal</dt><dd>{m.fiscalNome ?? "A designar"}</dd></div>
                 <div><dt>Gestor</dt><dd>{m.gestorNome ?? "A designar"}</dd></div>
               </dl>
+              {!m.podeAtestar && !m.podeAprovar && (rascunho || m.situacao === "atestada") && (
+                <p className="cartao-sub" style={{ marginTop: 10 }}>
+                  <b>Próxima etapa:</b> {rascunho ? `atesto do fiscal${m.fiscalNome ? ` ${m.fiscalNome}` : ""}. Salve o boletim antes; ele aparece para o fiscal na lista de medições.` : `aprovação do gestor${m.gestorNome ? ` ${m.gestorNome}` : ""}.`}
+                </p>
+              )}
               {m.podeAtestar && (
                 <FormAcao acao={acaoAtestar.bind(null, id)} className="grade" style={{ marginTop: 14 }} confirmar="Atestar a medição? O boletim fica fechado para edição." mostrarOk={false}>
                   <input name="observacao" className="entrada-texto" placeholder="Observação do fiscal" aria-label="Observação do fiscal" />
@@ -333,7 +338,7 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
                   <FormAcao acao={acaoPagamento.bind(null, id)} className="grade-form" style={{ marginTop: 12 }} limpar confirmar="Registrar o pagamento? Confira data e valor antes de continuar.">
                     <div className="campo c4"><label htmlFor="p-data">Data</label><input id="p-data" name="data" type="date" className="entrada-texto" required defaultValue={m.hoje} max={m.hoje} /></div>
                     <div className="campo c4"><label htmlFor="p-valor">Valor (R$)</label><input id="p-valor" name="valor" className="entrada-texto num" inputMode="decimal" required defaultValue={paraCampo(m.aPagar)} /></div>
-                    <div className="campo c4"><label htmlFor="p-empenho">Empenho</label><input id="p-empenho" name="empenho" className="entrada-texto" required /></div>
+                    <div className="campo c4"><label htmlFor="p-empenho">Empenho</label><input id="p-empenho" name="empenho" className="entrada-texto" required defaultValue={m.ultimoEmpenho ?? ""} /></div>
                     <div className="campo c6"><label htmlFor="p-liquidacao">Liquidação</label><input id="p-liquidacao" name="liquidacao" className="entrada-texto" /></div>
                     <div className="campo c6"><label htmlFor="p-ob">Ordem bancária</label><input id="p-ob" name="ordemBancaria" className="entrada-texto" /></div>
                     <div className="c12 rodape-form"><BotaoEnviar className="botao botao-primario" enviando="Registrando…"><Plus /> Registrar pagamento</BotaoEnviar></div>

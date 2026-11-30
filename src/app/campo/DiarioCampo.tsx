@@ -147,7 +147,9 @@ export function DiarioCampo() {
   const aguardando = meus.filter((l) => l.estado !== "enviado").sort((a, b) => b.data.localeCompare(a.data) || b.alteradoEm.localeCompare(a.alteradoEm));
   const enviados = meus.filter((l) => l.estado === "enviado").sort((a, b) => (b.enviadoEm ?? "").localeCompare(a.enviadoEm ?? ""));
   const pendentes = meus.filter((l) => l.estado === "pendente").length;
-  const obraSel = dados?.obras.find((o) => o.id === obraId) ?? null;
+  // Com uma obra só no acesso, ela já vem escolhida.
+  const obraEfetiva = obraId || (dados?.obras.length === 1 ? dados.obras[0].id : "");
+  const obraSel = dados?.obras.find((o) => o.id === obraEfetiva) ?? null;
 
   function iniciar() {
     if (!dados || !obraSel || !data) return;
@@ -254,7 +256,7 @@ export function DiarioCampo() {
                 <div className="grade-form" style={{ marginTop: 14 }}>
                   <div className="campo c8">
                     <label htmlFor="obra">Obra</label>
-                    <select id="obra" className="entrada-texto" value={obraId} onChange={(e) => setObraId(e.target.value)}>
+                    <select id="obra" className="entrada-texto" value={obraEfetiva} onChange={(e) => setObraId(e.target.value)}>
                       <option value="">Escolha a obra</option>
                       {dados.obras.map((o) => <option key={o.id} value={o.id}>{o.codigo} · {o.nome}</option>)}
                     </select>
