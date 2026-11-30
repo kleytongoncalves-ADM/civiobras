@@ -1,11 +1,6 @@
 import type { Metadata } from "next";
-<<<<<<< HEAD
-import Link from "next/link";
-import { CalendarRange, CircleAlert, CopyPlus, FileSignature, FileSpreadsheet, Lock, Plus, Save, Trash2, TriangleAlert } from "lucide-react";
-=======
 import Link from "@/componentes/Ligacao";
-import { CircleAlert, CopyPlus, FileSignature, FileSpreadsheet, Lock, Plus, Save, Trash2, TriangleAlert } from "lucide-react";
->>>>>>> c13dcc0a5d81061718f9515a8ec14cdcc41df5aa
+import { CalendarRange, CircleAlert, CopyPlus, FileSignature, FileSpreadsheet, Lock, Plus, Save, Trash2, TriangleAlert } from "lucide-react";
 import { CurvaSComparada } from "@/componentes/CurvaSComparada";
 import { EtiquetaCronograma } from "@/componentes/Etiquetas";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";

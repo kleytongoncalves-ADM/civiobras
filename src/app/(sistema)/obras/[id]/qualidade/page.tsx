@@ -1,14 +1,7 @@
 import type { Metadata } from "next";
-<<<<<<< HEAD
-import Link from "next/link";
+import Link from "@/componentes/Ligacao";
 import { ClipboardCheck, FileSpreadsheet, FileText, FlaskConical, Plus } from "lucide-react";
 import { dataCurta, numero, unidadeMedida } from "@/lib/formato";
-=======
-import Link from "@/componentes/Ligacao";
-import { FileSpreadsheet, FileText, FlaskConical } from "lucide-react";
-import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
-import { dataCurta, numero, unidadeMedida, resumir } from "@/lib/formato";
->>>>>>> c13dcc0a5d81061718f9515a8ec14cdcc41df5aa
 import { pode } from "@/servicos/permissoes";
 import { painelQualidade, rotuloNc, TIPOS_ENSAIO } from "@/servicos/qualidade";
 import { FormEnsaio } from "../../../qualidade/FormEnsaio";

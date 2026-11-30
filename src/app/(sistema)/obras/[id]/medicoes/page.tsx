@@ -1,11 +1,6 @@
 import type { Metadata } from "next";
-<<<<<<< HEAD
-import Link from "next/link";
-import { Plus, Ruler } from "lucide-react";
-=======
 import Link from "@/componentes/Ligacao";
-import { Plus } from "lucide-react";
->>>>>>> c13dcc0a5d81061718f9515a8ec14cdcc41df5aa
+import { Plus, Ruler } from "lucide-react";
 import { EtiquetaMedicao, EtiquetaPagamento } from "@/componentes/Etiquetas";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
 import { dataCurta, moeda, percentual } from "@/lib/formato";

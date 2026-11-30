@@ -1,11 +1,6 @@
 import type { Metadata } from "next";
-<<<<<<< HEAD
-import Link from "next/link";
-import { Calculator, Plus } from "lucide-react";
-=======
 import Link from "@/componentes/Ligacao";
-import { Plus } from "lucide-react";
->>>>>>> c13dcc0a5d81061718f9515a8ec14cdcc41df5aa
+import { Calculator, Plus } from "lucide-react";
 import { EtiquetaOrcamento } from "@/componentes/EtiquetaOrcamento";
 import { dataHora, mesAno, moeda } from "@/lib/formato";
 import { listarOrcamentos, rotuloOrcamento } from "@/servicos/orcamentos";

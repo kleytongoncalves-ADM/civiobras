@@ -1,12 +1,6 @@
 import type { Metadata } from "next";
-<<<<<<< HEAD
-import Link from "next/link";
-import { ClipboardCheck, FileSpreadsheet, FileText, HardHat, Plus } from "lucide-react";
-=======
 import Link from "@/componentes/Ligacao";
-import { FileSpreadsheet, FileText, HardHat, Plus } from "lucide-react";
-import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
->>>>>>> c13dcc0a5d81061718f9515a8ec14cdcc41df5aa
+import { ClipboardCheck, FileSpreadsheet, FileText, HardHat, Plus } from "lucide-react";
 import { dataCurta } from "@/lib/formato";
 import { pode } from "@/servicos/permissoes";
 import { EPIS, painelSeguranca, ROTULO_OCORRENCIA, TIPOS_OCORRENCIA } from "@/servicos/seguranca";
