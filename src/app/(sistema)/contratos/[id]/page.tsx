@@ -135,7 +135,7 @@ export default async function FichaContrato({ params }: { params: Promise<{ id: 
         {rascunho && editar && (
           <section className="cartao surgir">
             <h2 className="cartao-titulo">Dados do contrato</h2>
-            <FormAcao acao={acaoSalvarContrato.bind(null, id)} className="grade-form" style={{ marginTop: 14 }}>
+            <FormAcao acao={acaoSalvarContrato.bind(null, id)} className="grade-form" style={{ marginTop: 14 }} rascunho={`contrato:${id}`}>
               <CamposContrato k={k} empresas={empresas} pessoas={pessoas} aceita={k.contratacaoId ? { empresa: k.empresaNome ?? "", desconto: k.desconto, valor: k.valorInicial } : null} />
               <div className="c12 rodape-form"><BotaoEnviar enviando="Salvando…"><Save /> Salvar</BotaoEnviar></div>
             </FormAcao>

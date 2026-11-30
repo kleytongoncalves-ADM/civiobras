@@ -12,6 +12,7 @@ import { acaoSair } from "@/app/login/acoes";
 import { limparAoSair } from "@/app/campo/armazenamento";
 import { LogoHorizontal } from "./Logo";
 import { BotaoVoltar } from "./BotaoVoltar";
+import { limparRascunhos } from "./FormAcao";
 import { BarraProgresso } from "./BarraProgresso";
 import Form from "next/form";
 
@@ -54,7 +55,7 @@ export function Casca(p: Props) {
     if (saidaLiberada.current) return;
     e.preventDefault();
     const form = e.currentTarget;
-    const seguir = () => { saidaLiberada.current = true; form.requestSubmit(); };
+    const seguir = () => { saidaLiberada.current = true; limparRascunhos(); form.requestSubmit(); };
     limparAoSair().then((pendentes) => {
       if (pendentes > 0 && !window.confirm(`${pendentes === 1 ? "Há 1 lançamento" : `Há ${pendentes} lançamentos`} do diário de campo neste aparelho que ainda não ${pendentes === 1 ? "foi enviado" : "foram enviados"}. ${pendentes === 1 ? "Ele continua guardado" : "Eles continuam guardados"} aqui até o envio. Sair mesmo assim?`)) return;
       seguir();

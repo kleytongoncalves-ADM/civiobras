@@ -94,7 +94,7 @@ export default async function FichaAditivo({ params }: { params: Promise<{ id: s
         {d.pendencias.length > 0 && <div className="aviso aviso-info surgir"><CircleAlert /><span>Para assinar: {d.pendencias.join(" ")}</span></div>}
         {d.situacao === "cancelado" && <div className="aviso aviso-info surgir"><Ban /><span>Cancelado: {d.canceladoMotivo}</span></div>}
 
-        <FormAcao acao={acaoSalvarAditivo.bind(null, id, k.id)} className="grade">
+        <FormAcao acao={acaoSalvarAditivo.bind(null, id, k.id)} className="grade" rascunho={`aditivo:${id}`}>
           <section className="cartao surgir">
             <h2 className="cartao-titulo">Termo</h2>
             {editar ? (

@@ -78,7 +78,7 @@ export default async function Formalizacao({ params }: { params: Promise<{ id: s
       {edita && (
         <details className="detalhe-acao nao-imprimir" style={{ marginBottom: 12 }} open={reunioes.length === 0 && rascunho}>
           <summary>Registrar reunião</summary>
-          <FormAcao acao={acaoReuniao.bind(null, id, null)} className="grade-form" style={{ marginTop: 12 }} limpar>
+          <FormAcao acao={acaoReuniao.bind(null, id, null)} className="grade-form" style={{ marginTop: 12 }} limpar rascunho={`reuniao:${id}`}>
             <div className="campo c3"><label htmlFor="r-data">Data</label><input id="r-data" name="data" type="date" className="entrada-texto" required /></div>
             <div className="campo c9"><label htmlFor="r-local">Local</label><input id="r-local" name="local" className="entrada-texto" /></div>
             <div className="campo c12"><label htmlFor="r-part">Participantes</label><textarea id="r-part" name="participantes" rows={2} className="entrada-texto" required placeholder="Nome e função, um por linha" /></div>

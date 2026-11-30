@@ -92,7 +92,7 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
         {m.ajuste && m.observacao && <div className="aviso aviso-info surgir"><CircleAlert /><span>Medição de ajuste: {m.observacao}</span></div>}
 
         <section className="surgir" style={{ minWidth: 0 }}>
-            <FormAcao acao={acaoBoletim.bind(null, id)}>
+            <FormAcao acao={acaoBoletim.bind(null, id)} rascunho={editar ? `boletim:${id}` : undefined}>
               <input type="hidden" name="versao" value={m.versao} />
               <div className="barra-acoes" style={{ marginBottom: 10 }}>
                 <h2 className="cartao-titulo">Boletim de medição</h2>

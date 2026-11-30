@@ -1634,3 +1634,4 @@ button.dia-abrir { font: inherit; text-align: left; cursor: pointer; } button.di
 .checklist li svg { width: 15px; height: 15px; flex: none; transform: translateY(2px); }
 .checklist .ok { color: var(--texto-suave); } .checklist .ok svg { color: #17834a; }
 .checklist .falta svg { color: #c9650a; }
+.rascunho-aviso { grid-column: 1 / -1; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-bottom: 10px; }

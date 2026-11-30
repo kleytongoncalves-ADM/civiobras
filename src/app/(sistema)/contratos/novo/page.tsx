@@ -36,7 +36,7 @@ export default async function NovoContrato({ searchParams }: { searchParams: Pro
       {orcamentos.length === 0 ? (
         <div className="cartao vazio"><b>Nenhum orçamento aprovado sem contrato</b><Link href="/orcamentos" className="botao botao-texto">Ver orçamentos</Link></div>
       ) : (
-        <FormAcao key={escolhido?.id} acao={acaoCriarContrato} className="cartao grade-form" style={{ maxWidth: 980 }}>
+        <FormAcao key={escolhido?.id} acao={acaoCriarContrato} className="cartao grade-form" style={{ maxWidth: 980 }} rascunho={`contrato-novo:${escolhido?.id}`}>
           <div className="campo c12">
             <label htmlFor="orcamentoId">Orçamento aprovado</label>
             <SelecaoQueNavega id="orcamentoId" name="orcamentoId" className="entrada-texto" valor={escolhido?.id} required parametro="orcamento"
