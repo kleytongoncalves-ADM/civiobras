@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/componentes/Ligacao";
 import { notFound } from "next/navigation";
 import { CalendarRange, CircleAlert, FileSpreadsheet, FileSignature, Plus, Ruler, Save, TriangleAlert } from "lucide-react";
 import { EtiquetaContrato } from "@/componentes/Etiquetas";

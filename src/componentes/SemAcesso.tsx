@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/componentes/Ligacao";
 import { LockKeyhole } from "lucide-react";
 
 /** Aviso de acesso negado, no mesmo padrão das telas vazias. */

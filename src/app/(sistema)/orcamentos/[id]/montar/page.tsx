@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/componentes/Ligacao";
 import { ArrowRight, Calculator, Ruler, ChevronRight, CircleCheck, LayoutGrid, Package, Plus, Search, SearchCode, Zap } from "lucide-react";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
 import { FotoOuIcone } from "@/componentes/IconeAssunto";

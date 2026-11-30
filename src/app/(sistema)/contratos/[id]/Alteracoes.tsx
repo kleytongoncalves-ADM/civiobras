@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/componentes/Ligacao";
 import { FileText, Plus } from "lucide-react";
 import { EtiquetaAditivo } from "@/componentes/Etiquetas";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/componentes/Ligacao";
 import { Building2, ChevronRight } from "lucide-react";
 import { exigirDono } from "@/lib/sessao";
 import { listarEmpresas, ROTULO_ESFERA } from "@/servicos/plataforma";

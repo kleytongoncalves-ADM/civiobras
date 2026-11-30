@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/componentes/Ligacao";
 import { EtiquetaOrcamento } from "@/componentes/EtiquetaOrcamento";
 import { mesAno, moeda, percentual } from "@/lib/formato";
 import { rotuloOrcamento } from "@/servicos/orcamentos";

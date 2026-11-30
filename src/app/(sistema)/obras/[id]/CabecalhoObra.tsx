@@ -1,5 +1,10 @@
+<<<<<<< HEAD
 import Link from "next/link";
 import { ArrowRight, CircleAlert, CircleCheck, Pencil } from "lucide-react";
+=======
+import Link from "@/componentes/Ligacao";
+import { ArrowRight, Pencil } from "lucide-react";
+>>>>>>> c13dcc0a5d81061718f9515a8ec14cdcc41df5aa
 import { AbasRolagem } from "@/componentes/AbasRolagem";
 import { EtiquetaSituacao } from "@/componentes/Situacao";
 import type { Obra } from "@/servicos/obras";

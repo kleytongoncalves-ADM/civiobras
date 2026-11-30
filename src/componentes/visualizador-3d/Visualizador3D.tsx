@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
+import Link from "@/componentes/Ligacao";
 import { ArrowLeft, Box, Boxes, Building2, ChevronLeft, ChevronRight, Coins, Download, Eraser, Focus, Hammer, LocateFixed, Map as IconePlanta, Maximize, Maximize2, Minimize, Minus, Plus, Ruler, SlidersHorizontal, Table2, Tags } from "lucide-react";
 import type { CenaItem, Deposito, Peca } from "@/servicos/cena-3d";
 import type { Apontado, Filtro, GrupoProjeto, Medida, Motor, Vista } from "./motor";

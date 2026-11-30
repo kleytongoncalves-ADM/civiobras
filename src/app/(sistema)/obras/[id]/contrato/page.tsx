@@ -1,6 +1,11 @@
 import type { Metadata } from "next";
+<<<<<<< HEAD
 import Link from "next/link";
 import { FileSignature, Plus } from "lucide-react";
+=======
+import Link from "@/componentes/Ligacao";
+import { Plus } from "lucide-react";
+>>>>>>> c13dcc0a5d81061718f9515a8ec14cdcc41df5aa
 import { EtiquetaContrato } from "@/componentes/Etiquetas";
 import { dataCurta, moeda } from "@/lib/formato";
 import { listarContratos, ROTULO_REGIME_EXECUCAO, rotuloContrato } from "@/servicos/contratos";

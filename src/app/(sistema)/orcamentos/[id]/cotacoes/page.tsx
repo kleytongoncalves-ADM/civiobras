@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/componentes/Ligacao";
 import { Send } from "lucide-react";
 import { dataHoraCurta, EtiquetaCotacao, tempoRestante } from "@/componentes/cotacao/Pecas";
 import { moeda, percentual } from "@/lib/formato";

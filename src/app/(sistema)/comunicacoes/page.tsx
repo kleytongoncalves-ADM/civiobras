@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/componentes/Ligacao";
 import { MessagesSquare } from "lucide-react";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
 import { conversasDoOrgao } from "@/servicos/comunicacao";

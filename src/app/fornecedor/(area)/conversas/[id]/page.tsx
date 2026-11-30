@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/componentes/Ligacao";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Landmark, Send } from "lucide-react";
 import { ListaConversas } from "@/app/(sistema)/comunicacoes/ListaConversas";

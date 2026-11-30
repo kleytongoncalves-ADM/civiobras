@@ -1,8 +1,8 @@
 "use client";
 
-import Link from "next/link";
+import Link, { ManterRolagem } from "@/componentes/Ligacao";
 import { usePathname } from "next/navigation";
-import { useState, useRef } from "react";
+import { Suspense, useState, useRef } from "react";
 import {
   BookOpen, Building2, Gauge, Calculator, CalendarRange, ClipboardCheck, FileSignature, FolderOpen, HardHat, History,
   LayoutDashboard, LogOut, Map as IconeMapa, Menu, MessagesSquare, Moon, Plus, Ruler, Search, Send, Sun, Tags, Truck, Users, UsersRound, Wallet, X,
@@ -11,6 +11,9 @@ import {
 import { acaoSair } from "@/app/login/acoes";
 import { limparAoSair } from "@/app/campo/armazenamento";
 import { LogoHorizontal } from "./Logo";
+import { BotaoVoltar } from "./BotaoVoltar";
+import { BarraProgresso } from "./BarraProgresso";
+import Form from "next/form";
 
 type Props = {
   nome: string;
@@ -144,14 +147,15 @@ export function Casca(p: Props) {
       </aside>
 
       <div className="coluna">
-        <header className="vidro topo">
+        <Suspense fallback={null}><BarraProgresso /></Suspense>
+      <header className="vidro topo">
           <button className="redondo so-celular" onClick={() => setAberta(true)} aria-label="Abrir menu">
             <Menu />
           </button>
-          <form action="/busca" className="busca" role="search">
+          <Form action="/busca" className="busca" role="search">
             <Search />
             <input name="q" type="search" placeholder="Buscar obra, contrato, orçamento, empresa…" aria-label="Buscar no sistema" />
-          </form>
+          </Form>
           <span className="espaco" style={{ flex: 1 }} />
           <button className="redondo" onClick={alternarTema} aria-label="Alternar entre tema claro e escuro" title="Tema claro ou escuro">
             <Sun className="so-tema-escuro" />
@@ -175,7 +179,11 @@ export function Casca(p: Props) {
             </button>
           </form>
         </header>
-        <main className="painel">{p.children}</main>
+        <main className="painel">
+          <BotaoVoltar inicio="/inicio" ocultarEm={grupos.flatMap((g) => g.itens.flatMap((i) => (i.href ? [i.href] : [])))} />
+          {p.children}
+        </main>
+      <Suspense fallback={null}><ManterRolagem /></Suspense>
       </div>
     </div>
   );

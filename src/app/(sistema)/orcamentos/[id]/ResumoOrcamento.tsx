@@ -1,5 +1,5 @@
 /* eslint-disable @next/next/no-img-element */
-import Link from "next/link";
+import Link from "@/componentes/Ligacao";
 import { ArrowLeft, ArrowRight, BarChart3, CircleCheck, Eye, FileSpreadsheet, FileText, Info, Package } from "lucide-react";
 import { fotoTela } from "@/lib/fotos-obra";
 import { mesAno, moeda, resumir } from "@/lib/formato";

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/componentes/Ligacao";
 import { CartaoCotacao } from "@/componentes/fornecedor/CartaoCotacao";
 import { exigirFornecedor } from "@/lib/sessao";
 import { cotacoesDoFornecedor } from "@/servicos/fornecedores";

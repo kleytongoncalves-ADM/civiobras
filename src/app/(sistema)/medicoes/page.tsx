@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/componentes/Ligacao";
 import { EtiquetaMedicao, EtiquetaPagamento } from "@/componentes/Etiquetas";
 import { dataCurta, mesAno, moeda, numero } from "@/lib/formato";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";

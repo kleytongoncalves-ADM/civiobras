@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/componentes/Ligacao";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Ban, Check, Plus, Send, ShoppingCart, Trash2, X } from "lucide-react";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";

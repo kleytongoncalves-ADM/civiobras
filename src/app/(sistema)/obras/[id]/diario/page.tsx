@@ -1,6 +1,11 @@
 import type { Metadata } from "next";
+<<<<<<< HEAD
 import Link from "next/link";
 import { ArrowRight, ChevronLeft, ChevronRight, FileSpreadsheet, FileText, Plus, Smartphone } from "lucide-react";
+=======
+import Link from "@/componentes/Ligacao";
+import { ChevronLeft, ChevronRight, FileSpreadsheet, FileText, Plus, Smartphone } from "lucide-react";
+>>>>>>> c13dcc0a5d81061718f9515a8ec14cdcc41df5aa
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
 import { dataCurta, mesAno, numero } from "@/lib/formato";
 import { resumoDiarios, ROTULO_MOTIVO } from "@/servicos/campo";

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/componentes/Ligacao";
 import { AlertTriangle, ArrowRight, Columns3, Filter, List, Map as MapIcon, Plus, Search } from "lucide-react";
 import { dataCurta, moeda, percentual } from "@/lib/formato";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
@@ -8,6 +8,7 @@ import {
 } from "@/servicos/panorama-obras";
 import { pode } from "@/servicos/permissoes";
 import { FORMAS_EXECUCAO, ROTULO_FORMA, ROTULO_SITUACAO, ROTULO_TIPO, SITUACOES, TIPOS_OBRA } from "@/servicos/rotulos";
+import Form from "next/form";
 
 export const metadata: Metadata = { title: "Obras" };
 
@@ -66,7 +67,7 @@ export default async function Obras({ searchParams }: { searchParams: Promise<Bu
         )}
       </div>
 
-      <form className="cartao obras-busca" role="search" action="/obras">
+      <Form className="cartao obras-busca" role="search" action="/obras" scroll={false}>
         <div className="campo obras-busca-termo">
           <label htmlFor="f-busca">Buscar</label>
           <div className="entrada-icone">
@@ -121,7 +122,7 @@ export default async function Obras({ searchParams }: { searchParams: Promise<Bu
           <Link href={link({ ver: "quadro" })} className={`chip ${quadro ? "chip-ativo" : ""}`} aria-current={quadro ? "page" : undefined}><Columns3 /> Quadro por fase</Link>
         </div>
       </div>
-      </form>
+      </Form>
 
 
       {q.busca && <p className="obras-resultado">{p.obras.length} {p.obras.length === 1 ? "obra encontrada" : "obras encontradas"} para <b>“{q.busca}”</b>.</p>}

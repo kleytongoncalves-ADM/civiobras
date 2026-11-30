@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/componentes/Ligacao";
 import { notFound } from "next/navigation";
 import { ArrowLeft, FileSpreadsheet } from "lucide-react";
 import { BotaoImprimir } from "@/componentes/BotaoImprimir";
@@ -55,7 +55,7 @@ export default async function TermoAditivo({ params }: { params: Promise<{ id: s
   return (
     <div className="grade">
       <div className="barra-acoes nao-imprimir">
-        <Link href={`/aditivos/${id}`} className="botao botao-neutro"><ArrowLeft /> Voltar ao aditivo</Link>
+        <Link href={`/aditivos/${id}`} className="botao botao-neutro" data-voltar><ArrowLeft /> Voltar ao aditivo</Link>
         <BotaoImprimir />
         <a href={`/aditivos/${id}/excel`} className="botao botao-neutro"><FileSpreadsheet /> Planilha Excel</a>
       </div>

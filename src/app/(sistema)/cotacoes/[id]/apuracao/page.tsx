@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/componentes/Ligacao";
 import { ArrowRight, CircleAlert, FileText, ShoppingCart, Stamp, X } from "lucide-react";
 import { dataHoraCurta } from "@/componentes/cotacao/Pecas";
 import { Classificacao, fraseEconomia, ItensApurados } from "@/componentes/cotacao/Resultado";

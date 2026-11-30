@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/componentes/Ligacao";
 import { Clock, FileSpreadsheet, FileText, LogOut, Truck, UserPlus } from "lucide-react";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
 import { dataCurta, moeda, numero, unidadeMedida, resumir } from "@/lib/formato";

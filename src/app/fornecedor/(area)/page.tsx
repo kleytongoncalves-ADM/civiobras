@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/componentes/Ligacao";
 import { Inbox } from "lucide-react";
 import { dataHoraCurta } from "@/componentes/cotacao/Pecas";
 import { CartaoCotacao } from "@/componentes/fornecedor/CartaoCotacao";
