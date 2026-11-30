@@ -8,6 +8,7 @@ import {
   adicionarGlosa, adicionarRetencao, aprovarMedicao, atestarMedicao, cancelarMedicao, criarMedicao, devolverMedicao, registrarNotaFiscal,
   registrarPagamento, removerGlosa, removerRetencao, salvarBoletim, type TipoRetencao,
 } from "@/servicos/medicoes";
+import { excluirFotoDaMedicao } from "@/servicos/campo";
 import { SemPermissao } from "@/servicos/permissoes";
 
 export type Estado = { erro?: string; ok?: string };
@@ -109,4 +110,9 @@ export async function acaoPagamento(id: string, _: Estado, f: FormData): Promise
   return executar(id, () => registrarPagamento(a, id, {
     data: t(f, "data"), valor: t(f, "valor"), empenho: t(f, "empenho"), liquidacao: t(f, "liquidacao"), ordemBancaria: t(f, "ordemBancaria"),
   }), "Pagamento registrado.");
+}
+
+export async function acaoExcluirFotoDaMedicao(id: string, fotoId: string): Promise<Estado> {
+  const a = await ator();
+  return executar(id, () => excluirFotoDaMedicao(a, fotoId));
 }

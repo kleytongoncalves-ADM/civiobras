@@ -4,7 +4,7 @@ import { comoAtor, usuarioAtual } from "@/lib/sessao";
 import { enviarFoto, TAMANHO_MAXIMO_FOTO, type AlvoFoto } from "@/servicos/campo";
 import { SemPermissao } from "@/servicos/permissoes";
 
-const ALVOS: (keyof AlvoFoto)[] = ["diarioId", "naoConformidadeId", "ocorrenciaSegurancaId", "inspecaoId"];
+const ALVOS: (keyof AlvoFoto)[] = ["diarioId", "naoConformidadeId", "ocorrenciaSegurancaId", "inspecaoId", "medicaoId"];
 const num = (v: FormDataEntryValue | null) => (v == null || v === "" ? null : Number(v));
 
 export async function POST(req: Request) {
@@ -22,7 +22,7 @@ export async function POST(req: Request) {
   for (const k of ALVOS) if (f.get(k)) alvo[k] = String(f.get(k));
   try {
     await enviarFoto(comoAtor(u), {
-      obraId: String(f.get("obraId") ?? ""), alvo, momento: f.get("momento") === "depois" ? "depois" : f.get("momento") === "antes" ? "antes" : null,
+      obraId: String(f.get("obraId") ?? ""), alvo, itemServicoId: String(f.get("itemServicoId") ?? "") || null, momento: f.get("momento") === "depois" ? "depois" : f.get("momento") === "antes" ? "antes" : null,
       legenda: String(f.get("legenda") ?? ""), tiradaEm: String(f.get("tiradaEm") ?? "") || null,
       latitude: num(f.get("latitude")), longitude: num(f.get("longitude")), mime: arquivo.type,
       largura: Number(f.get("largura")), altura: Number(f.get("altura")),

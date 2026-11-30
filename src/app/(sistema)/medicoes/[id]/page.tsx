@@ -5,7 +5,7 @@ import { Ban, CircleAlert, FileSpreadsheet, FileText, Plus, Save, Stamp, Trash2,
 import { PreencherSugestoes } from "@/componentes/PreencherSugestoes";
 import { EtiquetaMedicao, EtiquetaPagamento } from "@/componentes/Etiquetas";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
-import { Galeria } from "@/componentes/Fotos";
+import { EnviarFoto, Galeria } from "@/componentes/Fotos";
 import { ErroDeRegra } from "@/lib/db";
 import { rotuloFonteItem } from "@/servicos/precos";
 import { dataCurta, dataHora, moeda, paraCampo, percentual, quantidade, unidadeMedida, resumir } from "@/lib/formato";
@@ -14,11 +14,11 @@ import { rotuloContrato } from "@/servicos/contratos";
 import {
   obterMedicao, ROTULO_RETENCAO, ROTULO_TRAMITE, rotuloMedicao, SUGESTAO_RETENCAO, valorRetencaoSugerido, type TipoRetencao,
 } from "@/servicos/medicoes";
-import { evidenciasDoPeriodo } from "@/servicos/campo";
+import { evidenciasDoPeriodo, fotosDaMedicao } from "@/servicos/campo";
 import { pode, SemPermissao } from "@/servicos/permissoes";
 import {
   acaoAprovar, acaoAtestar, acaoBoletim, acaoCancelar, acaoDevolver, acaoGlosa, acaoNotaFiscal, acaoPagamento, acaoRemoverGlosa,
-  acaoRemoverRetencao, acaoRetencao,
+  acaoExcluirFotoDaMedicao, acaoRemoverRetencao, acaoRetencao,
 } from "../acoes";
 
 export const metadata: Metadata = { title: "Medição" };
@@ -34,6 +34,7 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
     throw e;
   }
   const ev = await evidenciasDoPeriodo(ator, m.obraId, m.periodoInicio, m.periodoFim).catch(() => null);
+  const fotos = await fotosDaMedicao(ator, id);
   const rascunho = m.situacao === "rascunho";
   const aberta = rascunho || m.situacao === "atestada";
   const aprovada = m.situacao === "aprovada";
@@ -172,6 +173,28 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
               {editar && <div className="rodape-form" style={{ marginTop: 12 }}><BotaoEnviar enviando="Salvando…"><Save /> Salvar boletim</BotaoEnviar></div>}
             </FormAcao>
         </section>
+
+        {(fotos.length > 0 || (editar && medidos.length > 0)) && (
+          <section className="cartao surgir" id="fotos-da-medicao">
+            <h2 className="cartao-titulo">Fotos dos itens medidos</h2>
+            <p className="cartao-sub">Cada foto fica ligada ao item que comprova. Depois do atesto, as fotos não podem ser excluídas.</p>
+            {[...new Set(fotos.map((f) => f.itemServicoId))].map((item) => {
+              const doItem = fotos.filter((f) => f.itemServicoId === item);
+              return (
+                <div key={item} style={{ marginTop: 12 }}>
+                  <b className="num">{doItem[0].itemNumero}</b> <span>{doItem[0].itemDescricao}</span>
+                  <Galeria fotos={doItem} excluir={editar ? acaoExcluirFotoDaMedicao.bind(null, id) : undefined} />
+                </div>
+              );
+            })}
+            {editar && medidos.length > 0 && (
+              <div style={{ marginTop: 14 }}>
+                <EnviarFoto obraId={m.obraId} alvo={{ medicaoId: id }} caminho={`/medicoes/${id}`}
+                  itens={medidos.map((l) => ({ id: l.itemServicoId, rotulo: `${l.numero} · ${l.descricao.slice(0, 70)}` }))} />
+              </div>
+            )}
+          </section>
+        )}
 
         {ev && (ev.diarios.length > 0 || ev.fotos.length > 0) && (
           <section className="cartao surgir">

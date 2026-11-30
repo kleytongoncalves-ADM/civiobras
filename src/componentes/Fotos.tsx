@@ -5,7 +5,7 @@ import { useRef, useState } from "react";
 import { Camera, MapPin, Trash2 } from "lucide-react";
 import { Avisos } from "./Avisos";
 
-type Alvo = { diarioId?: string; naoConformidadeId?: string; ocorrenciaSegurancaId?: string; inspecaoId?: string };
+type Alvo = { diarioId?: string; naoConformidadeId?: string; ocorrenciaSegurancaId?: string; inspecaoId?: string; medicaoId?: string };
 
 /** Reduz a foto no navegador (lado maior até `max` px) e devolve JPEG. */
 async function reduzir(arquivo: File, max: number, qualidade: number) {
@@ -27,10 +27,15 @@ function posicao(): Promise<GeolocationPosition | null> {
   return new Promise((ok) => navigator.geolocation.getCurrentPosition(ok, () => ok(null), { enableHighAccuracy: true, timeout: 6000, maximumAge: 120000 }));
 }
 
-export function EnviarFoto({ obraId, alvo, momento, rotulo = "Adicionar foto", caminho }: { obraId: string; alvo: Alvo; momento?: "antes" | "depois"; rotulo?: string; caminho: string }) {
+export function EnviarFoto({ obraId, alvo, momento, rotulo = "Adicionar foto", caminho, itens }: {
+  obraId: string; alvo: Alvo; momento?: "antes" | "depois"; rotulo?: string; caminho: string;
+  /** Medição: itens que podem receber foto. A foto vai para o item escolhido. */
+  itens?: { id: string; rotulo: string }[];
+}) {
   const router = useRouter();
   const entrada = useRef<HTMLInputElement>(null);
   const [legenda, setLegenda] = useState("");
+  const [item, setItem] = useState(itens?.[0]?.id ?? "");
   const [estado, setEstado] = useState<{ erro?: string; enviando?: string }>({});
 
   async function enviar(arquivos: FileList | null) {
@@ -50,6 +55,7 @@ export function EnviarFoto({ obraId, alvo, momento, rotulo = "Adicionar foto", c
         f.set("obraId", obraId);
         for (const [k, v] of Object.entries(alvo)) if (v) f.set(k, v);
         if (momento) f.set("momento", momento);
+        if (itens) f.set("itemServicoId", item);
         f.set("legenda", legenda);
         f.set("largura", String(grande.w));
         f.set("altura", String(grande.h));
@@ -74,6 +80,11 @@ export function EnviarFoto({ obraId, alvo, momento, rotulo = "Adicionar foto", c
     <div className="enviar-foto">
       <Avisos erro={estado.erro} />
       <div className="form-linha">
+        {itens && (
+          <select className="entrada-texto" style={{ flex: 1, minWidth: 200 }} value={item} onChange={(e) => setItem(e.target.value)} aria-label="Item que a foto comprova">
+            {itens.map((i) => <option key={i.id} value={i.id}>{i.rotulo}</option>)}
+          </select>
+        )}
         <input className="entrada-texto" style={{ flex: 1, minWidth: 160 }} placeholder="Legenda (opcional)" value={legenda} onChange={(e) => setLegenda(e.target.value)} aria-label="Legenda da foto" />
         <label className={`botao botao-neutro${estado.enviando ? " botao-ocupado" : ""}`}>
           <Camera /> {estado.enviando ?? rotulo}

@@ -11,6 +11,7 @@ import { criarObra, vincular, type Ator } from "../src/servicos/obras";
 import { adicionarComposicao, adicionarEtapa, aprovarOrcamento, criarOrcamento, obterOrcamento, salvarCronograma, salvarDadosGerais } from "../src/servicos/orcamentos";
 import { SemPermissao } from "../src/servicos/permissoes";
 import { buscarComposicoes } from "../src/servicos/precos";
+import { enviarFoto, excluirFotoDaMedicao, fotosDaMedicao, lerFoto } from "../src/servicos/campo";
 import { painelGerencial } from "../src/servicos/gerencial";
 import { pastaDaMedicao, pastaDoContrato } from "../src/servicos/pastas-execucao";
 import { simularPosicao } from "../src/servicos/posicoes";
@@ -216,6 +217,31 @@ describe("medição", () => {
     const id2 = await criarMedicao(eng, contratoId, periodo);
     expect((await obterMedicao(eng, id2)).numero).toBe(2);
   });
+  it("foto fica ligada ao item medido e não sai depois do atesto", async () => {
+    const { obraId, contratoId, alvenaria, chapisco } = await contratoComLinhaBase();
+    const id = await criarMedicao(eng, contratoId, periodo);
+    await salvarBoletim(eng, id, { ...periodo, linhas: [{ itemServicoId: alvenaria.id, quantidade: "5", memoria: "Pano A" }] });
+    const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46, 0xff, 0xd9]);
+    const foto = (itemServicoId: string | null) => ({
+      obraId, alvo: { medicaoId: id }, itemServicoId, legenda: "Pano A concluído", mime: "image/jpeg", largura: 1600, altura: 1200, conteudo: jpeg, miniatura: jpeg,
+    });
+    await expect(enviarFoto(eng, foto(null))).rejects.toThrow(/Escolha o item/);
+    await expect(enviarFoto(eng, foto(chapisco.id))).rejects.toThrow(/não tem quantidade/);
+    await expect(enviarFoto(financeiro, foto(alvenaria.id))).rejects.toThrow(SemPermissao);
+    const f1 = await enviarFoto(eng, foto(alvenaria.id));
+    const f2 = await enviarFoto(fiscal, foto(alvenaria.id));
+    let fotos = await fotosDaMedicao(gestor, id);
+    expect(fotos.map((f) => f.itemServicoId)).toEqual([alvenaria.id, alvenaria.id]);
+    expect(await lerFoto(financeiro, f1, true)).toMatchObject({ mime: "image/jpeg" });
+    expect(await fotosDaMedicao(outro, id)).toEqual([]);
+    await excluirFotoDaMedicao(eng, f2);
+    await atestarMedicao(fiscal, id);
+    await expect(excluirFotoDaMedicao(eng, f1)).rejects.toThrow(/atestada/);
+    await expect(enviarFoto(eng, foto(alvenaria.id))).rejects.toThrow(/em elaboração/);
+    fotos = await fotosDaMedicao(gestor, id);
+    expect(fotos).toHaveLength(1);
+  });
+
   it("mostra o mesmo total na tela, no Excel, na posição do contrato e no painel gerencial", async () => {
     const { obraId, contratoId, alvenaria, chapisco } = await contratoComLinhaBase();
     const id = await criarMedicao(eng, contratoId, periodo);
