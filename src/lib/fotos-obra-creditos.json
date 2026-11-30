@@ -316,5 +316,89 @@
     "licenca": "Imagem gerada com inteligência artificial para o CiviObras",
     "origem": "ChatGPT (OpenAI), 30/11/2026",
     "titulo": "Tijolos maciços em paletes"
+  },
+  "mobiliario": {
+    "autor": "CiviObras",
+    "licenca": "Imagem gerada com inteligência artificial para o CiviObras",
+    "origem": "ChatGPT (OpenAI), 30/11/2026",
+    "titulo": "Mobiliário instalado em prédio público"
+  },
+  "eletrodomesticos": {
+    "autor": "CiviObras",
+    "licenca": "Imagem gerada com inteligência artificial para o CiviObras",
+    "origem": "ChatGPT (OpenAI), 30/11/2026",
+    "titulo": "Copa com eletrodomésticos"
+  },
+  "audiovisual": {
+    "autor": "CiviObras",
+    "licenca": "Imagem gerada com inteligência artificial para o CiviObras",
+    "origem": "ChatGPT (OpenAI), 30/11/2026",
+    "titulo": "Sala de reunião com TV e telão"
+  },
+  "cftv": {
+    "autor": "CiviObras",
+    "licenca": "Imagem gerada com inteligência artificial para o CiviObras",
+    "origem": "ChatGPT (OpenAI), 30/11/2026",
+    "titulo": "Câmera de segurança e controle de acesso"
+  },
+  "bancada": {
+    "autor": "CiviObras",
+    "licenca": "Imagem gerada com inteligência artificial para o CiviObras",
+    "origem": "ChatGPT (OpenAI), 30/11/2026",
+    "titulo": "Bancada de mármore com cuba"
+  },
+  "eletrocalha": {
+    "autor": "CiviObras",
+    "licenca": "Imagem gerada com inteligência artificial para o CiviObras",
+    "origem": "ChatGPT (OpenAI), 30/11/2026",
+    "titulo": "Eletrocalhas e eletrodutos no teto"
+  },
+  "estrutura-metalica": {
+    "autor": "CiviObras",
+    "licenca": "Imagem gerada com inteligência artificial para o CiviObras",
+    "origem": "ChatGPT (OpenAI), 30/11/2026",
+    "titulo": "Estrutura metálica em montagem"
+  },
+  "corrimao": {
+    "autor": "CiviObras",
+    "licenca": "Imagem gerada com inteligência artificial para o CiviObras",
+    "origem": "ChatGPT (OpenAI), 30/11/2026",
+    "titulo": "Escada com corrimão e guarda-corpo"
+  },
+  "placa-emergencia": {
+    "autor": "CiviObras",
+    "licenca": "Imagem gerada com inteligência artificial para o CiviObras",
+    "origem": "ChatGPT (OpenAI), 30/11/2026",
+    "titulo": "Sinalização de emergência"
+  },
+  "piso-vinilico": {
+    "autor": "CiviObras",
+    "licenca": "Imagem gerada com inteligência artificial para o CiviObras",
+    "origem": "ChatGPT (OpenAI), 30/11/2026",
+    "titulo": "Instalação de piso vinílico"
+  },
+  "andaime": {
+    "autor": "CiviObras",
+    "licenca": "Imagem gerada com inteligência artificial para o CiviObras",
+    "origem": "ChatGPT (OpenAI), 30/11/2026",
+    "titulo": "Andaime tubular na fachada"
+  },
+  "dutos": {
+    "autor": "CiviObras",
+    "licenca": "Imagem gerada com inteligência artificial para o CiviObras",
+    "origem": "ChatGPT (OpenAI), 30/11/2026",
+    "titulo": "Dutos de ar-condicionado"
+  },
+  "plantas": {
+    "autor": "CiviObras",
+    "licenca": "Imagem gerada com inteligência artificial para o CiviObras",
+    "origem": "ChatGPT (OpenAI), 30/11/2026",
+    "titulo": "Vasos e floreiras com plantas"
+  },
+  "material-obra": {
+    "autor": "CiviObras",
+    "licenca": "Imagem gerada com inteligência artificial para o CiviObras",
+    "origem": "ChatGPT (OpenAI), 30/11/2026",
+    "titulo": "Materiais no canteiro de obra"
   }
 }

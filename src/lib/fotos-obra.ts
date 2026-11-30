@@ -12,6 +12,31 @@ export const CREDITOS = creditos as Record<string, CreditoFoto>;
 
 /** Regras por palavra da descrição (já em minúsculas, sem acento), da mais específica para a mais geral. */
 const REGRAS: [RegExp, string][] = [
+  // Itens de acabamento, mobiliário e equipamentos que aparecem em obras de edificação.
+  [/torneira|cuba |cuba$|lavatorio|bacia sanitaria|mictorio|tanque de louca|chuveiro/, "loucas"],
+  [/plafon|spot |spot$|luminaria/, "iluminacao"],
+  [/cadeira|poltrona|sofa|banqueta|puff|mesa |mesa$|armario|locker|estante|prateleira|movel|moveis|mobiliario|longarina/, "mobiliario"],
+  [/geladeira|refrigerador|micro-?ondas|cafeteira|purificador|bebedouro|fogao|eletrodomestico|frigobar|filtro para uso domestico/, "eletrodomesticos"],
+  [/\btv\b|televisor|telao|projetor|caixa de som|sonorizacao|audiovisual/, "audiovisual"],
+  [/camera|cftv|controle de acesso|sensor de presenca|sensor presenca|alarme|interfone|fechadura magnetica/, "cftv"],
+  [/bancada|tampo|balcao/, "bancada"],
+  [/eletrocalha|perfilado|leito para cabo|condulete/, "eletrocalha"],
+  [/estrutura metalica|perfil de aco|perfil metalico|aco astm|viga metalica|pilar metalico/, "estrutura-metalica"],
+  [/corrimao|guarda-?corpo|parapeito/, "corrimao"],
+  [/fotoluminescente|placa de acrilico|braille|mapa tatil|sinalizacao tatil|sinalizacao visual|placa indicativa|rota de fuga/, "placa-emergencia"],
+  [/piso vinilico|vinilico|piso laminado|laminado clicado|lvt|piso podotatil|podotatil|carpete/, "piso-vinilico"],
+  [/andaime/, "andaime"],
+  [/\bduto|grelha de insuflamento|grelha de retorno|difusor|veneziana de ar|caixa de ventilacao|exaust/, "dutos"],
+  [/palmeira|calathea|floreira|vaso de planta|vaso para planta|jardineira|substrato|horto|argila expandida|\bplanta/, "plantas"],
+  [/barra de apoio|saboneteira|porta[- ]?papel|papeleira|cabide|espelho(?! (de|para) (tomada|interruptor))|divisoria sanitaria|dispenser|toalheiro|ducha higienica/, "loucas"],
+  [/engenheiro|encarregado|apontador|almoxarife|tecnico em seguranca|tecnico de seguranca|vigia|mestre de obras|administracao local/, "administracao"],
+  [/entulho|cacamba|bota-?fora/, "limpeza"],
+  [/quadro de distribuicao|quadro distribuicao|disjuntor|dps|barramento|tomada|interruptor|cabo|eletroduto|caixa de passagem|caixa de luz|caixa retangular|caixa de ligacao|box reto|conector/, "eletrica"],
+  [/rede frigorigena|tubo de cobre|tubo em cobre|evaporadora|condensadora|vrf/, "climatizacao"],
+  [/luva|bucha de reducao|adaptador|uniao|\bcap\b|juncao|\bte\b|curva|reducao excentrica|sifao|ralo|valvula|hidrometro|engate flexivel|terminal de ventilacao|caixa de gordura/, "tubo-pvc"],
+  [/regularizacao de parede/, "reboco"],
+  [/nuvem acustica|painel acustico|forro acustico/, "forro"],
+  [/protecao de piso|lona/, "limpeza"],
   [/drywall|gesso acartonado|placa de gesso/, "drywall"],
   [/bloco[s]? de concreto|bloco estrutural de concreto|canaleta de concreto/, "bloco-concreto"],
   [/bloco[s]? ceramico|tijolo[s]? ceramico|tijolo furado|bloco[s]? de ceramica/, "tijolo-ceramico"],
@@ -71,6 +96,9 @@ export const FOTO_DO_ASSUNTO: Record<string, string> = {
   transporte: "transporte", equipamentos: "equipamento", complementares: "limpeza", administracao: "administracao",
 };
 
+/** Foto usada quando nada identifica o serviço (itens antigos ou importados sem assunto). */
+const FOTO_GERAL = "material-obra";
+
 const semAcento = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 const url = (chave: string | undefined) => (chave && CREDITOS[chave] ? `/fotos/obra/p/${chave}.webp` : null);
 
@@ -78,7 +106,8 @@ const url = (chave: string | undefined) => (chave && CREDITOS[chave] ? `/fotos/o
 export function fotoDoServico(descricao: string | null | undefined, assuntoId?: string | null): string | null {
   const d = semAcento(descricao ?? "");
   for (const [re, chave] of REGRAS) if (re.test(d) && CREDITOS[chave]) return url(chave);
-  return fotoDoAssunto(assuntoId);
+  // Sem regra nem assunto, usa a foto geral de materiais de obra para nunca cair no ícone.
+  return fotoDoAssunto(assuntoId) ?? url(FOTO_GERAL);
 }
 
 export function fotoDoAssunto(assuntoId: string | null | undefined): string | null {
