@@ -2,12 +2,8 @@
 
 import { redirect } from "next/navigation";
 import { entrar, sair } from "@/servicos/auth";
-<<<<<<< HEAD
 import { apagarCookieEtapa2, apagarCookieSessao, gravarCookieEtapa2, gravarCookieSessao, tokenAtual, tokenEtapa2, usuarioAtual } from "@/lib/sessao";
 import { abrirEntradaPendente, concluirEntradaComCodigo } from "@/servicos/segundo-fator";
-=======
-import { apagarCookieSessao, gravarCookieSessao, tokenAtual, usuarioAtual } from "@/lib/sessao";
->>>>>>> origin/claude/project-thread-yp1zxs
 import { anotarEntrada, AVISO_BLOQUEIO, AVISO_MUITAS_TENTATIVAS, entradaTravada, redeDaRequisicao } from "@/lib/protecao-entrada";
 import { registrarAcesso } from "@/servicos/registro-acesso";
 
@@ -20,15 +16,12 @@ export async function acaoEntrar(_anterior: EstadoLogin, form: FormData): Promis
   const { rede, travada } = await entradaTravada("sistema");
   if (travada) return { erro: AVISO_MUITAS_TENTATIVAS, email };
   const r = await entrar(email, senha);
-<<<<<<< HEAD
   if (!r.ok && r.motivo === "codigo") {
     // Senha certa em conta com duas etapas: a entrada só é anotada depois do código.
     const pendente = await abrirEntradaPendente(r.usuarioId);
     await gravarCookieEtapa2(pendente.token, pendente.expiraEm);
     redirect("/login/codigo");
   }
-=======
->>>>>>> origin/claude/project-thread-yp1zxs
   const { bloqueio } = await anotarEntrada("sistema", email, rede, r.ok ? "ok" : r.motivo);
   if (!r.ok) {
     const mensagens = {
@@ -36,11 +29,7 @@ export async function acaoEntrar(_anterior: EstadoLogin, form: FormData): Promis
       bloqueado: AVISO_BLOQUEIO,
       inativo: "Acesso inativo. Fale com o administrador.",
     };
-<<<<<<< HEAD
     return { erro: bloqueio ? AVISO_BLOQUEIO : mensagens[r.motivo as keyof typeof mensagens], email };
-=======
-    return { erro: bloqueio ? AVISO_BLOQUEIO : mensagens[r.motivo], email };
->>>>>>> origin/claude/project-thread-yp1zxs
   }
   await gravarCookieSessao(r.token, r.expiraEm);
   redirect("/inicio");

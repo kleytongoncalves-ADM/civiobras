@@ -21,11 +21,7 @@ export default async function PaginaLogin({ searchParams }: { searchParams: Prom
           <LogoHorizontal largura={250} />
           <div style={{ fontSize: 12.5, color: "var(--texto-escuro-fundo-suave)", marginTop: 6, paddingLeft: 3 }}>Gestão de obras civis</div>
         </div>
-<<<<<<< HEAD
         <EscolhaEntrada inicial={deFornecedor ? "fornecedor" : perfil === "contratante" ? "contratante" : null} aviso={deFornecedor && senha === "nova" ? "Senha criada. Entre com a nova senha." : !deFornecedor && senha === "trocada" ? "Senha alterada. Entre com a nova senha." : codigo === "expirado" ? "O tempo para informar o código acabou. Entre de novo." : undefined} />
-=======
-        <EscolhaEntrada inicial={deFornecedor ? "fornecedor" : perfil === "contratante" ? "contratante" : null} aviso={deFornecedor && senha === "nova" ? "Senha criada. Entre com a nova senha." : undefined} />
->>>>>>> origin/claude/project-thread-yp1zxs
         <nav className="rodape-legal" aria-label="Documentos">
           <Link href="/privacidade">Privacidade</Link>
           <Link href="/cookies">Cookies</Link>
