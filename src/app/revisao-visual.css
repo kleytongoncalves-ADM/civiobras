@@ -1589,3 +1589,6 @@ button.dia-abrir { font: inherit; text-align: left; cursor: pointer; } button.di
 /* ---------- Medição: tabelas dos cartões laterais cabem no cartão, com o valor sempre à vista ---------- */
 .medicao-cartoes .rolagem-x > .tabela { min-width: 0; }
 .medicao-cartoes .rolagem-x > .tabela td.num { white-space: nowrap; }
+/* Tabela de duas ou três colunas curtas: ocupa só a largura do cartão, sem rolagem lateral. */
+.rolagem-x > .tabela.tabela-cabe { min-width: 0; }
+.tabela-cabe td.num { white-space: nowrap; }

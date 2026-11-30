@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "@/componentes/Ligacao";
 import { notFound } from "next/navigation";
-import { CalendarRange, CircleAlert, ClipboardList, FileSpreadsheet, FileSignature, Plus, Ruler, Save, TriangleAlert } from "lucide-react";
+import { CalendarRange, CircleAlert, ClipboardList, FileSpreadsheet, FileSignature, Plus, Ruler, Save, TriangleAlert, CalendarClock } from "lucide-react";
 import { EtiquetaContrato } from "@/componentes/Etiquetas";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
 import { ErroDeRegra } from "@/lib/db";
@@ -59,6 +59,7 @@ export default async function FichaContrato({ params }: { params: Promise<{ id: 
           <Link href={`/obras/${k.obraId}/cronograma`} className="botao botao-neutro"><CalendarRange /> Cronograma</Link>
           {k.situacao !== "rascunho" && pode(ator, "medicao.ver") && <Link href={`/obras/${k.obraId}/medicoes`} className="botao botao-neutro"><Ruler /> Medições</Link>}
           {k.situacao !== "rascunho" && pode(ator, "medicao.ver") && <Link href={`/contratos/${id}/posicoes`} className="botao botao-neutro"><ClipboardList /> Posição do contrato</Link>}
+          {k.situacao !== "rascunho" && <Link href={`/contratos/${id}/prazo`} className="botao botao-neutro"><CalendarClock /> Prazo</Link>}
           {rascunho && pode(ator, "contrato.assinar") && (
             <FormAcao acao={acaoAssinar.bind(null, id)} confirmar="Assinar o contrato? Depois de assinado, ele só muda por aditivo ou apostilamento." mostrarOk={false}>
               <BotaoEnviar enviando="Assinando…" desativado={k.pendencias.length > 0} title={k.pendencias.length ? `Falta: ${k.pendencias.join(" ")}` : undefined}><FileSignature /> Assinar contrato</BotaoEnviar>
