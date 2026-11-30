@@ -59,3 +59,16 @@ export const apagarLancamento = (chave: string) => operar("lancamentos", "readwr
 export async function pedirArmazenamentoPersistente() {
   try { await navigator.storage?.persist?.(); } catch { /* sem suporte */ }
 }
+
+/**
+ * Ao sair do sistema: apaga do aparelho o que já foi enviado e, se não sobrar nada pendente, também a cópia dos dados das obras.
+ * Devolve quantos lançamentos ainda não enviados continuam guardados.
+ */
+export async function limparAoSair(): Promise<number> {
+  if (typeof indexedDB === "undefined") return 0;
+  const todos = await listarLancamentos();
+  const pendentes = todos.filter((l) => l.estado !== "enviado").length;
+  for (const l of todos) if (l.estado === "enviado") await apagarLancamento(l.chave);
+  if (!pendentes) await operar("dados", "readwrite", (s) => { s.delete("atual"); });
+  return pendentes;
+}

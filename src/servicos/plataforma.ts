@@ -1,3 +1,4 @@
+import { removerSegundoFator } from "./segundo-fator";
 import { randomBytes, scryptSync } from "node:crypto";
 import { comContexto, conferirPapelDoBanco, ErroDeRegra, pool } from "../lib/db";
 import { conferirSenha, encerrarSessoesDoUsuario, gerarHashSenha, hashToken, validarSenhaNova } from "./auth";
@@ -248,7 +249,7 @@ export async function definirFuncionarioAtivo(dono: Dono, orgaoId: string, usuar
   if (!ativo) await encerrarSessoesDoUsuario(usuarioId);
 }
 
-/** Troca a senha, desbloqueia o acesso e encerra as sessões abertas. */
+/** Troca a senha, desbloqueia o acesso, desliga a verificação em duas etapas e encerra as sessões abertas. */
 export async function redefinirSenha(dono: Dono, orgaoId: string, usuarioId: string, senha: string) {
   const erroSenha = validarSenhaNova(senha);
   if (erroSenha) throw new DadosInvalidos({ senha: erroSenha });
@@ -259,6 +260,8 @@ export async function redefinirSenha(dono: Dono, orgaoId: string, usuarioId: str
     );
     if (!r.rowCount) throw new ErroDeRegra("Funcionário não encontrado.");
   });
+  // Quem perdeu o aparelho volta a entrar só com a nova senha e liga a segunda etapa de novo.
+  await removerSegundoFator(usuarioId);
   await encerrarSessoesDoUsuario(usuarioId);
 }
 

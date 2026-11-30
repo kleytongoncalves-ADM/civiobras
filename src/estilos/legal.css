@@ -13,7 +13,6 @@
 .legal-texto th, .legal-texto td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--linha); }
 .legal-rolagem { overflow-x: auto; }
 .legal-data { color: var(--texto-suave); font-size: 13.5px; margin-bottom: 18px; }
-.legal-falta { background: rgba(240,128,40,0.16); border: 1px dashed rgba(240,128,40,0.7); border-radius: 6px; padding: 1px 6px; font-weight: 650; white-space: nowrap; }
 .rodape-legal { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 16px; margin-top: 18px; font-size: 12.5px; }
 .rodape-legal a { color: inherit; opacity: 0.8; text-decoration: underline; text-underline-offset: 3px; }
 .rodape-legal a:hover, .rodape-legal a:focus-visible { opacity: 1; }

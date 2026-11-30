@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { useState, useRef } from "react";
 import {
   BookOpen, Building2, Gauge, Calculator, CalendarRange, ClipboardCheck, FileSignature, FolderOpen, HardHat, History,
   LayoutDashboard, LogOut, Map as IconeMapa, Menu, MessagesSquare, Moon, Plus, Ruler, Search, Send, Sun, Tags, Truck, Users, UsersRound, Wallet, X,
   type LucideIcon,
 } from "lucide-react";
 import { acaoSair } from "@/app/login/acoes";
+import { limparAoSair } from "@/app/campo/armazenamento";
 import { LogoHorizontal } from "./Logo";
 
 type Props = {
@@ -44,6 +45,19 @@ export function Casca(p: Props) {
   const [aberta, setAberta] = useState(false);
 
   // O tema mora no <html>, não no React: assim a tela não pisca ao carregar.
+  // Ao sair, o diário de campo guardado no aparelho é limpo; o que ainda não foi enviado fica, com aviso.
+  const saidaLiberada = useRef(false);
+  function aoSair(e: React.FormEvent<HTMLFormElement>) {
+    if (saidaLiberada.current) return;
+    e.preventDefault();
+    const form = e.currentTarget;
+    const seguir = () => { saidaLiberada.current = true; form.requestSubmit(); };
+    limparAoSair().then((pendentes) => {
+      if (pendentes > 0 && !window.confirm(`${pendentes === 1 ? "Há 1 lançamento" : `Há ${pendentes} lançamentos`} do diário de campo neste aparelho que ainda não ${pendentes === 1 ? "foi enviado" : "foram enviados"}. ${pendentes === 1 ? "Ele continua guardado" : "Eles continuam guardados"} aqui até o envio. Sair mesmo assim?`)) return;
+      seguir();
+    }).catch(seguir);
+  }
+
   function alternarTema() {
     const novo = document.documentElement.dataset.tema !== "escuro";
     if (novo) document.documentElement.dataset.tema = "escuro";
@@ -148,14 +162,14 @@ export function Casca(p: Props) {
               <Plus />
             </Link>
           )}
-          <div className="pessoa">
+          <Link href="/minha-conta" className="pessoa pessoa-link" title="Minha conta: senha e verificação em duas etapas">
             <span className="avatar" aria-hidden="true">{iniciais(p.nome)}</span>
             <span className="pessoa-texto">
               <span className="pessoa-nome" style={{ display: "block" }}>{p.nome}</span>
               <span className="pessoa-perfil" style={{ display: "block" }}>{p.perfil}</span>
             </span>
-          </div>
-          <form action={acaoSair}>
+          </Link>
+          <form action={acaoSair} onSubmit={aoSair}>
             <button className="redondo" aria-label="Sair do sistema" title="Sair">
               <LogOut />
             </button>

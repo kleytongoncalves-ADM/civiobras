@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { Falta } from "../Falta";
 
 export const metadata: Metadata = { title: "Política de cookies" };
 
@@ -7,7 +6,7 @@ export default function Cookies() {
   return (
     <>
       <h1>Política de cookies</h1>
-      <p className="legal-data">Última atualização: <Falta o="Data de aprovação deste texto" /></p>
+      <p className="legal-data">Última atualização: 30 de novembro de 2026</p>
       <p>O CiviObras usa somente cookies e armazenamento necessários para o funcionamento do sistema. Não há cookies de publicidade, de redes sociais nem de análise de audiência. Por isso o sistema não pede consentimento: sem esses itens não é possível entrar nem usar as telas.</p>
 
       <h2>Cookies de sessão</h2>
@@ -16,6 +15,7 @@ export default function Cookies() {
           <thead><tr><th>Nome</th><th>Para quê</th><th>Duração</th><th>Proteções</th></tr></thead>
           <tbody>
             <tr><td>civiobra_sessao</td><td>Manter a sessão do usuário do órgão ou empresa contratante</td><td>8 horas</td><td>Não pode ser lido por scripts, só trafega por HTTPS e não é enviado a pedido de outros sites</td></tr>
+            <tr><td>civiobra_etapa2</td><td>Guardar a entrada enquanto o código da verificação em duas etapas é conferido</td><td>5 minutos</td><td>As mesmas, e só vale na tela de entrada</td></tr>
             <tr><td>civiobra_fornecedor</td><td>Manter a sessão do fornecedor</td><td>8 horas</td><td>As mesmas</td></tr>
             <tr><td>civiobra_plataforma</td><td>Manter a sessão da administração da plataforma</td><td>8 horas</td><td>As mesmas, com restrição total de envio a partir de outros sites</td></tr>
           </tbody>
@@ -29,12 +29,12 @@ export default function Cookies() {
           <thead><tr><th>Item</th><th>Para quê</th><th>Até quando</th></tr></thead>
           <tbody>
             <tr><td>Preferência de tema (claro ou escuro)</td><td>Abrir o sistema com a aparência escolhida</td><td>Até ser trocada ou apagada no navegador</td></tr>
-            <tr><td>Diário de campo sem internet</td><td>Guardar no aparelho os lançamentos e fotos feitos sem conexão, até o envio ao servidor</td><td>Até o envio, ou até apagar os dados do site no navegador</td></tr>
+            <tr><td>Diário de campo sem internet</td><td>Guardar no aparelho os lançamentos e fotos feitos sem conexão, até o envio ao servidor</td><td>Até sair do sistema depois do envio, ou até apagar os dados do site no navegador</td></tr>
             <tr><td>Cópia das telas do diário de campo</td><td>Abrir o diário de campo sem conexão</td><td>Até uma nova versão do sistema ou até apagar os dados do site no navegador</td></tr>
           </tbody>
         </table>
       </div>
-      <p>Em aparelho compartilhado, saia do sistema ao terminar e envie os lançamentos pendentes do diário de campo antes de entregar o aparelho a outra pessoa.</p>
+      <p>Em aparelho compartilhado, envie os lançamentos pendentes do diário de campo e saia do sistema antes de entregar o aparelho a outra pessoa. Ao sair, os lançamentos já enviados são apagados do aparelho.</p>
 
       <h2>Como apagar</h2>
       <p>É possível apagar cookies e dados do site nas configurações do navegador. Depois disso será preciso entrar de novo, e lançamentos do diário de campo ainda não enviados serão perdidos.</p>

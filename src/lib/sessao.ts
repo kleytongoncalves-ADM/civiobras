@@ -19,6 +19,21 @@ export async function gravarCookieSessao(token: string, expiraEm: Date) {
   });
 }
 
+/** Guarda, por 5 minutos, a entrada que espera o código da segunda etapa. */
+export const COOKIE_ETAPA2 = "civiobra_etapa2";
+
+export async function gravarCookieEtapa2(token: string, expiraEm: Date) {
+  (await cookies()).set(COOKIE_ETAPA2, token, { httpOnly: true, sameSite: "strict", secure: process.env.NODE_ENV === "production", path: "/login", expires: expiraEm });
+}
+
+export async function tokenEtapa2() {
+  return (await cookies()).get(COOKIE_ETAPA2)?.value;
+}
+
+export async function apagarCookieEtapa2() {
+  (await cookies()).set(COOKIE_ETAPA2, "", { httpOnly: true, sameSite: "strict", secure: process.env.NODE_ENV === "production", path: "/login", maxAge: 0 });
+}
+
 export async function apagarCookieSessao() {
   (await cookies()).delete(COOKIE_SESSAO);
 }

@@ -55,7 +55,7 @@ export async function acaoCadastrarFornecedor(_: EstadoCadastro, f: FormData): P
     await registrarAcesso("fornecedor", "cadastro", { email: valores.email, rede: origem });
   } catch (e) {
     if (e instanceof DadosInvalidos) return { erros: e.erros, valores };
-    if (e instanceof EmpresaJaCadastrada) return { jaTem: e.emailMascarado, valores };
+    if (e instanceof EmpresaJaCadastrada) return { jaTem: "", valores };
     if (e instanceof ErroDeRegra) return { erro: e.message, valores };
     throw e;
   }
@@ -63,10 +63,11 @@ export async function acaoCadastrarFornecedor(_: EstadoCadastro, f: FormData): P
   redirect(destinoSeguro(t(f, "voltar")));
 }
 
-export async function acaoConferirCnpj(cnpj: string): Promise<{ livre: boolean; email?: string }> {
+/** Só diz se o CNPJ está livre. O e-mail de quem já tem cadastro não é mostrado a quem não entrou. */
+export async function acaoConferirCnpj(cnpj: string): Promise<{ livre: boolean }> {
   if (cnpj.replace(/\D/g, "").length !== 14) return { livre: true };
   const s = await situacaoDoCnpj(cnpj);
-  return s.livre ? { livre: true } : { livre: false, email: s.email };
+  return { livre: s.livre };
 }
 
 export async function acaoSairFornecedor() {

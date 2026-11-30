@@ -40,8 +40,18 @@ export function validarSenhaNova(senha: string): string | null {
 
 export const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
 
+/** Abre uma sessão para o usuário e devolve o token (só o resumo dele fica no banco). */
+export async function criarSessao(usuarioId: string): Promise<{ token: string; expiraEm: Date }> {
+  const token = randomBytes(32).toString("base64url");
+  const expiraEm = new Date(Date.now() + HORAS_SESSAO * 3600 * 1000);
+  await pool().query("insert into sessao (token_hash, usuario_id, expira_em) values ($1, $2, $3)", [hashToken(token), usuarioId, expiraEm]);
+  return { token, expiraEm };
+}
+
 export type ResultadoLogin =
   | { ok: true; token: string; expiraEm: Date; usuario: UsuarioLogado }
+  /** Senha certa em conta com verificação em duas etapas: falta o código do aplicativo. */
+  | { ok: false; motivo: "codigo"; usuarioId: string }
   | { ok: false; motivo: "credenciais" | "bloqueado" | "inativo" };
 
 export async function entrar(email: string, senha: string): Promise<ResultadoLogin> {
@@ -73,10 +83,10 @@ export async function entrar(email: string, senha: string): Promise<ResultadoLog
   }
   if (!u.ativo || !u.orgao_ativo) return { ok: false, motivo: "inativo" };
 
-  const token = randomBytes(32).toString("base64url");
-  const expiraEm = new Date(Date.now() + HORAS_SESSAO * 3600 * 1000);
   await db.query("update usuario set tentativas_falhas = 0, bloqueado_ate = null where id = $1", [u.id]);
-  await db.query("insert into sessao (token_hash, usuario_id, expira_em) values ($1, $2, $3)", [hashToken(token), u.id, expiraEm]);
+  const duasEtapas = (await db.query("select 1 from segundo_fator where usuario_id = $1 and ativado_em is not null", [u.id])).rowCount;
+  if (duasEtapas) return { ok: false, motivo: "codigo", usuarioId: u.id };
+  const { token, expiraEm } = await criarSessao(u.id);
   return {
     ok: true,
     token,
