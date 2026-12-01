@@ -142,11 +142,11 @@ export function faseDaObra(obraId: string, d: DadosFase, hojeIso = new Date().to
       break;
     case "cotacao":
       detalhe = `${n(cotacao.respostas, "proposta recebida", "propostas recebidas")} de ${n(cotacao.convidados, "fornecedor", "fornecedores")}`
-        + (prazoVencido ? " · prazo encerrado, falta apurar" : "");
-      proximo = { rotulo: prazoVencido || principalCot?.situacao === "encerrada" ? "Apurar cotação" : "Acompanhar cotação", href: `/cotacoes/${principalCot!.id}` };
+        + (prazoVencido ? " · prazo encerrado, resultado a homologar" : "");
+      proximo = { rotulo: prazoVencido || principalCot?.situacao === "encerrada" ? "Conferir resultado da cotação" : "Acompanhar cotação", href: `/cotacoes/${principalCot!.id}` };
       break;
     case "cotado":
-      detalhe = `${orc} · cotação apurada`;
+      detalhe = `${orc} · resultado da cotação homologado`;
       proximo = { rotulo: "Revisar e aprovar orçamento", href: `/orcamentos/${orcamento?.id ?? principalCot!.orcamentoId}` };
       break;
     case "aprovado":

@@ -205,9 +205,9 @@ export async function levantarTarefas(c: PoolClient, obraId: string): Promise<Ta
           situacao: "em preparo", href: `/cotacoes/${s.id}`, acao: "cotacao.solicitar", responsavelId: null, responsavel: "compras",
           aguardando: `${reg} em preparo`, competencia: null, prazo: null, ordem: 20 });
       } else if (s.situacao === "encerrada" || s.vencida || (s.convidados && s.respostas === s.convidados)) {
-        t.push({ chave: `cotacao:${s.id}:apurar`, area: "cotacao", registroId: s.id, registro: reg, titulo: `Apurar ${minuscula(reg)}`,
+        t.push({ chave: `cotacao:${s.id}:apurar`, area: "cotacao", registroId: s.id, registro: reg, titulo: s.situacao === "encerrada" && !s.respostas ? `Consultar o encerramento da ${minuscula(reg)}` : `Conferir e homologar o resultado da ${minuscula(reg)}`,
           situacao: `${s.respostas} de ${s.convidados} propostas recebidas`, href: `/cotacoes/${s.id}/apuracao`, acao: "cotacao.apurar", responsavelId: null,
-          responsavel: "compras", aguardando: `${reg} aguardando apuração`, competencia: null, prazo: s.prazo, ordem: 20 });
+          responsavel: "compras", aguardando: s.situacao === "encerrada" && !s.respostas ? `${reg} encerrada sem propostas` : `${reg} com resultado a homologar`, competencia: null, prazo: s.prazo, ordem: 20 });
       } else {
         t.push({ chave: `cotacao:${s.id}:respostas`, area: "cotacao", registroId: s.id, registro: reg, titulo: `Acompanhar as respostas da ${minuscula(reg)}`,
           situacao: `${s.respostas} de ${s.convidados} fornecedores responderam`, href: `/cotacoes/${s.id}`, acao: "cotacao.solicitar", responsavelId: null,

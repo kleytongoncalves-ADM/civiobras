@@ -6,6 +6,12 @@
  * confere se já foi feito. O orçamento é o da planilha de referência; contrato, empresa, datas, medições,
  * notas e pagamentos são inventados e levam a marca "simulado".
  */
+import { ordemDeServicoSimulada } from "../dados/ordem-servico-simulada";
+import { abrirNc } from "./qualidade";
+import { registrarOcorrencia } from "./seguranca";
+import { alocarPessoa, listarPessoas, registrarHabilitacao, salvarPessoa } from "./equipes";
+import { enviarDocumento } from "./documentos";
+import { criarRequisicao, adicionarItemRequisicao, listarMateriais, salvarMaterial } from "./suprimentos";
 import { comContexto, ErroDeRegra } from "../lib/db";
 import { abrirDiario, adicionarLinha, assinarDiario, salvarDiario, vistarDiario, type Clima, type Condicao } from "./campo";
 import { alteracoesDoContrato, criarAditivo, salvarAditivo } from "./aditivos";
@@ -35,6 +41,12 @@ const ORDEM_SERVICO = "2026-10-01";
 const PRAZO_DIAS = 360;
 
 const br = (v: number, casas = 2) => v.toFixed(casas).replace(".", ",");
+/** Completa 9 dígitos com os dois verificadores do CPF (número fictício, só para a demonstração). */
+const cpfFicticio = (base: string) => {
+  const dv = (s: string) => { let t = 0; for (let i = 0; i < s.length; i++) t += Number(s[i]) * (s.length + 1 - i); const r = (t * 10) % 11; return r === 10 ? 0 : r; };
+  const com1 = base + dv(base);
+  return com1 + dv(com1);
+};
 
 export type PassoDemonstracao = { passo: string; feito: boolean };
 
@@ -354,6 +366,65 @@ export async function prepararDemonstracaoCrea(orgaoId: string): Promise<PassoDe
     await emitirPosicao(gestor, contratoId, hoje());
     marcar("Posição do contrato emitida", true);
   } else marcar("Posição do contrato emitida", false);
+
+  // Identificadores da demonstração: retomar inclusive um preparo interrompido.
+  const buscar = (sql: string, parametros: string[]) => comContexto({ usuarioId: direcao.id, orgaoId }, async (c) =>
+    (await c.query<{ id: string }>(sql, parametros)).rows[0]?.id);
+
+  const tituloNc = "Falha de cobertura na pintura da recepção (simulada)";
+  if (!(await buscar("select id from nao_conformidade where obra_id = $1 and titulo = $2", [obraId, tituloNc]))) {
+    await abrirNc(fiscal, obraId, { titulo: tituloNc, descricao: "Retoque necessário junto à porta.", local: "Recepção",
+      gravidade: "leve", responsavel: "Encarregado da pintura (simulado)" });
+    marcar("Não conformidade da pintura registrada", true);
+  } else marcar("Não conformidade da pintura registrada", false);
+
+  const relato = "Material obstruindo a passagem de serviço (simulado)";
+  if (!(await buscar("select id from ocorrencia_seguranca where obra_id = $1 and descricao = $2", [obraId, relato]))) {
+    await registrarOcorrencia(engenheiro, obraId, { tipo: "quase_acidente", data: hoje(), prazo: hoje(), local: "Recepção",
+      descricao: relato, acaoCorretiva: "Desobstruir e sinalizar a passagem.", responsavel: "Encarregado da obra (simulado)" });
+    marcar("Ocorrência de segurança registrada", true);
+  } else marcar("Ocorrência de segurança registrada", false);
+
+  const nome = "Pintor da recepção (simulado)";
+  const pessoa = (await listarPessoas(direcao, nome)).find((p) => p.nome === nome);
+  let pessoaId = pessoa?.id;
+  if (!pessoaId) {
+    // CPF fictício com dígitos válidos que ainda não existe no órgão: o preparo nunca toca numa pessoa já cadastrada.
+    let cpf = "";
+    for (let i = 1; !cpf && i <= 50; i++) {
+      const candidato = cpfFicticio(String(158000000 + i));
+      if (!(await buscar("select id from pessoa where cpf = $1", [candidato]))) cpf = candidato;
+    }
+    if (!cpf) throw new ErroDeRegra("Não foi possível escolher um CPF fictício livre para o pintor da demonstração.");
+    pessoaId = await salvarPessoa(direcao, null, { nome, cpf, funcao: "Pintor", empresaId });
+  }
+  if (!(await buscar("select id from habilitacao where pessoa_id = $1 and tipo = 'aso' and descricao = $2", [pessoaId, "Admissional (simulado)"]))) {
+    await registrarHabilitacao(direcao, pessoaId, { tipo: "aso", descricao: "Admissional (simulado)", data: ORDEM_SERVICO, validade: "2027-10-01" });
+  }
+  if (!(await buscar("select id from alocacao_pessoa where obra_id = $1 and pessoa_id = $2", [obraId, pessoaId]))) {
+    await alocarPessoa(direcao, obraId, { pessoaId, inicio: ORDEM_SERVICO, funcao: "Pintor" });
+    marcar("Equipe de pintura alocada à recepção", true);
+  } else marcar("Equipe de pintura alocada à recepção", false);
+
+  // "necessidade" é a data em que o material é necessário; o motivo vai na observação, que também identifica a requisição.
+  const necessidade = "Retoque da pintura da recepção (simulado)";
+  const emSeteDias = (() => { const d = new Date(`${hoje()}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + 7); return d.toISOString().slice(0, 10); })();
+  const requisicao = await buscar("select id from requisicao where obra_id = $1 and observacao = $2", [obraId, necessidade])
+    ?? await criarRequisicao(engenheiro, obraId, { necessidade: emSeteDias, observacao: necessidade });
+  const descricao = "Tinta de acabamento da recepção (simulada)";
+  const mat = (await listarMateriais(direcao, descricao)).find((m) => m.descricao === descricao);
+  const materialId = mat?.id ?? await salvarMaterial(direcao, null, { descricao, unidade: "L" });
+  if (!(await buscar("select id from requisicao_item where requisicao_id = $1 and material_id = $2", [requisicao, materialId]))) {
+    await adicionarItemRequisicao(engenheiro, requisicao, { materialId, quantidade: "3", justificativa: necessidade });
+    marcar("Requisição de tinta preparada", true);
+  } else marcar("Requisição de tinta preparada", false);
+
+  const titulo = "Ordem de serviço da recepção (simulada)";
+  if (!(await buscar("select id from documento where obra_id = $1 and titulo = $2", [obraId, titulo]))) {
+    await enviarDocumento(direcao, obraId, { categoria: "termo", tipo: "Ordem de serviço", titulo, contratoId },
+      { nome: "ordem-de-servico-simulada.pdf", conteudo: Buffer.from(ordemDeServicoSimulada, "ascii") });
+    marcar("Ordem de serviço simulada disponível para consulta", true);
+  } else marcar("Ordem de serviço simulada disponível para consulta", false);
 
   return passos;
 }

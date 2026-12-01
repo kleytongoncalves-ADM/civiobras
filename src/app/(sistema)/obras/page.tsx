@@ -61,7 +61,7 @@ export default async function Obras({ searchParams }: { searchParams: Promise<Bu
         {p.verOrcamento && <div className="indicador" title="Soma do orçamento aprovado de cada obra (ou do rascunho, se ainda não houver aprovado), com BDI."><span>Orçado ⓘ</span><b className="num">{moeda(p.totais.orcado)}</b><small>com BDI, na data-base de cada orçamento</small></div>}
         <div className="indicador" title="Valor inicial dos contratos, sem aditivos."><span>Contratado ⓘ</span><b className="num">{moeda(p.totais.contratado)}</b><small>valor inicial dos contratos</small></div>
         <div className="indicador" title="Soma das medições aprovadas (valor bruto)."><span>Medido ⓘ</span><b className="num">{moeda(p.totais.medido)}</b><small>{p.totais.contratado > 0 ? `${percentual((p.totais.medido / p.totais.contratado) * 100, 1)} do contratado` : "medições aprovadas"}</small></div>
-        {p.verCotacao && <div className="indicador"><span>Cotações abertas</span><b className="num">{p.totais.cotacoesAbertas}</b><small>aguardando propostas ou apuração</small></div>}
+        {p.verCotacao && <div className="indicador"><span>Cotações abertas</span><b className="num">{p.totais.cotacoesAbertas}</b><small>aguardando propostas ou homologação</small></div>}
         {p.atrasadas > 0 && (
           <Link href={link({ atrasadas: q.atrasadas ? undefined : "1" })} className={`indicador indicador-alerta${q.atrasadas ? " ativo" : ""}`}>
             <span><AlertTriangle /> Prazo vencido</span><b className="num">{p.atrasadas}</b><small>{q.atrasadas ? "mostrando só estas · clique para ver todas" : "término previsto já passou · ver"}</small>
@@ -192,7 +192,7 @@ function CartaoObra({ o, compacto, verOrc }: { o: ObraNoPanorama; compacto?: boo
               {o.orcamento && <small>{o.orcamento.situacao === "aprovado" ? "aprovado" : "em elaboração"} · {o.orcamento.rotulo}</small>}</div>
           )}
           <div><dt>Cotação</dt>
-            <dd>{c.abertas ? `${c.respostas} de ${c.convidados}` : c.apuradas ? "Apurada" : "Não pedida"}</dd>
+            <dd>{c.abertas ? `${c.respostas} de ${c.convidados}` : c.apuradas ? "Homologada" : "Não pedida"}</dd>
             {c.abertas > 0 && <small>responderam{c.prazo ? ` · prazo ${dataCurta(c.prazo.slice(0, 10))}` : ""}</small>}
             {!c.abertas && c.economia != null && Number(c.economia) > 0 && <small>economia de {moeda(c.economia)}</small>}
             {!c.abertas && !c.apuradas && <small>opcional</small>}
