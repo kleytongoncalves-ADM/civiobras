@@ -510,7 +510,7 @@ function montar(geo: Geometria, reforma: boolean, cortar: boolean, aoCarregar: (
       const mg = materialDeGrama(4, 4); mg.color = new THREE.Color(0xc9d6bd);
       const m = placa(el, 0, 0.1, mg); if (m) g.add(m);
     } else if (el.item === "laje" && el.pontos?.length) {
-      const m = placa(el, 2.8, Number(p.espessura ?? 0.1), new THREE.MeshStandardMaterial({ color: 0xb8b8b2, transparent: true, opacity: 0.22, depthWrite: false })); if (m) g.add(m);
+      const m = placa(el, Number(p.nivel ?? 2.8), Number(p.lt ?? 12) / 100, new THREE.MeshStandardMaterial({ color: 0xb8b8b2, transparent: true, opacity: 0.22, depthWrite: false })); if (m) g.add(m);
     } else if ((el.item === "escavacao" || el.item === "aterro" || el.item === "base") && el.pontos?.length) {
       const prof = Number(p.profundidade ?? 0.3);
       const cor = el.item === "base" ? 0x9e9e94 : el.item === "aterro" ? 0xc4a26e : 0x7a5a36;

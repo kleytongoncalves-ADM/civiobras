@@ -330,7 +330,11 @@ export function quantitativos(geo: Geometria): { lancamentos: Lancamento[]; avis
 }
 
 // ------------------------------------------------------------------ preços
-export type Preco = { codigo: string; descricao: string; unidade: string; unitario: number | null; composicaoId: string };
+export type Preco = {
+  codigo: string; descricao: string; unidade: string; unitario: number | null; composicaoId: string;
+  /** Horas do ofício principal por unidade (maior coeficiente de mão de obra em H) e o nome dele. */
+  horas?: number | null; oficio?: string | null;
+};
 export type Linha = {
   chave: string; codigo: string | null; nome: string; descricao: string | null; unidade: string; etapa: string;
   quantidade: number; unitario: number | null; total: number | null; elementos: string[]; memorias: string[]; unidadeDiferente: boolean;

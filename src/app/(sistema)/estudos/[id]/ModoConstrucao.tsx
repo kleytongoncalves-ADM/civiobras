@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import dynamic from "next/dynamic";
 import Link from "@/componentes/Ligacao";
 import {
-  ArrowLeft, Box, Check, Columns2, Copy, FileSpreadsheet, Hand, Layers, LayoutGrid, Magnet, Maximize2, Minimize2, MousePointer2, Palette, PanelRight, Printer, Redo2, RotateCw, Search, SquareDashed, Trash2, TriangleAlert, Undo2, X, ZoomIn, ZoomOut,
+  ArrowLeft, Box, Building2, Check, Columns2, Copy, FileSpreadsheet, Hand, Layers, LayoutGrid, Magnet, Maximize2, Minimize2, MousePointer2, Palette, PanelRight, Printer, Redo2, RotateCw, Search, SquareDashed, Trash2, TriangleAlert, Undo2, X, ZoomIn, ZoomOut,
 } from "lucide-react";
 import { CAMADAS_PADRAO, CotaLinear, DefsPlanta, PlantaTecnica, usaConvencaoDeReforma, type Camadas } from "./PlantaTecnica";
 import { Prancha } from "./Prancha";
@@ -26,6 +26,9 @@ import {
   agrupar, medidaPrincipal, n2, propsDe, quantitativos, r2, totalDe, trechosDe, valorDoElemento,
   type Elemento, type Geometria, type Linha, type Preco,
 } from "@/servicos/planta/quantitativos";
+import { cronogramaDoEstudo } from "@/servicos/planta/cronograma";
+import { cortesAutomaticos } from "@/servicos/planta/elevacoes";
+import { MarcaDeCorte, PainelCortes } from "./Elevacoes";
 import type { PlanoGeracao, ResultadoGeracao } from "@/servicos/estudos-planta";
 import { acaoGerarOrcamento, acaoPlanoDeGeracao, acaoSalvarGeometria } from "../acoes";
 
@@ -87,8 +90,8 @@ export function ModoConstrucao({ estudo, precos, bdi, origemBdi, base, obras, re
   const [giro, setGiro] = useState(0);
   const [busca, setBusca] = useState("");
   const [vista, setVista] = useState<Vista>({ x: 40, y: 40, k: 20 });
-  const [modoVista, setModoVista] = useState<"planta" | "dividida" | "3d">("planta");
-  const vePlanta = modoVista !== "3d";
+  const [modoVista, setModoVista] = useState<"planta" | "dividida" | "3d" | "cortes">("planta");
+  const vePlanta = modoVista !== "3d" && modoVista !== "cortes";
   const [camadas, setCamadas] = useState<Camadas>(CAMADAS_PADRAO);
   const [grade, setGrade] = useState(true);
   const [colorida, setColorida] = useState(true); // planta humanizada na tela; a técnica fica para a impressão
@@ -362,6 +365,7 @@ export function ModoConstrucao({ estudo, precos, bdi, origemBdi, base, obras, re
   const custoAcao = r2(totalPrevisto - totalConfirmado);
   const geoTela = geoComparada ?? geo;
 
+  const cortesDaPlanta = useMemo(() => cortesAutomaticos(geoTela), [geoTela]);
   // ------------------------------------------------------------------ ações de desenho
   const finalizarTraco = useCallback((g: Extract<Gesto, { tipo: "traco" }>, fechar = false) => {
     if (!itemFerramenta) return;
@@ -863,8 +867,11 @@ export function ModoConstrucao({ estudo, precos, bdi, origemBdi, base, obras, re
             <button type="button" role="tab" aria-selected={modoVista === "planta"} className={modoVista === "planta" ? "ativo" : ""} onClick={() => setModoVista("planta")}><SquareDashed /> Planta</button>
             <button type="button" role="tab" aria-selected={modoVista === "dividida"} className={`so-largo ${modoVista === "dividida" ? "ativo" : ""}`} onClick={() => setModoVista("dividida")} title="Editar na planta e ver o 3D ao mesmo tempo"><Columns2 /> Planta + 3D</button>
             <button type="button" role="tab" aria-selected={modoVista === "3d"} className={modoVista === "3d" ? "ativo" : ""} onClick={() => { setModoVista("3d"); setGesto(null); setFerramenta({ tipo: "selecionar" }); }}><Box /> 3D</button>
+            <button type="button" role="tab" aria-selected={modoVista === "cortes"} className={modoVista === "cortes" ? "ativo" : ""} onClick={() => { setModoVista("cortes"); setGesto(null); setFerramenta({ tipo: "selecionar" }); }} title="Cortes AA e BB e as quatro fachadas"><Building2 /> Cortes e fachadas</button>
           </div>
-          {modoVista === "3d" ? (
+          {modoVista === "cortes" ? (
+            <PainelCortes geo={geoTela} />
+          ) : modoVista === "3d" ? (
             <Vista3D geo={geoTela} selecionado={selecionado} destacados={destaque} reforma={reforma}
               aoSelecionar={(id) => { setSelecionado(id); setDestaque([]); if (id) setPainel("elemento"); }} />
           ) : (
@@ -889,6 +896,7 @@ export function ModoConstrucao({ estudo, precos, bdi, origemBdi, base, obras, re
 
               <PlantaTecnica geo={geoTela} u={1 / k} camadas={camadas} reforma={reforma} humanizada={colorida} sobre={sobre} selecionado={selecionado} destacados={destacados}
                 previas={new Set(["previa", ...(pendente?.ids ?? []), ...(gesto?.tipo === "alca" ? [gesto.id] : [])])} />
+              {!colorida && camadas.cotas && cortesDaPlanta.map((c) => <MarcaDeCorte key={c.letra} c={c} u={1 / k} />)}
 
               {selecionado && !gesto && (() => {
                 const el = geoTela.elementos.find((x) => x.id === selecionado);
@@ -1140,6 +1148,33 @@ export function ModoConstrucao({ estudo, precos, bdi, origemBdi, base, obras, re
                         </button>
                       );
                     })}
+                  </div>
+                );
+              })()}
+              {linhasOrcamento.length > 0 && (() => {
+                const cr = cronogramaDoEstudo(linhasOrcamento, precos);
+                if (!cr.etapas.length) return null;
+                const total = Math.max(1, cr.prazo);
+                return (
+                  <div className="mc-grafico mc-gantt" role="list" aria-label="Prazo estimado">
+                    <div className="mc-grafico-topo"><span>Prazo estimado</span><b className="num">{cr.prazo} {cr.prazo === 1 ? "dia útil" : "dias úteis"}</b></div>
+                    {cr.etapas.map((e) => {
+                      const els = [...new Set(linhasOrcamento.filter((l) => l.etapa === e.etapa).flatMap((l) => l.elementos))];
+                      const ativo = els.length > 0 && els.every((id) => destacados.has(id));
+                      const dica = [
+                        `${e.etapa}: dia ${e.inicio} ao ${e.termino}${e.critica ? " (caminho crítico)" : e.folga > 0 ? ` (folga de ${e.folga} dias)` : ""}`,
+                        e.depende.length ? `Depois de: ${e.depende.join(", ")}` : "",
+                        ...e.servicos.map((x) => x.dias == null ? `${x.nome}: sem mão de obra na composição` : `${x.nome}: ${n2(x.horas)} h de ${x.oficio?.toLowerCase() ?? "mão de obra"}, ${x.equipe} ${x.equipe === 1 ? "pessoa" : "pessoas"}, ${x.dias} ${x.dias === 1 ? "dia" : "dias"}`),
+                      ].filter(Boolean).join("\n");
+                      return (
+                        <button key={e.etapa} type="button" role="listitem" className={`mc-barra-etapa ${ativo ? "ativo" : ""} ${e.critica ? "critica" : ""}`}
+                          onClick={() => { setDestaque(ativo ? [] : els); setSelecionado(null); }} title={dica}>
+                          <span className="mc-barra-rotulo"><span>{e.etapa}</span><span className="num">{e.dias ? `${e.dias} ${e.dias === 1 ? "dia" : "dias"} · dia ${e.inicio} a ${e.termino}` : "sem mão de obra"}</span></span>
+                          <span className="mc-barra-trilho"><i style={{ marginLeft: `${((e.inicio - 1) / total) * 100}%`, width: `${Math.max(1.5, (e.dias / total) * 100)}%` }} /></span>
+                        </button>
+                      );
+                    })}
+                    <small className="mc-gantt-nota">Equipe sugerida por serviço e jornada de {cr.jornada} h. Em laranja escuro, o caminho crítico. Passe o mouse para ver a conta.</small>
                   </div>
                 );
               })()}

@@ -170,7 +170,7 @@ export type PrecosDoEstudo = { precos: Record<string, Preco>; bdi: string; orige
  * Com orçamento já gerado, vale o BDI dele; sem orçamento, o BDI padrão do tipo de obra (TCU).
  */
 export async function precosDoEstudo(a: Ator, e: Pick<Estudo, "tabelaId" | "tipo" | "orcamentoId" | "tabela">): Promise<PrecosDoEstudo> {
-  const servicos = await buscarServicos(a, { tabelaIds: [e.tabelaId], codigos: codigosDoCatalogo(), limite: 100 });
+  const servicos = await buscarServicos(a, { tabelaIds: [e.tabelaId], codigos: codigosDoCatalogo(), limite: 400 });
   let bdiObj: Bdi;
   let origem: string;
   let regra: "arredondar" | "truncar" = "arredondar";
@@ -190,6 +190,23 @@ export async function precosDoEstudo(a: Ator, e: Pick<Estudo, "tabelaId" | "tipo
       codigo: s.codigo, descricao: s.descricao, unidade: s.unidade, composicaoId: s.id,
       unitario: s.custo == null ? null : paraNumero(ajustar(mul(dec(s.custo), taxa), 2, regra)),
     };
+  }
+  // Ofício que mais trabalha em cada serviço, para o prazo estimado (mesma conta do prazo do orçamento).
+  const ids = Object.values(precos).map((p) => p.composicaoId);
+  if (ids.length) {
+    const r = await comContexto(ctx(a), (c) => c.query(
+      `select k.id, m.descricao, m.coeficiente::float8 as coeficiente
+         from unnest($1::uuid[]) as k(id)
+         cross join lateral (
+           select i.descricao, x.coeficiente from insumos_por_auxiliar(k.id, (select mes from tabela_preco where id = $2)) x
+             join insumo i on i.id = x.insumo_id
+            where i.tipo = 'mao_de_obra' and upper(i.unidade) = 'H' order by x.coeficiente desc limit 1) m`, [ids, e.tabelaId]));
+    const porId = new Map(r.rows.map((x) => [x.id as string, x as { descricao: string; coeficiente: number }]));
+    for (const p of Object.values(precos)) {
+      const m = porId.get(p.composicaoId);
+      p.horas = m ? m.coeficiente : null;
+      p.oficio = m ? m.descricao : null;
+    }
   }
   return { precos, bdi: texto(bdi), origemBdi: origem };
 }

@@ -173,7 +173,10 @@ export const CATALOGO: ItemCatalogo[] = [
       { chave: "abertura", nome: "Abertura", tipo: "opcao", padrao: "abrir", opcoes: [{ valor: "abrir", nome: "Duas folhas de abrir" }, { valor: "correr", nome: "De correr" }] },
       { chave: "sentido", nome: "Abre para", tipo: "opcao", padrao: "A", opcoes: [{ valor: "A", nome: "Face A" }, { valor: "B", nome: "Face B" }] },
     ],
-    regras: [{ chave: "portao", nome: "Portão", unidade: "M2", medida: "areaVao", etapa: "Esquadrias" }],
+    regras: [
+      { chave: "portao", nome: "Portão de ferro tipo grade com chapa", unidade: "M2", medida: "areaVao", codigo: "100701", etapa: "Esquadrias" },
+      { chave: "remocao", nome: "Remoção de portão", unidade: "M2", medida: "areaVao", codigo: "97644", etapa: "Demolições e remoções", quando: "remover" },
+    ],
   },
   // ----------------------------------------------------------------- acabamentos por face
   {
@@ -193,16 +196,30 @@ export const CATALOGO: ItemCatalogo[] = [
     props: [
       { chave: "de", nome: "Altura inicial", tipo: "numero", unidade: "m", padrao: 0, min: 0, max: 12, passo: 0.05 },
       { chave: "ate", nome: "Altura final (0 = até o topo)", tipo: "numero", unidade: "m", padrao: 1.5, min: 0, max: 12, passo: 0.05 },
+      { chave: "placa", nome: "Placa", tipo: "opcao", padrao: "33x45", opcoes: [
+        { valor: "20x20", nome: "20×20 cm" }, { valor: "25x35", nome: "25×35 cm" }, { valor: "33x45", nome: "33×45 cm" }, { valor: "60x60", nome: "60×60 cm" },
+      ] },
+      { chave: "aplicacao", nome: "Aplicação", tipo: "opcao", padrao: "meia", opcoes: [{ valor: "meia", nome: "Meia altura" }, { valor: "inteira", nome: "Altura inteira" }] },
     ],
-    regras: [{ chave: "ceramica", nome: "Revestimento cerâmico de parede", unidade: "M2", medida: "areaFace", etapa: "Revestimentos" }],
+    regras: [
+      { chave: "ceramica", nome: "Revestimento cerâmico de parede, meia altura", unidade: "M2", medida: "areaFace", etapa: "Revestimentos", se: { prop: "aplicacao", valores: ["meia"] },
+        porOpcao: { prop: "placa", codigos: { "20x20": "87267", "25x35": "87271", "33x45": "87275", "60x60": "104612" } } },
+      { chave: "ceramicaInteira", nome: "Revestimento cerâmico de parede, altura inteira", unidade: "M2", medida: "areaFace", etapa: "Revestimentos", se: { prop: "aplicacao", valores: ["inteira"] },
+        porOpcao: { prop: "placa", codigos: { "20x20": "87265", "25x35": "87269", "33x45": "87273", "60x60": "104611" } } },
+    ],
   },
   {
     id: "impermeabilizacao", nome: "Impermeabilização", grupo: "Acabamentos", desenho: "face", tipos: TODOS, cor: "#3d6e8f", principal: "areaFace", hospedeiros: ["parede", "muro"],
     props: [
       { chave: "de", nome: "Altura inicial", tipo: "numero", unidade: "m", padrao: 0, min: 0, max: 12, passo: 0.05 },
       { chave: "ate", nome: "Altura final (0 = até o topo)", tipo: "numero", unidade: "m", padrao: 0.6, min: 0, max: 12, passo: 0.05 },
+      { chave: "sistema", nome: "Sistema", tipo: "opcao", padrao: "polimerica", opcoes: [
+        { valor: "polimerica", nome: "Argamassa polimérica, 3 demãos" }, { valor: "aditivo", nome: "Argamassa com aditivo, 1,5 cm" },
+        { valor: "emulsao", nome: "Emulsão asfáltica, 2 demãos" }, { valor: "poliuretano", nome: "Membrana de poliuretano" }, { valor: "manta", nome: "Manta asfáltica 4 mm" },
+      ] },
     ],
-    regras: [{ chave: "imper", nome: "Impermeabilização de superfície", unidade: "M2", medida: "areaFace", etapa: "Impermeabilização" }],
+    regras: [{ chave: "imper", nome: "Impermeabilização de superfície", unidade: "M2", medida: "areaFace", etapa: "Impermeabilização",
+      porOpcao: { prop: "sistema", codigos: { polimerica: "98555", aditivo: "98562", emulsao: "98557", poliuretano: "98553", manta: "98546" } } }],
   },
   // ----------------------------------------------------------------- áreas
   {
@@ -221,8 +238,17 @@ export const CATALOGO: ItemCatalogo[] = [
   },
   {
     id: "laje", nome: "Laje", grupo: "Pisos e cômodos", desenho: "area", tipos: ["edificacao"], cor: "#a0a0a0", principal: "area",
-    props: [espessura(0.1)],
-    regras: [{ chave: "laje", nome: "Laje", unidade: "M2", medida: "area", etapa: "Estrutura" }],
+    props: [
+      { chave: "lt", nome: "Altura total", tipo: "opcao", padrao: "12", opcoes: [{ valor: "12", nome: "12 cm (8+4)" }, { valor: "16", nome: "16 cm (12+4)" }, { valor: "20", nome: "20 cm (16+4)" }, { valor: "25", nome: "25 cm (20+5)" }] },
+      { chave: "enchimento", nome: "Enchimento", tipo: "opcao", padrao: "ceramica", opcoes: [{ valor: "ceramica", nome: "Lajota cerâmica" }, { valor: "eps", nome: "EPS" }] },
+      { chave: "nivel", nome: "Nível da laje", tipo: "numero", unidade: "m", padrao: 2.8, min: 0, max: 30, passo: 0.05 },
+    ],
+    regras: [
+      { chave: "laje", nome: "Laje pré-moldada treliçada, enchimento cerâmico", unidade: "M2", medida: "area", etapa: "Estrutura", se: { prop: "enchimento", valores: ["ceramica"] },
+        porOpcao: { prop: "lt", codigos: { "12": "101947", "16": "101948", "20": "101949", "25": "101950" } } },
+      { chave: "lajeEps", nome: "Laje pré-moldada treliçada, enchimento em EPS", unidade: "M2", medida: "area", etapa: "Estrutura", se: { prop: "enchimento", valores: ["eps"] },
+        porOpcao: { prop: "lt", codigos: { "12": "101951", "16": "101952", "20": "101953", "25": "101954" } } },
+    ],
   },
   {
     id: "telhado", nome: "Telhado", grupo: "Cobertura", desenho: "area", tipos: PREDIAL, cor: "#b5562f", principal: "areaTelhado",
@@ -295,7 +321,7 @@ export const CATALOGO: ItemCatalogo[] = [
       profundidade(1.2),
     ],
     regras: [
-      { chave: "tubo", nome: "Tubo de concreto para drenagem", unidade: "M", medida: "comprimento", porOpcao: { prop: "diametro", codigos: { "400": "95568" } }, etapa: "Drenagem" },
+      { chave: "tubo", nome: "Tubo de concreto para drenagem", unidade: "M", medida: "comprimento", porOpcao: { prop: "diametro", codigos: { "400": "95568", "600": "92212" } }, etapa: "Drenagem" },
       { chave: "vala", nome: "Escavação de vala", unidade: "M3", medida: "valaVolume", codigo: "93358", etapa: "Drenagem" },
       { chave: "reaterro", nome: "Reaterro da vala", unidade: "M3", medida: "reaterroVolume", codigo: "93382", etapa: "Drenagem" },
     ],
