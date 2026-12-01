@@ -5,6 +5,7 @@ import { comoAtor, exigirUsuario } from "@/lib/sessao";
 import { buscaGeral, type Achado, type GrupoBusca } from "@/servicos/busca-geral";
 import { pode } from "@/servicos/permissoes";
 import Form from "next/form";
+import { redirect } from "next/navigation";
 
 export const metadata: Metadata = { title: "Busca" };
 
@@ -13,6 +14,7 @@ export default async function Busca({ searchParams }: { searchParams: Promise<{ 
   const ator = comoAtor(await exigirUsuario());
   const termo = q.trim();
   const r = await buscaGeral(ator, termo);
+  if (r.direto) redirect(r.direto);
   const grupos: { chave: GrupoBusca; titulo: string; icone: React.ReactNode; itens: Achado[]; mais?: { rotulo: string; href: string } }[] = [
     { chave: "obras", titulo: "Obras", icone: <Building2 />, itens: r.obras, mais: { rotulo: "Ver na lista de obras", href: `/obras?busca=${encodeURIComponent(termo)}` } },
     { chave: "orcamentos", titulo: "Orçamentos", icone: <Calculator />, itens: r.orcamentos },
@@ -30,14 +32,14 @@ export default async function Busca({ searchParams }: { searchParams: Promise<{ 
         <div>
           <div className="sobretitulo">Busca</div>
           <h1 className="titulo">{termo ? <>Resultados para “{termo}”</> : "Buscar no sistema"}</h1>
-          <p className="subtitulo">Procura em obras, orçamentos, contratos, medições, documentos, cotações e empresas. Acentos e maiúsculas não importam; CNPJ pode ir com ou sem pontuação.</p>
+          <p className="subtitulo">Procura em obras, orçamentos, contratos, medições, documentos, cotações e empresas. Cada palavra precisa aparecer no registro, em qualquer ordem; acentos e maiúsculas não importam.</p>
         </div>
       </div>
       <Form className="cartao obras-busca" role="search" action="/busca" scroll={false}>
         <div className="campo obras-busca-termo">
           <label htmlFor="b-q">Termo</label>
           <div className="entrada-icone"><Search aria-hidden="true" />
-            <input id="b-q" name="q" type="search" className="entrada-texto" defaultValue={termo} autoFocus placeholder="Ex.: escola, OB-2026-006, contrato 12/2026, nota fiscal, empenho, CNPJ" />
+            <input id="b-q" name="q" type="search" className="entrada-texto" defaultValue={termo} autoFocus placeholder="Ex.: medição 03 aprovada, ART execução, empenho, processo, CNPJ" />
           </div>
         </div>
         <div className="filtros-acoes"><button className="botao botao-primario"><Search /> Buscar</button></div>

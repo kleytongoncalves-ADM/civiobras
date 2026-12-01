@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { comContexto, fecharPool } from "../src/lib/db";
+import { buscaGeral, lerTermo } from "../src/servicos/busca-geral";
+import { pendenciasDaObra } from "../src/servicos/pendencias-obra";
 import { obterContrato } from "../src/servicos/contratos";
 import {
   adicionarGlosa, adicionarRetencao, aprovarMedicao, atestarMedicao, criarMedicao, obterMedicao, registrarNotaFiscal, registrarPagamento, salvarBoletim,
@@ -9,7 +11,7 @@ import { consultaDoRecorte, descreverRecorte, lerRecorte, painelPagamentos, regi
 import { dadosObra, novoOrgao, novoUsuario, prepararExecucao } from "./apoio";
 
 let direcao: Ator, fiscal: Ator, financeiro: Ator, eng: Ator, outro: Ator;
-let orgao: string, contratoId: string, medicaoId: string;
+let orgao: string, contratoId: string, medicaoId: string, obraId: string;
 let m: Awaited<ReturnType<typeof obterMedicao>>;
 const br = (v: number) => v.toFixed(2).replace(".", ",");
 const n = (v: string) => Math.round(Number(v) * 100);
@@ -22,7 +24,7 @@ beforeAll(async () => {
   financeiro = await novoUsuario(orgao, "financeiro");
   eng = await novoUsuario(orgao, "engenheiro");
   outro = await novoUsuario(await novoOrgao("Outro órgão"), "direcao");
-  const obraId = await criarObra(direcao, dadosObra({ ordemServicoNumero: "OS 9", ordemServicoData: "2026-03-02", artNumero: "ART 9" }));
+  obraId = await criarObra(direcao, dadosObra({ ordemServicoNumero: "OS 9", ordemServicoData: "2026-03-02", artNumero: "ART 9" }));
   await vincular(direcao, obraId, fiscal.id, "fiscal");
   await vincular(direcao, obraId, eng.id, "responsavel_tecnico");
   await vincular(direcao, obraId, financeiro.id, "financeiro");
@@ -104,5 +106,29 @@ describe("financeiro por competência e por data do pagamento", () => {
     const vazio = await painelPagamentos(financeiro, { contratoId: "00000000-0000-0000-0000-000000000000" });
     expect([vazio.medicoes.length, vazio.pagamentos.length, vazio.retencoes.length]).toEqual([0, 0, 0]);
     expect((await painelPagamentos(outro)).medicoes).toEqual([]);
+  });
+
+  it("busca: cada palavra em qualquer ordem, medição pelo número e situação, empenho e ordem bancária", async () => {
+    expect(lerTermo("Medição nº 03 aprovada")).toMatchObject({ numeroMedicao: 3, palavras: ["medicao", "aprovada"] });
+    const r = await buscaGeral(financeiro, "Medição 01 aprovada");
+    expect(r.medicoes.map((x) => x.id)).toEqual([medicaoId]);
+    expect(r.direto).toBe(`/medicoes/${medicaoId}`);
+    expect((await buscaGeral(financeiro, "paga medição 1")).direto).toBe(`/medicoes/${medicaoId}`);
+    const nada = await buscaGeral(financeiro, "medição 02");
+    expect([nada.medicoes.length, nada.direto]).toEqual([0, null]);
+    expect((await buscaGeral(financeiro, "medição 01 em elaboração")).medicoes).toEqual([]);
+    const ob = await buscaGeral(financeiro, "ordem bancária 2026ob0202");
+    expect(ob.medicoes[0].linha).toMatch(/ordem bancária 2026OB0202/);
+    expect(ob.direto).toBeNull();
+    expect((await buscaGeral(financeiro, "2026NE0101 empenho")).medicoes.map((x) => x.id)).toEqual([medicaoId]);
+    expect((await buscaGeral(outro, "Medição 01 aprovada")).medicoes).toEqual([]);
+  });
+
+  it("pendência de documento abre o formulário com a exigência já escolhida", async () => {
+    const p = await pendenciasDaObra(direcao, obraId);
+    const art = p.documentos?.find((x) => x.texto.startsWith("ART ou RRT de execução"));
+    expect(art).toMatchObject({ acao: "Anexar", href: `/obras/${obraId}/documentos?exigencia=art_execucao#enviar`, grave: true });
+    const vendo = await pendenciasDaObra(fiscal, obraId);
+    expect(vendo.documentos?.find((x) => x.texto.startsWith("ART ou RRT de execução"))?.acao).toMatch(/Anexar|Ver/);
   });
 });

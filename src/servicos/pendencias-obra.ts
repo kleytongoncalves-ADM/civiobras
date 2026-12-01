@@ -198,7 +198,12 @@ export async function pendenciasDaObra(a: Ator, obraId: string): Promise<Pendenc
       const docs = await documentosNaTransacao(c, obraId);
       if (ativa) {
         const pendentes = (await exigenciasDaObra(c, obraId, o.forma as FormaExecucao, docs)).filter((x) => !x.atendida);
-        if (pendentes.length) add("documentos", { texto: `${plural(pendentes.length, "exigência pendente", "exigências pendentes")}: ${pendentes.slice(0, 3).map((x) => x.rotulo).join(", ")}${pendentes.length > 3 ? "…" : ""}`, href: `${base}/documentos#exigencias`, acao: "Enviar", grave: true });
+        // Uma linha por exigência: "Anexar" abre o formulário já com a obra, o tipo e a exigência preenchidos.
+        const envia = pode(a, "documentos.enviar");
+        for (const x of pendentes.slice(0, 4)) {
+          add("documentos", { texto: `${x.rotulo} pendente`, href: envia ? `${base}/documentos?exigencia=${x.chave}#enviar` : `${base}/documentos#exigencias`, acao: envia ? "Anexar" : "Ver", grave: true });
+        }
+        if (pendentes.length > 4) add("documentos", { texto: `Mais ${plural(pendentes.length - 4, "exigência pendente", "exigências pendentes")}`, href: `${base}/documentos#exigencias`, acao: "Ver", grave: true });
       }
       const vencidos = docs.filter((d) => d.situacao === "vencido").length, vencendo = docs.filter((d) => d.situacao === "vencendo").length;
       if (vencidos) add("documentos", { texto: `${plural(vencidos, "documento vencido", "documentos vencidos")}`, href: `${base}/documentos#enviados`, acao: "Ver", grave: true });

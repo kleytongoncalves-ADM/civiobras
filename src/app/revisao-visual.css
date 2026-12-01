@@ -1940,3 +1940,5 @@ p.ajuda, span.ajuda, div.ajuda { font-size: 12.5px; line-height: 1.45; color: va
 .tabela-caixa > .tabela.tabela-financeira { min-width: 860px; }
 .tabela-financeira tfoot td { font-weight: 700; }
 .tabela-financeira td:first-child .num { white-space: normal; }
+/* Links dentro de avisos precisam parecer links. */
+.aviso a { text-decoration: underline; text-underline-offset: 2px; font-weight: 600; }
