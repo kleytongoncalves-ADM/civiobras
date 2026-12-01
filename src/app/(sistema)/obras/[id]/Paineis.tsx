@@ -19,9 +19,9 @@ const DOCUMENTO: Partial<Record<Situacao, string>> = {
   em_estudo: "Despacho de retorno ao estudo",
 };
 
-export function PainelSituacao({ obraId, proximas }: { obraId: string; proximas: Situacao[] }) {
+export function PainelSituacao({ obraId, proximas, sugerida }: { obraId: string; proximas: Situacao[]; sugerida?: Situacao }) {
   const [estado, acao, enviando] = useActionState<Estado, FormData>(acaoMudarSituacao.bind(null, obraId), {});
-  const [para, setPara] = useState<Situacao>(proximas[0]);
+  const [para, setPara] = useState<Situacao>(sugerida && proximas.includes(sugerida) ? sugerida : proximas[0]);
   const destino = proximas.includes(para) ? para : proximas[0];
   const pedeMotivo = destino === "paralisada" || destino === "cancelada";
   return (

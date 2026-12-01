@@ -49,7 +49,7 @@ export const EXTENSOES_ACEITAS = Object.keys(EXTENSOES).map((e) => `.${e}`).join
 
 export type Arquivo = { nome: string; conteudo: Buffer };
 
-function conferirArquivo(f: Arquivo) {
+export function conferirArquivo(f: Arquivo) {
   const nome = (f.nome ?? "").split(/[\\/]/).pop()!.trim().slice(0, 160);
   const ext = nome.includes(".") ? nome.split(".").pop()!.toLowerCase() : "";
   if (!nome || !f.conteudo?.length) throw new ErroDeRegra("Escolha o arquivo.");
@@ -177,9 +177,10 @@ async function geradosDaObra(c: PoolClient, a: Ator, obraId: string): Promise<Do
       g.push({ grupo: "Aditivo", titulo: `${x.numero}º termo aditivo`, detalhe: `Contrato ${x.contrato}`, data: x.data, href: `/aditivos/${x.id}/termo` });
     }
     for (const r of (await c.query(
-      `select rp.id, rp.numero, rp.tipo, k.numero as contrato, to_char(rp.criado_em at time zone 'America/Sao_Paulo', 'YYYY-MM-DD') as data
-         from revisao_preco rp join contrato k on k.id = rp.contrato_id where k.obra_id = $1 order by k.numero, rp.numero`, [obraId])).rows) {
-      g.push({ grupo: "Apostilamento", titulo: `${r.numero}º apostilamento (${r.tipo === "reajuste" ? "reajuste" : "reequilíbrio"})`, detalhe: `Contrato ${r.contrato}`, data: r.data, href: `/apostilamentos/${r.id}` });
+      `select rp.id, rp.tipo, k.numero as contrato, to_char(rp.criado_em at time zone 'America/Sao_Paulo', 'YYYY-MM-DD') as data,
+              row_number() over (partition by rp.contrato_id order by rp.numero)::int as ordem
+         from revisao_preco rp join contrato k on k.id = rp.contrato_id where k.obra_id = $1 and rp.instrumento = 'apostila' order by k.numero, rp.numero`, [obraId])).rows) {
+      g.push({ grupo: "Apostilamento", titulo: `${r.ordem}º apostilamento (${r.tipo === "reajuste" ? "reajuste" : "reequilíbrio registrado como apostila"})`, detalhe: `Contrato ${r.contrato}`, data: r.data, href: `/apostilamentos/${r.id}` });
     }
   }
   const relatorios: [string, string, string][] = [];

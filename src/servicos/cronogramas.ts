@@ -447,7 +447,8 @@ export async function fisicoDoContratoEm(c: PoolClient, contratoId: string, dia:
 export type CronogramaCompleto = CabecalhoCronograma & {
   atividades: Atividade[];
   termino: string; prazoDias: number; diasCorridos: number;
-  curva: ReturnType<typeof curvaS>; indicadores: ReturnType<typeof indicadoresPrazo>;
+  curva: ReturnType<typeof curvaS>; curvaMensal: ReturnType<typeof curvaS>; indicadores: ReturnType<typeof indicadoresPrazo>;
+  orcamentoId: string | null; valorContrato: string;
   criticas: number; atrasadas: number; pendencias: string[];
   itensContrato: { id: string; numero: string; descricao: string; total: string; distribuido: number }[];
   hoje: string; fimContrato: string | null;
@@ -472,8 +473,10 @@ async function montar(c: PoolClient, k: CabecalhoCronograma): Promise<Cronograma
     `select i.id, i.numero, i.descricao, total_vigente(i.id)::text as total,
             coalesce((select sum(a.parcela) from atividade a where a.item_servico_id = i.id and a.cronograma_id = $2), 0)::float8 as distribuido
        from item_servico i where i.contrato_id = $1 and item_vigente(i.id) order by i.ordem`, [k.contratoId, k.id])).rows;
-  const fimContrato = (await c.query(
-    "select to_char(data_ordem_servico + prazo_vigente(id) - 1, 'YYYY-MM-DD') as f from contrato where id = $1", [k.contratoId])).rows[0]?.f ?? null;
+  const kr = (await c.query(
+    `select to_char(data_ordem_servico + prazo_vigente(id) - 1, 'YYYY-MM-DD') as f, orcamento_id as "orcamentoId"
+       from contrato where id = $1`, [k.contratoId])).rows[0];
+  const fimContrato = kr?.f ?? null;
   const cal = await calendario(c, k.calendario);
   const hj = hoje();
 
@@ -504,6 +507,9 @@ async function montar(c: PoolClient, k: CabecalhoCronograma): Promise<Cronograma
     ...k, atividades, termino, prazoDias,
     diasCorridos: Math.round((Date.parse(`${termino}T00:00:00Z`) - Date.parse(`${k.inicio}T00:00:00Z`)) / 86_400_000) + 1,
     curva: curvaS(curvaAts, lista, cal, k.situacao === "linha_base" ? hj : "0000-00-00"),
+    curvaMensal: curvaS(curvaAts, periodos(k.inicio, termino, "mes"), cal, k.situacao === "linha_base" ? hj : "0000-00-00"),
+    orcamentoId: kr?.orcamentoId ?? null,
+    valorContrato: texto(itens.reduce((s2, i) => s2 + dec(i.total), ZERO)),
     indicadores: indicadoresPrazo(curvaAts, cal, hj),
     criticas: atividades.filter((a) => a.critica).length,
     atrasadas: atividades.filter((a) => a.atrasada).length,

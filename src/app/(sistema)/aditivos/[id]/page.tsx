@@ -8,7 +8,10 @@ import { ErroDeRegra } from "@/lib/db";
 import { SemPermissao } from "@/servicos/permissoes";
 import { dataCurta, dataHora, moeda, paraCampo, percentual, quantidade, unidadeMedida } from "@/lib/formato";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
-import { FUNDAMENTOS, obterAditivo, rotuloAditivo } from "@/servicos/aditivos";
+import { FUNDAMENTO_EVENTO, fundamentosDoAditivo, obterAditivo, ROTULO_EVENTO, ROTULO_OCORRENCIA, ROTULO_RISCO, rotuloAditivo } from "@/servicos/aditivos";
+import { CamposReequilibrio } from "@/componentes/CamposReequilibrio";
+import { VerFundamento } from "@/componentes/VerFundamento";
+import { baseReoneracao } from "@/servicos/reoneracao";
 import { paradasDaObra, ROTULO_MOTIVO } from "@/servicos/campo";
 import { ROTULO_EXECUTOR, rotuloContrato, type Executor } from "@/servicos/contratos";
 import { ROTULO_FONTE, type Fonte } from "@/servicos/precos";
@@ -33,6 +36,7 @@ export default async function FichaAditivo({ params }: { params: Promise<{ id: s
   }
   const k = d.contrato;
   const paradas = d.podeEditar ? await paradasDaObra(ator, k.obraId).catch(() => []) : [];
+  const reoneracao = d.podeEditar ? await baseReoneracao(ator, k.id).catch(() => null) : null;
   const editar = d.podeEditar;
   const novos = d.linhas.filter((l) => l.novo);
   const alterados = d.linhas.filter((l) => Number(l.variacao) !== 0);
@@ -84,10 +88,21 @@ export default async function FichaAditivo({ params }: { params: Promise<{ id: s
               <td className="dir num">{d.prazoDias > 0 ? `+${d.prazoDias} dias` : "Sem alteração"}</td></tr>
             <tr><td>Fim da execução</td><td className="dir num">{dataCurta(d.fimExecucaoAnterior)}</td><td className="dir num forte">{dataCurta(d.fimExecucaoNovo)}</td>
               <td className="dir num">{d.prazoDias > 0 ? `+${d.prazoDias} dias` : "Sem alteração"}</td></tr>
+            <tr><td>Preços (reequilíbrio)</td><td className="dir num">—</td>
+              <td className="dir num forte">{d.reequilibrioPercentual ? `${percentual(d.reequilibrioPercentual, 4)} a partir de ${dataCurta(d.reequilibrioInicio)}` : "—"}</td>
+              <td className="dir num">{d.reequilibrioPercentual ? "Novos preços nas medições" : "Sem alteração"}</td></tr>
             <tr><td>Vigência</td><td className="dir num">{dataCurta(d.vigenciaAnterior)}</td><td className="dir num forte">{dataCurta(d.vigenciaNova ?? d.vigenciaAnterior)}</td>
               <td className="dir num">{d.novaVigencia && d.novaVigencia !== d.vigenciaAnterior ? "Prorrogada" : "Sem alteração"}</td></tr>
           </tbody>
         </table></div>
+        {d.ocorrencias.length > 0 && <p className="cartao-sub" style={{ marginTop: 10 }}>O que aconteceu: {d.ocorrencias.map((o) => ROTULO_OCORRENCIA[o]).join(", ")}.</p>}
+        <VerFundamento ids={[
+          ...(Number(d.acrescimo) || Number(d.supressao) || d.ocorrencias.includes("quantidade") ? ["art124-I-b", "art125", "art127"] : []),
+          ...(d.ocorrencias.includes("especificacao") ? ["art124-I-a", "art130"] : []),
+          ...(d.reequilibrioPercentual || d.ocorrencias.includes("evento") ? ["art124-II-d", "art134", "art103-p4", "art131", "tcu-reequilibrio"] : []),
+          ...(d.prazoDias > 0 || d.novaVigencia ? ["art111", "art115-p5"] : []),
+          "art132",
+        ]} />
       </section>
 
       <div className="grade">
@@ -102,7 +117,7 @@ export default async function FichaAditivo({ params }: { params: Promise<{ id: s
                 <div className="campo c6"><label htmlFor="objeto">Objeto</label><input id="objeto" name="objeto" className="entrada-texto" required defaultValue={d.objeto} /></div>
                 <div className="campo c6"><label htmlFor="fundamento">Fundamento legal</label>
                   <input id="fundamento" name="fundamento" className="entrada-texto" list="fundamentos" defaultValue={d.fundamento ?? ""} />
-                  <datalist id="fundamentos">{FUNDAMENTOS.map((f) => <option key={f} value={f} />)}</datalist>
+                  <datalist id="fundamentos">{fundamentosDoAditivo(k.natureza).map((f) => <option key={f} value={f} />)}</datalist>
                 </div>
                 <div className="campo c12"><label htmlFor="justificativa">Justificativa técnica</label><textarea id="justificativa" name="justificativa" className="entrada-texto" rows={3} required defaultValue={d.justificativa} /></div>
                 <div className="campo c3"><label htmlFor="prazoDias">Acréscimo de prazo (dias)</label><input id="prazoDias" name="prazoDias" type="number" min={0} className="entrada-texto num" defaultValue={d.prazoDias} /></div>
@@ -114,6 +129,11 @@ export default async function FichaAditivo({ params }: { params: Promise<{ id: s
                 )}
                 <div className="campo c3"><label htmlFor="novaVigencia">Nova vigência</label><input id="novaVigencia" name="novaVigencia" type="date" className="entrada-texto" defaultValue={d.novaVigencia ?? ""} /></div>
                 <div className="campo c6"><label>Vigência atual</label><p className="num" style={{ margin: "10px 0 0" }}>{dataCurta(d.vigenciaAnterior)} · execução até {dataCurta(d.fimExecucaoAnterior)}</p></div>
+                <h3 className="c12 subtitulo-secao" style={{ margin: "6px 0 0" }}>Reequilíbrio econômico-financeiro</h3>
+                <CamposReequilibrio fixo={d.ocorrencias.includes("evento")} hoje={d.hoje} reoneracao={reoneracao}
+                  eventoPadrao={d.ocorrencias.includes("especificacao") ? "alteracao_unilateral" : undefined}
+                  valores={{ percentual: d.reequilibrioPercentual ? paraCampo(d.reequilibrioPercentual) : null, inicio: d.reequilibrioInicio, evento: d.reequilibrioEvento,
+                    risco: d.reequilibrioRisco, pedidoEm: d.reequilibrioPedidoEm, documento: d.reequilibrioDocumento, memoria: d.reequilibrioMemoria }} />
               </div>
             ) : (
               <dl className="dados" style={{ marginTop: 14 }}>
@@ -124,6 +144,16 @@ export default async function FichaAditivo({ params }: { params: Promise<{ id: s
                 <div><dt>Vigência</dt><dd className="num">{dataCurta(d.vigenciaAnterior)}{d.novaVigencia ? ` → ${dataCurta(d.novaVigencia)}` : " (sem alteração)"}</dd></div>
                 {d.dataAssinatura && <div><dt>Assinatura</dt><dd className="num">{dataCurta(d.dataAssinatura)}{d.assinadoPorNome ? ` · registrado por ${d.assinadoPorNome}` : ""}{d.assinadoEm ? ` em ${dataHora(d.assinadoEm)}` : ""}</dd></div>}
                 {d.dataAssinatura && d.dataEficacia && d.dataEficacia !== d.dataAssinatura && <div><dt>Vale a partir de</dt><dd className="num">{dataCurta(d.dataEficacia)}</dd></div>}
+                {d.reequilibrioPercentual && (
+                  <>
+                    <div><dt>Reequilíbrio</dt><dd className="num">{percentual(d.reequilibrioPercentual, 4)} sobre os preços a partir de {dataCurta(d.reequilibrioInicio)}</dd></div>
+                    <div><dt>Evento</dt><dd>{d.reequilibrioEvento ? ROTULO_EVENTO[d.reequilibrioEvento] : "—"}{d.reequilibrioEvento ? ` · ${FUNDAMENTO_EVENTO[d.reequilibrioEvento]}` : ""}</dd></div>
+                    <div><dt>Matriz de riscos</dt><dd>{d.reequilibrioRisco ? ROTULO_RISCO[d.reequilibrioRisco] : "—"}</dd></div>
+                    <div><dt>Pedido</dt><dd className="num">{dataCurta(d.reequilibrioPedidoEm)}</dd></div>
+                    <div><dt>Processo ou parecer</dt><dd>{d.reequilibrioDocumento ?? "—"}</dd></div>
+                    <div style={{ gridColumn: "1 / -1" }}><dt>Memória de cálculo</dt><dd style={{ whiteSpace: "pre-wrap" }}>{d.reequilibrioMemoria ?? "—"}</dd></div>
+                  </>
+                )}
               </dl>
             )}
           </section>

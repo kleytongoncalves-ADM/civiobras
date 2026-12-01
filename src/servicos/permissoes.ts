@@ -123,6 +123,15 @@ export function pode(quem: Quem, acao: Acao): boolean {
   return MATRIZ[acao].includes(quem.perfil);
 }
 
+/**
+ * Se a tarefa é do perfil da pessoa, sem a exceção do administrador do sistema.
+ * Serve para dizer de quem é a vez: o administrador pode tudo, mas a próxima ação dele segue o cargo.
+ */
+export function cabeAoPerfil(quem: Quem, acao: Acao): boolean {
+  if (acao === "usuario.gerenciar") return quem.administrador;
+  return MATRIZ[acao].includes(quem.perfil);
+}
+
 export class SemPermissao extends Error {
   constructor(mensagem = "Sem permissão para esta ação.") {
     super(mensagem);

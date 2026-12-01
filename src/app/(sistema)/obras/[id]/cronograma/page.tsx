@@ -8,6 +8,8 @@ import { Gantt } from "@/componentes/Gantt";
 import { dataCurta, dataHora, moeda, numero, paraCampo } from "@/lib/formato";
 import { periodos } from "@/servicos/cpm";
 import { cronogramasDaObra, obterCronograma } from "@/servicos/cronogramas";
+import { tresCronogramas } from "@/servicos/tres-cronogramas";
+import { TresCronogramas } from "./TresCronogramas";
 import { pode } from "@/servicos/permissoes";
 import { CabecalhoObra } from "../CabecalhoObra";
 import { carregarObra } from "../carregar";
@@ -77,6 +79,7 @@ export default async function CronogramaDaObra({ params, searchParams }: { param
   }
 
   const c = await obterCronograma(ator, escolhido.id);
+  const tres = await tresCronogramas(ator, c, lista).catch(() => null);
   const rascunho = c.situacao === "rascunho";
   const base = c.situacao === "linha_base";
   const podeEditar = rascunho && editar;
@@ -136,6 +139,7 @@ export default async function CronogramaDaObra({ params, searchParams }: { param
           {base && pode(ator, "cronograma.avanco") && <a href="#acompanhar">Registrar avanço</a>}
           <a href="#grafico">Gráfico de barras</a>
           <a href="#curva-s">Curva S</a>
+          {tres && <a href="#tres-cronogramas">Orçado, contratado e previsto</a>}
         </nav>
 
         {base && (
@@ -220,6 +224,8 @@ export default async function CronogramaDaObra({ params, searchParams }: { param
             </table>
           </div>
         </section>
+
+        {tres && <TresCronogramas d={tres} />}
 
         {podeEditar && (
           <>

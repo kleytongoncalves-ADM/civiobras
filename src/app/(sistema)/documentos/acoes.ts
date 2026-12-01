@@ -43,7 +43,8 @@ export async function acaoEnviarDocumento(obraId: string, _: Estado, f: FormData
     id = await enviarDocumento(await ator(), obraId, { categoria: t(f, "categoria"), ...dados(f) }, await arquivo(f));
   } catch (e) { return falha(e); }
   revalidar(obraId);
-  redirect(`/documentos/${id}`);
+  // A página do documento confirma se a exigência da obra ficou atendida.
+  redirect(`/documentos/${id}?enviado=1`);
 }
 
 export async function acaoSalvarDocumento(obraId: string, id: string, _: Estado, f: FormData): Promise<Estado> {

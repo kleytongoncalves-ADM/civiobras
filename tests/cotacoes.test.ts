@@ -9,6 +9,7 @@ import {
   type DadosProposta,
 } from "../src/servicos/cotacoes";
 import { gravarCargaSinapi } from "../src/servicos/importador-sinapi";
+import { abrirRodada, anexarDoFornecedor, anexarNaCotacao, anexoParaEquipe, anexoParaFornecedor, removerAnexoDaCotacao } from "../src/servicos/cotacao-negociacao";
 import { criarObra, vincular, type Ator } from "../src/servicos/obras";
 import { adicionarComposicao, adicionarEtapa, criarOrcamento, obterOrcamento } from "../src/servicos/orcamentos";
 import { SemPermissao } from "../src/servicos/permissoes";
@@ -420,5 +421,54 @@ describe("encerramento e apuração", () => {
     expect(await listarSolicitacoes(outro)).toHaveLength(0);
     expect(await comContexto({ usuarioId: null, orgaoId: outro.orgaoId }, async (c) => (await c.query("select count(*)::int as n from convite_cotacao")).rows[0].n)).toBe(0);
     expect((await paginaDoFornecedor(links[0], null))!.orgao).toBe("Órgão de teste");
+  });
+});
+
+describe("negociação e anexos", () => {
+  it("rodada só com os chamados, versões guardadas e anexos de cada lado", async () => {
+    const { id, s, links, cnpjs } = await aberta(3, { criterio: "global" });
+    const ref = s.materiais.map((m) => Number(m.precoReferencia));
+    const p = (f: number) => ref.map((r) => (r * f).toFixed(2).replace(".", ","));
+    const pdf = (nome: string) => ({ nome, conteudo: Buffer.from("%PDF-1.4\n%teste\n") });
+    await anexarNaCotacao(eng, id, pdf("especificacao.pdf"), "Especificação");
+    await expect(anexarNaCotacao(fiscal, id, pdf("x.pdf"))).rejects.toBeInstanceOf(SemPermissao);
+    await enviarProposta(links[0], proposta(s, cnpjs[0], p(1.05)), null);
+    await enviarProposta(links[1], proposta(s, cnpjs[1], p(1.1)), null);
+    await anexarDoFornecedor(orgao, s.convites[0].id, pdf("catalogo.pdf"), "Catálogo");
+    // Cada fornecedor vê o anexo da equipe e só os seus.
+    expect((await paginaDoFornecedor(links[1], null))!.anexos.map((a) => a.nome)).toEqual(["especificacao.pdf"]);
+    expect((await paginaDoFornecedor(links[0], null))!.anexos.map((a) => a.nome).sort()).toEqual(["catalogo.pdf", "especificacao.pdf"]);
+
+    await expect(abrirRodada(eng, id, { conviteIds: [s.convites[0].id], prazo: prazo(2), mensagem: "Revisem os preços, por favor." })).rejects.toThrow(/encerramento/);
+    await declinar(links[2], null, null);
+    await encerrarAntes(eng, id);
+    await expect(abrirRodada(eng, id, { conviteIds: [s.convites[2].id], prazo: prazo(2), mensagem: "Revisem os preços, por favor." })).rejects.toThrow(/enviaram proposta/);
+    await expect(abrirRodada(fiscal, id, { conviteIds: [s.convites[1].id], prazo: prazo(2), mensagem: "Revisem os preços, por favor." })).rejects.toBeInstanceOf(SemPermissao);
+    const r = await abrirRodada(eng, id, { conviteIds: [s.convites[1].id], prazo: prazo(2), mensagem: "O menor total recebido ficou abaixo do seu. Revise os preços." });
+    expect(r.numero).toBe(1);
+
+    // Só o chamado responde; o banco também recusa os demais.
+    expect((await paginaDoFornecedor(links[0], null))!.estado).toBe("encerrada");
+    const chamado = await paginaDoFornecedor(links[1], null);
+    expect(chamado).toMatchObject({ estado: "aberta", rodada: { numero: 1 } });
+    await expect(enviarProposta(links[0], proposta(s, cnpjs[0], p(0.5)), null)).rejects.toThrow(/negociação/);
+    await expect(anexarDoFornecedor(orgao, s.convites[0].id, pdf("outro.pdf"))).rejects.toThrow(/negociação/);
+    await expect(consulta(
+      `insert into proposta (orgao_id, convite_id, versao, responsavel_nome, resumo) values ($1, $2, 2, 'x', $3)`, [orgao, s.convites[0].id, "a".repeat(64)])).rejects.toThrow(/negociação/);
+    await enviarProposta(links[1], proposta(s, cnpjs[1], p(0.95)), null);
+    await encerrarAntes(eng, id);
+
+    const v = await obterSolicitacao(eng, id);
+    expect(v.rodadas).toHaveLength(1);
+    expect(v.rodadas[0].encerradaEm).not.toBeNull();
+    expect(v.mapa!.menorGlobal!.conviteId).toBe(s.convites[1].id);
+    expect(v.versoes.filter((x) => x.conviteId === s.convites[1].id).map((x) => x.versao).sort()).toEqual([1, 2]);
+    expect(v.anexos).toHaveLength(2);
+    await expect(removerAnexoDaCotacao(eng, id, v.anexos.find((a) => !a.conviteId)!.id)).rejects.toThrow(/guardados/);
+    const f = await anexoParaEquipe(eng, id, v.anexos[0].id);
+    expect(f!.bytes.subarray(0, 5).toString()).toBe("%PDF-");
+    await expect(anexoParaEquipe(outro, id, v.anexos[0].id)).rejects.toThrow();
+    expect(await anexoParaFornecedor(orgao, s.convites[1].id, v.anexos.find((a) => a.conviteId === s.convites[0].id)!.id)).toBeNull();
+    expect(v.eventos.map((e) => e.tipo)).toEqual(expect.arrayContaining(["anexo", "negociacao"]));
   });
 });

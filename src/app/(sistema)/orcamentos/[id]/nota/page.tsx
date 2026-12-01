@@ -206,7 +206,7 @@ export default async function Nota({ params }: { params: Promise<{ id: string }>
           </Secao>
         )}
 
-        <Secao numero={6} titulo="Cronograma físico-financeiro" descricao={`Distribuição do valor com BDI por ${o.unidadePeriodo === "mes" ? "mês" : "semana"}.`}>
+        <Secao numero={6} titulo="Cronograma físico-financeiro" descricao={`Distribuição do valor orçado com BDI por ${o.unidadePeriodo === "mes" ? "mês" : "semana"}, com a referência linear (total ÷ ${o.periodos}) para comparação.`}>
           <CurvaS titulo="Desembolso por período (R$) e acumulado (%)" periodos={periodos.map((p, k) => ({ rotulo: `${rotuloPeriodo} ${p}`, valor: n(crono.porPeriodo[k]), acumulado: n(crono.pctAcumulado[k]) }))} />
           {/* Em blocos de 8 períodos, para a tabela caber na largura da folha. */}
           {Array.from({ length: Math.ceil(periodos.length / 8) }, (_, b) => b * 8).map((de) => (
@@ -221,6 +221,7 @@ export default async function Nota({ params }: { params: Promise<{ id: string }>
                 <tfoot>
                   <tr><td>No período</td>{crono.porPeriodo.slice(de, de + 8).map((v, j) => <td key={j} className="dir num">{valor(v)}</td>)}</tr>
                   <tr><td>Acumulado</td>{crono.pctAcumulado.slice(de, de + 8).map((v, j) => <td key={j} className="dir num">{percentual(v, 1)}</td>)}</tr>
+                  <tr><td>Linear (total ÷ {o.periodos})</td>{periodos.slice(de, de + 8).map((p) => <td key={p} className="dir num">{valor(String(n(o.totais.total) / o.periodos))}</td>)}</tr>
                 </tfoot>
               </table>
             </div>

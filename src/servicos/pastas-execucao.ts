@@ -66,11 +66,12 @@ export async function pastaDoContrato(k: ContratoCompleto, quem: Quem) {
       titulo: "Garantias contratuais", paisagem: false,
       colunas: [
         { titulo: "Modalidade", largura: 22 }, { titulo: "Instituição", largura: 26 }, { titulo: "Documento", largura: 18 },
-        { titulo: "Início", largura: 12 }, { titulo: "Vencimento", largura: 12 }, { titulo: "Valor", largura: 16, formato: FORMATO.moeda },
+        { titulo: "Início", largura: 12 }, { titulo: "Vencimento", largura: 12 }, { titulo: "Liberação", largura: 24 }, { titulo: "Valor", largura: 16, formato: FORMATO.moeda },
       ],
       linhas: [
-        ...k.garantias.map((g): Linha => ({ valores: [ROTULO_MODALIDADE[g.modalidade], g.instituicao ?? "", g.documento ?? "", dataCurta(g.inicio), dataCurta(g.vencimento), n(g.valor)] })),
-        { tipo: "total", valores: [`Total (${k.garantiaPct.replace(".", ",")}% do contrato)`, null, null, null, null, n(k.garantiaTotal)] },
+        ...k.garantias.map((g): Linha => ({ valores: [ROTULO_MODALIDADE[g.modalidade], g.instituicao ?? "", g.documento ?? "", dataCurta(g.inicio), dataCurta(g.vencimento),
+          g.liberadaEm ? `${dataCurta(g.liberadaEm)} · ${g.liberacaoDocumento ?? ""}` : "", n(g.valor)] })),
+        { tipo: "total", valores: [`Total (${k.garantiaPct.replace(".", ",")}% do contrato)`, null, null, null, null, null, n(k.garantiaTotal)] },
       ],
     });
   }

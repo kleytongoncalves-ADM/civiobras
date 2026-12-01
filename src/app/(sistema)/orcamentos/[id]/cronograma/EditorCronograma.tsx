@@ -8,13 +8,13 @@ import type { Estado } from "../../acoes";
 type Etapa = { id: string; ordem: number; nome: string; total: string; percentuais: Record<number, string> };
 type Props = {
   acao: (s: Estado, f: FormData) => Promise<Estado>;
-  etapas: Etapa[]; periodos: number; unidade: "semana" | "mes"; inicio: string | null; editavel: boolean; sugerido?: boolean;
+  etapas: Etapa[]; periodos: number; unidade: "semana" | "mes"; inicio: string | null; editavel: boolean;
 };
 
 const n = (v: string | undefined) => Number(String(v ?? "").replace(",", ".")) || 0;
 const br = (v: number) => (Math.round(v * 100) / 100).toLocaleString("pt-BR", { maximumFractionDigits: 2 });
 
-export function EditorCronograma({ acao, etapas, periodos: p0, unidade: u0, inicio, editavel, sugerido }: Props) {
+export function EditorCronograma({ acao, etapas, periodos: p0, unidade: u0, inicio, editavel }: Props) {
   const [estado, enviar, enviando] = useActionState<Estado, FormData>(acao, {});
   const [periodos, setPeriodos] = useState(p0);
   const [unidade, setUnidade] = useState(u0);
@@ -59,7 +59,6 @@ export function EditorCronograma({ acao, etapas, periodos: p0, unidade: u0, inic
         {editavel && etapas.length > 1 && <button type="button" className="botao botao-neutro" onClick={distribuirVazias} style={{ alignSelf: "flex-end" }} title="Divide igualmente pelos períodos as etapas que ainda estão vazias"><SplitSquareHorizontal /> Distribuir as vazias</button>}
         {editavel && <button className="botao botao-primario" disabled={enviando} style={{ alignSelf: "flex-end" }}><Save />{enviando ? "Salvando…" : "Salvar cronograma"}</button>}
       </div>
-      {sugerido && <p className="ajuda" style={{ margin: "-4px 0 0" }}>Prazo e início sugeridos pelas datas previstas da obra. Confira e salve.</p>}
 
       <div className="tabela-caixa">
         <table className="tabela tabela-compacta tabela-cronograma">

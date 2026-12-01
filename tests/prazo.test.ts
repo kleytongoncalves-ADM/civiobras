@@ -1,17 +1,18 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { cargaDemonstracao } from "./dados/base-de-teste";
-import { fecharPool, pool } from "../src/lib/db";
+import { comContexto, fecharPool, pool } from "../src/lib/db";
 import { decidirRerratificacao, obterAditivo, registrarRerratificacao, rerratificacoesDoContrato } from "../src/servicos/aditivos";
 import { assinarContrato, criarContrato, obterContrato, salvarEmpresa } from "../src/servicos/contratos";
 import type { Calendario } from "../src/servicos/cpm";
 import { criarCronograma, gravarLinhaBase } from "../src/servicos/cronogramas";
-import { criarObra, vincular, type Ator } from "../src/servicos/obras";
+import { criarObra, mudarSituacao, vincular, type Ator } from "../src/servicos/obras";
 import { adicionarComposicao, adicionarEtapa, aprovarOrcamento, criarOrcamento, obterOrcamento, salvarCronograma, salvarDadosGerais } from "../src/servicos/orcamentos";
 import { calcularImpacto, decidirPrazo, prepararAditivoDePrazo, quadroDePrazo, solicitarPrazo, type AtividadeDoPrazo } from "../src/servicos/prazos";
 import { buscarComposicoes } from "../src/servicos/precos";
+import { abrirDiario, adicionarLinha, obterDiario } from "../src/servicos/campo";
 import { dadosObra, novoOrgao, novoUsuario } from "./apoio";
 
-let orgao: string, eng: Ator, direcao: Ator, gestor: Ator, fiscal: Ator, financeiro: Ator, outro: Ator;
+let orgao: string, eng: Ator, direcao: Ator, gestor: Ator, fiscal: Ator, financeiro: Ator, outro: Ator, campo: Ator;
 let nd: string, empresaId: string;
 
 beforeAll(async () => {
@@ -29,6 +30,7 @@ beforeAll(async () => {
   gestor = await novoUsuario(orgao, "gestor_contrato");
   fiscal = await novoUsuario(orgao, "fiscal");
   financeiro = await novoUsuario(orgao, "financeiro");
+  campo = await novoUsuario(orgao, "campo");
   outro = await novoUsuario(await novoOrgao("Outro órgão"), "direcao");
   empresaId = await salvarEmpresa(direcao, { razaoSocial: "Construtora Prazo Ltda", cnpj: "11.444.777/0001-61", tipo: "contratada" });
 });
@@ -37,10 +39,11 @@ afterAll(fecharPool);
 let seq = 0;
 /** Contrato vigente com alvenaria 20 m² (R$ 87,33/m²) e chapisco 40 m², e cronograma com linha de base. */
 async function contratoComLinhaBase() {
-  const obraId = await criarObra(eng, dadosObra());
+  const obraId = await criarObra(eng, dadosObra({ ordemServicoNumero: "OS 001/2026", ordemServicoData: "2026-11-02", artNumero: "RJ2026000123" }));
   await vincular(direcao, obraId, gestor.id, "gestor_contrato");
   await vincular(direcao, obraId, fiscal.id, "fiscal");
   await vincular(direcao, obraId, financeiro.id, "financeiro");
+  await vincular(direcao, obraId, campo.id, "campo");
   const orc = await criarOrcamento(eng, { obraId, nome: "Muro", tabelaId: nd });
   const etapa = await adicionarEtapa(eng, orc, "Alvenaria");
   const comp = async (busca: string) => (await buscarComposicoes(eng, { tabelaId: nd, busca }))[0];
@@ -99,6 +102,53 @@ describe("prazo do contrato", () => {
     expect(depois.pedidos[0]).toMatchObject({ situacao: "deferido", diasConcedidos: 7, diasParados: 5, aditivoId });
     expect((await obterContrato(gestor, contratoId)).prazoExecucaoDias).toBe(30);
     await expect(quadroDePrazo(outro, contratoId)).rejects.toThrow();
+  });
+
+  it("chuva registrada no diário alimenta a simulação e o pedido, que guarda evidências, impacto e documento da decisão", async () => {
+    const { obraId, contratoId } = await contratoComLinhaBase();
+    await mudarSituacao(eng, obraId, "em_execucao", "OS 001/2026");
+    const q0 = await quadroDePrazo(eng, contratoId);
+    const alvo = q0.atividades[q0.atividades.length - 1];
+    // Três dias de chuva na mesma atividade, com equipe remanejada em um deles.
+    const ocorrencias: string[] = [];
+    for (const dia of ["2026-11-10", "2026-11-11", "2026-11-12"]) {
+      const d = await abrirDiario(campo, obraId, dia);
+      await adicionarLinha(campo, d, { tipo: "ocorrencia", subtipo: "paralisacao", motivo: "chuva", horas: 8, descricao: "Chuva o dia todo.", atividadeId: alvo.id,
+        remanejamento: dia === "2026-11-11" ? "Equipe na limpeza do canteiro" : null });
+      const lido = await obterDiario(campo, d);
+      expect(lido.ocorrencias[0]).toMatchObject({ atividadeId: alvo.id, atividadeCodigo: alvo.codigo, contratoId });
+      ocorrencias.push(lido.ocorrencias[0].id);
+    }
+    const d4 = await abrirDiario(campo, obraId, "2026-11-13");
+    await expect(adicionarLinha(campo, d4, { tipo: "ocorrencia", subtipo: "ocorrencia", descricao: "Visita", atividadeId: alvo.id })).rejects.toThrow(/só para paralisação/);
+
+    const q = await quadroDePrazo(eng, contratoId);
+    const g = q.grupos.find((x) => x.atividade?.id === alvo.id)!;
+    expect(g).toMatchObject({ dias: 3, horas: 24, motivos: ["chuva"] });
+    expect(g.ocorrencias.find((o) => o.remanejamento)?.remanejamento).toBe("Equipe na limpeza do canteiro");
+
+    const sim = await quadroDePrazo(eng, contratoId, { atividadeId: alvo.id, dias: g.dias });
+    expect(sim.impacto!.fimAtividadeDepois > sim.impacto!.fimAtividadeAntes).toBe(true);
+
+    const outraObra = (await contratoComLinhaBase()).obraId;
+    await mudarSituacao(eng, outraObra, "em_execucao", "OS 002/2026");
+    const alheia = await abrirDiario(campo, outraObra, "2026-11-10");
+    await adicionarLinha(campo, alheia, { tipo: "ocorrencia", subtipo: "paralisacao", motivo: "chuva", horas: 8, descricao: "Chuva" });
+    const idAlheia = (await obterDiario(campo, alheia)).ocorrencias[0].id;
+    await expect(solicitarPrazo(eng, contratoId, { diasSolicitados: 3, justificativa: "Chuva", ocorrencias: [idAlheia] })).rejects.toThrow(/não é desta obra/);
+
+    const id = await solicitarPrazo(eng, contratoId, { diasSolicitados: sim.impacto!.atrasoCorridos || 3, justificativa: "Três dias de chuva", atividadeId: alvo.id, diasParados: 3, ocorrencias });
+    let p = (await quadroDePrazo(eng, contratoId)).pedidos.find((x) => x.id === id)!;
+    expect(p.evidencias.map((e) => e.data)).toEqual(["2026-11-10", "2026-11-11", "2026-11-12"]);
+    expect(p.impacto).toMatchObject({ atividade: { codigo: alvo.codigo }, obra: { atrasoDias: sim.impacto!.atrasoDias }, cronograma: { situacao: "linha_base" } });
+    expect((await quadroDePrazo(eng, contratoId)).grupos.find((x) => x.atividade?.id === alvo.id)!.ocorrencias.every((o) => o.pedido === p.numero)).toBe(true);
+
+    await decidirPrazo(gestor, id, { deferir: true, diasConcedidos: 1, parecer: "Diário confirma a chuva; concedido 1 dia.", documento: "Parecer técnico 01/2026" });
+    p = (await quadroDePrazo(eng, contratoId)).pedidos.find((x) => x.id === id)!;
+    expect(p).toMatchObject({ situacao: "deferido", diasConcedidos: 1, documentoDecisao: "Parecer técnico 01/2026" });
+    const aditivoId = await prepararAditivoDePrazo(eng, id);
+    expect((await obterAditivo(eng, aditivoId)).justificativa).toContain("Parecer técnico 01/2026");
+    await expect(comContexto({ usuarioId: null, orgaoId: orgao }, (c) => c.query("update pedido_prazo set documento_decisao = 'outro' where id = $1", [id]))).rejects.toThrow(/já decidido/);
   });
 
   it("rerratificação guarda o texto original, exige outra pessoa na decisão e não aprova se tocar valores", async () => {

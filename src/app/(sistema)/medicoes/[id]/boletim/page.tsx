@@ -58,7 +58,7 @@ export default async function Boletim({ params }: { params: Promise<{ id: string
         <a href={`/medicoes/${id}/excel`} className="botao botao-neutro"><FileSpreadsheet /> Planilha Excel</a>
       </div>
 
-      <article className="rel">
+      <article className="rel rel-paisagem">
         <CabecalhoRelatorio
           orgao={usuario.orgaoNome}
           tipo="Boletim de medição"
@@ -112,25 +112,29 @@ export default async function Boletim({ params }: { params: Promise<{ id: string
         <Secao numero={3} titulo="Planilha de medição" descricao="Quantidades em unidades do contrato. Valor = quantidade medida × preço unitário contratual.">
           <table className="rel-tabela rel-tabela-planilha rel-fixa">
             <colgroup>
-              <col style={{ width: "5%" }} /><col /><col style={{ width: "5%" }} /><col style={{ width: "11%" }} /><col style={{ width: "10%" }} />
-              <col style={{ width: "9%" }} /><col style={{ width: "11%" }} /><col style={{ width: "10%" }} /><col style={{ width: "12%" }} />
+              <col style={{ width: "5%" }} /><col /><col style={{ width: "5%" }} /><col style={{ width: "9.5%" }} /><col style={{ width: "9%" }} />
+              <col style={{ width: "9%" }} /><col style={{ width: "9.5%" }} /><col style={{ width: "9%" }} /><col style={{ width: "9%" }} /><col style={{ width: "11%" }} />
             </colgroup>
-            <thead><tr><th>Item</th><th>Descrição</th><th>Und.</th><th className="dir">Contratado</th><th className="dir">Anterior</th><th className="dir">Nesta</th><th className="dir">Acumulado</th><th className="dir">Preço unit.</th><th className="dir">Valor</th></tr></thead>
+            <thead><tr><th>Item</th><th>Descrição</th><th>Und.</th><th className="dir">Contratado</th><th className="dir">Anterior</th><th className="dir">Nesta</th><th className="dir">Acumulado</th><th className="dir">Saldo</th><th className="dir">Preço unit.</th><th className="dir">Valor</th></tr></thead>
             <tbody>
               {m.etapas.flatMap((e) => {
                 const linhas = e.linhas.filter((l) => n(l.nesta) !== 0);
                 if (!linhas.length) return [];
                 return [
-                  <tr key={e.nome} className="rel-linha-etapa"><td colSpan={8}>{e.nome}</td><td className="dir num">{valor(e.valorNesta)}</td></tr>,
+                  <tr key={e.nome} className="rel-linha-etapa"><td colSpan={9}>{e.nome}</td><td className="dir num">{valor(e.valorNesta)}</td></tr>,
                   ...linhas.map((l) => (
                     <tr key={l.itemServicoId}>
                       <td className="num">{l.numero}</td>
-                      <td>{l.descricao}<div className="rel-memoria">Fonte: {rotuloFonteItem(l.fonte, l.codigo)}</div>{l.memoria && <div className="rel-memoria">Memória: {l.memoria}</div>}{l.local && <div className="rel-memoria">Local: {l.local}</div>}</td>
+                      <td>{l.descricao}<div className="rel-memoria">Fonte: {rotuloFonteItem(l.fonte, l.codigo)}</div>{l.memoria && <div className="rel-memoria">Memória: {l.memoria}</div>}{l.local && <div className="rel-memoria">Local: {l.local}</div>}
+                        {l.informado != null && n(l.informado) !== n(l.nesta) && <div className="rel-memoria">Informado {quantidade(l.informado)} · aferido {quantidade(l.nesta)}</div>}
+                        {n(l.glosada) > 0 && <div className="rel-memoria">Glosado {quantidade(l.glosada)} · aprovado {quantidade(String(n(l.nesta) - n(l.glosada)))}</div>}
+                        {!l.incluidoPorAditivo && n(l.contratadoInicial) !== n(l.contratado) && <div className="rel-memoria">Contratado original {quantidade(l.contratadoInicial)}</div>}</td>
                       <td>{unidadeMedida(l.unidade)}</td>
                       <td className="dir num">{quantidade(l.contratado)}</td>
                       <td className="dir num">{quantidade(l.anterior)}</td>
                       <td className="dir num forte">{quantidade(l.nesta)}</td>
                       <td className="dir num">{quantidade(l.acumulado)}<div className="rel-memoria">{percentual(l.pctAcumulado, 1)}</div></td>
+                      <td className="dir num">{quantidade(l.saldo)}</td>
                       <td className="dir num">{valor(l.precoUnitario)}</td>
                       <td className="dir num forte">{valor(l.valorNesta)}</td>
                     </tr>
@@ -138,7 +142,7 @@ export default async function Boletim({ params }: { params: Promise<{ id: string
                 ];
               })}
             </tbody>
-            <tfoot><tr><td colSpan={8}>Valor medido no período (R$)</td><td className="dir num">{valor(m.bruto)}</td></tr></tfoot>
+            <tfoot><tr><td colSpan={9}>Valor medido no período (R$)</td><td className="dir num">{valor(m.bruto)}</td></tr></tfoot>
           </table>
         </Secao>
 
@@ -185,7 +189,7 @@ export default async function Boletim({ params }: { params: Promise<{ id: string
           <ul className="rel-metodologia">
             <li><b>Quantidades:</b> lançadas sobre a planilha contratual, com memória de cálculo por item. O acumulado de cada item não passa da quantidade contratada.</li>
             <li><b>Preços:</b> preço unitário do contrato, com valores {m.arredondamento === "truncar" ? "truncados" : "arredondados"} em 2 casas, a mesma regra do orçamento de origem.</li>
-            {n(m.reajuste) !== 0 && <li><b>Reajuste:</b> fator acumulado das revisões de preço (apostilamentos) com início até o primeiro dia do período, aplicado sobre o valor medido e arredondado em 2 casas.</li>}
+            {n(m.reajuste) !== 0 && <li><b>Reajuste:</b> fator acumulado das revisões de preço (reajustes por apostila e reequilíbrios por termo aditivo) com início até o primeiro dia do período, aplicado sobre o valor medido e arredondado em 2 casas.</li>}
             <li><b>Previsto:</b> valor distribuído igualmente pelos dias de trabalho de cada atividade da linha de base do cronograma.</li>
             {!direta && <li><b>Retenções:</b> base e alíquota informadas na medição, conforme a legislação aplicável ao contrato.</li>}
           </ul>

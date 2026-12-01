@@ -16,6 +16,7 @@ import type { Ator } from "./obras";
 import { curvaAbcInsumos, rotuloOrcamento } from "./orcamentos";
 import { avisarConvidados, avisarMudanca, avisarPropostaRecebida } from "./avisos-cotacao";
 import { envioAutomatico } from "./comunicacao";
+import { anexosDaSolicitacao, rodadaAberta, rodadasDaSolicitacao, type AnexoCotacao, type RodadaNegociacao } from "./cotacao-negociacao";
 import { exigir, pode, SemPermissao } from "./permissoes";
 
 const ctx = (a: Ator): Contexto => ({ usuarioId: a.id, orgaoId: a.orgaoId });
@@ -116,7 +117,7 @@ export type DadosSolicitacao = {
 };
 
 /** Data e hora digitadas no horário de Brasília. */
-function lerPrazo(v: string): Date {
+export function lerPrazo(v: string): Date {
   const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/.exec(v.trim());
   const d = m ? new Date(`${m[1]}T${m[2]}:00-03:00`) : new Date(NaN);
   if (Number.isNaN(d.getTime())) throw new ErroDeRegra("Informe o prazo de resposta com data e hora.");
@@ -189,7 +190,7 @@ const COLUNAS = `s.id, s.obra_id as "obraId", b.codigo as "obraCodigo", b.nome a
 const DE = `from solicitacao_cotacao s join obra b on b.id = s.obra_id join orcamento o on o.id = s.orcamento_id
   left join usuario ue on ue.id = s.enviada_por left join usuario uc on uc.id = s.criado_por`;
 
-async function base(c: PoolClient, a: Ator, id: string): Promise<Base> {
+export async function base(c: PoolClient, a: Ator, id: string): Promise<Base> {
   if (!uuid(id)) throw new ErroDeRegra("Solicitação não encontrada.");
   const v = visivel(a, 2);
   const r = await c.query(`select ${COLUNAS} ${DE} where s.id = $1 and ${v.sql}`, [id, ...v.params]);
@@ -409,7 +410,7 @@ export async function novoLink(a: Ator, id: string, conviteId: string) {
 const dataHora = (d: Date) =>
   new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(d);
 
-function justificar(v: string | null | undefined) {
+export function justificar(v: string | null | undefined) {
   const j = limpo(v, 500);
   if (!j || j.length < 10) throw new ErroDeRegra("Escreva a justificativa, com ao menos 10 caracteres.");
   return j;
@@ -580,6 +581,7 @@ export type SolicitacaoCompleta = Base & {
   /** Propostas marcadas para a comparação e a apuração. `mapaTodos` inclui também as desmarcadas. */
   comparadas: PropostaVigente[]; mapaTodos: Mapa | null; podeEscolherComparadas: boolean;
   mapa: Mapa | null; comparacao: Comparacao | null; previa: Apuracao | null; apuracoes: ApuracaoGravada[]; versoes: VersaoProposta[]; eventos: EventoCotacao[];
+  anexos: AnexoCotacao[]; rodadas: RodadaNegociacao[];
   totalReferencia: string; podeSolicitar: boolean; podeApurar: boolean; podeHomologar: boolean; respondidas: number; pendentes: number; declinaram: number;
   /** Caminho do link compartilhado, para quem pode convidar. */
   linkAberto: string | null; emailAutomatico: boolean;
@@ -669,9 +671,10 @@ async function carregar(c: PoolClient, a: Ator | null, s: Base, opcoes: { comLin
        from evento_cotacao ev left join usuario u on u.id = ev.usuario_id left join convite_cotacao cv on cv.id = ev.convite_id left join empresa e on e.id = cv.empresa_id
       where ev.solicitacao_id = $1 order by ev.em desc, ev.id`, [id])).rows;
   const totalRef = comparar(materiais, [], [], s.arredondamento).totalReferencia;
+  const [anexos, rodadas] = await Promise.all([anexosDaSolicitacao(c, id), rodadasDaSolicitacao(c, id)]);
   const linkAberto = !!a && pode(a, "cotacao.solicitar") && ["rascunho", "aberta"].includes(s.situacao) ? await linkAbertoAtual(c, id) : null;
   return {
-    ...s, materiais, convites, precosVisiveis, linkAberto, emailAutomatico: !!(await envioAutomatico(c)).email, propostas, comparadas, mapaTodos, avaliacoes, mapa, comparacao, previa, apuracoes, versoes, eventos, totalReferencia: totalRef,
+    ...s, materiais, convites, precosVisiveis, linkAberto, emailAutomatico: !!(await envioAutomatico(c)).email, propostas, comparadas, mapaTodos, avaliacoes, mapa, comparacao, previa, apuracoes, versoes, eventos, anexos, rodadas, totalReferencia: totalRef,
     podeSolicitar: !!a && pode(a, "cotacao.solicitar"), podeApurar: !!a && pode(a, "cotacao.apurar"), podeHomologar: !!a && pode(a, "cotacao.homologar"),
     podeEscolherComparadas: !!a && pode(a, "cotacao.apurar") && precosVisiveis && ["aberta", "encerrada"].includes(s.situacao) && propostas.length > MINIMO_COMPARADAS,
     respondidas: convites.filter((x) => x.situacao === "respondeu").length, declinaram: convites.filter((x) => x.situacao === "declinou").length,
@@ -887,6 +890,9 @@ export type PaginaFornecedor = {
   materiais: { id: string; ordem: number; codigo: string; descricao: string; unidade: string; quantidade: string; semSinapi: boolean }[];
   situacao: "convidado" | "abriu" | "respondeu" | "declinou"; rascunho: DadosProposta | null; marcas: string[];
   enviada: { versao: number; protocolo: string; enviadaEm: Date; resumo: string; dados: DadosProposta; total: string } | null;
+  /** Rodada de negociação em andamento para este fornecedor. */
+  rodada: { numero: number; prazo: Date; mensagem: string } | null;
+  anexos: AnexoCotacao[];
 };
 
 export async function paginaDoFornecedor(token: string, rede: string | null): Promise<PaginaFornecedor | null> {
@@ -905,7 +911,9 @@ export async function paginaDoConvite(orgaoId: string, conviteId: string, rede: 
          from convite_cotacao cv join solicitacao_cotacao s on s.id = cv.solicitacao_id join empresa e on e.id = cv.empresa_id
          join orgao g on g.id = s.orgao_id join obra b on b.id = s.obra_id where cv.id = $1`, [conviteId])).rows[0];
     if (!r) return null;
-    const estado: PaginaFornecedor["estado"] = revogado ? "revogado" : r.sit === "aberta" ? "aberta" : r.sit === "cancelada" ? "cancelada" : "encerrada";
+    const rodadaEmCurso = r.sit === "aberta" ? await rodadaAberta(c, r.solicitacao_id) : null;
+    const chamado = !rodadaEmCurso || rodadaEmCurso.convites.includes(r.id);
+    const estado: PaginaFornecedor["estado"] = revogado ? "revogado" : r.sit === "aberta" && chamado ? "aberta" : r.sit === "cancelada" ? "cancelada" : "encerrada";
     if (estado === "aberta" && r.situacao === "convidado") {
       await c.query("update convite_cotacao set situacao = 'abriu', aberto_em = now() where id = $1", [r.id]);
       await evento(c, orgaoId, r.solicitacao_id, "acesso", `${r.razao_social} abriu o convite`, { conviteId: r.id, rede });
@@ -942,6 +950,8 @@ export async function paginaDoConvite(orgaoId: string, conviteId: string, rede: 
       estado, orgao: r.orgao, obra: r.obra, numero: r.numero, titulo: r.titulo, prazo: r.prazo, localEntrega: r.local_entrega, freteIncluso: r.frete_incluso,
       validadeMinima: r.validade_minima, observacao: r.observacao, fornecedor: r.razao_social, cnpjFinal: (r.cnpj as string).slice(-6), cnpj: r.cnpj, pontua,
       materiais, situacao: r.situacao, rascunho: estado === "aberta" ? r.rascunho : null, marcas, enviada,
+      rodada: rodadaEmCurso && chamado ? { numero: rodadaEmCurso.numero, prazo: rodadaEmCurso.prazo, mensagem: rodadaEmCurso.mensagem } : null,
+      anexos: await anexosDaSolicitacao(c, r.solicitacao_id, r.id),
     };
   });
 }
@@ -951,6 +961,8 @@ async function conviteAberto(c: PoolClient, conviteId: string) {
     `select cv.id, cv.solicitacao_id, e.razao_social, e.cnpj, s.situacao, s.prazo, s.validade_minima
        from convite_cotacao cv join solicitacao_cotacao s on s.id = cv.solicitacao_id join empresa e on e.id = cv.empresa_id where cv.id = $1`, [conviteId])).rows[0];
   if (!r || r.situacao !== "aberta" || new Date(r.prazo).getTime() < Date.now()) throw new ErroDeRegra("O prazo desta cotação terminou.");
+  const rodada = await rodadaAberta(c, r.solicitacao_id);
+  if (rodada && !rodada.convites.includes(conviteId)) throw new ErroDeRegra("Esta cotação está em rodada de negociação só com os fornecedores chamados.");
   return r;
 }
 

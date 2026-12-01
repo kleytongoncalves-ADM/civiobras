@@ -79,7 +79,7 @@ export default async function Comparativo({ params }: { params: Promise<{ id: st
               <td>{unidade(l.material.unidade)}</td>
               <td className="dir num">{quantidade(l.material.quantidade)}</td>
               <td className="dir num">{l.material.precoReferencia == null ? "—" : valor(l.material.precoReferencia)}</td>
-              {l.ofertas.map((o) => o.preco == null ? <td key={o.conviteId} className="cot-divisa cot-indisponivel dir">Indisponível</td> : (
+              {l.ofertas.map((o) => o.preco == null ? <td key={o.conviteId} className="cot-divisa cot-indisponivel dir" title="O fornecedor não cotou este item. Fica fora do total dele, sem contar como preço zero.">Sem proposta</td> : (
                 <td key={o.conviteId} className={`dir cot-divisa ${o.menor ? "cot-menor" : ""}`} title={o.justificativa ?? undefined}>
                   <span className={`num ${o.excluida ? "cot-riscado" : ""}`} title={o.precoSemFrete && o.precoSemFrete !== o.preco ? `Sem frete: R$ ${valor(o.precoSemFrete)}` : undefined}><span className="cot-marca">{valor(o.preco)}</span></span>
                   {o.difSinapi != null && <span className={`cot-dif ${o.classe}`}>{difPct(o.difSinapi)}</span>}
@@ -111,7 +111,7 @@ export default async function Comparativo({ params }: { params: Promise<{ id: st
       </div>
       {semCobertura > 0 && <p className="aviso aviso-info" style={{ marginBottom: 8 }}><span>{semCobertura} {semCobertura === 1 ? "item não recebeu nenhum preço" : "itens não receberam nenhum preço"} e {semCobertura === 1 ? "fica" : "ficam"} sem cobertura nesta cotação.</span></p>}
       <p className="fraco" style={{ fontSize: 12.5 }}>
-        Os preços já incluem o frete: quando o fornecedor cobra frete à parte, ele é rateado pelos itens cotados na proporção do valor de cada um. Média e mediana usam só os preços informados; item indisponível não entra. A diferença percentual compara cada preço com a referência do orçamento. No total, a comparação usa a referência apenas dos itens que o fornecedor cotou.
+        Os preços já incluem o frete: quando o fornecedor cobra frete à parte, ele é rateado pelos itens cotados na proporção do valor de cada um. Média e mediana usam só os preços informados; item sem proposta não entra e não conta como preço zero. A diferença percentual compara cada preço com a referência do orçamento. No total, a comparação usa a referência apenas dos itens que o fornecedor cotou.
       </p>
       <section className="surgir">
         <h2 className="cartao-titulo" style={{ marginBottom: 10 }}>Apuração por item</h2>

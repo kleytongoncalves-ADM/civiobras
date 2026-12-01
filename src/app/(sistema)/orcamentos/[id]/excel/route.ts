@@ -114,6 +114,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
   const rot = o.unidadePeriodo === "mes" ? "Mês" : "Semana";
   await abaTabela(wb, doc, "Cronograma", {
     titulo: "Cronograma físico-financeiro", paisagem: true,
+    nota: `Base: valor orçado do orçamento ${rotuloOrcamento(o)}.${o.inicio ? ` Início em ${o.inicio.split("-").reverse().join("/")}.` : ""}`,
     colunas: [{ titulo: "Etapa", largura: 34 }, { titulo: "Total", largura: 16, formato: FORMATO.moeda },
       ...Array.from({ length: o.periodos }, (_, k) => ({ titulo: `${rot} ${k + 1}`, largura: 14, formato: FORMATO.moeda }))],
     linhas: [
@@ -121,6 +122,8 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
       { tipo: "total", valores: ["No período", n(o.totais.total), ...crono.porPeriodo.map(n)] },
       { valores: ["Acumulado", null, ...crono.acumulado.map(n)] },
       { valores: ["Acumulado (%)", null, ...crono.pctAcumulado.map((v) => `${v.replace(".", ",")}%`)] },
+      { valores: [`Referência linear (total ÷ ${o.periodos})`, null, ...Array.from({ length: o.periodos }, () => Number(o.totais.total) / o.periodos)] },
+      { valores: ["Diferença para a linear", null, ...crono.porPeriodo.map((v) => Number(v) - Number(o.totais.total) / o.periodos)] },
     ],
   });
 

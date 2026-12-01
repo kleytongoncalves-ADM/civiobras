@@ -10,6 +10,7 @@ import {
 } from "@/servicos/contratos";
 import { adicionarPendenciaDaReuniao, registrarReuniao, resolverPendenciaDaReuniao } from "@/servicos/formalizacao";
 import { SemPermissao } from "@/servicos/permissoes";
+import { encerrarContrato, liberarGarantia } from "@/servicos/encerramento";
 
 export type Estado = { erro?: string; ok?: string };
 
@@ -86,6 +87,18 @@ export async function acaoGarantia(id: string, _: Estado, f: FormData): Promise<
     modalidade: t(f, "modalidade") as Modalidade, valor: t(f, "valor"), instituicao: t(f, "instituicao"), documento: t(f, "documento"),
     inicio: t(f, "inicio"), vencimento: t(f, "vencimento"),
   }), "Garantia registrada.");
+}
+
+export async function acaoLiberarGarantia(id: string, _: Estado, f: FormData): Promise<Estado> {
+  const a = await ator();
+  return executar(id, () => liberarGarantia(a, t(f, "garantiaId"), { data: t(f, "data"), documento: t(f, "documento") }), "Liberação da garantia registrada.");
+}
+
+export async function acaoEncerrarContrato(id: string, obraId: string, _: Estado, f: FormData): Promise<Estado> {
+  const a = await ator();
+  const r = await executar(id, () => encerrarContrato(a, id, { data: t(f, "data"), documento: t(f, "documento"), observacao: t(f, "observacao") }), "Contrato encerrado.");
+  revalidatePath(`/obras/${obraId}`);
+  return r;
 }
 
 export async function acaoEmpresa(id: string | null, _: Estado, f: FormData): Promise<Estado> {
