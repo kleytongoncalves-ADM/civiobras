@@ -37,6 +37,8 @@ export type Cabecalho = {
   itens: number;
   /** Contrato que saiu deste orçamento, quando houver. */
   contrato: { id: string; numero: string } | null;
+  /** Todos os contratos do orçamento (um por lote quando a contratação foi dividida). */
+  contratos: { id: string; numero: string }[];
   nota: { ano: number; numero: number; emitidaEm: Date } | null;
 };
 
@@ -88,6 +90,7 @@ const COLUNAS = `o.id, o.obra_id as "obraId", b.nome as "obraNome", b.codigo as 
   coalesce(o.alterado_em, o.criado_em) as "alteradoEm",
   (select count(*)::int from orcamento_item i where i.orcamento_id = o.id) as itens,
   (select json_build_object('id', k.id, 'numero', k.numero) from contrato k where k.orcamento_id = o.id and k.situacao <> 'rescindido' order by k.criado_em limit 1) as contrato,
+  coalesce((select json_agg(json_build_object('id', k.id, 'numero', k.numero) order by k.criado_em) from contrato k where k.orcamento_id = o.id and k.situacao <> 'rescindido'), '[]') as contratos,
   case when n.id is null then null else json_build_object('ano', n.ano, 'numero', n.numero, 'emitidaEm', n.emitida_em) end as nota`;
 
 const DE = `from orcamento o join obra b on b.id = o.obra_id

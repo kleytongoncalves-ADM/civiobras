@@ -53,7 +53,7 @@ export default async function OrcamentoDaObra({ params }: { params: Promise<{ id
                         <td className="dir num">{o.itens}</td>
                         <td className="num">{dataHora(o.alteradoEm)}</td>
                         <td><EtiquetaOrcamento situacao={o.situacao} />{o === vigente && <small className="fraco"> referência da obra</small>}</td>
-                        <td>{o.contrato ? <Link href={`/contratos/${o.contrato.id}`} className="num">{o.contrato.numero}</Link> : "—"}</td>
+                        <td>{o.contratos?.length ? o.contratos.map((k, i) => <span key={k.id}>{i > 0 && ", "}<Link href={`/contratos/${k.id}`} className="num">{k.numero}</Link></span>) : "—"}</td>
                         <td className="dir num forte">{moeda(o.total)}</td>
                         <td className="dir">
                           {o.situacao === "rascunho" && editar

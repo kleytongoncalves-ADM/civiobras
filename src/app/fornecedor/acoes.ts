@@ -7,7 +7,7 @@ import { apagarCookieFornecedor, exigirFornecedor, fornecedorAtual, gravarCookie
 import type { DadosProposta } from "@/servicos/cotacoes";
 import {
   adicionarExperiencia, cadastrarFornecedor, declinarNaArea, EmpresaJaCadastrada, entrarFornecedor, enviarPropostaNaArea, marcarLidas, removerExperiencia,
-  sairFornecedor, salvarAvisos, salvarDadosDaEmpresa, salvarRascunhoNaArea, situacaoDoCnpj, trocarSenhaFornecedor,
+  anexarNaArea, sairFornecedor, salvarAvisos, salvarDadosDaEmpresa, salvarRascunhoNaArea, situacaoDoCnpj, trocarSenhaFornecedor,
   alterarUsuarioDaEmpresa, criarNovaSenha, criarUsuarioDaEmpresa, pedirNovaSenha, redefinirSenhaDoUsuario,
 } from "@/servicos/fornecedores";
 import { abrirConversaDoConvite, enviarMensagemFornecedor } from "@/servicos/comunicacao";
@@ -106,6 +106,20 @@ export async function acaoEnviarNaArea(conviteId: string, d: DadosProposta): Pro
   const f = await exigirFornecedor();
   const r = await rede();
   return executar(() => enviarPropostaNaArea(f, conviteId, d, r), "/fornecedor");
+}
+
+export async function acaoAnexarNaArea(conviteId: string, _: { erro?: string; ok?: string }, form: FormData): Promise<{ erro?: string; ok?: string }> {
+  const f = await exigirFornecedor();
+  const a = form.get("arquivo");
+  const arquivo = a instanceof File && a.size ? { nome: a.name, conteudo: Buffer.from(await a.arrayBuffer()) } : { nome: "", conteudo: Buffer.alloc(0) };
+  try {
+    const r = await anexarNaArea(f, conviteId, arquivo, t(form, "descricao") || null);
+    revalidatePath(`/fornecedor/cotacoes/${conviteId}`);
+    return { ok: `${r.nome} anexado à sua proposta. A equipe que pediu a cotação já vê o arquivo.` };
+  } catch (e) {
+    if (e instanceof ErroDeRegra) return { erro: e.message };
+    throw e;
+  }
 }
 
 export async function acaoDeclinarNaArea(conviteId: string, motivo: string): Promise<Retorno> {

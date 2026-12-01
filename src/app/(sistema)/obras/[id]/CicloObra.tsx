@@ -36,7 +36,10 @@ export function CicloObra({ obraId, c, quem }: { obraId: string; c: CicloDaObra;
         ? { nome: "Orçamento", estado: "andamento", linha: `Orçamento ${rotuloOrcamento(o.rascunho)} em elaboração · ${o.itens} ${o.itens === 1 ? "serviço" : "serviços"}`, acao: { rotulo: "Continuar", href: o.itens ? `/orcamentos/${o.rascunho.id}` : `/orcamentos/${o.rascunho.id}/montar` } }
         : { nome: "Orçamento", estado: "livre", linha: "Nenhum orçamento ainda", acao: { rotulo: "Criar orçamento", href: `/orcamentos/novo?obra=${obraId}` } },
     cotacao,
-    k
+    c.contratos.length > 1
+      ? { nome: "Contratos", estado: c.contratos.every((x) => x.situacao === "vigente" || x.situacao === "encerrado") ? "feito" : "andamento",
+          linha: `${c.contratos.length} contratos (${c.contratos.map((x) => x.numero).join(", ")}) · ${moeda(c.contratos.reduce((t, x) => t + Number(x.valor), 0))}`, acao: { rotulo: "Ver todos", href: `/obras/${obraId}/contrato` } }
+      : k
       ? { nome: "Contrato", estado: vigente ? "feito" : "andamento", linha: `Contrato ${k.numero}${k.empresa ? ` · ${k.empresa}` : ""} · ${moeda(k.valor)}`, acao: { rotulo: vigente ? "Abrir" : "Concluir", href: `/contratos/${k.id}` } }
       : o.aprovado
         ? { nome: "Contrato", estado: "livre", linha: `Sai do orçamento ${rotuloOrcamento(o.aprovado)}, sem redigitar`, acao: { rotulo: "Criar contrato", href: `/contratos/novo?orcamento=${o.aprovado.id}` } }
@@ -49,7 +52,7 @@ export function CicloObra({ obraId, c, quem }: { obraId: string; c: CicloDaObra;
     !vigente
       ? { nome: "Medições", estado: "bloqueado", linha: "Precisa de contrato vigente" }
       : m.total === 0
-        ? { nome: "Medições", estado: "livre", linha: `Do contrato ${k!.numero}`, acao: { rotulo: "Lançar medição", href: `/obras/${obraId}/medicoes` } }
+        ? { nome: "Medições", estado: "livre", linha: c.contratos.length > 1 ? `Dos ${c.contratos.length} contratos da obra` : `Do contrato ${k!.numero}`, acao: { rotulo: "Lançar medição", href: `/obras/${obraId}/medicoes` } }
         : { nome: "Medições", estado: "andamento", linha: `${m.aprovadas} de ${m.total} aprovadas · ${moeda(m.medido)} medidos`, acao: m.ultima && (m.ultima.situacao === "rascunho" || m.ultima.situacao === "atestada") ? { rotulo: `Continuar medição ${String(m.ultima.numero).padStart(2, "0")}`, href: `/medicoes/${m.ultima.id}` } : { rotulo: "Nova medição", href: `/obras/${obraId}/medicoes` } },
     m.aprovadas === 0
       ? { nome: "Pagamentos", estado: "bloqueado", linha: "Depois de uma medição aprovada" }

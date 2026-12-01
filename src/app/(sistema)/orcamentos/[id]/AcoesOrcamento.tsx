@@ -42,7 +42,8 @@ export async function acoesFinais(a: Ator, o: OrcamentoCompleto): Promise<AcoesF
     else if (pode(a, "cotacao.solicitar")) continuar.push({ href: `${base}/cotacoes/nova`, rotulo: "Iniciar cotação" });
   }
   if (o.situacao === "aprovado") {
-    if (o.contrato) continuar.push({ href: `/contratos/${o.contrato.id}`, rotulo: `Abrir contrato ${o.contrato.numero}`, principal: true });
+    if (o.contratos.length > 1) continuar.push({ href: `/obras/${o.obraId}/contrato`, rotulo: `Ver os ${o.contratos.length} contratos`, principal: true });
+    else if (o.contrato) continuar.push({ href: `/contratos/${o.contrato.id}`, rotulo: `Abrir contrato ${o.contrato.numero}`, principal: true });
     else if (pode(a, "cotacao.ver")) continuar.push({ href: `${base}/contratacao`, rotulo: "Seguir para a contratação", principal: true });
   }
   if (!continuar.length && !aviso) aviso = o.situacao === "substituido" ? "Esta versão foi substituída. Abra a versão vigente em Versões." : "Sem ação pendente para o seu perfil.";
@@ -89,6 +90,11 @@ export function GruposAcoes({ acoes }: { acoes: AcoesFinais }) {
   );
 }
 
+/** Números dos contratos do orçamento, cada um com o seu link. */
+export function ListaContratos({ contratos }: { contratos: { id: string; numero: string }[] }) {
+  return <>{contratos.map((k, i) => <span key={k.id}>{i > 0 && ", "}<Link href={`/contratos/${k.id}`} className="num">{k.numero}</Link></span>)}</>;
+}
+
 /** Identificação compacta: fonte, UF, data-base, regime, BDI, total, situação e vínculo com contrato. */
 export function IdentificacaoOrcamento({ o }: { o: OrcamentoCompleto }) {
   const fontes = [...new Set(o.bases.filter((b) => b.principal || b.itens > 0).map((b) => ROTULO_FONTE[b.fonte]))].join(" + ") || ROTULO_FONTE[o.fonte];
@@ -99,8 +105,36 @@ export function IdentificacaoOrcamento({ o }: { o: OrcamentoCompleto }) {
       <div><dt>Fonte de preços</dt><dd>{fontes} · {o.uf}</dd></div>
       <div><dt>Data-base</dt><dd className="num">{mesAno(o.mes)} · {ROTULO_REGIME[o.regime]}</dd></div>
       <div><dt>BDI</dt><dd className="num">{percentual(o.bdiObraPct)}</dd></div>
-      <div><dt>Contrato</dt><dd>{o.contrato ? <Link href={`/contratos/${o.contrato.id}`} className="num">{o.contrato.numero}</Link> : "Sem contrato"}</dd></div>
+      <div><dt>{o.contratos.length > 1 ? "Contratos" : "Contrato"}</dt><dd>{o.contratos.length ? <ListaContratos contratos={o.contratos} /> : "Sem contrato"}</dd></div>
     </dl>
+  );
+}
+
+/**
+ * Barra fixa no topo da tela de resultado, onde a planilha precisa da largura toda: mesmas ações do
+ * quadro lateral, em menus, com a ação principal sempre à vista.
+ */
+export function BarraAcoesOrcamento({ o, acoes }: { o: OrcamentoCompleto; acoes: AcoesFinais }) {
+  const principal = acoes.continuar.find((x) => x.principal);
+  const menu = (titulo: string, icone: React.ReactNode, lista: Acao[]) => lista.length > 0 && (
+    <details className="acoes-orc-menu">
+      <summary>{icone} {titulo}</summary>
+      <div className="acoes-orc-menu-lista">
+        {lista.map((x) => x.download
+          ? <a key={x.href} href={x.href} className="acoes-orc-link"><FileSpreadsheet /> <span>{x.rotulo}</span> <small>.xlsx</small></a>
+          : <Link key={x.href} href={x.href} className="acoes-orc-link"><ArrowRight /><span>{x.rotulo}</span></Link>)}
+      </div>
+    </details>
+  );
+  return (
+    <div className="acoes-orc-barra nao-imprimir" role="region" aria-label="Ações do orçamento">
+      <span className="acoes-orc-barra-id"><b className="num">{moeda(o.totais.total)}</b> <span className="num">{rotuloOrcamento(o)}</span> <EtiquetaOrcamento situacao={o.situacao} /></span>
+      {menu("Conferir", <Eye />, acoes.conferir)}
+      {menu("Baixar", <Download />, acoes.baixar)}
+      {menu("Continuar", <Send />, acoes.continuar.filter((x) => x !== principal))}
+      {principal && <Link href={principal.href} className="botao botao-primario botao-pequeno">{principal.rotulo} <ArrowRight /></Link>}
+      {!principal && acoes.aviso && <small className="acoes-orc-barra-aviso">{acoes.aviso}</small>}
+    </div>
   );
 }
 

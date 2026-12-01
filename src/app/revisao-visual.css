@@ -1825,13 +1825,13 @@ p.ajuda, span.ajuda, div.ajuda { font-size: 12.5px; line-height: 1.45; color: va
 .instrumento-legado { border-left: 3px solid #d98a00; padding-left: 10px; }
 
 /* Quadro lateral e rodapé do orçamento: identificação e ações finais (conferir, baixar, continuar). */
-.resumo-orc { max-height: calc(100vh - 96px); overflow-y: auto; overscroll-behavior: contain; }
+.resumo-orc { max-height: calc(100vh - 96px); overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; grid-template-columns: minmax(0, 1fr); }
 .resumo-orc-titulo { position: sticky; top: 0; z-index: 1; }
 .resumo-orc-total small { font-size: 12px; color: var(--texto-suave); }
-.acoes-orc-ident { display: grid; gap: 4px; margin: 0; font-size: 12.5px; }
-.acoes-orc-ident > div { display: grid; grid-template-columns: 112px 1fr; gap: 8px; align-items: baseline; }
+.acoes-orc-ident { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; margin: 0; font-size: 12.5px; }
+.acoes-orc-ident > div { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; align-items: baseline; }
 .acoes-orc-ident dt { color: var(--texto-suave); font-weight: 600; }
-.acoes-orc-ident dd { margin: 0; font-weight: 650; text-align: right; overflow-wrap: anywhere; }
+.acoes-orc-ident dd { margin: 0; font-weight: 650; text-align: right; overflow-wrap: anywhere; white-space: normal; }
 .resumo-orc-revisar { border: 1px solid rgba(217,138,0,0.45); border-radius: 12px; padding: 8px 10px; background: rgba(217,138,0,0.07); font-size: 12.5px; }
 .resumo-orc-revisar summary { display: flex; align-items: center; gap: 6px; font-weight: 700; cursor: pointer; }
 .resumo-orc-revisar summary svg { width: 16px; height: 16px; color: #b36b00; }
@@ -1858,3 +1858,31 @@ p.ajuda, span.ajuda, div.ajuda { font-size: 12.5px; line-height: 1.45; color: va
 }
 @media (max-width: 720px) { .acoes-orc-colunas { grid-template-columns: 1fr; } }
 @media print { .resumo-orc, .acoes-orc-rodape { display: none !important; } .assistente { display: block; } }
+.acoes-orc-barra { position: sticky; top: 76px; z-index: 6; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 14px; border: 1px solid var(--cartao-borda); background: var(--cartao); box-shadow: var(--cartao-sombra); }
+.acoes-orc-barra-id { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-right: auto; font-size: 13px; color: var(--texto-suave); }
+.acoes-orc-barra-id b { font-size: 16px; color: var(--texto); }
+.acoes-orc-barra-aviso { color: var(--texto-suave); }
+.acoes-orc-menu { position: relative; }
+.acoes-orc-menu summary { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--linha); font-size: 13px; font-weight: 700; cursor: pointer; list-style: none; }
+.acoes-orc-menu summary::-webkit-details-marker { display: none; }
+.acoes-orc-menu summary svg { width: 16px; height: 16px; color: var(--destaque); }
+.acoes-orc-menu[open] summary { border-color: var(--laranja); }
+.acoes-orc-menu-lista { position: absolute; right: 0; top: calc(100% + 6px); z-index: 7; display: grid; gap: 6px; width: max-content; min-width: 240px; max-width: min(320px, 90vw); padding: 8px; border-radius: 12px; border: 1px solid var(--cartao-borda); background: var(--cartao); box-shadow: 0 12px 30px rgba(0,0,0,0.18); }
+@media (max-width: 720px) {
+  .acoes-orc-barra { top: 64px; }
+  .acoes-orc-barra-id { width: 100%; }
+  .acoes-orc-menu-lista { left: 0; right: auto; }
+  .acoes-orc-barra > .botao { width: 100%; justify-content: center; }
+}
+@media print { .acoes-orc-barra { display: none !important; } }
+
+/* Anexos e negociação da cotação */
+.lista-anexos { display: grid; gap: 6px; margin: 6px 0 0; padding: 0; list-style: none; }
+.lista-anexos li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 8px 10px; border: 1px solid var(--linha); border-radius: 10px; }
+.lista-anexos a { display: inline-flex; align-items: center; gap: 6px; font-weight: 650; overflow-wrap: anywhere; }
+.lista-anexos a svg { width: 16px; height: 16px; color: var(--destaque); flex: none; }
+.lista-anexos form { margin-left: auto; }
+.lista-rodadas { display: grid; gap: 10px; margin: 10px 0 0; padding-left: 18px; }
+.caixa-marcar { display: flex; align-items: flex-start; gap: 8px; padding: 6px 0; font-size: 14px; }
+.caixa-marcar input { margin-top: 3px; width: 18px; height: 18px; flex: none; }
+#anexos .cartao-titulo svg, #negociacao .cartao-titulo svg { display: inline-block; vertical-align: -3px; width: 20px; height: 20px; margin-right: 4px; color: var(--destaque); }

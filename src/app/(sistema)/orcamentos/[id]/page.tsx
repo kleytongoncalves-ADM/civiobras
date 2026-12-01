@@ -5,7 +5,7 @@ import { FotoOuIcone } from "@/componentes/IconeAssunto";
 import { fotoDoServico } from "@/lib/fotos-obra";
 import { pool } from "@/lib/db";
 import { NavPassos, ResumoOrcamento } from "./ResumoOrcamento";
-import { acoesFinais, itensARevisar, RodapeOrcamento } from "./AcoesOrcamento";
+import { acoesFinais, itensARevisar, ListaContratos, RodapeOrcamento } from "./AcoesOrcamento";
 import { PainelFicha } from "@/componentes/PainelFicha";
 import { EtiquetaOrcamento } from "@/componentes/EtiquetaOrcamento";
 import { recortarQuadro, tarefasDaObra, ultimasMovimentacoes } from "@/servicos/tarefas-obra";
@@ -62,7 +62,7 @@ export default async function Planilha({ params, searchParams }: { params: Promi
             { rotulo: "Obra", valor: <Link href={`/obras/${o.obraId}`}>{o.obraCodigo}</Link> },
             { rotulo: "Orçamento", valor: <span className="num">{rotuloOrcamento(o)}</span> },
             { rotulo: "Situação", valor: <EtiquetaOrcamento situacao={o.situacao} /> },
-            { rotulo: "Contrato", valor: o.contrato ? <Link href={`/contratos/${o.contrato.id}`}>{o.contrato.numero}</Link> : "Sem contrato" },
+            { rotulo: o.contratos.length > 1 ? "Contratos" : "Contrato", valor: o.contratos.length ? <ListaContratos contratos={o.contratos} /> : "Sem contrato" },
             { rotulo: "Responsável técnico", valor: o.responsavelTecnico || "Não informado" },
             { rotulo: "Última alteração", valor: dataHora(o.alteradoEm) },
           ]}

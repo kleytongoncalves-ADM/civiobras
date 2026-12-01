@@ -1,17 +1,20 @@
 import type { Metadata } from "next";
 import Link from "@/componentes/Ligacao";
 import { ArrowRight, EyeOff } from "lucide-react";
-import { dataHoraCurta, difPct } from "@/componentes/cotacao/Pecas";
+import { dataHoraCurta, difPct, EtiquetaCotacao } from "@/componentes/cotacao/Pecas";
+import { PainelFicha } from "@/componentes/PainelFicha";
+import { recortarQuadro, tarefasDaObra } from "@/servicos/tarefas-obra";
 import { moeda, percentual, quantidade, valor } from "@/lib/formato";
 import { FATORES, ROTULO_CRITERIO_APURACAO, ROTULO_FATOR } from "@/servicos/cotacao-calculo";
 import { carregarSolicitacao } from "./carregar";
+import { AnexosENegociacao } from "./AnexosENegociacao";
 import { unidade } from "@/lib/unidade";
 
 export const metadata: Metadata = { title: "Cotação" };
 
 export default async function ResumoCotacao({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const { s } = await carregarSolicitacao(id);
+  const { s, ator } = await carregarSolicitacao(id);
   const m = s.precosVisiveis ? s.mapa : null;
   const ap = s.apuracoes[0] ?? null;
   const resultado = ap?.resultado ?? s.previa;
@@ -23,8 +26,37 @@ export default async function ResumoCotacao({ params }: { params: Promise<{ id: 
     : s.situacao === "encerrada" ? { href: "apuracao", rotulo: "Apurar resultado" }
     : s.situacao === "apurada" ? { href: "relatorio", rotulo: "Abrir relatório" } : null;
 
+  const quadroObra = await tarefasDaObra(ator, s.obraId).catch(() => null);
+  const recorte = quadroObra ? recortarQuadro(quadroObra, (t) => t.registroId === id) : null;
+  const pendencias = [
+    ...(s.situacao === "rascunho" && s.convites.length < 3 ? [{ texto: s.convites.length ? `${s.convites.length} ${s.convites.length === 1 ? "fornecedor convidado" : "fornecedores convidados"}; o recomendado são três ou mais` : "Nenhum fornecedor convidado", quem: "compras", href: `/cotacoes/${id}/fornecedores`, acao: "Convidar" }] : []),
+    ...(semRef ? [{ texto: `${semRef} ${semRef === 1 ? "material sem preço" : "materiais sem preço"} de referência do orçamento`, quem: "engenharia", href: `/orcamentos/${s.orcamentoId}`, acao: "Abrir orçamento" }] : []),
+    ...(s.situacao === "encerrada" && !ap ? [{ texto: "Recebimento encerrado sem apuração", quem: "compras", href: `/cotacoes/${id}/apuracao`, acao: "Apurar" }] : []),
+  ];
+  const historico = [...s.eventos].sort((a, b) => +new Date(b.em) - +new Date(a.em)).slice(0, 4)
+    .map((e) => ({ id: e.id, quando: e.em, resumo: e.resumo, autor: e.usuario ?? e.fornecedor, href: `/cotacoes/${id}/historico` }));
+
   return (
     <div className="grade">
+      {recorte && (
+        <PainelFicha
+          aqui={`/cotacoes/${id}`}
+          quadro={recorte}
+          outras={recorte.outras}
+          rotuloAndamento="Também em andamento nesta obra"
+          semTarefa={s.situacao === "apurada" ? "Resultado homologado. O relatório e o mapa comparativo estão nas abas acima." : s.situacao === "cancelada" ? `Cotação cancelada${s.canceladaMotivo ? `: ${s.canceladaMotivo}` : "."}` : proximo ? `Próximo passo: ${proximo.rotulo.toLowerCase()}.` : "Nada pendente nesta cotação."}
+          identificacao={[
+            { rotulo: "Obra", valor: <Link href={`/obras/${s.obraId}`}>{s.obraCodigo}</Link> },
+            { rotulo: "Orçamento", valor: <Link href={`/orcamentos/${s.orcamentoId}`} className="num">{String(s.orcamentoNumero).padStart(3, "0")} v{s.orcamentoVersao}</Link> },
+            { rotulo: "Cotação", valor: <span className="num">{String(s.numero).padStart(3, "0")}</span> },
+            { rotulo: "Situação", valor: <EtiquetaCotacao situacao={s.situacao} /> },
+            { rotulo: "Prazo de resposta", valor: dataHoraCurta(s.prazo) },
+            { rotulo: "Critério", valor: ROTULO_CRITERIO_APURACAO[s.criterio] },
+          ]}
+          pendencias={pendencias}
+          historico={historico}
+        />
+      )}
       <div className="indicadores" style={{ marginBottom: 0 }}>
         <div className="indicador surgir" style={{ "--i": 0 } as React.CSSProperties}><span>Referência do orçamento</span><b className="num">{moeda(s.totalReferencia)}</b>
           <small>{s.materiais.length} {s.materiais.length === 1 ? "material" : "materiais"}{semRef ? ` · ${semRef} sem preço de referência` : ""}</small></div>
@@ -109,6 +141,8 @@ export default async function ResumoCotacao({ params }: { params: Promise<{ id: 
           </section>
         )}
       </div>
+
+      <AnexosENegociacao s={s} />
 
       <section className="surgir">
         <h2 className="cartao-titulo" style={{ marginBottom: 10 }}>Materiais</h2>

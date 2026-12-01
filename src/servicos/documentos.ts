@@ -49,7 +49,7 @@ export const EXTENSOES_ACEITAS = Object.keys(EXTENSOES).map((e) => `.${e}`).join
 
 export type Arquivo = { nome: string; conteudo: Buffer };
 
-function conferirArquivo(f: Arquivo) {
+export function conferirArquivo(f: Arquivo) {
   const nome = (f.nome ?? "").split(/[\\/]/).pop()!.trim().slice(0, 160);
   const ext = nome.includes(".") ? nome.split(".").pop()!.toLowerCase() : "";
   if (!nome || !f.conteudo?.length) throw new ErroDeRegra("Escolha o arquivo.");

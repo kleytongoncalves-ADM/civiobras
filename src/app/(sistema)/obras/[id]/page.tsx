@@ -70,7 +70,9 @@ export default async function FichaObra({ params }: { params: Promise<{ id: stri
           { rotulo: "Obra", valor: <span className="num">{obra.codigo}</span> },
           { rotulo: "Situação", valor: ROTULO_SITUACAO[obra.situacao] },
           { rotulo: "Orçamento de referência", valor: orcRef ? `${rotuloOrcamento(orcRef)} · ${ciclo.orcamentos.aprovado ? "aprovado" : "em elaboração"}` : null },
-          { rotulo: "Contrato", valor: ciclo.contrato ? `${ciclo.contrato.numero}${ciclo.contrato.empresa ? ` · ${ciclo.contrato.empresa}` : ""}` : null },
+          { rotulo: ciclo.contratos.length > 1 ? `Contratos (${ciclo.contratos.length} lotes)` : "Contrato", valor: ciclo.contratos.length > 1
+            ? <Link href={`/obras/${id}/contrato`}>{ciclo.contratos.map((x) => x.numero).join(", ")}</Link>
+            : ciclo.contrato ? `${ciclo.contrato.numero}${ciclo.contrato.empresa ? ` · ${ciclo.contrato.empresa}` : ""}` : null },
           { rotulo: "Fiscal", valor: fiscal?.nome },
           { rotulo: "Gestor do contrato", valor: gestor?.nome },
         ]}
