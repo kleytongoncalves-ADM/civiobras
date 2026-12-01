@@ -151,7 +151,7 @@ export async function painelGerencial(a: Ator, filtros: FiltrosGerencial = {}): 
       for (const g of (await c.query(
         `select g.id, to_char(g.vencimento, 'YYYY-MM-DD') as data, g.modalidade, k.id as contrato, k.numero, o.codigo
            from garantia g join contrato k on k.id = g.contrato_id join obra o on o.id = k.obra_id
-          where k.situacao = 'vigente' and g.vencimento <= $1 and g.vencimento >= $2::date - 30 and o.id = any($3::uuid[])`, [ate, h, ids])).rows)
+          where k.situacao = 'vigente' and g.liberada_em is null and g.vencimento <= $1 and g.vencimento >= $2::date - 30 and o.id = any($3::uuid[])`, [ate, h, ids])).rows)
         vencimentos.push({ data: g.data, tipo: "Garantia contratual", descricao: `Contrato ${g.numero} · ${g.modalidade.replace(/_/g, " ")}`, obraCodigo: g.codigo, href: `/contratos/${g.contrato}`, vencido: g.data < h });
     }
     for (const d of docs?.vencimentos ?? []) {

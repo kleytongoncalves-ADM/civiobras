@@ -119,7 +119,8 @@ export function faseDaObra(obraId: string, d: DadosFase, hojeIso = new Date().to
     aprovado || passouContrato ? "feito" : "pendente",
     vigente ? "feito" : k ? "atual" : d.situacaoObra === "em_execucao" ? "pulado" : "pendente",
     fase === "concluida" ? "feito" : fase === "execucao" || fase === "paralisada" ? "atual" : "pendente",
-    fase === "concluida" ? "feito" : "pendente",
+    // Entrega só se completa com o recebimento definitivo (e, havendo contrato, com ele encerrado).
+    fase !== "concluida" ? "pendente" : k?.situacao === "encerrado" || (!k && d.situacaoObra === "recebida_definitivamente") ? "feito" : "atual",
   ];
   if (fase === "sem_orcamento") m[0] = "atual";
   if (fase === "aprovado" || fase === "cotado") m[fase === "cotado" ? 2 : 3] = "atual";
@@ -174,11 +175,22 @@ export function faseDaObra(obraId: string, d: DadosFase, hojeIso = new Date().to
           : ma?.situacao === "atestada" ? { rotulo: `Aprovar medição ${nn}`, href: `/medicoes/${ma.id}` }
           : ma ? { rotulo: `Continuar medição ${nn}`, href: `/medicoes/${ma.id}` }
           : d.aPagar ? { rotulo: "Registrar pagamento", href: `/pagamentos?obra=${obraId}` }
+          : k && pct != null && pct >= 99.95 ? { rotulo: "Registrar conclusão da obra", href: `/obras/${obraId}#encerramento` }
           : { rotulo: k ? "Lançar medição" : "Ver medições", href: `/obras/${obraId}/medicoes` };
       }
       break;
     case "concluida":
-      detalhe = k ? `Contrato ${k.numero} encerrado` : "Obra entregue";
+      if (k?.situacao === "encerrado") detalhe = `Contrato ${k.numero} encerrado`;
+      else if (d.situacaoObra === "concluida") {
+        detalhe = "Obra concluída · falta o recebimento provisório";
+        proximo = { rotulo: "Registrar recebimento provisório", href: `/obras/${obraId}#encerramento` };
+      } else if (d.situacaoObra === "recebida_provisoriamente") {
+        detalhe = "Recebida provisoriamente · falta o recebimento definitivo";
+        proximo = { rotulo: "Registrar recebimento definitivo", href: `/obras/${obraId}#encerramento` };
+      } else if (k?.situacao === "vigente") {
+        detalhe = `Recebida em definitivo · falta encerrar o contrato ${k.numero}`;
+        proximo = { rotulo: "Encerrar contrato", href: `/contratos/${k.id}#encerramento` };
+      } else detalhe = "Obra entregue";
       break;
     case "cancelada":
       detalhe = "Obra cancelada";

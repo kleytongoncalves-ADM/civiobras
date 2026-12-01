@@ -12,6 +12,7 @@ import { PainelFicha, type PendenciaFicha } from "@/componentes/PainelFicha";
 import { tarefasDaObra, ultimasMovimentacoes } from "@/servicos/tarefas-obra";
 import { rotuloOrcamento } from "@/servicos/orcamentos";
 import { carregarObra } from "./carregar";
+import { encerramentoDaObra } from "@/servicos/encerramento";
 import { BotaoArquivarObra, BotaoEncerrarVinculo, FormVinculo, PainelSituacao } from "./Paineis";
 
 export const metadata: Metadata = { title: "Obra" };
@@ -20,12 +21,13 @@ export default async function FichaObra({ params }: { params: Promise<{ id: stri
   const { id } = await params;
   const { ator, obra } = await carregarObra(id);
   const podeVincular = pode(ator, "obra.vincular");
-  const [vinculos, usuarios, ciclo, quadro, historico] = await Promise.all([
+  const [vinculos, usuarios, ciclo, quadro, historico, encerramento] = await Promise.all([
     listarVinculos(ator, id),
     podeVincular ? listarUsuarios(ator, { somenteAtivos: true }) : Promise.resolve([]),
     cicloDaObra(ator, id),
     tarefasDaObra(ator, id),
     ultimasMovimentacoes(ator, id, [], 3),
+    encerramentoDaObra(ator, id).catch((e) => { console.error("Encerramento da obra", e); return null; }),
   ]);
   const proximas = proximasSituacoes(obra.situacao, obra.formaExecucao);
   const podeMudar = pode(ator, "obra.mudar_situacao");
@@ -142,10 +144,28 @@ export default async function FichaObra({ params }: { params: Promise<{ id: stri
               </ul>
             </>
           )}
+          {encerramento?.mostrar && (
+            <>
+              <h3 className="cartao-titulo" id="encerramento" style={{ fontSize: 14, marginBottom: 4 }}>Conclusão, recebimento e encerramento</h3>
+              <p className="cartao-sub" style={{ marginBottom: 8 }}>{encerramento.feitos} de {encerramento.passos.length} concluídos.</p>
+              <ul className="checklist checklist-detalhada">
+                {encerramento.passos.map((c) => (
+                  <li key={c.chave} className={c.ok ? "ok" : "falta"}>
+                    {c.ok ? <Check aria-label="Feito" /> : <Circle aria-label="Falta" />}
+                    <span>
+                      {c.href ? <Link href={c.href}>{c.texto}</Link> : c.texto}
+                      <small>{[c.detalhe, c.ok ? null : c.quem].filter(Boolean).join(" · ")}</small>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
           {proximas.length === 0 ? (
             <p className="cartao-sub">Situação final.</p>
           ) : podeMudar ? (
-            <PainelSituacao obraId={id} proximas={proximas} />
+            <PainelSituacao obraId={id} proximas={proximas}
+              sugerida={encerramento?.passos.find((p) => p.chave === "medido")?.ok && encerramento.passos.find((p) => p.chave === "andamento")?.ok ? "concluida" : undefined} />
           ) : (
             <div className="aviso aviso-info">
               <Info />

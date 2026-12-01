@@ -3,7 +3,7 @@ import Link from "@/componentes/Ligacao";
 import { Download, FileSpreadsheet, FileText, Upload } from "lucide-react";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
 import { dataCurta } from "@/lib/formato";
-import { CATEGORIAS, documentosDaObra, EXTENSOES_ACEITAS, ROTULO_CATEGORIA } from "@/servicos/documentos";
+import { CATEGORIAS, documentosDaObra, EXTENSOES_ACEITAS, ROTULO_CATEGORIA, TIPOS_SUGERIDOS, type Categoria } from "@/servicos/documentos";
 import { pode } from "@/servicos/permissoes";
 import { acaoDispensar, acaoEnviarDocumento } from "../../../documentos/acoes";
 import { EtiquetaDocumento, opcoesDocumento, tamanhoArquivo } from "../../../documentos/Apoio";
@@ -13,9 +13,9 @@ import { carregarObra } from "../carregar";
 
 export const metadata: Metadata = { title: "Documentos da obra" };
 
-export default async function DocumentosDaObra({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ antigos?: string; exigencia?: string }> }) {
+export default async function DocumentosDaObra({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ antigos?: string; exigencia?: string; categoria?: string; tipo?: string }> }) {
   const { id } = await params;
-  const { antigos, exigencia } = await searchParams;
+  const { antigos, exigencia, categoria, tipo } = await searchParams;
   const { ator, obra } = await carregarObra(id);
   const cab = <CabecalhoObra obra={obra} aba="documentos" podeEditar={pode(ator, "obra.editar")} />;
   if (!pode(ator, "documentos.ver")) return <>{cab}<div className="cartao vazio"><b>Seu perfil não acessa os documentos</b></div></>;
@@ -26,6 +26,8 @@ export default async function DocumentosDaObra({ params, searchParams }: { param
   const atendidas = p.exigencias.filter((e) => e.atendida).length;
   const grupos = [...new Set(p.gerados.map((g) => g.grupo))];
   const pedida = p.exigencias.find((e) => e.chave === exigencia && !e.atendida);
+  // Atalho de outra tela (ex.: termo de recebimento): categoria e tipo sugeridos, só se forem conhecidos.
+  const sugerido = !pedida && categoria && tipo && (TIPOS_SUGERIDOS[categoria as Categoria] ?? []).includes(tipo) ? { categoria, tipo } : null;
   const exigencias = [...p.exigencias].sort((x, y) => Number(x.atendida) - Number(y.atendida));
 
   return (
@@ -75,11 +77,11 @@ export default async function DocumentosDaObra({ params, searchParams }: { param
         </div>
 
         {p.podeEnviar && (
-          <details className="detalhe-acao" id="enviar" open={p.documentos.length === 0 || !!pedida || undefined}>
+          <details className="detalhe-acao" id="enviar" open={p.documentos.length === 0 || !!pedida || !!sugerido || undefined}>
             <summary>Enviar documento</summary>
             <FormAcao acao={acaoEnviarDocumento.bind(null, id)} className="grade-form" style={{ marginTop: 10 }}>
-              <CamposDocumento key={pedida?.chave ?? "novo"} prefixo="novo" opcoes={opcoesDocumento(p.contratos, p.obra.formaExecucao)}
-                valores={pedida ? { categoria: pedida.categoria, tipo: pedida.tipo, exigencia: pedida.chave } : undefined} />
+              <CamposDocumento key={pedida?.chave ?? sugerido?.tipo ?? "novo"} prefixo="novo" opcoes={opcoesDocumento(p.contratos, p.obra.formaExecucao)}
+                valores={pedida ? { categoria: pedida.categoria, tipo: pedida.tipo, exigencia: pedida.chave } : sugerido ?? undefined} />
               <div className="campo c12"><label htmlFor="novo-arq">Arquivo</label>
                 <input id="novo-arq" name="arquivo" type="file" accept={EXTENSOES_ACEITAS} className="entrada-texto" required />
                 <small className="fraco">PDF, imagem, DWG, DXF, IFC, planilha, texto ou ZIP, até 4 MB.</small></div>

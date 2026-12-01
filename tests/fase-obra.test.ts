@@ -63,4 +63,15 @@ describe("próximo passo na execução", () => {
     expect(exec({ aPagar: 1 })).toEqual({ rotulo: "Registrar pagamento", href: "/pagamentos?obra=ob" });
     expect(exec()).toEqual({ rotulo: "Lançar medição", href: "/obras/ob/medicoes" });
   });
+  it("tudo medido pede a conclusão; depois os recebimentos e o encerramento do contrato", () => {
+    expect(exec({ medido: "2000.00" })).toEqual({ rotulo: "Registrar conclusão da obra", href: "/obras/ob#encerramento" });
+    expect(exec({ medido: "2000.00", aPagar: 1 })?.rotulo).toBe("Registrar pagamento");
+    const fim = (situacaoObra: DadosFase["situacaoObra"], ks = "vigente") => faseDaObra("ob", base({ situacaoObra, orcamentos: [orc("aprovado")], contrato: k(ks), medicoes: 3, medido: "2000.00" }));
+    expect(fim("concluida").proximo).toEqual({ rotulo: "Registrar recebimento provisório", href: "/obras/ob#encerramento" });
+    expect(fim("recebida_provisoriamente").proximo?.rotulo).toBe("Registrar recebimento definitivo");
+    const def = fim("recebida_definitivamente");
+    expect([def.proximo, def.marcos[5]]).toEqual([{ rotulo: "Encerrar contrato", href: "/contratos/k1#encerramento" }, "atual"]);
+    const enc = fim("recebida_definitivamente", "encerrado");
+    expect([enc.proximo, enc.marcos[5], enc.detalhe]).toEqual([null, "feito", "Contrato 01/2026 encerrado"]);
+  });
 });

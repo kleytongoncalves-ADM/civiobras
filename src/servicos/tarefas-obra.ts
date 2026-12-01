@@ -124,7 +124,7 @@ export async function levantarTarefas(c: PoolClient, obraId: string): Promise<Ta
     `select o.id, o.situacao, o.forma_execucao as forma, o.ordem_servico_numero as os, o.art_numero as art,
             exists (select 1 from vinculo_obra v where v.obra_id = o.id and v.papel = 'fiscal' and (v.fim is null or v.fim >= hoje_local())) as "temFiscal"
        from obra o where o.id = $1`, [obraId])).rows[0];
-  if (!obra || ["cancelada", "recebida_definitivamente"].includes(obra.situacao)) return t;
+  if (!obra || obra.situacao === "cancelada") return t;
 
   // Orçamento ------------------------------------------------------------------------------------
   const orcs = (await c.query(
@@ -164,13 +164,19 @@ export async function levantarTarefas(c: PoolClient, obraId: string): Promise<Ta
     `select k.id, k.numero, k.situacao, k.regime, k.gestor_id as "gestorId", k.fiscal_id as "fiscalId", k.orcamento_id as "orcamentoId",
             k.data_assinatura is not null as assinado,
             exists (select 1 from cronograma x where x.contrato_id = k.id and x.situacao = 'linha_base') as "linhaBase",
-            (select x.id from cronograma x where x.contrato_id = k.id and x.situacao = 'rascunho' limit 1) as "cronogramaRascunho"
+            (select x.id from cronograma x where x.contrato_id = k.id and x.situacao = 'rascunho' limit 1) as "cronogramaRascunho",
+            k.situacao = 'vigente' and not exists (
+              select 1 from item_servico i where i.contrato_id = k.id and item_vigente(i.id)
+                 and quantidade_vigente(i.id) - coalesce((select sum(n.quantidade) from item_medido n join medicao m on m.id = n.medicao_id
+                                                          where n.item_servico_id = i.id and m.situacao = 'aprovada'), 0) > 0.00005) as "tudoMedido"
        from contrato k where k.obra_id = $1 and k.situacao in ('rascunho', 'vigente') order by k.criado_em`, [obraId])).rows;
   const rotK = (k: { numero: string; regime: string }) => k.regime === "direta" ? `Execução direta ${k.numero}` : `Contrato ${k.numero}`;
+  const todosMedidos: string[] = [];
   const doContrato = (id: string, desde: number) => { for (let i = desde; i < t.length; i++) t[i].contratoId = id; };
 
-  // Cotação e escolha da contratada (só antes do contrato) ----------------------------------------
-  if (!contratos.length) {
+  // Cotação e escolha da contratada (só antes do contrato; contrato encerrado também conta) -------
+  const encerrados = contratos.length ? 0 : (await c.query("select count(*)::int as n from contrato where obra_id = $1 and situacao = 'encerrado'", [obraId])).rows[0].n as number;
+  if (!contratos.length && !encerrados) {
     const cots = (await c.query(
       `select s.id, s.numero, s.situacao, to_char(s.prazo, 'YYYY-MM-DD') as prazo, s.prazo < now() as vencida,
               (select count(*)::int from convite_cotacao v where v.solicitacao_id = s.id) as convidados,
@@ -281,7 +287,7 @@ export async function levantarTarefas(c: PoolClient, obraId: string): Promise<Ta
     }
     // Próxima medição: o período anterior já terminou e não há medição aberta.
     const aberta = meds.some((m) => m.situacao === "rascunho" || m.situacao === "atestada");
-    if (k.situacao === "vigente" && k.linhaBase && !aberta && obra.situacao === "em_execucao") {
+    if (k.situacao === "vigente" && k.linhaBase && !aberta && obra.situacao === "em_execucao" && !k.tudoMedido) {
       const ult = meds.filter((m) => !m.ajuste).at(-1);
       const hojeIso = (await c.query("select to_char(hoje_local(), 'YYYY-MM-DD') as d")).rows[0].d as string;
       if (!ult || ult.fim < hojeIso) {
@@ -308,7 +314,59 @@ export async function levantarTarefas(c: PoolClient, obraId: string): Promise<Ta
         situacao: `${p.dias} dias solicitados`, href: `/contratos/${k.id}/prazo`, acao: "aditivo.assinar", responsavelId: k.gestorId, responsavel: doGestor,
         aguardando: `Pedido de prazo ${dois(p.numero)} em análise pelo ${doGestor}`, competencia: null, prazo: null, ordem: 22 });
     }
+    // Encerramento do contrato: recebida a obra em definitivo e sem nada a pagar ou recolher.
+    const pendenteFinanceiro = t.slice(desde).some((x) => x.area === "pagamento" || x.area === "medicao");
+    if (k.situacao === "vigente" && obra.situacao === "recebida_definitivamente" && !pendenteFinanceiro) {
+      t.push({ chave: `contrato:${k.id}:encerrar`, area: "contrato", registroId: k.id, registro: reg, titulo: `Encerrar ${minuscula(reg)}`,
+        situacao: "obra recebida em definitivo", href: `/contratos/${k.id}#encerramento`, acao: "contrato.assinar", responsavelId: k.gestorId, responsavel: doGestor,
+        aguardando: `${reg} aguardando o termo de encerramento do ${doGestor}`, competencia: null, prazo: null, ordem: 28 });
+    }
+    if (k.tudoMedido && !aberta) todosMedidos.push(k.id);
     doContrato(k.id, desde);
+  }
+
+  // Conclusão e recebimentos da obra.
+  const vigentes = contratos.filter((k) => k.situacao === "vigente");
+  if (obra.situacao === "em_execucao" && vigentes.length && todosMedidos.length === vigentes.length) {
+    t.push({ chave: "obra:concluir", area: "obra", registroId: obraId, registro: "Obra", titulo: "Registrar conclusão da obra",
+      situacao: "todo o contratado foi medido e aprovado", href: `/obras/${obraId}#encerramento`, acao: "obra.mudar_situacao", responsavelId: null,
+      responsavel: "direção, engenharia ou gestor do contrato", aguardando: "Serviços medidos, aguardando o registro da conclusão da obra",
+      competencia: null, prazo: null, ordem: 26 });
+  } else if (obra.situacao === "concluida") {
+    t.push({ chave: "obra:recebimento-provisorio", area: "obra", registroId: obraId, registro: "Obra", titulo: "Registrar recebimento provisório",
+      situacao: "obra concluída", href: `/obras/${obraId}#encerramento`, acao: "obra.mudar_situacao", responsavelId: null,
+      responsavel: "fiscal (termo) e gestor do contrato", aguardando: "Obra concluída, aguardando o recebimento provisório",
+      competencia: null, prazo: null, ordem: 26 });
+  } else if (obra.situacao === "recebida_provisoriamente") {
+    t.push({ chave: "obra:recebimento-definitivo", area: "obra", registroId: obraId, registro: "Obra", titulo: "Registrar recebimento definitivo",
+      situacao: "recebida provisoriamente", href: `/obras/${obraId}#encerramento`, acao: "obra.mudar_situacao", responsavelId: null,
+      responsavel: "servidor ou comissão designada", aguardando: "Obra recebida provisoriamente, aguardando o recebimento definitivo",
+      competencia: null, prazo: null, ordem: 26 });
+  }
+  // Depois do recebimento definitivo: devolver a caução e liberar a garantia, inclusive de contrato já encerrado.
+  if (obra.situacao === "recebida_definitivamente") {
+    const fim = (await c.query(
+      `select k.id, k.numero, k.regime, k.gestor_id as "gestorId",
+              (select count(*)::int from retencao r join medicao m on m.id = r.medicao_id
+                where m.contrato_id = k.id and m.situacao = 'aprovada' and r.tipo = 'caucao' and not exists (select 1 from recolhimento x where x.retencao_id = r.id)) as caucoes,
+              (select count(*)::int from garantia g where g.contrato_id = k.id and g.liberada_em is null) as garantias
+         from contrato k where k.obra_id = $1 and k.situacao in ('vigente', 'encerrado') and k.regime <> 'direta' order by k.criado_em`, [obraId])).rows;
+    for (const k of fim) {
+      const reg = rotK(k);
+      if (k.caucoes) {
+        t.push({ chave: `caucao:${k.id}`, area: "pagamento", registroId: k.id, registro: reg, titulo: `Registrar devolução da caução do ${minuscula(reg)}`,
+          situacao: `${k.caucoes} ${k.caucoes === 1 ? "caução retida" : "cauções retidas"}`, href: `/pagamentos?contrato=${k.id}#retencoes`, acao: "pagamento.registrar",
+          responsavelId: null, responsavel: "financeiro", aguardando: `Caução do ${minuscula(reg)} aguardando devolução pelo financeiro`,
+          competencia: null, prazo: null, ordem: 36, contratoId: k.id });
+      }
+      if (k.garantias) {
+        const doGestor = (await nome(k.gestorId)) ? `gestor ${await nome(k.gestorId)}` : "gestor do contrato";
+        t.push({ chave: `garantia:${k.id}`, area: "contrato", registroId: k.id, registro: reg, titulo: `Registrar liberação da garantia do ${minuscula(reg)}`,
+          situacao: `${k.garantias} ${k.garantias === 1 ? "garantia" : "garantias"} sem liberação`, href: `/contratos/${k.id}#garantias`, acao: "contrato.assinar",
+          responsavelId: k.gestorId, responsavel: doGestor, aguardando: `Garantia do ${minuscula(reg)} aguardando liberação pelo ${doGestor}`,
+          competencia: null, prazo: null, ordem: 37, contratoId: k.id });
+      }
+    }
   }
 
   // Início da execução: tudo pronto, falta registrar.

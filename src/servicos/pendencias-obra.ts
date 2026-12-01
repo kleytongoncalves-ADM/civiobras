@@ -95,7 +95,8 @@ export async function pendenciasDaObra(a: Ator, obraId: string): Promise<Pendenc
         add("contrato", { texto: `${plural(x.n, "pendência", "pendências")} da reunião de formalização do contrato ${x.numero}`, href: `/contratos/${x.id}/formalizacao`, acao: "Resolver", grave: false });
       }
     }
-    if (pode(a, "cotacao.ver") && !contratos.length) {
+    const encerrado = !contratos.length && !!(await c.query("select 1 from contrato where obra_id = $1 and situacao = 'encerrado' limit 1", [obraId])).rowCount;
+    if (pode(a, "cotacao.ver") && !contratos.length && !encerrado) {
       const t = (await c.query(
         `select t.orcamento_id as "orcamentoId", t.situacao from contratacao t join orcamento r on r.id = t.orcamento_id and r.situacao = 'aprovado'
           where t.obra_id = $1 and t.situacao <> 'cancelada'`, [obraId])).rows[0];
