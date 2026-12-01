@@ -34,7 +34,7 @@ export default async function CotacoesDoOrcamento({ params }: { params: Promise<
         <div className="indicadores">
           <div className="indicador"><span>Solicitações</span><b className="num">{lista.length}</b><small>{lista.filter((l) => l.situacao === "aberta").length} recebendo propostas</small></div>
           <div className="indicador"><span>Materiais em cotação</span><b className="num">{cotados} de {materiais.length}</b></div>
-          <div className="indicador"><span>Apuradas</span><b className="num">{lista.filter((l) => l.situacao === "apurada").length}</b></div>
+          <div className="indicador"><span>Homologadas</span><b className="num">{lista.filter((l) => l.situacao === "apurada").length}</b></div>
           <div className={`indicador${economia > 0 ? " indicador-destaque" : ""}`}><span>Economia apurada</span><b className="num">{moeda(economia)}</b><small>sobre a referência do orçamento</small></div>
         </div>
       )}

@@ -190,6 +190,16 @@ describe("suprimentos", () => {
     expect(av.recebimentos).toBe(1);
     expect(av.noPrazo).toBe(100);
     expect(av.qualidade).toBe(4);
+
+    // Recebimento parcial enviado duas vezes: a nota fiscal entra uma vez só.
+    await expect(registrarRecebimento(campo, pa, { data: HOJE, notaFiscal: " 123 ", notaQualidade: 4, notaAtendimento: 5,
+      itens: [{ pedidoItemId: ped.itens[0].id, quantidade: "1" }] })).rejects.toThrow(/nota fiscal 123 já foi recebida/);
+    const saldoAntes = (await obterPedido(campo, pa)).itens[0].saldo;
+    const dobrado = { data: HOJE, notaFiscal: "124", notaQualidade: 5, notaAtendimento: 5, itens: [{ pedidoItemId: ped.itens[0].id, quantidade: "1" }] };
+    const envios = await Promise.allSettled([registrarRecebimento(campo, pa, dobrado), registrarRecebimento(campo, pa, dobrado)]);
+    expect(envios.filter((x) => x.status === "fulfilled")).toHaveLength(1);
+    expect(String((envios.find((x) => x.status === "rejected") as PromiseRejectedResult).reason)).toMatch(/124 já foi recebida/);
+    expect((await obterPedido(campo, pa)).itens[0].saldo).toBeCloseTo(saldoAntes - 1, 4);
   });
 });
 

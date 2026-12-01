@@ -370,14 +370,14 @@ export async function prepararDemonstracaoCrea(orgaoId: string): Promise<PassoDe
     await abrirNc(fiscal, obraId, { titulo: tituloNc, descricao: "Retoque necessário junto à porta.", local: "Recepção",
       gravidade: "leve", responsavel: "Encarregado da pintura (simulado)" });
     marcar("Não conformidade da pintura registrada", true);
-  }
+  } else marcar("Não conformidade da pintura registrada", false);
 
   const relato = "Material obstruindo a passagem de serviço (simulado)";
   if (!(await buscar("select id from ocorrencia_seguranca where obra_id = $1 and descricao = $2", [obraId, relato]))) {
     await registrarOcorrencia(engenheiro, obraId, { tipo: "quase_acidente", data: hoje(), prazo: hoje(), local: "Recepção",
       descricao: relato, acaoCorretiva: "Desobstruir e sinalizar a passagem.", responsavel: "Encarregado da obra (simulado)" });
     marcar("Ocorrência de segurança registrada", true);
-  }
+  } else marcar("Ocorrência de segurança registrada", false);
 
   const nome = "Pintor da recepção (simulado)";
   const pessoa = (await listarPessoas(direcao, nome)).find((p) => p.nome === nome);
@@ -388,25 +388,27 @@ export async function prepararDemonstracaoCrea(orgaoId: string): Promise<PassoDe
   if (!(await buscar("select id from alocacao_pessoa where obra_id = $1 and pessoa_id = $2", [obraId, pessoaId]))) {
     await alocarPessoa(direcao, obraId, { pessoaId, inicio: ORDEM_SERVICO, funcao: "Pintor" });
     marcar("Equipe de pintura alocada à recepção", true);
-  }
+  } else marcar("Equipe de pintura alocada à recepção", false);
 
+  // "necessidade" é a data em que o material é necessário; o motivo vai na observação, que também identifica a requisição.
   const necessidade = "Retoque da pintura da recepção (simulado)";
-  const requisicao = await buscar("select id from requisicao where obra_id = $1 and necessidade = $2", [obraId, necessidade])
-    ?? await criarRequisicao(engenheiro, obraId, { necessidade });
+  const emSeteDias = (() => { const d = new Date(`${hoje()}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + 7); return d.toISOString().slice(0, 10); })();
+  const requisicao = await buscar("select id from requisicao where obra_id = $1 and observacao = $2", [obraId, necessidade])
+    ?? await criarRequisicao(engenheiro, obraId, { necessidade: emSeteDias, observacao: necessidade });
   const descricao = "Tinta de acabamento da recepção (simulada)";
   const mat = (await listarMateriais(direcao, descricao)).find((m) => m.descricao === descricao);
   const materialId = mat?.id ?? await salvarMaterial(direcao, null, { descricao, unidade: "L" });
   if (!(await buscar("select id from requisicao_item where requisicao_id = $1 and material_id = $2", [requisicao, materialId]))) {
     await adicionarItemRequisicao(engenheiro, requisicao, { materialId, quantidade: "3", justificativa: necessidade });
     marcar("Requisição de tinta preparada", true);
-  }
+  } else marcar("Requisição de tinta preparada", false);
 
   const titulo = "Ordem de serviço da recepção (simulada)";
   if (!(await buscar("select id from documento where obra_id = $1 and titulo = $2", [obraId, titulo]))) {
     await enviarDocumento(direcao, obraId, { categoria: "termo", tipo: "Ordem de serviço", titulo, contratoId },
       { nome: "ordem-de-servico-simulada.pdf", conteudo: Buffer.from(ordemDeServicoSimulada, "ascii") });
     marcar("Ordem de serviço simulada disponível para consulta", true);
-  }
+  } else marcar("Ordem de serviço simulada disponível para consulta", false);
 
   return passos;
 }

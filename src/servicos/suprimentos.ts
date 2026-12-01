@@ -551,6 +551,11 @@ export async function registrarRecebimento(a: Ator, pedidoId: string, d: DadosRe
     const p = (await c.query("select obra_id from pedido where id = $1 for update", [pedidoId])).rows[0];
     if (!p) throw new ErroDeRegra("Pedido não encontrado.");
     await obraNoAcesso(c, a, p.obra_id);
+    // A mesma nota fiscal não entra duas vezes no pedido (outra aba, clique duplo). O pedido já está travado acima.
+    const nf = limpo(d.notaFiscal)!;
+    if ((await c.query("select 1 from recebimento where pedido_id = $1 and upper(btrim(nota_fiscal)) = upper($2)", [pedidoId, nf])).rowCount) {
+      throw new ErroDeRegra(`A nota fiscal ${nf} já foi recebida neste pedido.`);
+    }
     const id = (await c.query(
       "insert into recebimento (orgao_id, pedido_id, data, nota_fiscal, nota_qualidade, nota_atendimento, observacao) values ($1,$2,$3,$4,$5,$6,$7) returning id",
       [a.orgaoId, pedidoId, d.data, limpo(d.notaFiscal), d.notaQualidade, d.notaAtendimento, limpo(d.observacao)])).rows[0].id;

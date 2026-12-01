@@ -105,6 +105,19 @@ describe("pagamentos", () => {
       .rejects.toThrow(/passa da contratada/);
     await salvarBoletim(eng, abril.id, { periodoInicio: "2026-04-01", periodoFim: "2026-06-30", linhas: [{ itemServicoId: item.id, quantidade: "6", memoria: "x" }] });
   });
+
+  it("pagamento enviado duas vezes (outra aba ou clique duplo) entra uma vez só", async () => {
+    const antes = Number((await obterMedicao(financeiro, medicaoId)).pago);
+    const dados = { data: hoje(), valor: "10,00", empenho: "2026NE5566" };
+    const r = await Promise.allSettled([registrarPagamento(financeiro, medicaoId, dados), registrarPagamento(financeiro, medicaoId, dados)]);
+    expect(r.filter((x) => x.status === "fulfilled")).toHaveLength(1);
+    expect(String((r.find((x) => x.status === "rejected") as PromiseRejectedResult).reason)).toMatch(/acabou de ser registrado/);
+    // Outra parcela igual, mas com a sua ordem bancária, entra; a mesma ordem bancária não entra de novo.
+    await registrarPagamento(financeiro, medicaoId, { ...dados, ordemBancaria: "2026OB9001" });
+    await expect(registrarPagamento(financeiro, medicaoId, { data: hoje(), valor: "20,00", empenho: "2026NE5567", ordemBancaria: " 2026ob9001 " }))
+      .rejects.toThrow(/ordem bancária 2026ob9001 já está registrada/);
+    expect(Number((await obterMedicao(financeiro, medicaoId)).pago)).toBeCloseTo(antes + 20, 2);
+  });
 });
 
 describe("posição do contrato", () => {

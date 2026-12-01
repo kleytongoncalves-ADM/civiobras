@@ -23,10 +23,10 @@ describe("fase da obra", () => {
     expect(ex.percentualMedido).toBe(25);
   });
 
-  it("cotação aberta com prazo vencido pede a apuração", () => {
+  it("cotação aberta com prazo vencido pede a homologação do resultado", () => {
     const p = faseDaObra("ob", base({ orcamentos: [orc("rascunho")], cotacoes: [cot("aberta", "2020-01-01T00:00:00.000Z")] }), "2026-11-30T12:00:00.000Z");
-    expect(p.detalhe).toContain("falta apurar");
-    expect(p.proximo?.rotulo).toBe("Apurar cotação");
+    expect(p.detalhe).toContain("resultado a homologar");
+    expect(p.proximo?.rotulo).toBe("Conferir resultado da cotação");
   });
 
   it("cotação é opcional: aprovado sem cotação marca a cotação como não usada", () => {

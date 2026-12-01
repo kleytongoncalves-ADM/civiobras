@@ -39,9 +39,9 @@ export default async function Cotacoes({ searchParams }: { searchParams: Promise
       ) : (
         <div className="grade">
           <div className="indicadores">
-            <div className="indicador surgir" style={{ "--i": 0 } as React.CSSProperties}><span>Em andamento</span><b className="num">{emAndamento}</b><small>{geral.porSituacao.aberta} recebendo propostas · {geral.porSituacao.encerrada} aguardando apuração</small></div>
+            <div className="indicador surgir" style={{ "--i": 0 } as React.CSSProperties}><span>Em andamento</span><b className="num">{emAndamento}</b><small>{geral.porSituacao.aberta} recebendo propostas · {geral.porSituacao.encerrada} aguardando homologação</small></div>
             <div className="indicador surgir" style={{ "--i": 1 } as React.CSSProperties}><span>Prazo em até 3 dias</span><b className="num">{geral.vencendo.length}</b><small>{geral.vencendo[0] ? `${geral.vencendo[0].titulo} · ${tempoRestante(geral.vencendo[0].prazo)}` : "Nenhuma no período"}</small></div>
-            <div className="indicador surgir" style={{ "--i": 2 } as React.CSSProperties}><span>Apuradas</span><b className="num">{geral.porSituacao.apurada}</b><small>{geral.porSituacao.cancelada ? `${geral.porSituacao.cancelada} canceladas` : "Com resultado homologado"}</small></div>
+            <div className="indicador surgir" style={{ "--i": 2 } as React.CSSProperties}><span>Homologadas</span><b className="num">{geral.porSituacao.apurada}</b><small>{geral.porSituacao.cancelada ? `${geral.porSituacao.cancelada} canceladas` : "Com resultado homologado"}</small></div>
             <div className={`indicador surgir${geral.economia > 0 ? " indicador-destaque" : ""}`} style={{ "--i": 3 } as React.CSSProperties}><span>Economia apurada</span><b className="num">{moeda(geral.economia)}</b>
               <small>{geral.referenciaApurada > 0 ? `${percentual((geral.economia / geral.referenciaApurada) * 100, 1)} sobre ${moeda(geral.referenciaApurada)} de referência` : "Sem apuração homologada"}</small></div>
           </div>
