@@ -133,3 +133,19 @@ export class SemPermissao extends Error {
 export function exigir(quem: Quem, acao: Acao) {
   if (!pode(quem, acao)) throw new SemPermissao();
 }
+
+/** Diz se o perfil consegue abrir o destino de um atalho. Atalhos para páginas fechadas ao perfil não devem aparecer. */
+export function podeAbrir(quem: Quem, href: string): boolean {
+  const h = href.split(/[?#]/)[0];
+  if (h.startsWith("/orcamentos/novo") || h.endsWith("/montar")) return pode(quem, "orcamento.editar");
+  if (h.includes("/cotacoes/nova")) return pode(quem, "cotacao.solicitar");
+  if (h.startsWith("/cotacoes/")) return pode(quem, "cotacao.ver");
+  if (h.startsWith("/orcamentos/")) return pode(quem, "orcamento.ver");
+  if (h.startsWith("/contratos/novo")) return pode(quem, "contrato.editar");
+  if (h.startsWith("/contratos/")) return pode(quem, "contrato.ver");
+  if (h.endsWith("/cronograma")) return pode(quem, "cronograma.ver");
+  if (h.startsWith("/medicoes/") || h.endsWith("/medicoes") || h === "/pagamentos") return pode(quem, "medicao.ver");
+  if (h.startsWith("/diario/")) return pode(quem, "diario.ver");
+  if (/^\/obras\/[^/]+\/editar$/.test(h)) return pode(quem, "obra.editar");
+  return true;
+}

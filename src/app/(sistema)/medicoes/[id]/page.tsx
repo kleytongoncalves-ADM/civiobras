@@ -200,14 +200,18 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
           <section className="cartao surgir">
             <div className="barra-acoes">
               <h2 className="cartao-titulo">Diário de obra no período</h2>
-              <Link href={`/obras/${m.obraId}/diario/relatorio?de=${m.periodoInicio}&ate=${m.periodoFim}`} className="botao botao-neutro botao-pequeno" style={{ marginLeft: "auto" }}><FileText /> Relatório do período</Link>
+              {pode(ator, "diario.ver") && <Link href={`/obras/${m.obraId}/diario/relatorio?de=${m.periodoInicio}&ate=${m.periodoFim}`} className="botao botao-neutro botao-pequeno" style={{ marginLeft: "auto" }}><FileText /> Relatório do período</Link>}
             </div>
             <p className="cartao-sub" style={{ marginTop: 6 }}>
               {ev.diarios.length} {ev.diarios.length === 1 ? "diário" : "diários"} · {ev.diarios.filter((d) => d.situacao === "assinado").length} assinados · {ev.diarios.reduce((s, d) => s + d.fotos, 0)} fotos
               {ev.diarios.some((d) => d.horasParadas > 0) && ` · ${ev.diarios.reduce((s, d) => s + d.horasParadas, 0).toLocaleString("pt-BR")} h paradas`}
             </p>
             <div className="form-linha" style={{ marginTop: 8 }}>
-              {ev.diarios.map((d) => <Link key={d.id} href={`/diario/${d.id}`} className={`etiqueta ${d.situacao === "assinado" ? "et-verde" : "et-laranja"} num`}>{dataCurta(d.data).slice(0, 5)}</Link>)}
+              {ev.diarios.map((d) => {
+                const cls = `etiqueta ${d.situacao === "assinado" ? "et-verde" : "et-laranja"} num`;
+                const dia = dataCurta(d.data).slice(0, 5);
+                return pode(ator, "diario.ver") ? <Link key={d.id} href={`/diario/${d.id}`} className={cls}>{dia}</Link> : <span key={d.id} className={cls}>{dia}</span>;
+              })}
             </div>
             <Galeria fotos={ev.fotos} />
           </section>

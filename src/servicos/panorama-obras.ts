@@ -1,7 +1,7 @@
 import { comContexto, type Contexto } from "../lib/db";
 import { type Ator } from "./obras";
 import { listarOrcamentos, rotuloOrcamento } from "./orcamentos";
-import { pode } from "./permissoes";
+import { pode, podeAbrir } from "./permissoes";
 import { FORMAS_EXECUCAO, SITUACOES, TIPOS_OBRA, type FormaExecucao, type Situacao, type TipoObra } from "./rotulos";
 
 const ctx = (a: Ator): Contexto => ({ usuarioId: a.id, orgaoId: a.orgaoId });
@@ -306,6 +306,7 @@ export async function panoramaDasObras(a: Ator, f: FiltrosPanorama = {}) {
       linhaBase: k ? !!k.linhaBase : undefined, medicaoAberta: k?.medicaoAberta ?? null, aPagar: k?.aPagar ?? 0,
       contratacao: tPorObra.get(o.id) ?? null,
     });
+    if (p.proximo && !podeAbrir(a, p.proximo.href)) p.proximo = null;
     return { ...o, ...p, contrato, medido: k?.medido ?? "0", pago: k?.pago ?? "0" } as ObraNoPanorama;
   });
 

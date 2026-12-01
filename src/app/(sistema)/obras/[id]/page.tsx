@@ -3,7 +3,7 @@ import { Check, Circle, Info } from "lucide-react";
 import Link from "@/componentes/Ligacao";
 import { dataCurta, numero } from "@/lib/formato";
 import { cicloDaObra, listarVinculos } from "@/servicos/obras";
-import { pode } from "@/servicos/permissoes";
+import { pode, podeAbrir } from "@/servicos/permissoes";
 import { proximasSituacoes, ROTULO_PAPEL, ROTULO_PERFIL, ROTULO_SITUACAO } from "@/servicos/rotulos";
 import { listarUsuarios } from "@/servicos/usuarios";
 import { CabecalhoObra } from "./CabecalhoObra";
@@ -37,13 +37,14 @@ export default async function FichaObra({ params }: { params: Promise<{ id: stri
     checklist.push({ texto: "Ordem de serviço com data", ok: !!obra.ordemServicoNumero && !!obra.ordemServicoData, href: `/obras/${id}/editar` });
     checklist.push({ texto: "ART ou RRT", ok: !!obra.artNumero, href: `/obras/${id}/editar` });
     checklist.push({ texto: "Fiscal vinculado", ok: temFiscal, href: "#equipe-da-obra" });
+    for (const c of checklist) if (c.href && !podeAbrir(ator, c.href)) c.href = undefined;
   }
   const d = (rotulo: string, valor: React.ReactNode) => (<div><dt>{rotulo}</dt><dd>{valor || "—"}</dd></div>);
 
   return (
     <>
       <CabecalhoObra obra={obra} aba="resumo" podeEditar={pode(ator, "obra.editar")} />
-      <CicloObra obraId={id} c={ciclo} />
+      <CicloObra obraId={id} c={ciclo} quem={ator} />
       <div className="grade duas-colunas" style={{ gridTemplateColumns: "minmax(0, 1.6fr) minmax(0, 1fr)", alignItems: "start" }}>
         <div className="grade">
           <section className="cartao surgir" style={{ "--i": 0 } as React.CSSProperties}>

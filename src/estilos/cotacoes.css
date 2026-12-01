@@ -109,6 +109,10 @@
   .cot-passos li { min-width: 78px; font-size: 11.5px; }
   .cot-mapa .cot-fixa { min-width: 170px; max-width: 200px; }
 }
+@media (max-width: 480px) {
+  .cot-passos { padding: 12px 6px; overflow: visible; }
+  .cot-passos li { min-width: 0; font-size: 10.5px; overflow-wrap: anywhere; }
+}
 
 @media print {
   .cot-externa { padding: 0; min-height: 0; }

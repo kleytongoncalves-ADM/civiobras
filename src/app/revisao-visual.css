@@ -1669,6 +1669,11 @@ button.dia-abrir { font: inherit; text-align: left; cursor: pointer; } button.di
 @media screen and (max-width: 640px) {
   .tabela-caixa > .tabela :is(th, td):first-child:not([colspan]),
   .rolagem-x > .tabela :is(th, td):first-child:not([colspan]) { min-width: 0 !important; max-width: 42vw; white-space: normal; overflow-wrap: anywhere; }
+  /* O limite só vale de fato quando o conteúdo de dentro também quebra linha. */
+  .tabela-caixa > .tabela :is(th, td):first-child:not([colspan]) *,
+  .rolagem-x > .tabela :is(th, td):first-child:not([colspan]) * { white-space: normal !important; overflow-wrap: anywhere; min-width: 0 !important; }
+  .tabela-caixa > .tabela :is(th, td):first-child:not([colspan]) > *,
+  .rolagem-x > .tabela :is(th, td):first-child:not([colspan]) > * { max-width: 42vw; }
 }
 
 /* Portal da seleção de obra, na área do fornecedor. */
@@ -1697,7 +1702,8 @@ button.dia-abrir { font: inherit; text-align: left; cursor: pointer; } button.di
 @media screen and (min-width: 1100px) {
   .tabela-aditivo { min-width: 0; width: 100%; table-layout: fixed; }
   .tabela-aditivo th, .tabela-aditivo td { padding-left: 7px; padding-right: 7px; overflow-wrap: anywhere; }
-  .tabela-aditivo th:nth-child(1) { width: 56px; } .tabela-aditivo th:nth-child(3) { width: 48px; }
+  .tabela-aditivo th { overflow-wrap: normal; letter-spacing: 0.04em; }
+  .tabela-aditivo th:nth-child(1) { width: 68px; } .tabela-aditivo th:nth-child(3) { width: 56px; }
   .tabela-aditivo th:nth-child(4) { width: 94px; } .tabela-aditivo th:nth-child(5), .tabela-aditivo th:nth-child(6), .tabela-aditivo th:nth-child(8) { width: 82px; }
   .tabela-aditivo th:nth-child(7) { width: 100px; } .tabela-aditivo th:nth-child(9) { width: 104px; } .tabela-aditivo th:nth-child(10) { width: 116px; }
   .tabela-aditivo input.entrada-qtd { width: 100%; min-width: 0; }
@@ -1720,13 +1726,18 @@ button.dia-abrir { font: inherit; text-align: left; cursor: pointer; } button.di
 .campo-casca { grid-template-columns: minmax(0, 1fr); }
 .campo-casca > * { min-width: 0; }
 @media (max-width: 480px) {
-  .campo-topo { flex-wrap: wrap; row-gap: 8px; }
+  /* Barra do diário em campo: tudo numa linha só. */
+  .campo-topo { flex-wrap: nowrap; gap: 6px; padding: 8px 10px; }
+  .campo-topo > img { width: 96px !important; height: auto; flex: 0 1 96px !important; min-width: 0; }
+  .campo-topo .campo-status { font-size: 11px; padding: 4px 8px; white-space: nowrap; flex: none; }
+  .campo-topo .redondo { flex: none; }
   .campo-grade { grid-template-columns: minmax(0, 1fr); }
   /* Passos da cotação: os cinco cabem sem cortar o último. */
   .cot-passos { padding: 12px 6px; }
   .cot-passos li { min-width: 0; font-size: 11px; }
   /* Passos do orçamento: rótulo um pouco menor para "Identificação" caber. */
-  .trilha-orc b { font-size: 10.5px; letter-spacing: -0.01em; }
+  .trilha-orc .trilha-parte b { font-size: 9.5px; letter-spacing: -0.02em; }
+  .trilha-orc .trilha-parte > a, .trilha-orc .trilha-parte > span { padding: 0 1px 6px; }
   /* Sequência das etapas: o nome da etapa não quebra letra a letra. */
   .tabela-sequencia td:first-child { min-width: 150px !important; max-width: none !important; overflow-wrap: normal !important; word-break: normal; }
 }
@@ -1735,7 +1746,9 @@ p.ajuda, span.ajuda, div.ajuda { font-size: 12.5px; line-height: 1.45; color: va
 
 /* Avanço por atividade: o nome quebra linha e as quatro colunas cabem no cartão. */
 .tabela-avanco { min-width: 0 !important; width: 100%; table-layout: fixed; }
-.tabela-avanco th:nth-child(2) { width: 64px; } .tabela-avanco th:nth-child(3) { width: 78px; } .tabela-avanco th:nth-child(4) { width: 84px; }
+.tabela-avanco th:nth-child(2) { width: 72px; } .tabela-avanco th:nth-child(3) { width: 92px; } .tabela-avanco th:nth-child(4) { width: 112px; }
+.tabela-avanco :is(th, td):not(:first-child) { padding-left: 8px; padding-right: 10px; }
+.tabela-avanco th { letter-spacing: 0.04em; }
 .tabela-avanco td:first-child { overflow-wrap: anywhere; max-width: none !important; }
 
 /* Gráfico de barras com muitas atividades: rola dentro do quadro e a escala dos meses fica sempre à vista. */
