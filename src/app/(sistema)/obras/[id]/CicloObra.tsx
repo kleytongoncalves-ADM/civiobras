@@ -1,5 +1,5 @@
 import Link from "@/componentes/Ligacao";
-import { ArrowRight, CircleCheck, CircleDot, Lock } from "lucide-react";
+import { CircleCheck, CircleDot, Lock } from "lucide-react";
 import { dataCurta, moeda } from "@/lib/formato";
 import { podeAbrir, type Quem } from "@/servicos/permissoes";
 import type { CicloDaObra } from "@/servicos/obras";
@@ -20,7 +20,9 @@ export function CicloObra({ obraId, c, quem }: { obraId: string; c: CicloDaObra;
   const vigente = k?.situacao === "vigente" || k?.situacao === "encerrado";
   const ct = c.cotacoes;
   const orcCotar = o.rascunho ?? o.aprovado;
-  const cotacao: Parte = ct.abertas
+  const cotacao: Parte = ct.abertas && k
+    ? { nome: "Cotação", estado: "feito", linha: `Pesquisa encerrada · ${ct.respostas} de ${ct.convidados} fornecedores responderam`, acao: { rotulo: "Abrir", href: `/cotacoes/${ct.principal!.id}` } }
+    : ct.abertas
     ? { nome: "Cotação", estado: "andamento", linha: `${ct.respostas} de ${ct.convidados} fornecedores responderam${ct.prazo ? ` · prazo ${dataCurta(ct.prazo.slice(0, 10))}` : ""}`, acao: { rotulo: "Acompanhar", href: `/cotacoes/${ct.principal!.id}` } }
     : ct.apuradas
       ? { nome: "Cotação", estado: "feito", linha: `${ct.apuradas === 1 ? "Cotação apurada" : `${ct.apuradas} cotações apuradas`}${ct.economia && Number(ct.economia) > 0 ? ` · economia de ${moeda(ct.economia)}` : ""}`, acao: { rotulo: "Abrir", href: `/cotacoes/${ct.principal!.id}` } }
@@ -48,7 +50,7 @@ export function CicloObra({ obraId, c, quem }: { obraId: string; c: CicloDaObra;
       ? { nome: "Medições", estado: "bloqueado", linha: "Precisa de contrato vigente" }
       : m.total === 0
         ? { nome: "Medições", estado: "livre", linha: `Do contrato ${k!.numero}`, acao: { rotulo: "Lançar medição", href: `/obras/${obraId}/medicoes` } }
-        : { nome: "Medições", estado: "andamento", linha: `${m.aprovadas} de ${m.total} aprovadas · ${moeda(m.medido)} medidos`, acao: m.ultima && (m.ultima.situacao === "rascunho" || m.ultima.situacao === "atestada") ? { rotulo: `Continuar medição ${m.ultima.numero}`, href: `/medicoes/${m.ultima.id}` } : { rotulo: "Nova medição", href: `/obras/${obraId}/medicoes` } },
+        : { nome: "Medições", estado: "andamento", linha: `${m.aprovadas} de ${m.total} aprovadas · ${moeda(m.medido)} medidos`, acao: m.ultima && (m.ultima.situacao === "rascunho" || m.ultima.situacao === "atestada") ? { rotulo: `Continuar medição ${String(m.ultima.numero).padStart(2, "0")}`, href: `/medicoes/${m.ultima.id}` } : { rotulo: "Nova medição", href: `/obras/${obraId}/medicoes` } },
     m.aprovadas === 0
       ? { nome: "Pagamentos", estado: "bloqueado", linha: "Depois de uma medição aprovada" }
       : { nome: "Pagamentos", estado: c.pagamentos.total ? "andamento" : "livre", linha: c.pagamentos.total ? `${moeda(c.pagamentos.pago)} pagos em ${c.pagamentos.total} ${c.pagamentos.total === 1 ? "pagamento" : "pagamentos"}` : "Medição aprovada aguardando pagamento", acao: { rotulo: "Abrir", href: "/pagamentos" } },
@@ -56,12 +58,10 @@ export function CicloObra({ obraId, c, quem }: { obraId: string; c: CicloDaObra;
   // A cotação é opcional: só vira o próximo passo quando está aberta e a obra ainda não tem contrato.
   // Atalho só aparece para quem consegue abrir o destino.
   for (const p of partes) if (p.acao && !podeAbrir(quem, p.acao.href)) p.acao = undefined;
-  const proxima = partes.find((p) => p === cotacao ? p.estado === "andamento" && !k : p.estado === "andamento" || p.estado === "livre");
   return (
     <section className="cartao ciclo-obra surgir" aria-label="Ciclo da obra">
       <div className="ciclo-cabecalho">
         <h2 className="cartao-titulo">Ciclo da obra</h2>
-        {proxima?.acao && <Link href={proxima.acao.href} className="botao botao-primario botao-pequeno">Próximo: {proxima.acao.rotulo} <ArrowRight /></Link>}
       </div>
       <ol className="ciclo-partes">
         {partes.map((p) => (

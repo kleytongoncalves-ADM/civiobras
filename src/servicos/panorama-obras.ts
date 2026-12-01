@@ -2,6 +2,7 @@ import { comContexto, type Contexto } from "../lib/db";
 import { type Ator } from "./obras";
 import { listarOrcamentos, rotuloOrcamento } from "./orcamentos";
 import { pode, podeAbrir } from "./permissoes";
+import { tarefasDasObras } from "./tarefas-obra";
 import { FORMAS_EXECUCAO, SITUACOES, TIPOS_OBRA, type FormaExecucao, type Situacao, type TipoObra } from "./rotulos";
 
 const ctx = (a: Ator): Contexto => ({ usuarioId: a.id, orgaoId: a.orgaoId });
@@ -67,6 +68,8 @@ export type PanoramaFase = {
   cotacao: { abertas: number; apuradas: number; respostas: number; convidados: number; prazo: string | null; economia: string | null; principal: CotacaoResumo | null };
   detalhe: string;
   proximo: { rotulo: string; href: string } | null;
+  /** Quando a próxima tarefa é de outra pessoa: "Medição 02 em elaboração pelo fiscal Rafael Pinto". */
+  aguardando?: string | null;
   percentualMedido: number | null;
 };
 
@@ -309,6 +312,16 @@ export async function panoramaDasObras(a: Ator, f: FiltrosPanorama = {}) {
     if (p.proximo && !podeAbrir(a, p.proximo.href)) p.proximo = null;
     return { ...o, ...p, contrato, medido: k?.medido ?? "0", pago: k?.pago ?? "0" } as ObraNoPanorama;
   });
+
+  // O próximo passo vem da mesma regra de tarefas da ficha da obra, já pelo perfil de quem está logado.
+  const quadros = await tarefasDasObras(a, lista.map((o) => o.id)).catch((e) => { console.error("Tarefas das obras", e); return {} as Awaited<ReturnType<typeof tarefasDasObras>>; });
+  for (const o of lista) {
+    const q = quadros[o.id];
+    if (!q) continue;
+    const t = q.minhas[0];
+    o.proximo = t ? { rotulo: t.titulo, href: t.href } : null;
+    o.aguardando = !t && q.orientacao ? q.orientacao.aguardando : null;
+  }
 
   const contagem = Object.fromEntries(FASES.map((x) => [x, 0])) as Record<Fase, number>;
   for (const o of lista) contagem[o.fase]++;

@@ -196,7 +196,9 @@ describe("revisão de preço", () => {
     await registrarRevisao(gestor, contratoId, { tipo: "reajuste", inicio: "2026-11-02", indice: "INCC-DI", indiceBase: "1.000,000", indiceAtual: "1.050,000" });
     await expect(registrarRevisao(gestor, contratoId, { tipo: "reajuste", inicio: "2026-11-10", indice: "INCC-DI", indiceBase: "1050", indiceAtual: "1060" }))
       .rejects.toThrow(/12 meses/);
-    await expect(registrarRevisao(gestor, contratoId, { tipo: "reequilibrio", inicio: "2026-11-10", percentual: "2" })).rejects.toThrow(/justificativa/);
+    // Reequilíbrio não é apostila: vai por termo aditivo (Lei 14.133/2021, art. 124, II, d).
+    await expect(registrarRevisao(gestor, contratoId, { tipo: "reequilibrio", inicio: "2026-11-10", percentual: "2", justificativa: "x", documento: "y" }))
+      .rejects.toThrow(/termo aditivo/);
 
     const id = await medirEAprovar(contratoId, [{ itemServicoId: alvenaria.id, quantidade: "8" }]);
     const m = await obterMedicao(financeiro, id);
@@ -207,11 +209,24 @@ describe("revisão de preço", () => {
     await expect(registrarNotaFiscal(financeiro, id, { numero: "1", data: "2026-11-20", valor: "698,64" })).rejects.toThrow(/733,57/);
     await registrarNotaFiscal(financeiro, id, { numero: "1", data: "2026-11-20", valor: "733,57" });
 
-    await registrarRevisao(gestor, contratoId, {
-      tipo: "reequilibrio", inicio: "2026-11-16", percentual: "2", justificativa: "Alta extraordinária do aço", documento: "Processo 123/2026",
-    });
+    const reeq = {
+      percentual: "2", inicio: "2026-11-16", evento: "imprevisivel", risco: "contratado", pedidoEm: "2026-11-12",
+      documento: "Processo 123/2026", memoria: "Aço CA-50: alta de 38% sobre a data-base; peso do aço no saldo 5,3%; 0,38 × 5,3% ≈ 2%.",
+    };
+    const ad = await criarAditivo(gestor, contratoId, { objeto: "Reequilíbrio econômico-financeiro", justificativa: "Alta extraordinária do aço", ocorrencias: ["evento"], reequilibrio: reeq });
+    // Risco atribuído ao contratado na matriz não gera reequilíbrio.
+    await expect(assinarAditivo(gestor, ad, "2026-11-20")).rejects.toThrow(/matriz de riscos/);
+    await salvarAditivo(gestor, ad, { objeto: "Reequilíbrio econômico-financeiro", justificativa: "Alta extraordinária do aço", reequilibrio: { ...reeq, risco: "sem_matriz" }, linhas: [] });
+    // A revisão só nasce do termo assinado; inserir direto no banco é recusado.
+    await expect(comContexto({ usuarioId: gestor.id, orgaoId: orgao }, (c) =>
+      c.query("insert into revisao_preco (orgao_id, contrato_id, numero, tipo, percentual, inicio, justificativa, documento, valor_saldo, valor_impacto) values ($1,$2,9,'reequilibrio',2,'2026-11-16','x','y',0,0)", [orgao, contratoId])))
+      .rejects.toThrow(/termo aditivo/);
+    await assinarAditivo(gestor, ad, "2026-11-20");
     const alt = await alteracoesDoContrato(gestor, contratoId);
     expect(alt.revisoes.map((r) => r.percentual)).toEqual(["5.0000", "2.0000"]);
+    expect(alt.revisoes.map((r) => r.instrumento)).toEqual(["apostila", "aditivo"]);
+    expect(alt.revisoes[1].aditivoId).toBe(ad);
+    expect(alt.aditivos.find((x) => x.id === ad)?.reequilibrioPercentual).toBe("2.0000");
     expect(alt.revisoes[1].fatorAcumulado).toBe("1.071000000000");
     expect(alt.reajustePct).toBeCloseTo(7.1, 6);
     const k = await obterContrato(gestor, contratoId);

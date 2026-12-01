@@ -5,6 +5,12 @@ import { FotoOuIcone } from "@/componentes/IconeAssunto";
 import { fotoDoServico } from "@/lib/fotos-obra";
 import { pool } from "@/lib/db";
 import { NavPassos, ResumoOrcamento } from "./ResumoOrcamento";
+import { acoesFinais, itensARevisar, RodapeOrcamento } from "./AcoesOrcamento";
+import { PainelFicha } from "@/componentes/PainelFicha";
+import { EtiquetaOrcamento } from "@/componentes/EtiquetaOrcamento";
+import { recortarQuadro, tarefasDaObra, ultimasMovimentacoes } from "@/servicos/tarefas-obra";
+import { dataHora } from "@/lib/formato";
+import { rotuloOrcamento } from "@/servicos/orcamentos";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
 import { mesAno, moeda, nomeLegivel, percentual, quantidade, sentidoDaUnidade, unidadeMedida } from "@/lib/formato";
 import { buscarComposicoes, buscarInsumos, ROTULO_FONTE, ROTULO_TIPO_INSUMO, type TipoInsumo } from "@/servicos/precos";
@@ -37,10 +43,33 @@ export default async function Planilha({ params, searchParams }: { params: Promi
 
   const icones = await iconesDosAssuntos();
   const insumos = o.etapas.some((e) => e.itens.length) ? await insumosDoOrcamento(ator, id) : new Map();
+  const acoes = await acoesFinais(ator, o);
+  const quadroObra = await tarefasDaObra(ator, o.obraId).catch(() => null);
+  const recorte = quadroObra ? recortarQuadro(quadroObra, (t) => t.registroId === id || t.area === "cotacao" || t.area === "contratacao" || t.chave === "orcamento:escolher") : null;
+  const historico = recorte ? await ultimasMovimentacoes(ator, o.obraId, [id], 4).catch(() => []) : [];
+  const revisar = o.situacao === "rascunho" ? itensARevisar(o) : [];
   return (
-    <div className="assistente">
+    <div className="assistente assistente-revisao">
     <div className="assistente-principal">
-      {o.pendencias.length > 0 && o.situacao === "rascunho" && (
+      {recorte ? (
+        <PainelFicha
+          aqui={`/orcamentos/${id}`}
+          quadro={recorte}
+          outras={recorte.outras}
+          rotuloAndamento="Também em andamento nesta obra"
+          semTarefa={o.situacao === "aprovado" ? "Orçamento aprovado. Use as ações ao lado para conferir, baixar ou seguir." : "Nada pendente neste orçamento."}
+          identificacao={[
+            { rotulo: "Obra", valor: <Link href={`/obras/${o.obraId}`}>{o.obraCodigo}</Link> },
+            { rotulo: "Orçamento", valor: <span className="num">{rotuloOrcamento(o)}</span> },
+            { rotulo: "Situação", valor: <EtiquetaOrcamento situacao={o.situacao} /> },
+            { rotulo: "Contrato", valor: o.contrato ? <Link href={`/contratos/${o.contrato.id}`}>{o.contrato.numero}</Link> : "Sem contrato" },
+            { rotulo: "Responsável técnico", valor: o.responsavelTecnico || "Não informado" },
+            { rotulo: "Última alteração", valor: dataHora(o.alteradoEm) },
+          ]}
+          pendencias={revisar.map((r) => ({ texto: r.texto, quem: "engenharia", href: r.href, acao: "Abrir" }))}
+          historico={historico}
+        />
+      ) : o.pendencias.length > 0 && o.situacao === "rascunho" && (
         <div className="aviso aviso-info surgir">
           <CircleAlert />
           <span>
@@ -57,7 +86,6 @@ export default async function Planilha({ params, searchParams }: { params: Promi
           </span>
         </div>
       )}
-
       {incluir && (
         <section className="cartao surgir">
           <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", alignItems: "center", marginBottom: 14 }}>
@@ -273,8 +301,9 @@ export default async function Planilha({ params, searchParams }: { params: Promi
         </section>
       )}
       {o.etapas.some((e) => e.itens.length > 0) && <NavPassos voltar={editavel ? `/orcamentos/${id}/montar` : undefined} rotuloVoltar="Incluir mais serviços" proximo={`/orcamentos/${id}/planilhas`} rotuloProximo="Ver as planilhas" />}
+      {o.etapas.some((e) => e.itens.length > 0) && <RodapeOrcamento o={o} acoes={acoes} />}
     </div>
-    <ResumoOrcamento o={o} detalhe={false} />
+    <ResumoOrcamento o={o} acoes={acoes} detalhe={false} />
     </div>
   );
 }

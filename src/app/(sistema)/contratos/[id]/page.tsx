@@ -18,6 +18,9 @@ import { acaoAssinar, acaoDesignar, acaoExecutor, acaoGarantia, acaoSalvarContra
 import { CamposContrato } from "../CamposContrato";
 import { alteracoesDoContrato, rerratificacoesDoContrato } from "@/servicos/aditivos";
 import { Alteracoes } from "./Alteracoes";
+import { baseReoneracao } from "@/servicos/reoneracao";
+import { PainelFicha } from "@/componentes/PainelFicha";
+import { recortarQuadro, tarefasDaObra, ultimasMovimentacoes } from "@/servicos/tarefas-obra";
 
 export const metadata: Metadata = { title: "Contrato" };
 
@@ -36,9 +39,13 @@ export default async function FichaContrato({ params }: { params: Promise<{ id: 
   const [empresas, pessoas] = editar ? await Promise.all([listarEmpresas(ator), pessoasDesignaveis(ator)]) : [[], []];
   const alteracoes = rascunho ? null : await alteracoesDoContrato(ator, id);
   const rerratificacoes = rascunho ? [] : await rerratificacoesDoContrato(ator, id);
+  const reoneracao = alteracoes?.podeElaborar ? await baseReoneracao(ator, id).catch(() => null) : null;
   const aditivado = Number(k.acrescimos) !== 0 || Number(k.supressoes) !== 0;
   const reajustado = Number(k.valorAtual) !== Number(k.valorContratual);
   const prazoAditivo = k.prazoInicialDias != null && k.prazoExecucaoDias != null ? k.prazoExecucaoDias - k.prazoInicialDias : 0;
+  const quadroObra = await tarefasDaObra(ator, k.obraId).catch(() => null);
+  const recorte = quadroObra ? recortarQuadro(quadroObra, (t) => t.contratoId === id || t.registroId === id) : null;
+  const historico = await ultimasMovimentacoes(ator, k.obraId, [id, ...(alteracoes?.aditivos.map((x) => x.id) ?? [])], 4).catch(() => []);
 
   return (
     <>
@@ -70,6 +77,27 @@ export default async function FichaContrato({ params }: { params: Promise<{ id: 
         </div>
       </div>
 
+      {recorte && (
+        <PainelFicha
+          aqui={`/contratos/${id}`}
+          quadro={recorte}
+          outras={recorte.outras}
+          rotuloAndamento="Também em andamento nesta obra"
+          semTarefa={rascunho ? "Contrato em elaboração." : "Nada pendente neste contrato."}
+          identificacao={[
+            { rotulo: "Obra", valor: <Link href={`/obras/${k.obraId}`}>{k.obraCodigo}</Link> },
+            { rotulo: "Contratada", valor: k.empresaNome ?? "Equipe própria" },
+            { rotulo: "Processo", valor: k.processo },
+            { rotulo: "Assinatura", valor: k.dataAssinatura ? dataCurta(k.dataAssinatura) : null },
+            { rotulo: "Vigência", valor: k.vigenciaFim ? `até ${dataCurta(k.vigenciaFim)}` : null },
+            { rotulo: "Fiscal", valor: k.fiscalNome ?? "A designar" },
+            { rotulo: "Gestor", valor: k.gestorNome ?? "A designar" },
+          ]}
+          pendencias={rascunho ? k.pendencias.map((texto) => ({ texto, quem: "gestão de contratos", href: "#dados-do-contrato", acao: "Completar" })) : []}
+          historico={historico}
+        />
+      )}
+
       <div className="indicadores">
         <div className="indicador surgir" style={{ "--i": 0 } as React.CSSProperties}><span>Valor inicial</span><b className="num">{moeda(k.valorInicial)}</b>
           {Number(k.desconto) > 0 && <small className="num">Desconto de {percentual(k.desconto)} sobre {moeda(k.valorOrcado)}</small>}</div>
@@ -85,7 +113,7 @@ export default async function FichaContrato({ params }: { params: Promise<{ id: 
       </div>
 
       <div className="grade">
-        {k.pendencias.length > 0 && (
+        {k.pendencias.length > 0 && !recorte && (
           <div className="aviso aviso-info surgir"><CircleAlert /><span>Para assinar: {k.pendencias.join(" ")}</span></div>
         )}
         {k.alertas.map((a) => (
@@ -133,7 +161,7 @@ export default async function FichaContrato({ params }: { params: Promise<{ id: 
         </div>
 
         {rascunho && editar && (
-          <section className="cartao surgir">
+          <section className="cartao surgir" id="dados-do-contrato">
             <h2 className="cartao-titulo">Dados do contrato</h2>
             <FormAcao acao={acaoSalvarContrato.bind(null, id)} className="grade-form" style={{ marginTop: 14 }} rascunho={`contrato:${id}`}>
               <CamposContrato k={k} empresas={empresas} pessoas={pessoas} aceita={k.contratacaoId ? { empresa: k.empresaNome ?? "", desconto: k.desconto, valor: k.valorInicial } : null} />
@@ -182,7 +210,7 @@ export default async function FichaContrato({ params }: { params: Promise<{ id: 
           </div>
         </section>
 
-        {alteracoes && <Alteracoes d={alteracoes} rerratificacoes={rerratificacoes} podeDecidir={pode(ator, "aditivo.assinar")} />}
+        {alteracoes && <Alteracoes d={alteracoes} rerratificacoes={rerratificacoes} podeDecidir={pode(ator, "aditivo.assinar")} reoneracao={reoneracao} />}
 
         <section className="cartao surgir">
           <h2 className="cartao-titulo">Garantias</h2>

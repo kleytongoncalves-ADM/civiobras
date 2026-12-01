@@ -8,7 +8,8 @@ import { insumosDoOrcamento, ROTULO_SITUACAO_ORC, rotuloOrcamento, type Orcament
 import { analiticaDoOrcamento, consumoDoOrcamento, emEmbalagem, peso, type ConsumoTotal, type ItemAnalitico } from "@/servicos/planilhas";
 import { ROTULO_FONTE, ROTULO_REGIME, ROTULO_TIPO_INSUMO } from "@/servicos/precos";
 import { carregarOrcamento } from "../carregar";
-import { NavPassos } from "../ResumoOrcamento";
+import { NavPassos, ResumoOrcamento } from "../ResumoOrcamento";
+import { acoesFinais, RodapeOrcamento } from "../AcoesOrcamento";
 import { ImprimirAoAbrir } from "./ImprimirAoAbrir";
 
 export const metadata: Metadata = { title: "Planilhas do orçamento" };
@@ -31,10 +32,12 @@ export default async function Planilhas({ params, searchParams }: { params: Prom
   const materiais = mapaInsumos && ver === "materiais" ? consumoDoOrcamento(o, mapaInsumos) : [];
   const itens = o.etapas.flatMap((e) => e.itens);
   const base = `/orcamentos/${id}`;
+  const acoes = await acoesFinais(ator, o);
   const titulo = ver === "analitica" ? "Planilha analítica" : ver === "ambas" ? "Planilhas sintética e analítica" : ver === "materiais" ? "Lista de materiais e insumos" : "Planilha sintética";
 
   return (
-    <div className="grade">
+    <div className="assistente assistente-resultado">
+    <div className="grade assistente-principal">
       {sp.imprimir === "1" && <ImprimirAoAbrir />}
       <div className="planilhas-barra nao-imprimir">
         <nav className="planilhas-alternar" aria-label="Tipo de planilha">
@@ -88,6 +91,9 @@ export default async function Planilhas({ params, searchParams }: { params: Prom
 
       <NavPassos voltar={base} rotuloVoltar="Voltar à revisão"
         {...(o.situacao === "rascunho" && podeAprovar && o.pendencias.length === 0 ? { proximo: `/orcamentos/${id}/nota`, rotuloProximo: "Conferir e aprovar" } : {})} />
+      {itens.length > 0 && <RodapeOrcamento o={o} acoes={acoes} />}
+    </div>
+    {itens.length > 0 && <ResumoOrcamento o={o} acoes={acoes} detalhe={false} />}
     </div>
   );
 }

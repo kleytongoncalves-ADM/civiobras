@@ -16,6 +16,8 @@ import {
 } from "@/servicos/medicoes";
 import { evidenciasDoPeriodo, fotosDaMedicao } from "@/servicos/campo";
 import { pode, SemPermissao } from "@/servicos/permissoes";
+import { PainelFicha } from "@/componentes/PainelFicha";
+import { recortarQuadro, tarefasDaObra, ultimasMovimentacoes } from "@/servicos/tarefas-obra";
 import {
   acaoAprovar, acaoAtestar, acaoBoletim, acaoCancelar, acaoDevolver, acaoGlosa, acaoNotaFiscal, acaoPagamento, acaoRemoverGlosa,
   acaoExcluirFotoDaMedicao, acaoRemoverRetencao, acaoRetencao,
@@ -50,6 +52,9 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
   const baseNota = n(m.valorNota);
   const reajustado = n(m.reajuste) !== 0;
   const medidos = m.linhas.filter((l) => n(l.nesta) !== 0);
+  const quadroObra = await tarefasDaObra(ator, m.obraId).catch(() => null);
+  const recorte = quadroObra ? recortarQuadro(quadroObra, (t) => t.registroId === id) : null;
+  const historico = await ultimasMovimentacoes(ator, m.obraId, [id], 4).catch(() => []);
 
   return (
     <>
@@ -74,9 +79,30 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
         </div>
       </div>
 
+      {recorte && (
+        <PainelFicha
+          aqui={`/medicoes/${id}`}
+          quadro={recorte}
+          outras={recorte.outras}
+          rotuloAndamento="Também em andamento nesta obra"
+          semTarefa={aprovada ? (direta || n(m.aPagar) <= 0 ? "Medição aprovada e quitada." : "Medição aprovada.") : "Nada pendente nesta medição."}
+          identificacao={[
+            { rotulo: "Contrato", valor: <Link href={`/contratos/${m.contratoId}`}>{rotuloContrato({ numero: m.contratoNumero, regime: m.regime })}</Link> },
+            { rotulo: "Contratada", valor: m.empresaNome ?? "Equipe própria" },
+            { rotulo: "Período", valor: <span className="num">{dataCurta(m.periodoInicio)} a {dataCurta(m.periodoFim)}</span> },
+            { rotulo: "Fiscal", valor: m.fiscalNome ?? "A designar" },
+            { rotulo: "Gestor", valor: m.gestorNome ?? "A designar" },
+            { rotulo: "Atestada", valor: m.atestadaEm ? `${dataHora(m.atestadaEm)}${m.atestadaPorNome ? ` · ${m.atestadaPorNome}` : ""}` : null },
+            { rotulo: "Aprovada", valor: m.aprovadaEm ? `${dataHora(m.aprovadaEm)}${m.aprovadaPorNome ? ` · ${m.aprovadaPorNome}` : ""}` : null },
+          ]}
+          pendencias={rascunho ? m.pendencias.map((texto) => ({ texto, quem: m.fiscalNome ? `fiscal ${m.fiscalNome}` : "fiscal", href: "#boletim", acao: "Ver no boletim" })) : []}
+          historico={historico}
+        />
+      )}
+
       <div className="indicadores">
         <div className="indicador surgir" style={{ "--i": 0 } as React.CSSProperties}><span>Valor medido</span><b className="num">{moeda(m.bruto)}</b>
-          <small className="num">{medidos.length} {medidos.length === 1 ? "item" : "itens"}{reajustado ? ` · reajuste de ${percentual(m.reajustePctAplicado, 2)}: ${moeda(m.reajuste)}` : ""}</small></div>
+          <small className="num">{medidos.length} {medidos.length === 1 ? "item" : "itens"}{reajustado ? ` · revisão de preço de ${percentual(m.reajustePctAplicado, 2)}: ${moeda(m.reajuste)}` : ""}</small></div>
         <div className="indicador surgir" style={{ "--i": 1 } as React.CSSProperties}><span>Glosas e retenções</span><b className="num">{moeda(n(m.glosa) + n(m.retencao))}</b>
           <small className="num">Glosas {moeda(m.glosa)} · retenções {moeda(m.retencao)}</small></div>
         <div className="indicador indicador-destaque surgir" style={{ "--i": 2 } as React.CSSProperties}><span>{direta ? "Valor apropriado" : "Líquido a pagar"}</span><b className="num">{moeda(m.liquido)}</b>
@@ -88,10 +114,10 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
       </div>
 
       <div className="grade">
-        {m.pendencias.length > 0 && <div className="aviso aviso-info surgir"><CircleAlert /><span>Para atestar: {m.pendencias.join(" ")}</span></div>}
+        {m.pendencias.length > 0 && !recorte && <div className="aviso aviso-info surgir"><CircleAlert /><span>Para atestar: {m.pendencias.join(" ")}</span></div>}
         {m.ajuste && m.observacao && <div className="aviso aviso-info surgir"><CircleAlert /><span>Medição de ajuste: {m.observacao}</span></div>}
 
-        <section className="surgir" style={{ minWidth: 0 }}>
+        <section className="surgir" style={{ minWidth: 0 }} id="boletim">
             <FormAcao acao={acaoBoletim.bind(null, id)} rascunho={editar ? `boletim:${id}` : undefined}>
               <input type="hidden" name="versao" value={m.versao} />
               <div className="barra-acoes" style={{ marginBottom: 10 }}>
@@ -218,7 +244,7 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
         )}
 
         <div className="medicao-cartoes">
-            <section className="cartao surgir">
+            <section className="cartao surgir" id="tramitacao">
               <h2 className="cartao-titulo">Tramitação</h2>
               <dl className="dados" style={{ marginTop: 12 }}>
                 <div><dt>Fiscal</dt><dd>{m.fiscalNome ?? "A designar"}</dd></div>
@@ -273,7 +299,7 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
               <tbody>
                 {m.previstoPeriodo != null && <tr><td>Previsto no período</td><td className="dir num">{moeda(m.previstoPeriodo)}</td></tr>}
                 <tr><td>Medido</td><td className="dir num">{moeda(m.bruto)}</td></tr>
-                {reajustado && <tr><td>Reajuste</td><td className="dir num">{moeda(m.reajuste)}</td></tr>}
+                {reajustado && <tr><td>Revisão de preço</td><td className="dir num">{moeda(m.reajuste)}</td></tr>}
                 <tr><td>Glosado</td><td className="dir num">{moeda(m.glosa)}</td></tr>
                 <tr className="linha-total"><td>{aprovada ? "Aprovado" : "Aceito"}</td><td className="dir num">{moeda(m.valorNota)}</td></tr>
                 {!direta && <tr><td>Retido</td><td className="dir num">{moeda(m.retencao)}</td></tr>}
@@ -318,7 +344,7 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
           </section>
 
           {!direta && (
-            <section className="cartao surgir">
+            <section className="cartao surgir" id="retencoes">
               <h2 className="cartao-titulo">Retenções</h2>
               {m.retencoes.length === 0 ? <p className="cartao-sub" style={{ marginTop: 8 }}>Nenhuma retenção.</p> : (
                 <div className="rolagem-x" tabIndex={0}><table className="tabela tabela-compacta" style={{ marginTop: 10 }}>
@@ -357,7 +383,7 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
         </div>
 
         {aprovada && !direta && (
-          <section className="cartao surgir">
+          <section className="cartao surgir" id="pagamento">
             <h2 className="cartao-titulo">Nota fiscal e pagamentos</h2>
             <div className="grade" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(320px, 100%), 1fr))", marginTop: 12 }}>
               <div>

@@ -185,7 +185,7 @@ export default async function Boletim({ params }: { params: Promise<{ id: string
           <ul className="rel-metodologia">
             <li><b>Quantidades:</b> lançadas sobre a planilha contratual, com memória de cálculo por item. O acumulado de cada item não passa da quantidade contratada.</li>
             <li><b>Preços:</b> preço unitário do contrato, com valores {m.arredondamento === "truncar" ? "truncados" : "arredondados"} em 2 casas, a mesma regra do orçamento de origem.</li>
-            {n(m.reajuste) !== 0 && <li><b>Reajuste:</b> fator acumulado das revisões de preço (apostilamentos) com início até o primeiro dia do período, aplicado sobre o valor medido e arredondado em 2 casas.</li>}
+            {n(m.reajuste) !== 0 && <li><b>Reajuste:</b> fator acumulado das revisões de preço (reajustes por apostila e reequilíbrios por termo aditivo) com início até o primeiro dia do período, aplicado sobre o valor medido e arredondado em 2 casas.</li>}
             <li><b>Previsto:</b> valor distribuído igualmente pelos dias de trabalho de cada atividade da linha de base do cronograma.</li>
             {!direta && <li><b>Retenções:</b> base e alíquota informadas na medição, conforme a legislação aplicável ao contrato.</li>}
           </ul>

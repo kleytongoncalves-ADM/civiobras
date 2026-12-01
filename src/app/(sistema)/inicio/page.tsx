@@ -71,7 +71,7 @@ export default async function Inicio() {
   const emOrcamento = contagem.sem_orcamento + contagem.elaboracao;
   const maior = Math.max(1, ...FASES.map((f) => contagem[f]));
   // Primeiro o que pede ação: prazo vencido, depois as fases mais adiantadas do caminho.
-  const fila = obras.filter((o) => o.proximo).sort((x, y) => Number(y.atrasada) - Number(x.atrasada)).slice(0, 6);
+  const fila = obras.filter((o) => o.proximo || o.aguardando).sort((x, y) => Number(!!y.proximo) - Number(!!x.proximo) || Number(y.atrasada) - Number(x.atrasada)).slice(0, 6);
   const todas = pode(ator, "obra.ver_todas");
 
   const atalhos = [
@@ -165,7 +165,9 @@ export default async function Inicio() {
                   <small><span className="num">{o.codigo}</span> · {o.detalhe}{o.dataFimPrevista ? ` · término ${dataCurta(o.dataFimPrevista)}` : ""}{o.atrasada ? " · prazo vencido" : ""}</small>
                 </Link>
                 <span className={`fase-etiqueta fase-${o.fase}`}>{ROTULO_FASE[o.fase]}</span>
-                <Link href={o.proximo!.href} className="botao botao-neutro botao-pequeno">{o.proximo!.rotulo} <ArrowRight /></Link>
+                {o.proximo
+                  ? <Link href={o.proximo.href} className="botao botao-neutro botao-pequeno">{o.proximo.rotulo} <ArrowRight /></Link>
+                  : <span className="fila-aguardando">{o.aguardando}</span>}
               </li>
             ))}
           </ul>

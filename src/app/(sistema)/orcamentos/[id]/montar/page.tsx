@@ -12,6 +12,7 @@ import { ROTULO_FONTE, ROTULO_REGIME, ROTULO_TIPO_INSUMO, type TipoInsumo } from
 import { acaoIncluirDoAssistente, acaoMedidasDaObra, acaoMontagem } from "../../acoes";
 import { carregarOrcamento } from "../carregar";
 import { NavPassos, ResumoOrcamento } from "../ResumoOrcamento";
+import { acoesFinais } from "../AcoesOrcamento";
 import { FichaServico } from "./FichaServico";
 import { PacoteAssunto } from "./PacoteAssunto";
 
@@ -23,6 +24,7 @@ export default async function Montar({ params, searchParams }: { params: Promise
   const { id } = await params;
   const q = await searchParams;
   const { ator, orcamento: o, editavel } = await carregarOrcamento(id);
+  const acoes = await acoesFinais(ator, o);
   const base = `/orcamentos/${id}/montar`;
 
   if (!editavel) {
@@ -76,7 +78,7 @@ export default async function Montar({ params, searchParams }: { params: Promise
             <BotaoEnviar enviando="Salvando…">Salvar medidas</BotaoEnviar>
           </div>
         </FormAcao>
-        <ResumoOrcamento o={o} />
+        <ResumoOrcamento o={o} acoes={acoes} />
       </div>
     );
   }
@@ -132,7 +134,7 @@ export default async function Montar({ params, searchParams }: { params: Promise
             <BotaoEnviar enviando="Salvando…">Salvar e ver os serviços <ArrowRight /></BotaoEnviar>
           </div>
         </FormAcao>
-        <ResumoOrcamento o={o} />
+        <ResumoOrcamento o={o} acoes={acoes} />
       </div>
     );
   }
@@ -410,7 +412,7 @@ export default async function Montar({ params, searchParams }: { params: Promise
         </section>
         {temItens && <NavPassos proximo={`/orcamentos/${id}`} rotuloProximo="Revisar o orçamento" />}
       </div>
-      <ResumoOrcamento o={o} />
+      <ResumoOrcamento o={o} acoes={acoes} />
     </div>
   );
 }

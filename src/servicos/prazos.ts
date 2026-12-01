@@ -168,6 +168,7 @@ export async function prepararAditivoDePrazo(a: Ator, pedidoId: string): Promise
     objeto: `Prorrogação do prazo de execução em ${p.dias} ${p.dias === 1 ? "dia" : "dias"}`,
     justificativa: `${p.justificativa}\n\nPedido de prazo nº ${String(p.numero).padStart(2, "0")} deferido: ${p.parecer}`,
     prazoDias: p.dias,
+    ocorrencias: ["atraso"],
   });
   await comContexto(ctx(a), (c) => c.query("update pedido_prazo set aditivo_id = $2 where id = $1", [pedidoId, aditivoId]));
   return aditivoId;

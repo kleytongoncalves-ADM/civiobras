@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
+import { createContext, startTransition, useActionState, useContext, useEffect, useRef, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { Avisos } from "./Avisos";
 
@@ -20,6 +20,8 @@ type Props = {
 };
 
 const PREFIXO = "civiobras:rascunho:";
+/** Envio em andamento no FormAcao mais próximo (o botão fica desligado até a resposta). */
+const Enviando = createContext(false);
 const VALIDADE_MS = 7 * 24 * 3600 * 1000;
 type Campo = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
 
@@ -45,7 +47,7 @@ export function FormAcao({ acao, children, className, style, confirmar, mostrarO
   /** Guarda o preenchimento neste navegador até o envio dar certo. Use um nome único por formulário e registro. */
   rascunho?: string;
 }) {
-  const [estado, enviar] = useActionState<Estado, FormData>(acao, {});
+  const [estado, enviar, pendente] = useActionState<Estado, FormData>(acao, {});
   const ref = useRef<HTMLFormElement>(null);
   const [recuperado, setRecuperado] = useState(false);
   const enviado = useRef(false);
@@ -53,7 +55,15 @@ export function FormAcao({ acao, children, className, style, confirmar, mostrarO
   useEffect(() => {
     if (limpar && estado.ok) ref.current?.reset();
     if (chave && estado.ok) { try { localStorage.removeItem(chave); } catch {} }
-    if (estado.erro) enviado.current = false;
+    if (estado.erro) {
+      enviado.current = false;
+      // Leva a pessoa ao aviso e, se o servidor citar um campo pelo rótulo, ao campo.
+      const form = ref.current;
+      const aviso = form?.querySelector<HTMLElement>(".aviso-erro");
+      aviso?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      const campo = form ? campoCitado(form, estado.erro) : null;
+      if (campo) { campo.setAttribute("aria-invalid", "true"); campo.focus({ preventScroll: true }); }
+    }
   }, [estado, limpar, chave]);
 
   // Ao abrir, devolve o que ficou guardado e difere do que veio do servidor.
@@ -102,7 +112,18 @@ export function FormAcao({ acao, children, className, style, confirmar, mostrarO
       className={className}
       style={style}
       onInput={chave ? guardar : undefined}
-      onSubmit={(e) => { if (confirmar && !window.confirm(confirmar)) { e.preventDefault(); return; } enviado.current = true; }}
+      onSubmit={(e) => {
+        // O envio é feito aqui, e não pela ação do formulário, para que os campos não se apaguem quando o servidor recusa.
+        e.preventDefault();
+        if (pendente) return;
+        if (confirmar && !window.confirm(confirmar)) return;
+        enviado.current = true;
+        const form = e.currentTarget;
+        form.querySelectorAll("[aria-invalid]").forEach((x) => x.removeAttribute("aria-invalid"));
+        const submitter = (e.nativeEvent as SubmitEvent).submitter as HTMLElement | null;
+        const dados = new FormData(form, submitter && form.contains(submitter) ? submitter : undefined);
+        startTransition(() => enviar(dados));
+      }}
     >
       <Avisos erro={estado.erro} ok={mostrarOk ? estado.ok : undefined} />
       {recuperado && !estado.ok && (
@@ -111,9 +132,24 @@ export function FormAcao({ acao, children, className, style, confirmar, mostrarO
           <button type="button" className="botao botao-texto" onClick={descartar}>Descartar</button>
         </div>
       )}
-      {children}
+      <Enviando.Provider value={pendente}>{children}</Enviando.Provider>
     </form>
   );
+}
+
+const normal = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+/** Campo cujo rótulo aparece na mensagem de erro (ex.: "Informe o título." aponta o campo Título). */
+function campoCitado(form: HTMLFormElement, erro: string): HTMLElement | null {
+  const msg = normal(erro);
+  let melhor: { campo: HTMLElement; tam: number } | null = null;
+  for (const l of form.querySelectorAll("label[for]")) {
+    const rotulo = normal((l.textContent ?? "").replace(/\(.*?\)/g, "").trim());
+    if (rotulo.length < 3 || !msg.includes(rotulo)) continue;
+    const campo = form.querySelector<HTMLElement>(`#${CSS.escape(l.getAttribute("for")!)}`);
+    if (campo && (!melhor || rotulo.length > melhor.tam)) melhor = { campo, tam: rotulo.length };
+  }
+  return melhor?.campo ?? null;
 }
 
 export function BotaoEnviar({ children, enviando, className = "botao botao-primario", name, value, title, ariaLabel, confirmar, desativado }: {
@@ -123,7 +159,9 @@ export function BotaoEnviar({ children, enviando, className = "botao botao-prima
   /** Pergunta antes de enviar, para ações que não têm volta. */
   confirmar?: string;
 }) {
-  const { pending } = useFormStatus();
+  const status = useFormStatus();
+  const emEnvio = useContext(Enviando);
+  const pending = status.pending || emEnvio;
   return (
     <button className={className} disabled={pending || desativado} name={name} value={value} title={title} aria-label={ariaLabel}
       onClick={confirmar ? (e) => { if (e.currentTarget.form?.checkValidity() !== false && !window.confirm(confirmar)) e.preventDefault(); } : undefined}>

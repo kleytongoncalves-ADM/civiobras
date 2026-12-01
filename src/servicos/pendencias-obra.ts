@@ -131,8 +131,8 @@ export async function pendenciasDaObra(a: Ator, obraId: string): Promise<Pendenc
           where k.obra_id = $1 and m.situacao in ('rascunho', 'atestada') order by m.numero`, [obraId])).rows;
       for (const m of med) {
         add("medicoes", m.situacao === "rascunho"
-          ? { texto: `Medição ${m.numero} do contrato ${m.contrato} em elaboração`, href: `/medicoes/${m.id}`, acao: "Continuar", grave: false }
-          : { texto: `Medição ${m.numero} atestada, aguardando aprovação`, href: `/medicoes/${m.id}`, acao: "Abrir", grave: false });
+          ? { texto: `Medição ${String(m.numero).padStart(2, "0")} do contrato ${m.contrato} em elaboração`, href: `/medicoes/${m.id}`, acao: "Continuar", grave: false }
+          : { texto: `Medição ${String(m.numero).padStart(2, "0")} atestada, aguardando aprovação`, href: `/medicoes/${m.id}`, acao: "Abrir", grave: false });
       }
       for (const k of contratos.filter((x) => x.situacao === "vigente" && x.os)) {
         if (med.some((m) => m.contrato === k.numero)) continue;

@@ -97,7 +97,7 @@ export default async function Pagamentos({ searchParams }: { searchParams: Promi
         )}
       </section>
 
-      <section className="surgir" style={{ marginBottom: 18 }}>
+      <section className="surgir" style={{ marginBottom: 18 }} id="retencoes">
         <h2 className="cartao-titulo" style={{ marginBottom: 10 }}>Retenções</h2>
         {p.retencoes.length === 0 ? <div className="cartao vazio"><b>Nenhuma retenção</b><span>As retenções são lançadas na medição, antes da aprovação.</span></div> : (
           <div className="tabela-caixa">
