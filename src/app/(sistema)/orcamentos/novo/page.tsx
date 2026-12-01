@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "@/componentes/Ligacao";
-import { ArrowRight, CircleCheck, ClipboardList, Info, Zap } from "lucide-react";
+import { ArrowRight, CircleCheck, ClipboardList, Info, PencilRuler, Zap } from "lucide-react";
 import { FotoOuIcone } from "@/componentes/IconeAssunto";
 import { fotoTela } from "@/lib/fotos-obra";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
@@ -41,6 +41,11 @@ export default async function NovoOrcamento({ searchParams }: { searchParams: Pr
           <p className="subtitulo">Crie o orçamento de forma simples, com a origem de cada preço guardada.</p>
         </div>
       </div>
+      <Link href={obra ? `/estudos?obra=${obra}` : "/estudos"} className="cartao entrada-planta" style={{ maxWidth: 1000 }}>
+        <span className="passo-icone"><PencilRuler /></span>
+        <span><b>Montar planta e estimar custo</b><small>Desenhe paredes, pisos, calçadas ou redes no terreno e veja o custo enquanto monta. Não precisa de obra cadastrada.</small></span>
+        <ArrowRight aria-hidden="true" />
+      </Link>
       {abertas.length === 0 ? (
         <div className="cartao vazio"><b>Nenhuma obra disponível</b><Link href="/obras/nova" className="botao botao-texto">Cadastrar obra</Link></div>
       ) : tabelas.length === 0 ? (
