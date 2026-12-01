@@ -16,22 +16,22 @@ export default async function ResumoCotacao({ params }: { params: Promise<{ id: 
   const { id } = await params;
   const { s, ator } = await carregarSolicitacao(id);
   const m = s.precosVisiveis ? s.mapa : null;
-  const ap = s.apuracoes[0] ?? null;
+  const ap = s.situacao === "apurada" ? s.apuracoes[0] ?? null : null;
   const resultado = ap?.resultado ?? s.previa;
   const ref = Number(s.totalReferencia);
   const maior = m ? Math.max(ref, ...m.fornecedores.map((f) => Number(f.total))) || 1 : 1;
   const semRef = s.materiais.filter((x) => x.precoReferencia == null).length;
   const proximo = s.situacao === "rascunho" ? { href: "fornecedores", rotulo: s.convites.length ? "Revisar e enviar" : "Convidar fornecedores" }
     : s.situacao === "aberta" ? { href: "fornecedores", rotulo: "Acompanhar respostas" }
-    : s.situacao === "encerrada" ? { href: "apuracao", rotulo: "Apurar resultado" }
-    : s.situacao === "apurada" ? { href: "relatorio", rotulo: "Abrir relatório" } : null;
+    : s.situacao === "encerrada" ? { href: "apuracao", rotulo: s.respondidas ? "Conferir resultado" : "Consultar encerramento" }
+    : s.situacao === "apurada" ? { href: "apuracao", rotulo: "Ver resultado homologado" } : null;
 
   const quadroObra = await tarefasDaObra(ator, s.obraId).catch(() => null);
   const recorte = quadroObra ? recortarQuadro(quadroObra, (t) => t.registroId === id) : null;
   const pendencias = [
     ...(s.situacao === "rascunho" && s.convites.length < 3 ? [{ texto: s.convites.length ? `${s.convites.length} ${s.convites.length === 1 ? "fornecedor convidado" : "fornecedores convidados"}; o recomendado são três ou mais` : "Nenhum fornecedor convidado", quem: "compras", href: `/cotacoes/${id}/fornecedores`, acao: "Convidar" }] : []),
     ...(semRef ? [{ texto: `${semRef} ${semRef === 1 ? "material sem preço" : "materiais sem preço"} de referência do orçamento`, quem: "engenharia", href: `/orcamentos/${s.orcamentoId}`, acao: "Abrir orçamento" }] : []),
-    ...(s.situacao === "encerrada" && !ap ? [{ texto: "Recebimento encerrado sem apuração", quem: "compras", href: `/cotacoes/${id}/apuracao`, acao: "Apurar" }] : []),
+    ...(s.situacao === "encerrada" && s.respondidas > 0 ? [{ texto: "Recebimento encerrado · resultado pendente de homologação", quem: "compras", href: `/cotacoes/${id}/apuracao`, acao: "Conferir resultado" }] : []),
   ];
   const historico = [...s.eventos].sort((a, b) => +new Date(b.em) - +new Date(a.em)).slice(0, 4)
     .map((e) => ({ id: e.id, quando: e.em, resumo: e.resumo, autor: e.usuario ?? e.fornecedor, href: `/cotacoes/${id}/historico` }));

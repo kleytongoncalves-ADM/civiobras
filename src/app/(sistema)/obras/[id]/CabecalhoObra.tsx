@@ -55,7 +55,7 @@ export function CabecalhoObra({ obra, aba, podeEditar }: { obra: ObraCab; aba: A
           const n = x.aba === "linha" ? undefined : contagem[x.aba];
           return (
             <Link key={x.aba} href={`/obras/${obra.id}${x.caminho}`} className={`aba ${aba === x.aba ? "aba-ativa" : ""}`}
-              title={n ? `${n.n} ${n.n === 1 ? "item para preencher" : "itens para preencher"}` : undefined}>
+              title={n && x.aba !== "linha" ? (obra.pendencias?.[x.aba] ?? []).map((p) => p.texto).join(" · ") : undefined}>
               {x.rotulo}{n && <span className={`aba-contador${n.grave ? " aba-contador-grave" : ""}`} aria-label={`${n.n} pendentes`}>{n.n}</span>}
             </Link>
           );
@@ -68,10 +68,10 @@ export function CabecalhoObra({ obra, aba, podeEditar }: { obra: ObraCab; aba: A
 
 /** "Para preencher": o que falta nesta aba, cada item com o atalho para resolver. Sem pendência, uma linha verde. */
 function FaixaPendencias({ pendencias }: { pendencias: { texto: string; href: string; acao: string; grave: boolean }[] }) {
-  if (!pendencias.length) return <p className="faixa-em-dia"><CircleCheck aria-hidden="true" /> Tudo em dia nesta aba.</p>;
+  if (!pendencias.length) return <p className="faixa-em-dia"><CircleCheck aria-hidden="true" /> Nenhuma pendência registrada nesta aba.</p>;
   return (
-    <section className="faixa-preencher" aria-label="Para preencher">
-      <h2><CircleAlert aria-hidden="true" /> Para preencher</h2>
+    <section className="faixa-preencher" aria-label="Pendências da aba">
+      <h2><CircleAlert aria-hidden="true" /> Pendências desta aba</h2>
       <ul>
         {pendencias.map((p) => (
           <li key={p.texto} className={p.grave ? "grave" : undefined}>

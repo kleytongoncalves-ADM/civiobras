@@ -6,6 +6,12 @@
  * confere se já foi feito. O orçamento é o da planilha de referência; contrato, empresa, datas, medições,
  * notas e pagamentos são inventados e levam a marca "simulado".
  */
+import { ordemDeServicoSimulada } from "../dados/ordem-servico-simulada";
+import { abrirNc } from "./qualidade";
+import { registrarOcorrencia } from "./seguranca";
+import { alocarPessoa, listarPessoas, registrarHabilitacao, salvarPessoa } from "./equipes";
+import { enviarDocumento } from "./documentos";
+import { criarRequisicao, adicionarItemRequisicao, listarMateriais, salvarMaterial } from "./suprimentos";
 import { comContexto, ErroDeRegra } from "../lib/db";
 import { abrirDiario, adicionarLinha, assinarDiario, salvarDiario, vistarDiario, type Clima, type Condicao } from "./campo";
 import { alteracoesDoContrato, criarAditivo, salvarAditivo } from "./aditivos";
@@ -354,6 +360,53 @@ export async function prepararDemonstracaoCrea(orgaoId: string): Promise<PassoDe
     await emitirPosicao(gestor, contratoId, hoje());
     marcar("Posição do contrato emitida", true);
   } else marcar("Posição do contrato emitida", false);
+
+  // Identificadores da demonstração: retomar inclusive um preparo interrompido.
+  const buscar = (sql: string, parametros: string[]) => comContexto({ usuarioId: direcao.id, orgaoId }, async (c) =>
+    (await c.query<{ id: string }>(sql, parametros)).rows[0]?.id);
+
+  const tituloNc = "Falha de cobertura na pintura da recepção (simulada)";
+  if (!(await buscar("select id from nao_conformidade where obra_id = $1 and titulo = $2", [obraId, tituloNc]))) {
+    await abrirNc(fiscal, obraId, { titulo: tituloNc, descricao: "Retoque necessário junto à porta.", local: "Recepção",
+      gravidade: "leve", responsavel: "Encarregado da pintura (simulado)" });
+    marcar("Não conformidade da pintura registrada", true);
+  }
+
+  const relato = "Material obstruindo a passagem de serviço (simulado)";
+  if (!(await buscar("select id from ocorrencia_seguranca where obra_id = $1 and descricao = $2", [obraId, relato]))) {
+    await registrarOcorrencia(engenheiro, obraId, { tipo: "quase_acidente", data: hoje(), prazo: hoje(), local: "Recepção",
+      descricao: relato, acaoCorretiva: "Desobstruir e sinalizar a passagem.", responsavel: "Encarregado da obra (simulado)" });
+    marcar("Ocorrência de segurança registrada", true);
+  }
+
+  const nome = "Pintor da recepção (simulado)";
+  const pessoa = (await listarPessoas(direcao, nome)).find((p) => p.nome === nome);
+  const pessoaId = pessoa?.id ?? await salvarPessoa(direcao, null, { nome, cpf: "12345678909", funcao: "Pintor", empresaId });
+  if (!(await buscar("select id from habilitacao where pessoa_id = $1 and tipo = 'aso' and descricao = $2", [pessoaId, "Admissional (simulado)"]))) {
+    await registrarHabilitacao(direcao, pessoaId, { tipo: "aso", descricao: "Admissional (simulado)", data: ORDEM_SERVICO, validade: "2027-10-01" });
+  }
+  if (!(await buscar("select id from alocacao_pessoa where obra_id = $1 and pessoa_id = $2", [obraId, pessoaId]))) {
+    await alocarPessoa(direcao, obraId, { pessoaId, inicio: ORDEM_SERVICO, funcao: "Pintor" });
+    marcar("Equipe de pintura alocada à recepção", true);
+  }
+
+  const necessidade = "Retoque da pintura da recepção (simulado)";
+  const requisicao = await buscar("select id from requisicao where obra_id = $1 and necessidade = $2", [obraId, necessidade])
+    ?? await criarRequisicao(engenheiro, obraId, { necessidade });
+  const descricao = "Tinta de acabamento da recepção (simulada)";
+  const mat = (await listarMateriais(direcao, descricao)).find((m) => m.descricao === descricao);
+  const materialId = mat?.id ?? await salvarMaterial(direcao, null, { descricao, unidade: "L" });
+  if (!(await buscar("select id from requisicao_item where requisicao_id = $1 and material_id = $2", [requisicao, materialId]))) {
+    await adicionarItemRequisicao(engenheiro, requisicao, { materialId, quantidade: "3", justificativa: necessidade });
+    marcar("Requisição de tinta preparada", true);
+  }
+
+  const titulo = "Ordem de serviço da recepção (simulada)";
+  if (!(await buscar("select id from documento where obra_id = $1 and titulo = $2", [obraId, titulo]))) {
+    await enviarDocumento(direcao, obraId, { categoria: "termo", tipo: "Ordem de serviço", titulo, contratoId },
+      { nome: "ordem-de-servico-simulada.pdf", conteudo: Buffer.from(ordemDeServicoSimulada, "ascii") });
+    marcar("Ordem de serviço simulada disponível para consulta", true);
+  }
 
   return passos;
 }
