@@ -38,7 +38,10 @@ const TABELA: Record<string, string> = {
   nao_conformidade: "Não conformidade", inspecao: "Inspeção", ensaio: "Ensaio", ocorrencia_seguranca: "Ocorrência de segurança",
   entrega_epi: "Entrega de EPI", material: "Material", requisicao: "Requisição", cotacao_compra: "Cotação", pedido: "Pedido de compra",
   recebimento: "Recebimento", movimento_estoque: "Movimento de estoque", pessoa: "Pessoa", empresa: "Empresa",
-  equipamento: "Equipamento", manutencao: "Manutenção", alocacao_pessoa: "Alocação de pessoa", alocacao_equipamento: "Alocação de equipamento",
+  equipamento: "Equipamento", contratacao: "Seleção da contratada", contratacao_proposta: "Proposta da seleção",
+  contratacao_vencedor: "Vencedora da seleção", contratacao_convite: "Convite para a seleção", posicao_mensal: "Posição mensal do contrato",
+  reuniao_formalizacao: "Reunião de início", reuniao_pendencia: "Pendência da reunião", vinculo_obra: "Vínculo com a obra", usuario: "Usuário", obra: "Obra",
+  prorrogacao: "Pedido de prorrogação", orcamento_etapa_dependencia: "Sequência das etapas", manutencao: "Manutenção", alocacao_pessoa: "Alocação de pessoa", alocacao_equipamento: "Alocação de equipamento",
 };
 const CAMPO: Record<string, string> = {
   ...ROTULO_CAMPO, atestada_por: "Atestada por", atestada_em: "Atestada em", superado_em: "Substituído em", superado_por: "Substituído por",
@@ -52,6 +55,9 @@ const CAMPO: Record<string, string> = {
   valor_retencao: "Valor de retenções", valor_inicial: "Valor inicial", enviada_em: "Enviada em", visto_observacao: "Observação do visto",
   visto_por: "Visto por", visto_em: "Visto em", assinado_por: "Assinado por", assinado_em: "Assinado em", folga: "Folga",
   planilha_id: "Planilha", prazo: "Prazo", baixada_em: "Baixada em", art: "ART ou RRT",
+  autorizado_em: "Autorizado em", autorizado_por: "Autorizado por", custo_mao_obra: "Custo de mão de obra", custo_material: "Custo de material",
+  motivo: "Motivo", objeto: "Objeto", observacao: "Observação", resolvida_em: "Resolvida em", resolvida_por: "Resolvida por", vencedora_id: "Proposta vencedora",
+  julgamento: "Adjudicação", criterio: "Critério", prazo_propostas: "Prazo para propostas", valor_total: "Valor total", arquivada_em: "Arquivada em",
 };
 
 export default async function Auditoria({ searchParams }: { searchParams: Promise<{ tabela?: string }> }) {
@@ -94,7 +100,13 @@ export default async function Auditoria({ searchParams }: { searchParams: Promis
                     ) : (
                       <>
                         <span className="forte">{CAMPO[l.campo ?? ""] ?? l.campo}</span><br />
-                        <span className="fraco">de <s>{valor(l.campo, l.valorAnterior)}</s> para <b style={{ color: "var(--texto)" }}>{valor(l.campo, l.valorNovo)}</b></span>
+                        {l.valorAnterior == null || l.valorAnterior === "" ? (
+                          <span className="fraco">preenchido com <b style={{ color: "var(--texto)" }}>{valor(l.campo, l.valorNovo)}</b></span>
+                        ) : l.valorNovo == null || l.valorNovo === "" ? (
+                          <span className="fraco">apagado; era <s>{valor(l.campo, l.valorAnterior)}</s></span>
+                        ) : (
+                          <span className="fraco">de <s>{valor(l.campo, l.valorAnterior)}</s> para <b style={{ color: "var(--texto)" }}>{valor(l.campo, l.valorNovo)}</b></span>
+                        )}
                       </>
                     )}
                   </td>

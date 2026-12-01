@@ -1683,3 +1683,47 @@ button.dia-abrir { font: inherit; text-align: left; cursor: pointer; } button.di
   .rolagem-x > .tabela tr.linha-total > td:first-child:not([colspan]),
   .rolagem-x > .tabela tr.conf-difere > td:first-child:not([colspan]) { background-image: linear-gradient(rgba(242,140,40,0.1), rgba(242,140,40,0.1)); }
 }
+
+/* Tabela longa dentro de cartão: rola dentro do quadro, com o cabeçalho sempre à vista. */
+.tabela-rolavel { max-height: 520px; overflow: auto; }
+.tabela-rolavel > .tabela thead th { position: sticky; top: 0; z-index: 2; background-color: var(--cartao); box-shadow: 0 1px 0 var(--linha); }
+.tabela-rolavel > .tabela thead th:first-child { z-index: 3; }
+@media print { .tabela-rolavel { max-height: none; overflow: visible; } .tabela-rolavel > .tabela thead th { position: static; box-shadow: none; } }
+/* Período com duas datas num indicador: cabe inteiro, sem cortar o ano. */
+.indicador b.indicador-periodo { font-size: clamp(15px, 1.35vw, 19px); white-space: normal; line-height: 1.25; }
+.vazio > svg { display: block; margin-left: auto; margin-right: auto; }
+.tabela-rolavel.tabela-rolavel-alta { max-height: 78vh; }
+/* Planilha do aditivo: as dez colunas cabem na tela de notebook sem rolar para o lado. */
+@media screen and (min-width: 1100px) {
+  .tabela-aditivo { min-width: 900px; }
+  .tabela-aditivo th, .tabela-aditivo td { padding-left: 8px; padding-right: 8px; }
+  .tabela-aditivo td:nth-child(2) { max-width: 250px; }
+  .tabela-aditivo input.entrada-qtd { width: 84px; min-width: 0; }
+}
+.rel-indicador-destaque small, .rel-indicador-destaque .rel-indicador-detalhe { color: rgba(232,243,245,0.86) !important; }
+
+/* Tabelas longas (40 linhas ou mais, ou 8 grupos): rolam dentro do quadro e o cabeçalho fica sempre à vista,
+   como numa planilha. Na impressão voltam ao tamanho inteiro. */
+@media screen {
+  :is(.tabela-caixa, .rolagem-x):has(> .tabela > tbody > tr:nth-child(40), > .tabela > tbody:nth-of-type(8)) { max-height: 82vh; overflow: auto; overscroll-behavior: auto; }
+  :is(.tabela-caixa, .rolagem-x):has(> .tabela > tbody > tr:nth-child(40), > .tabela > tbody:nth-of-type(8)) > .tabela > thead th {
+    position: sticky; top: 0; z-index: 2; background-color: var(--cartao); box-shadow: 0 1px 0 var(--linha); }
+  :is(.tabela-caixa, .rolagem-x):has(> .tabela > tbody > tr:nth-child(40), > .tabela > tbody:nth-of-type(8)) > .tabela > thead th:first-child { z-index: 3; }
+  .cartao-interno .rolagem-x:has(> .tabela > tbody > tr:nth-child(40)) > .tabela > thead th { background-color: var(--painel); }
+}
+
+/* ---------- Ajustes do celular (revisão página por página) ---------- */
+/* Diário em campo: nada passa da largura do aparelho. */
+.campo-casca { grid-template-columns: minmax(0, 1fr); }
+.campo-casca > * { min-width: 0; }
+@media (max-width: 480px) {
+  .campo-topo { flex-wrap: wrap; row-gap: 8px; }
+  .campo-grade { grid-template-columns: minmax(0, 1fr); }
+  /* Passos da cotação: os cinco cabem sem cortar o último. */
+  .cot-passos { padding: 12px 6px; }
+  .cot-passos li { min-width: 0; font-size: 11px; }
+  /* Passos do orçamento: rótulo um pouco menor para "Identificação" caber. */
+  .trilha-orc b { font-size: 10.5px; letter-spacing: -0.01em; }
+  /* Sequência das etapas: o nome da etapa não quebra letra a letra. */
+  .tabela-sequencia td:first-child { min-width: 150px !important; max-width: none !important; overflow-wrap: normal !important; word-break: normal; }
+}

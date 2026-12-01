@@ -110,7 +110,7 @@ export default async function Contratacao({ params }: { params: Promise<{ id: st
       <section className="cartao" style={{ marginTop: 18 }}>
         <h2 className="cartao-titulo">{umaSo ? "Proposta da empresa" : "Propostas"}</h2>
         {!umaSo && !porLote && <p className="cartao-sub">Classificação por {ROTULO_CRITERIO[k.criterio].toLowerCase()}. O total de cada proposta é a soma dos itens do orçamento.</p>}
-        {porLote && <p className="cartao-sub">Julgamento {k.julgamento === "lote" ? "por lote: cada etapa do orçamento é um lote e fica com a empresa de menor valor que cotou todos os itens dela" : "por item: cada item fica com a empresa de menor preço"}. Valor acima do orçamento de referência não concorre.</p>}
+        {porLote && <p className="cartao-sub">Adjudicação {k.julgamento === "lote" ? "por lote: cada etapa do orçamento é um lote e fica com a empresa de menor valor que cotou todos os itens dela" : "por item: cada item fica com a empresa de menor preço"}. Valor acima do orçamento de referência não concorre.</p>}
         {k.propostas.length === 0 ? <p className="cartao-sub" style={{ marginTop: 10 }}>Nenhuma proposta lançada.</p> : (
           <div className="rolagem-x" tabIndex={0} style={{ marginTop: 12 }}><table className="tabela tabela-compacta">
             <thead><tr>{!umaSo && !porLote && <th>Posição</th>}<th>Empresa</th><th className="dir">{porLote ? "Valor cotado" : "Valor"}</th><th className="dir">Desconto</th>{porLote && <th className="dir">Vence</th>}<th className="dir">Prazo</th><th>Recebida</th><th>Situação</th></tr></thead>
@@ -340,7 +340,7 @@ function CamposDoCaminho({ k }: { k: ContratacaoCompleta }) {
       )}
       {k.caminho === "selecao" && (
         <>
-          <div className="campo c6"><label htmlFor="julgamento">Julgamento</label>
+          <div className="campo c6"><label htmlFor="julgamento">Adjudicação</label>
             <select id="julgamento" name="julgamento" className="entrada-texto" defaultValue={k.julgamento} disabled={k.propostas.length > 0}>
               {JULGAMENTOS.map((j) => <option key={j} value={j}>{ROTULO_JULGAMENTO[j]}</option>)}
             </select>
@@ -389,7 +389,7 @@ function DadosDoCaminho({ k }: { k: ContratacaoCompleta }) {
     <dl className="dados" style={{ marginTop: 12 }}>
       {d("Objeto", k.objeto)}
       {k.caminho === "selecao" && d("Critério de julgamento", ROTULO_CRITERIO[k.criterio])}
-      {k.caminho === "selecao" && d("Julgamento", ROTULO_JULGAMENTO[k.julgamento])}
+      {k.caminho === "selecao" && d("Adjudicação", ROTULO_JULGAMENTO[k.julgamento])}
       {d("Propostas pelo portal até", k.prazoPropostas ? dataCurta(k.prazoPropostas) : null)}
       {d("Hipótese", k.hipotese)}{d("Fundamento legal", k.fundamento)}{d("Justificativa do preço", k.justificativaPreco)}{d("Razão da escolha", k.razaoEscolha)}
       {d("Número do processo", k.processoExterno)}{d("Procedimento", k.modalidadeExterna)}{d("Data do resultado", k.dataResultado ? dataCurta(k.dataResultado) : null)}

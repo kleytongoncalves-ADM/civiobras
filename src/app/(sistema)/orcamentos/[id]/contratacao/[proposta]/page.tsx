@@ -34,7 +34,7 @@ export default async function PrecosPorItem({ params }: { params: Promise<{ id: 
         <div>
           <h2 className="cartao-titulo">Preços por item · {d.proposta.empresaNome}</h2>
           <p className="cartao-sub">Total atual {moeda(d.proposta.valorTotal)}. {d.proposta.peloPortal ? "Preços enviados pela empresa pelo portal." : parcial
-            ? `Julgamento ${k.julgamento === "lote" ? "por lote" : "por item"}: deixe em branco o que a empresa não cotou. ${k.julgamento === "lote" ? "Ela só concorre no lote em que cotou todos os itens." : ""}`
+            ? `Adjudicação ${k.julgamento === "lote" ? "por lote" : "por item"}: deixe em branco o que a empresa não cotou. ${k.julgamento === "lote" ? "Ela só concorre no lote em que cotou todos os itens." : ""}`
             : "Os campos já trazem o preço da proposta; altere os itens que a empresa cotou com outro valor."}</p>
         </div>
         <Link href={voltar} className="botao botao-neutro" data-voltar><ArrowLeft /> Voltar</Link>

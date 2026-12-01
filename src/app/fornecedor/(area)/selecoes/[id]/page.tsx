@@ -37,7 +37,7 @@ export default async function Selecao({ params }: { params: Promise<{ id: string
         <dl className="dados" style={{ marginTop: 10 }}>
           <div><dt>Obra</dt><dd>{s.obra}{s.municipio ? ` · ${s.municipio}` : ""}</dd></div>
           <div><dt>Critério</dt><dd>{ROTULO_CRITERIO[s.criterio]}</dd></div>
-          <div><dt>Julgamento</dt><dd>{ROTULO_JULGAMENTO[s.julgamento]}</dd></div>
+          <div><dt>Adjudicação</dt><dd>{ROTULO_JULGAMENTO[s.julgamento]}</dd></div>
           <div><dt>Enviar até</dt><dd className="num">{s.prazo ? dataCurta(s.prazo) : "Sem data limite informada"}</dd></div>
           <div><dt>Orçamento de referência</dt><dd className="num">{moeda(s.referencia)} · {nItens} {nItens === 1 ? "item" : "itens"}</dd></div>
           <div><dt>Data-base dos preços</dt><dd>{ROTULO_FONTE[s.fonte]} {s.uf} {mesAno(s.mes)}</dd></div>

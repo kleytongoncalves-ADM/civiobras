@@ -149,12 +149,15 @@ export async function criarSolicitacao(a: Ator, orcamentoId: string, d: DadosSol
   const escolhidos = materiais.filter((m) => d.chaves.includes(m.chave));
   if (!escolhidos.length) throw new ErroDeRegra("Escolha ao menos um material.");
   return comContexto(ctx(a), async (c) => {
+    // Mês da tabela de preços principal do orçamento, o mesmo que o cabeçalho do orçamento mostra.
+    const mesBase: string = (await c.query(
+      "select to_char(t.mes, 'YYYY-MM-DD') as m from orcamento o join tabela_preco t on t.id = o.tabela_id where o.id = $1", [orcamentoId])).rows[0]?.m ?? `${o.mes}-01`;
     const id = (await c.query(
       `insert into solicitacao_cotacao (orgao_id, obra_id, orcamento_id, titulo, prazo, local_entrega, frete_incluso, validade_minima, observacao,
                                         criterio, pesos, sigilo, fonte, uf, mes, regime, arredondamento)
        values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) returning id`,
       [a.orgaoId, o.obraId, o.id, d.titulo.trim().slice(0, 160), prazo, limpo(d.localEntrega), d.freteIncluso ?? true, validade, limpo(d.observacao, 2000),
-        d.criterio, JSON.stringify(pesos), d.sigilo ?? true, o.fonte, o.uf, `${o.mes}-01`, o.regime, o.arredondamento])).rows[0].id as string;
+        d.criterio, JSON.stringify(pesos), d.sigilo ?? true, o.fonte, o.uf, mesBase, o.regime, o.arredondamento])).rows[0].id as string;
     let ordem = 0;
     for (const m of escolhidos) {
       ordem += 1;

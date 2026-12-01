@@ -8,9 +8,13 @@
  */
 import { comContexto, ErroDeRegra } from "../lib/db";
 import { abrirDiario, adicionarLinha, assinarDiario, salvarDiario, vistarDiario, type Clima, type Condicao } from "./campo";
+import { alteracoesDoContrato, criarAditivo, salvarAditivo } from "./aditivos";
 import { autorizarContratacao, contratacaoDoOrcamento, iniciarContratacao, julgarProposta, lancarProposta, salvarContratacao } from "./contratacoes";
 import { adicionarGarantia, assinarContrato, criarContrato, listarContratos, listarEmpresas, obterContrato, salvarEmpresa } from "./contratos";
 import { adicionarPendenciaDaReuniao, registrarReuniao, resolverPendenciaDaReuniao, reunioesDoContrato } from "./formalizacao";
+import {
+  adicionarConvite, criarSolicitacao, encerrarAntes, enviarSolicitacao, lancarProposta as lancarPropostaDeMateriais, listarSolicitacoes, materiaisDoOrcamento, obterSolicitacao,
+} from "./cotacoes";
 import { criarCronograma, gravarLinhaBase, obterCronograma, registrarAvanco } from "./cronogramas";
 import {
   adicionarRetencao, aprovarMedicao, atestarMedicao, criarMedicao, hoje, listarMedicoes, obterMedicao, registrarNotaFiscal, registrarPagamento, salvarBoletim,
@@ -288,6 +292,62 @@ export async function prepararDemonstracaoCrea(orgaoId: string): Promise<PassoDe
     }
     marcar("Diário de obra de 23 a 27 de novembro", true);
   } else marcar("Diário de obra de 23 a 27 de novembro", false);
+
+  // 10. Pesquisa de preços dos materiais de maior peso, com três fornecedores, para o mapa comparativo.
+  const fornecedores: [string, string, number][] = [
+    ["Materiais Litoral Ltda (simulada)", "00000160000130", 0.96], ["Depósito Serra Azul Ltda (simulada)", "00000161000185", 1.03], ["Comercial Atlântica S.A. (simulada)", "00000162000120", 0.91],
+  ];
+  let cotacao = (await listarSolicitacoes(engenheiro, { orcamentoId }))[0]?.id;
+  if (!cotacao) {
+    const { materiais } = await materiaisDoOrcamento(engenheiro, orcamentoId);
+    const escolhidos = materiais.filter((m) => m.preco != null && Number(m.preco) > 0).slice(0, 6);
+    const prazo = new Date(Date.now() + 10 * 86400000 - 3 * 3600000).toISOString().slice(0, 11) + "17:00";
+    cotacao = await criarSolicitacao(engenheiro, orcamentoId, {
+      titulo: "Materiais de maior peso da obra", prazo, criterio: "item", localEntrega: "Canteiro da obra, Rio das Ostras", freteIncluso: true,
+      observacao: `Pesquisa de preços simulada (${SIMULADO}).`, chaves: escolhidos.map((m) => m.chave),
+    });
+    const empresas = await listarEmpresas(direcao);
+    for (const [razaoSocial, cnpj] of fornecedores) {
+      const id = empresas.find((e) => e.cnpj === cnpj)?.id ?? await salvarEmpresa(direcao, { razaoSocial, cnpj, tipo: "fornecedor" });
+      await adicionarConvite(engenheiro, cotacao, { empresaId: id, motivo: "Fornecedor da região" });
+    }
+    await enviarSolicitacao(engenheiro, cotacao);
+  }
+  const pesquisa = await obterSolicitacao(engenheiro, cotacao);
+  const semResposta = pesquisa.situacao === "aberta" ? pesquisa.convites.filter((c) => c.situacao !== "respondeu" && c.situacao !== "declinou") : [];
+  for (const convite of semResposta) {
+    const i = Math.max(0, fornecedores.findIndex((f) => f[1] === convite.cnpj));
+    const fator = fornecedores[i][2];
+    await lancarPropostaDeMateriais(engenheiro, cotacao, convite.id, {
+      cnpj: convite.cnpj, responsavelNome: "Setor comercial", prazoEntrega: String(7 + i * 4), validadeDias: "30", pagamentoDias: "28",
+      documento: `E-mail de ${["12", "13", "14"][i]}/11/2026 (simulado)`,
+      // O terceiro fornecedor não tem o último material; cada um ganha em itens diferentes.
+      itens: Object.fromEntries(pesquisa.materiais.map((m, j) => [m.id, i === 2 && j === pesquisa.materiais.length - 1
+        ? { indisponivel: true }
+        : { preco: br(Number(m.precoReferencia ?? 1) * (fator + ((i + j) % 3) * 0.04), 2), marca: ["Marca Alfa", "Marca Beta", "Marca Gama"][(i + j) % 3] }])),
+    });
+  }
+  // Com todas as respostas, o recebimento é encerrado para o mapa comparativo abrir os preços.
+  if (pesquisa.situacao === "aberta") await encerrarAntes(engenheiro, cotacao);
+  marcar("Pesquisa de preços com três fornecedores", semResposta.length > 0);
+
+  // 11. Termo aditivo em elaboração: acréscimo, supressão e 30 dias de prazo, para conferir os efeitos antes de assinar.
+  if (!(await alteracoesDoContrato(gestor, contratoId)).aditivos.length) {
+    const itens = (await obterContrato(gestor, contratoId)).itens.filter((i) => Number(i.quantidade) >= 10);
+    if (itens.length >= 3) {
+      const dados = {
+        objeto: `Ajuste de quantidades após o levantamento de campo (${SIMULADO})`, justificativa: "Diferenças entre o projeto e o levantamento feito no início da obra (simulado).",
+        prazoDias: 30,
+      };
+      const aditivo = await criarAditivo(gestor, contratoId, dados);
+      await salvarAditivo(gestor, aditivo, { ...dados, linhas: [
+        { itemServicoId: itens[0].id, variacao: br(Number(itens[0].quantidade) * 0.1) },
+        { itemServicoId: itens[1].id, variacao: br(Number(itens[1].quantidade) * 0.15) },
+        { itemServicoId: itens[2].id, variacao: br(-Number(itens[2].quantidade) * 0.2) },
+      ] });
+      marcar("Termo aditivo em elaboração", true);
+    }
+  } else marcar("Termo aditivo em elaboração", false);
 
   // Fechamento: posição do contrato com corte no dia do preparo.
   if (!(await listarPosicoes(gestor, contratoId)).length) {

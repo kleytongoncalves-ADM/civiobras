@@ -112,8 +112,8 @@ export default async function CronogramaDaObra({ params, searchParams }: { param
 
         <div className="indicadores">
           <div className="indicador surgir" style={{ "--i": 0 } as React.CSSProperties}>
-            <span>Início e término</span><b className="num">{periodoCurto(c.inicio, c.termino)}</b>
-            <small className="num">{c.prazoDias} dias {c.calendario === "uteis" ? "úteis" : "corridos"} · {c.diasCorridos} dias corridos</small>
+            <span>Início e término</span><b className="num indicador-periodo">{periodoCurto(c.inicio, c.termino)}</b>
+            <small className="num">{c.calendario === "uteis" ? `${c.prazoDias} dias úteis · ${c.diasCorridos} dias corridos` : `${c.diasCorridos} dias corridos`}</small>
           </div>
           <div className="indicador surgir" style={{ "--i": 1 } as React.CSSProperties}>
             <span>Caminho crítico</span><b className="num">{c.criticas} de {c.atividades.length}</b><small>atividades sem folga</small>
@@ -161,7 +161,7 @@ export default async function CronogramaDaObra({ params, searchParams }: { param
             )}
             <section className="cartao surgir">
               <h2 className="cartao-titulo">Avanço por atividade</h2>
-              <div className="tabela-caixa" style={{ marginTop: 12 }}>
+              <div className="tabela-caixa tabela-rolavel" tabIndex={0} style={{ marginTop: 12 }}>
                 <table className="tabela tabela-compacta">
                   <thead><tr><th>Atividade</th><th className="dir" title="Participação da atividade no valor total do cronograma">Peso</th><th className="dir">Previsto hoje</th><th className="dir">Executado</th></tr></thead>
                   <tbody>

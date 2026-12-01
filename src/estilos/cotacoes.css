@@ -162,3 +162,17 @@
 .cot-escolha-item input { width: 18px; height: 18px; margin-top: 2px; accent-color: var(--laranja); flex: none; }
 .cot-escolha-item span { display: grid; gap: 2px; min-width: 0; }
 .cot-escolha-item small { color: var(--texto-suave); font-size: 12px; }
+/* A nota do total quebra linha, para uma proposta incompleta não alargar a coluna do fornecedor. */
+.cot-mapa tfoot td > .fraco { white-space: normal; max-width: 190px; margin-left: auto; line-height: 1.35; }
+/* Impressão do mapa comparativo: folha deitada, todas as colunas na largura da página. */
+@media print {
+  .cot-mapa { width: 100%; min-width: 0 !important; font-size: 8.5px; }
+  .cot-mapa th, .cot-mapa td { white-space: normal; padding: 4px 5px !important; position: static !important; box-shadow: none !important; }
+  .cot-mapa .cot-fixa { min-width: 0; max-width: none; width: 24%; }
+  .cot-mapa td .num, .cot-mapa td.num { white-space: nowrap; }
+  .cot-mapa tr { break-inside: avoid; }
+  .cot-mapa thead { display: table-header-group; }
+  .cot-mapa tfoot { display: table-row-group; }
+  .cot-mapa td.cot-menor, .cot-legenda span::before { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .tabela-caixa:has(> .cot-mapa) { overflow: visible !important; box-shadow: none; }
+}

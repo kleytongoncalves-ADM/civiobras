@@ -135,7 +135,7 @@ export default async function FichaAditivo({ params }: { params: Promise<{ id: s
                 {editar ? "Informe a variação: positiva acresce, negativa suprime." : `${alterados.length} ${alterados.length === 1 ? "item alterado" : "itens alterados"}`}
               </span>
             </div>
-            <div className="tabela-caixa">
+            <div className="tabela-caixa tabela-rolavel tabela-rolavel-alta" tabIndex={0}>
               <table className="tabela tabela-compacta tabela-aditivo">
                 <thead>
                   <tr><th>Item</th><th>Descrição</th><th>Und.</th><th className="dir">Preço unit.</th><th className="dir">Quant. atual</th><th className="dir">Medido</th>

@@ -57,7 +57,7 @@ export default async function PrazoEstimado({ params }: { params: Promise<{ id: 
             </p>
           )}
           <div className="rolagem-x" style={{ marginTop: 10 }}>
-            <table className="tabela tabela-compacta">
+            <table className="tabela tabela-compacta tabela-sequencia">
               <thead><tr><th>Etapa</th><th className="dir">Duração</th><th>Depende de</th><th className="dir">Início</th><th className="dir">Término</th><th className="dir">Folga</th><th>No cronograma</th></tr></thead>
               <tbody>
                 {p.etapas.filter((e) => e.linhas.length).map((e) => (
