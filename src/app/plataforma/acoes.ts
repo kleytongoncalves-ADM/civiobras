@@ -156,7 +156,7 @@ export async function acaoPrepararDemonstracao(orgaoId: string, _: { erro?: stri
     const passos = await prepararDemonstracaoCrea(orgaoId);
     const feitos = passos.filter((p) => p.feito).length;
     revalidatePath(`/plataforma/empresas/${orgaoId}`);
-    return { ok: feitos ? `Obra de demonstração preparada: ${feitos} ${feitos === 1 ? "passo feito" : "passos feitos"} agora.` : "A obra de demonstração já estava pronta." };
+    return { ok: feitos ? `Obra de demonstração preparada: ${feitos} ${feitos === 1 ? "passo feito" : "passos feitos"} agora.` : "A obra de demonstração já estava completa." };
   } catch (e) {
     if (e instanceof ErroDeRegra || e instanceof DadosInvalidos || e instanceof SemPermissao) return { erro: e.message };
     throw e;

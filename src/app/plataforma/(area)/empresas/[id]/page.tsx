@@ -57,7 +57,12 @@ export default async function PaginaEmpresa({ params }: { params: Promise<{ id: 
               ? " Contrato, cronograma, medição de outubro e medição de novembro em aberto já estão montados."
               : " O preparo aprova o orçamento, assina um contrato fictício de 12 meses, grava a linha de base, inicia a execução e lança as medições de outubro e novembro. Todos os dados criados são simulados."}
           </p>
-          {!demonstracao.pronta && (
+          {/* Já pronta, o mesmo preparo só acrescenta os exemplos que faltam; o que existe não é refeito nem duplicado. */}
+          {demonstracao.pronta ? (
+            <FormAcao acao={acaoPrepararDemonstracao.bind(null, id)} confirmar="Completar a obra de demonstração com os exemplos que faltam? O que já existe não muda.">
+              <BotaoEnviar enviando="Completando…">Completar exemplos</BotaoEnviar>
+            </FormAcao>
+          ) : (
             <FormAcao acao={acaoPrepararDemonstracao.bind(null, id)} confirmar="Preparar a obra de demonstração com dados fictícios?">
               <BotaoEnviar enviando="Preparando…">Preparar obra de demonstração</BotaoEnviar>
             </FormAcao>
