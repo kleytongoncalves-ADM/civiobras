@@ -865,6 +865,18 @@ export async function obterOrcamento(a: Ator, id: string): Promise<OrcamentoComp
   return comContexto(ctx(a), async (c) => montar(c, await cabecalho(c, a, id)));
 }
 
+/**
+ * Orçamento aprovado lido para a empresa convidada no portal. Não passa pelas permissões de usuário
+ * do órgão: quem chama já conferiu o convite da empresa.
+ */
+export async function orcamentoDoConvite(orgaoId: string, id: string): Promise<OrcamentoCompleto> {
+  return comContexto({ usuarioId: null, orgaoId }, async (c) => {
+    const r = await c.query(`select ${COLUNAS} ${DE} where o.id = $1 and o.situacao = 'aprovado'`, [id]);
+    if (!r.rows[0]) throw new ErroDeRegra("Orçamento não encontrado.");
+    return montar(c, r.rows[0]);
+  });
+}
+
 /** Versões do mesmo orçamento (mesmo número na obra). */
 export async function versoes(a: Ator, id: string) {
   exigirVer(a);

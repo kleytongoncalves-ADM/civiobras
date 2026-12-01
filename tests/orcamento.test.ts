@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { cargaDemonstracao } from "../src/dados/base-demonstracao";
+import { cargaDemonstracao } from "./dados/base-de-teste";
 import { comContexto, fecharPool, pool } from "../src/lib/db";
 import { dec, texto } from "../src/lib/decimal";
 import { lancarMuro, PADRAO_MURO, quantidadesMuro, sugerirMuro } from "../src/servicos/assistente-muro";

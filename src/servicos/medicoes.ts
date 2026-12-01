@@ -161,16 +161,26 @@ async function tramitar(c: PoolClient, a: Ator, medicaoId: string, acao: string,
     [a.orgaoId, medicaoId, acao, observacao, a.id]);
 }
 
-export type LinhaBoletim = { itemServicoId: string; quantidade: string; memoria: string };
+export type LinhaBoletim = { itemServicoId: string; quantidade: string; memoria: string; local?: string | null };
 
-/** Grava o boletim inteiro: linhas com quantidade entram ou mudam; linhas vazias saem. */
-export async function salvarBoletim(a: Ator, id: string, d: { periodoInicio: string; periodoFim: string; observacao?: string | null; linhas: LinhaBoletim[] }) {
+const SQL_VERSAO = `to_char(coalesce(alterado_em, criado_em) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US')`;
+
+/**
+ * Grava o boletim inteiro: linhas com quantidade entram ou mudam; linhas vazias saem.
+ * `versao` é a marca da medição quando a tela foi aberta: se outra pessoa salvou depois, a gravação é recusada
+ * para ninguém apagar o trabalho do outro sem ver.
+ */
+export async function salvarBoletim(a: Ator, id: string, d: { periodoInicio: string; periodoFim: string; observacao?: string | null; linhas: LinhaBoletim[]; versao?: string | null }) {
   exigir(a, "medicao.elaborar");
   if (!dataValida(d.periodoInicio) || !dataValida(d.periodoFim)) throw new ErroDeRegra("Informe o período da medição.");
   if (d.periodoFim < d.periodoInicio) throw new ErroDeRegra("O fim do período não pode ser anterior ao início.");
   await comContexto(ctx(a), async (c) => {
     const m = await cabecalho(c, a, id, true);
     if (m.situacao !== "rascunho") throw new ErroDeRegra("O boletim só muda com a medição em elaboração.");
+    if (d.versao) {
+      const atual = (await c.query(`select ${SQL_VERSAO} as v from medicao where id = $1`, [id])).rows[0].v as string;
+      if (atual !== d.versao) throw new ErroDeRegra("Outra pessoa salvou esta medição depois que você abriu a tela. Atualize a página para ver o que mudou antes de salvar de novo.");
+    }
     if (m.ajuste && !limpo(d.observacao)) throw new ErroDeRegra("Informe o motivo da medição de ajuste.");
     if (m.dataOrdemServico && d.periodoInicio < m.dataOrdemServico) throw new ErroDeRegra("O período começa antes da ordem de serviço.");
     if (!m.ajuste) {
@@ -183,12 +193,16 @@ export async function salvarBoletim(a: Ator, id: string, d: { periodoInicio: str
     const itens = new Map((await c.query(
       "select id, numero, preco_unitario::text as pu, executor from item_servico where contrato_id = $1", [m.contratoId])).rows.map((i) => [i.id as string, i]));
     const existentes = new Set((await c.query("select item_servico_id as id from item_medido where medicao_id = $1", [id])).rows.map((r) => r.id as string));
+    const glosadas = new Map((await c.query(
+      "select item_servico_id as id, sum(quantidade)::text as q from glosa where medicao_id = $1 and quantidade is not null group by 1", [id])).rows.map((r) => [r.id as string, dec(r.q)]));
     for (const l of d.linhas) {
       const i = itens.get(l.itemServicoId);
       if (!i) throw new ErroDeRegra("Item não pertence ao contrato.");
       const vazio = l.quantidade.trim() === "";
       const q = vazio ? ZERO : lerNumeroBr(l.quantidade);
       if (q == null) throw new ErroDeRegra(`Item ${i.numero}: quantidade inválida.`);
+      const glosada = glosadas.get(l.itemServicoId);
+      if (glosada && q < glosada) throw new ErroDeRegra(`Item ${i.numero}: a quantidade fica abaixo da glosada. Remova a glosa antes de reduzir.`);
       if (q === ZERO) {
         if (existentes.has(l.itemServicoId)) await c.query("delete from item_medido where medicao_id = $1 and item_servico_id = $2", [id, l.itemServicoId]);
         continue;
@@ -200,9 +214,9 @@ export async function salvarBoletim(a: Ator, id: string, d: { periodoInicio: str
       const q4 = ajustar(q, 4, "arredondar");
       const valor = ajustar(mul(q4, dec(i.pu)), 2, m.arredondamento);
       await c.query(
-        `insert into item_medido (orgao_id, medicao_id, item_servico_id, quantidade, preco_unitario, valor, memoria) values ($1,$2,$3,$4,$5,$6,$7)
-         on conflict (medicao_id, item_servico_id) do update set quantidade = excluded.quantidade, valor = excluded.valor, memoria = excluded.memoria`,
-        [a.orgaoId, id, l.itemServicoId, texto(q4, 4), i.pu, texto(valor), memoria]);
+        `insert into item_medido (orgao_id, medicao_id, item_servico_id, quantidade, preco_unitario, valor, memoria, local) values ($1,$2,$3,$4,$5,$6,$7,$8)
+         on conflict (medicao_id, item_servico_id) do update set quantidade = excluded.quantidade, valor = excluded.valor, memoria = excluded.memoria, local = excluded.local`,
+        [a.orgaoId, id, l.itemServicoId, texto(q4, 4), i.pu, texto(valor), memoria, limpo(l.local)]);
     }
   });
 }
@@ -217,20 +231,34 @@ async function aberta(c: PoolClient, a: Ator, id: string) {
   return m;
 }
 
-export async function adicionarGlosa(a: Ator, id: string, d: { motivo: string; valor: string; itemServicoId?: string | null }) {
-  const valor = lerValorBr(d.valor);
-  if (valor == null || valor <= ZERO) throw new ErroDeRegra("Informe o valor da glosa.");
+export async function adicionarGlosa(a: Ator, id: string, d: { motivo: string; valor?: string; quantidade?: string | null; itemServicoId?: string | null }) {
+  const porQuantidade = !!d.quantidade?.trim();
+  const quantidade = porQuantidade ? lerNumeroBr(d.quantidade!) : null;
+  const informado = porQuantidade ? null : lerValorBr(d.valor ?? "");
+  if (porQuantidade && (quantidade == null || quantidade <= ZERO)) throw new ErroDeRegra("Informe a quantidade glosada.");
+  if (!porQuantidade && (informado == null || informado <= ZERO)) throw new ErroDeRegra("Informe o valor ou a quantidade da glosa.");
   if (!d.motivo.trim()) throw new ErroDeRegra("Informe o motivo da glosa.");
   await comContexto(ctx(a), async (c) => {
     const m = await aberta(c, a, id);
     const t = await totais(c, id);
-    if (t.glosa + t.retencao + valor > t.bruto + t.reajuste) throw new ErroDeRegra("As glosas passam do valor medido.");
-    const item = uuid(d.itemServicoId) ? d.itemServicoId : null;
-    if (item && !(await c.query("select 1 from item_medido where medicao_id = $1 and item_servico_id = $2", [id, item])).rowCount) {
-      throw new ErroDeRegra("A glosa por item vale para itens medidos nesta medição.");
+    const item = uuid(d.itemServicoId) ? d.itemServicoId! : null;
+    const medido = item ? (await c.query(
+      `select n.quantidade::text as quantidade, n.preco_unitario::text as pu,
+              coalesce((select sum(g.quantidade) from glosa g where g.medicao_id = n.medicao_id and g.item_servico_id = n.item_servico_id), 0)::text as glosada
+         from item_medido n where n.medicao_id = $1 and n.item_servico_id = $2`, [id, item])).rows[0] : null;
+    if (item && !medido) throw new ErroDeRegra("A glosa por item vale para itens medidos nesta medição.");
+    let valor = informado ?? ZERO;
+    let q4: Dec | null = null;
+    if (porQuantidade) {
+      if (!medido) throw new ErroDeRegra("Escolha o item para glosar por quantidade.");
+      q4 = ajustar(quantidade!, 4, "arredondar");
+      if (q4 + dec(medido.glosada) > dec(medido.quantidade)) throw new ErroDeRegra("A quantidade glosada passa da quantidade medida do item.");
+      valor = ajustar(mul(mul(q4, dec(medido.pu)), t.fator), 2, m.arredondamento);
+      if (valor <= ZERO) throw new ErroDeRegra("A glosa calculada é zero.");
     }
-    await c.query("insert into glosa (orgao_id, medicao_id, item_servico_id, motivo, valor) values ($1,$2,$3,$4,$5)",
-      [a.orgaoId, m.id, item, d.motivo.trim(), texto(valor)]);
+    if (t.glosa + t.retencao + valor > t.bruto + t.reajuste) throw new ErroDeRegra("As glosas passam do valor medido.");
+    await c.query("insert into glosa (orgao_id, medicao_id, item_servico_id, motivo, valor, quantidade) values ($1,$2,$3,$4,$5,$6)",
+      [a.orgaoId, m.id, item, d.motivo.trim(), texto(valor), q4 == null ? null : texto(q4, 4)]);
   });
 }
 
@@ -449,7 +477,9 @@ export type LinhaMedida = {
   itemServicoId: string; etapa: string; numero: string; fonte: string; codigo: string | null; descricao: string; unidade: string; executor: string;
   contratado: string; precoUnitario: string; totalContratado: string;
   anterior: string; nesta: string; acumulado: string; saldo: string; valorNesta: string; valorAcumulado: string; pctAcumulado: number;
-  memoria: string | null; medivel: boolean;
+  memoria: string | null; local: string | null; medivel: boolean;
+  /** Quantidade e valor glosados deste item nesta medição. */
+  glosada: string; valorGlosado: string;
   /** Quantidade que o avanço físico do cronograma (diário e conferências) indica para esta medição. */
   sugerido: number | null;
   travadaPor: { id: string; numero: number; titulo: string } | null;
@@ -457,13 +487,15 @@ export type LinhaMedida = {
 
 export type MedicaoCompleta = CabecalhoMedicao & {
   linhas: LinhaMedida[]; etapas: { nome: string; valorNesta: string; linhas: LinhaMedida[] }[];
-  glosas: { id: string; motivo: string; valor: string; itemNumero: string | null; por: string | null; em: Date }[];
+  glosas: { id: string; motivo: string; valor: string; quantidade: string | null; unidade: string | null; itemServicoId: string | null; itemNumero: string | null; por: string | null; em: Date }[];
   retencoes: { id: string; tipo: TipoRetencao; descricao: string | null; base: string; aliquota: string; valor: string }[];
   notas: { id: string; numero: string; data: string; valor: string }[];
   pagamentos: { id: string; data: string; valor: string; empenho: string | null; liquidacao: string | null; ordemBancaria: string | null; por: string | null }[];
   tramites: { acao: string; observacao: string | null; por: string | null; em: Date }[];
   bruto: string; reajuste: string; reajustePctAplicado: number; glosa: string; retencao: string; liquido: string; pago: string; aPagar: string;
   situacaoPagamento: SituacaoPagamento | null; valorNota: string;
+  /** Marca da última gravação, devolvida no formulário do boletim para perceber edição simultânea. */
+  versao: string;
   acumuladoContrato: string; acumuladoPct: number; previstoPeriodo: number | null; previstoAcumulado: number | null;
   pendencias: string[]; podeAtestar: boolean; podeAprovar: boolean; hoje: string;
   /** Empenho do último pagamento deste contrato, para sugerir no próximo. */
@@ -482,23 +514,23 @@ export async function obterMedicao(a: Ator, id: string): Promise<MedicaoCompleta
   const r = await comContexto(ctx(a), async (c) => {
     const m = await cabecalho(c, a, id);
     const linhas = (await c.query(
-      `select i.id as "itemServicoId", i.etapa, i.numero, i.fonte::text as fonte, i.codigo, i.descricao, i.unidade, i.executor, quantidade_vigente(i.id)::text as contratado,
+      `select i.id as "itemServicoId", i.etapa, i.numero, i.fonte::text as fonte, i.codigo, i.descricao, i.unidade, i.executor, quantidade_vigente_em(i.id, $5::date)::text as contratado,
               i.quantidade::text as "contratadoInicial", i.aditivo_id is not null as "incluidoPorAditivo",
               i.preco_unitario::text as "precoUnitario", total_vigente(i.id)::text as "totalContratado",
               coalesce((select sum(x.quantidade) from item_medido x join medicao y on y.id = x.medicao_id
                          where x.item_servico_id = i.id and y.situacao = 'aprovada' and y.id <> $2 and (y.numero < $3 or $4 <> 'aprovada')), 0)::text as anterior,
               coalesce((select sum(x.valor) from item_medido x join medicao y on y.id = x.medicao_id
                          where x.item_servico_id = i.id and y.situacao = 'aprovada' and y.id <> $2 and (y.numero < $3 or $4 <> 'aprovada')), 0)::text as "valorAnterior",
-              coalesce(n.quantidade, 0)::text as nesta, coalesce(n.valor, 0)::text as "valorNesta", n.memoria,
+              coalesce(n.quantidade, 0)::text as nesta, coalesce(n.valor, 0)::text as "valorNesta", n.memoria, n.local,
               (select sum(t.parcela * coalesce((select v.percentual from avanco v where v.atividade_id = t.id and v.data <= $5::date
                                                  order by v.data desc, v.criado_em desc limit 1), 0)) / 100
                  from atividade t join cronograma g on g.id = t.cronograma_id
                 where g.situacao = 'linha_base' and g.contrato_id = i.contrato_id and t.item_servico_id = i.id)::float8 as "fisicoPct"
          from item_servico i left join item_medido n on n.item_servico_id = i.id and n.medicao_id = $2
-        where i.contrato_id = $1 and item_vigente(i.id)
+        where i.contrato_id = $1 and item_vigente_em(i.id, $5::date)
         order by i.ordem`, [m.contratoId, id, m.numero, m.situacao, m.periodoFim])).rows;
     const glosas = (await c.query(
-      `select g.id, g.motivo, g.valor::text, i.numero as "itemNumero", u.nome as por, g.criado_em as em
+      `select g.id, g.motivo, g.valor::text, g.quantidade::text, i.unidade, g.item_servico_id as "itemServicoId", i.numero as "itemNumero", u.nome as por, g.criado_em as em
          from glosa g left join item_servico i on i.id = g.item_servico_id left join usuario u on u.id = g.criado_por where g.medicao_id = $1 order by g.criado_em`, [id])).rows;
     const retencoes = (await c.query(
       "select id, tipo, descricao, base::text, aliquota::text, valor::text from retencao where medicao_id = $1 order by criado_em", [id])).rows;
@@ -513,7 +545,8 @@ export async function obterMedicao(a: Ator, id: string): Promise<MedicaoCompleta
         where x.contrato_id = $1 and p.empenho is not null and p.empenho <> '' order by p.data desc, p.criado_em desc limit 1`, [m.contratoId])).rows[0]?.empenho ?? null) as string | null;
     const t = await totais(c, id);
     const travas = await impeditivasDoContrato(c, m.contratoId);
-    return { m, linhas, glosas, retencoes, notas, pagamentos, tramites, t, travas, ultimoEmpenho };
+    const versao = (await c.query(`select ${SQL_VERSAO} as v from medicao where id = $1`, [id])).rows[0].v as string;
+    return { m, linhas, glosas, retencoes, notas, pagamentos, tramites, t, travas, ultimoEmpenho, versao };
   });
   const { m, t } = r;
   const hj = hoje();
@@ -521,8 +554,10 @@ export async function obterMedicao(a: Ator, id: string): Promise<MedicaoCompleta
     const contratado = dec(l.contratado), anterior = dec(l.anterior), nesta = dec(l.nesta);
     const acumulado = anterior + nesta;
     const valorAcumulado = dec(l.valorAnterior) + dec(l.valorNesta);
+    const dele = r.glosas.filter((g) => g.itemServicoId === l.itemServicoId);
     return {
-      ...l, contratado: texto(contratado, 4), anterior: texto(anterior, 4), nesta: texto(nesta, 4), acumulado: texto(acumulado, 4), saldo: texto(contratado - acumulado, 4),
+      ...l, glosada: texto(dele.reduce((s, g) => s + dec(g.quantidade ?? "0"), ZERO), 4), valorGlosado: texto(dele.reduce((s, g) => s + dec(g.valor), ZERO)),
+      contratado: texto(contratado, 4), anterior: texto(anterior, 4), nesta: texto(nesta, 4), acumulado: texto(acumulado, 4), saldo: texto(contratado - acumulado, 4),
       valorAcumulado: texto(valorAcumulado), pctAcumulado: contratado > ZERO ? paraNumero(div(acumulado * 100n, contratado)) : 0,
       medivel: m.regime === "direta" || l.executor === "contratada",
       sugerido: sugestaoDoItem(l.fisicoPct, paraNumero(contratado), paraNumero(anterior)),
@@ -549,7 +584,7 @@ export async function obterMedicao(a: Ator, id: string): Promise<MedicaoCompleta
   const previsto = await previstoDoContrato(a, m.contratoId, m.periodoInicio, m.periodoFim);
   const itensMedidos = linhas.filter((l) => dec(l.nesta) !== ZERO).length;
   return {
-    ...m, linhas, etapas, glosas: r.glosas, retencoes: r.retencoes, notas: r.notas, pagamentos: r.pagamentos, tramites: r.tramites, ultimoEmpenho: r.ultimoEmpenho,
+    ...m, versao: r.versao, linhas, etapas, glosas: r.glosas, retencoes: r.retencoes, notas: r.notas, pagamentos: r.pagamentos, tramites: r.tramites, ultimoEmpenho: r.ultimoEmpenho,
     bruto: texto(bruto), reajuste: texto(reajuste), reajustePctAplicado: reajustePct, glosa: texto(glosa), retencao: texto(retencao), liquido: texto(liquido), pago: texto(pago),
     valorNota: texto(bruto + reajuste - glosa),
     aPagar: texto(aprovada && liquido > pago ? liquido - pago : ZERO),

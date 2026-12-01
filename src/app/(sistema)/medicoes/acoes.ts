@@ -8,6 +8,7 @@ import {
   adicionarGlosa, adicionarRetencao, aprovarMedicao, atestarMedicao, cancelarMedicao, criarMedicao, devolverMedicao, registrarNotaFiscal,
   registrarPagamento, removerGlosa, removerRetencao, salvarBoletim, type TipoRetencao,
 } from "@/servicos/medicoes";
+import { excluirFotoDaMedicao } from "@/servicos/campo";
 import { SemPermissao } from "@/servicos/permissoes";
 
 export type Estado = { erro?: string; ok?: string };
@@ -50,10 +51,10 @@ export async function acaoBoletim(id: string, _: Estado, f: FormData): Promise<E
   const a = await ator();
   const linhas = f.getAll("item").map((v) => {
     const item = String(v);
-    return { itemServicoId: item, quantidade: t(f, `q_${item}`), memoria: t(f, `m_${item}`) };
+    return { itemServicoId: item, quantidade: t(f, `q_${item}`), memoria: t(f, `m_${item}`), local: t(f, `l_${item}`) || null };
   });
   return executar(id, () => salvarBoletim(a, id, {
-    periodoInicio: t(f, "periodoInicio"), periodoFim: t(f, "periodoFim"), observacao: t(f, "observacao"), linhas,
+    periodoInicio: t(f, "periodoInicio"), periodoFim: t(f, "periodoFim"), observacao: t(f, "observacao"), linhas, versao: t(f, "versao") || null,
   }), "Boletim salvo.");
 }
 
@@ -79,7 +80,7 @@ export async function acaoCancelar(id: string, _: Estado, f: FormData): Promise<
 
 export async function acaoGlosa(id: string, _: Estado, f: FormData): Promise<Estado> {
   const a = await ator();
-  return executar(id, () => adicionarGlosa(a, id, { motivo: t(f, "motivo"), valor: t(f, "valor"), itemServicoId: t(f, "itemServicoId") || null }), "Glosa registrada.");
+  return executar(id, () => adicionarGlosa(a, id, { motivo: t(f, "motivo"), valor: t(f, "valor"), quantidade: t(f, "quantidade") || null, itemServicoId: t(f, "itemServicoId") || null }), "Glosa registrada.");
 }
 
 export async function acaoRemoverGlosa(id: string, glosaId: string): Promise<Estado> {
@@ -109,4 +110,9 @@ export async function acaoPagamento(id: string, _: Estado, f: FormData): Promise
   return executar(id, () => registrarPagamento(a, id, {
     data: t(f, "data"), valor: t(f, "valor"), empenho: t(f, "empenho"), liquidacao: t(f, "liquidacao"), ordemBancaria: t(f, "ordemBancaria"),
   }), "Pagamento registrado.");
+}
+
+export async function acaoExcluirFotoDaMedicao(id: string, fotoId: string): Promise<Estado> {
+  const a = await ator();
+  return executar(id, () => excluirFotoDaMedicao(a, fotoId));
 }

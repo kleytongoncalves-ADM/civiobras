@@ -1,20 +1,34 @@
-# Orçamento CiviObra
+# CiviObras
 
 Sistema web de gestão de obras civis para prefeituras, órgãos e empresas públicas.
 
-Este repositório contém a **etapa 1 de 8, a Fundação**: banco de dados, login, perfis de acesso, auditoria, navegação e cadastro de obras. Os demais módulos aparecem no menu com a etapa em que serão entregues.
+O sistema cobre o caminho completo da obra pública: cadastro, orçamento (SINAPI, SICRO e SCO), cotação, contrato e aditivos, cronograma, medição e pagamento, diário de obra, qualidade, segurança, suprimentos, equipes, documentos e painel gerencial.
 
-## O que já funciona
+## O que o sistema faz
 
-- **Login** só com e-mail e senha, sessão de 8 horas e bloqueio após 5 tentativas erradas.
-- **Administração da plataforma** (`/plataforma`), com login próprio: quadro com todas as empresas, funcionários de cada empresa agrupados por cargo, criação de acessos, troca de cargo e de senha, desativação de pessoas e de empresas.
-- **8 perfis de acesso** (direção, gestor de contrato, engenheiro, fiscal, administrativo, financeiro, campo e contratada), mais o administrador do sistema.
-- **Obras:** cadastro, edição, busca, filtro por situação e equipe vinculada.
-- **Situação da obra** em sequência fixa. Cada mudança exige o documento que a justifica. Para entrar em execução, a obra precisa de ordem de serviço, ART e fiscal.
-- **Linha do tempo** da obra, montada sozinha.
-- **Auditoria:** quem alterou, quando e o valor anterior de cada campo.
-- **Isolamento por órgão** feito no próprio banco. Um órgão não lê nem altera dados de outro.
-- **Histórico imutável:** obras, usuários e registros de histórico não são excluídos.
+**Base**
+
+- Login com e-mail e senha, verificação em duas etapas opcional, limite de tentativas e registro de acessos.
+- Oito perfis (direção, gestor de contrato, engenheiro, fiscal, administrativo, financeiro, campo e contratada) e a área do dono em `/plataforma`.
+- Isolamento por órgão feito no banco (RLS), auditoria campo a campo e histórico que não se apaga.
+
+**Do orçamento ao contrato**
+
+- **Obras:** cadastro, fases, busca geral, mapa, arquivo de obras e checklist para iniciar a execução.
+- **Orçamento:** composições SINAPI, SICRO e SCO, BDI e encargos pela tabela, cronograma físico-financeiro, prazo estimado, curva ABC, planilhas e relatórios no modelo CiviObras.
+- **Cotações de materiais:** convites, portal do fornecedor, mapa comparativo, apuração e compra.
+- **Contratação:** seleção da contratada com propostas classificadas, contratação direta ou processo externo; o resultado autorizado define empresa, preços e prazo do contrato.
+- **Contrato:** planilha contratual, garantias, designação de gestor e fiscal, conferência entre orçamento, proposta e contrato, e reunião de formalização.
+
+**Execução**
+
+- **Cronograma** com caminho crítico, linha de base e avanço; página de prazo com simulação de atraso e pedido de prorrogação.
+- **Medições:** boletim com memória, local e foto por item, glosa por valor ou quantidade, atesto e aprovação por pessoas diferentes, nota fiscal, retenções e pagamentos.
+- **Aditivos, apostilamentos e rerratificações**, com data de eficácia e efeitos discriminados.
+- **Posição do contrato** por data de corte, numerada e versionada, e painel gerencial.
+- **Campo:** diário de obra (também sem conexão), qualidade, segurança, suprimentos, equipes e documentos.
+
+Os mesmos totais aparecem na tela, no Excel, na posição do contrato e no painel; um teste automático compara os canais (`tests/medicao.test.ts`).
 
 ## Como rodar
 
@@ -24,11 +38,11 @@ Requisitos: Node.js 22 e PostgreSQL 16.
 cp .env.example .env        # ajuste a conexão com o banco
 npm install
 npm run migrar              # cria as tabelas
-npm run semear              # opcional: carrega os dados de exemplo
+npm run semear              # opcional: carrega a obra de demonstração
 npm run dev                 # http://localhost:3000
 ```
 
-Os dados de exemplo criam a Prefeitura de Vila Exemplo (fictícia), um usuário por perfil e quatro obras. Os logins e a senha de demonstração estão descritos em `scripts/semear.ts`. Não use os dados de exemplo em produção.
+A obra de demonstração é uma só: UNIDADE CREA-RJ RIO DAS OSTRAS (OB-2026-006), com o orçamento da planilha de referência (`db/demonstracao`). O comando cria o órgão de teste, um login por perfil (senha em `SENHA_DEMO`, no `.env`) e leva a obra até a execução com seleção da contratada, contrato, reunião de formalização, cronograma, medições e pagamento fictícios, sempre pelas regras do sistema (`src/servicos/demonstracao-crea.ts`). Em produção, o mesmo preparo é acionado pelo dono na área da plataforma.
 
 ## Testes
 
@@ -46,16 +60,16 @@ Os testes usam um banco separado (`DATABASE_URL_TESTE`), recriado a cada execuç
 | `src/servicos` | Regras de negócio, separadas das telas e cobertas por testes |
 | `src/app` | Telas e ações |
 | `src/componentes` | Componentes de interface |
-| `scripts` | Migração e dados de exemplo |
+| `scripts` | Migração, cargas de preços e obra de demonstração |
 | `tests` | Testes automatizados |
 
 ## Publicação
 
-O sistema é publicado no Netlify (`netlify.toml`) com um banco PostgreSQL gerenciado.
+O sistema é publicado na Vercel, ligada a este repositório (cada mescla no ramo de produção publica sozinha), com um banco PostgreSQL gerenciado.
 
 1. **Estrutura do banco.** Aplique os arquivos de `db/migracoes`, em ordem, como administrador do banco.
 2. **Papel do sistema.** Rode `db/producao/papel-do-sistema.sql`. Ele cria o papel `civiobra_app`, sem senha e sem poder de ignorar a proteção por órgão. Defina a senha com `alter role civiobra_app password '...'`.
-3. **Variáveis no Netlify.**
+3. **Variáveis na Vercel.**
    - `DATABASE_URL`: a conexão do papel `civiobra_app` (no pooler em modo transação, porta 6543, o usuário é `civiobra_app.<id do projeto>`).
    - `CODIGO_INSTALACAO`: um texto longo, pedido uma única vez na tela de primeiro acesso.
    - `SUPABASE_URL` e `SUPABASE_SECRET_KEY`: armazenamento das fotos e dos arquivos de documentos (Supabase Storage, bucket privado `arquivos`). Sem as duas, os arquivos ficam dentro do banco.

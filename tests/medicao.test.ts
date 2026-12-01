@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { cargaDemonstracao } from "../src/dados/base-demonstracao";
+import { cargaDemonstracao } from "./dados/base-de-teste";
 import { comContexto, fecharPool, pool } from "../src/lib/db";
 import { assinarContrato, criarContrato, obterContrato, salvarEmpresa } from "../src/servicos/contratos";
 import { criarCronograma, gravarLinhaBase, obterCronograma } from "../src/servicos/cronogramas";
@@ -11,6 +11,10 @@ import { criarObra, vincular, type Ator } from "../src/servicos/obras";
 import { adicionarComposicao, adicionarEtapa, aprovarOrcamento, criarOrcamento, obterOrcamento, salvarCronograma, salvarDadosGerais } from "../src/servicos/orcamentos";
 import { SemPermissao } from "../src/servicos/permissoes";
 import { buscarComposicoes } from "../src/servicos/precos";
+import { enviarFoto, excluirFotoDaMedicao, fotosDaMedicao, lerFoto } from "../src/servicos/campo";
+import { painelGerencial } from "../src/servicos/gerencial";
+import { pastaDaMedicao, pastaDoContrato } from "../src/servicos/pastas-execucao";
+import { simularPosicao } from "../src/servicos/posicoes";
 import { dadosObra, novoOrgao, novoUsuario } from "./apoio";
 
 let orgao: string, eng: Ator, direcao: Ator, gestor: Ator, fiscal: Ator, financeiro: Ator, outro: Ator;
@@ -69,10 +73,11 @@ describe("medição", () => {
     const { contratoId, cronogramaId, alvenaria, chapisco } = await contratoComLinhaBase();
     const id = await criarMedicao(eng, contratoId, periodo);
     await salvarBoletim(eng, id, { ...periodo, linhas: [
-      { itemServicoId: alvenaria.id, quantidade: "8", memoria: "Pano A: 4,00 x 2,00" },
+      { itemServicoId: alvenaria.id, quantidade: "8", memoria: "Pano A: 4,00 x 2,00", local: "Divisa norte" },
       { itemServicoId: chapisco.id, quantidade: "", memoria: "" },
     ] });
     let m = await obterMedicao(eng, id);
+    expect(m.linhas.find((l) => l.itemServicoId === alvenaria.id)!.local).toBe("Divisa norte");
     expect(m.numero).toBe(1);
     expect(m.bruto).toBe("698.64");
     expect(m.linhas[0]).toMatchObject({ nesta: "8.0000", acumulado: "8.0000", saldo: "12.0000", pctAcumulado: 40 });
@@ -122,6 +127,22 @@ describe("medição", () => {
     expect((await obterMedicao(eng, id2)).linhas[0]).toMatchObject({ anterior: "15.0000", saldo: "5.0000" });
     await expect(salvarBoletim(eng, id2, { periodoInicio: "2026-11-16", periodoFim: "2026-11-20", linhas: [{ itemServicoId: alvenaria.id, quantidade: "6", memoria: "x" }] }))
       .rejects.toThrow(/passa da contratada/);
+  });
+
+  it("glosa por quantidade calcula o valor pelo preço do item e respeita a quantidade medida", async () => {
+    const { contratoId, alvenaria } = await contratoComLinhaBase();
+    const id = await criarMedicao(eng, contratoId, periodo);
+    await salvarBoletim(eng, id, { ...periodo, linhas: [{ itemServicoId: alvenaria.id, quantidade: "10", memoria: "Pano A e B" }] });
+    await expect(adicionarGlosa(fiscal, id, { motivo: "Sem item", quantidade: "2" })).rejects.toThrow(/Escolha o item/);
+    await expect(adicionarGlosa(fiscal, id, { motivo: "Demais", quantidade: "11", itemServicoId: alvenaria.id })).rejects.toThrow(/passa da quantidade medida/);
+    // 10 medidos a 87,33 = 873,30. Glosa de 2 = 174,66.
+    await adicionarGlosa(fiscal, id, { motivo: "Pano B fora de prumo", quantidade: "2", itemServicoId: alvenaria.id });
+    await expect(adicionarGlosa(fiscal, id, { motivo: "Demais", quantidade: "8,5", itemServicoId: alvenaria.id })).rejects.toThrow(/passa da quantidade medida/);
+    const m = await obterMedicao(fiscal, id);
+    expect(m).toMatchObject({ bruto: "873.30", glosa: "174.66", valorNota: "698.64" });
+    expect(m.glosas[0]).toMatchObject({ quantidade: "2.0000", valor: "174.66" });
+    expect(m.linhas.find((l) => l.itemServicoId === alvenaria.id)).toMatchObject({ glosada: "2.0000", valorGlosado: "174.66" });
+    await expect(salvarBoletim(eng, id, { ...periodo, linhas: [{ itemServicoId: alvenaria.id, quantidade: "1", memoria: "x" }] })).rejects.toThrow(/abaixo da glosada/);
   });
 
   it("calcula glosas, retenções e líquido, e controla nota fiscal e pagamento", async () => {
@@ -195,6 +216,82 @@ describe("medição", () => {
     expect((await obterMedicao(eng, id)).situacao).toBe("cancelada");
     const id2 = await criarMedicao(eng, contratoId, periodo);
     expect((await obterMedicao(eng, id2)).numero).toBe(2);
+  });
+  it("foto fica ligada ao item medido e não sai depois do atesto", async () => {
+    const { obraId, contratoId, alvenaria, chapisco } = await contratoComLinhaBase();
+    const id = await criarMedicao(eng, contratoId, periodo);
+    await salvarBoletim(eng, id, { ...periodo, linhas: [{ itemServicoId: alvenaria.id, quantidade: "5", memoria: "Pano A" }] });
+    const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46, 0xff, 0xd9]);
+    const foto = (itemServicoId: string | null) => ({
+      obraId, alvo: { medicaoId: id }, itemServicoId, legenda: "Pano A concluído", mime: "image/jpeg", largura: 1600, altura: 1200, conteudo: jpeg, miniatura: jpeg,
+    });
+    await expect(enviarFoto(eng, foto(null))).rejects.toThrow(/Escolha o item/);
+    await expect(enviarFoto(eng, foto(chapisco.id))).rejects.toThrow(/não tem quantidade/);
+    await expect(enviarFoto(financeiro, foto(alvenaria.id))).rejects.toThrow(SemPermissao);
+    const f1 = await enviarFoto(eng, foto(alvenaria.id));
+    const f2 = await enviarFoto(fiscal, foto(alvenaria.id));
+    let fotos = await fotosDaMedicao(gestor, id);
+    expect(fotos.map((f) => f.itemServicoId)).toEqual([alvenaria.id, alvenaria.id]);
+    expect(await lerFoto(financeiro, f1, true)).toMatchObject({ mime: "image/jpeg" });
+    expect(await fotosDaMedicao(outro, id)).toEqual([]);
+    await excluirFotoDaMedicao(eng, f2);
+    await atestarMedicao(fiscal, id);
+    await expect(excluirFotoDaMedicao(eng, f1)).rejects.toThrow(/atestada/);
+    await expect(enviarFoto(eng, foto(alvenaria.id))).rejects.toThrow(/em elaboração/);
+    fotos = await fotosDaMedicao(gestor, id);
+    expect(fotos).toHaveLength(1);
+  });
+
+  it("mostra o mesmo total na tela, no Excel, na posição do contrato e no painel gerencial", async () => {
+    const { obraId, contratoId, alvenaria, chapisco } = await contratoComLinhaBase();
+    const id = await criarMedicao(eng, contratoId, periodo);
+    await salvarBoletim(eng, id, { ...periodo, linhas: [
+      { itemServicoId: alvenaria.id, quantidade: "10", memoria: "Panos A e B" }, { itemServicoId: chapisco.id, quantidade: "12,5", memoria: "Face externa" },
+    ] });
+    await adicionarGlosa(fiscal, id, { motivo: "Pano B fora de prumo", quantidade: "2", itemServicoId: alvenaria.id });
+    await atestarMedicao(fiscal, id);
+    await adicionarRetencao(gestor, id, { tipo: "iss", base: "400", aliquota: "5" });
+    await aprovarMedicao(gestor, id);
+    const antes = await obterMedicao(gestor, id);
+    await registrarNotaFiscal(financeiro, id, { numero: "NF 77", data: hojeIso(), valor: (Number(antes.bruto) - Number(antes.glosa)).toFixed(2).replace(".", ",") });
+    await registrarPagamento(financeiro, id, { data: hojeIso(), valor: "300", empenho: "2026NE010" });
+
+    // Tela: ficha do contrato, medição e extrato.
+    const k = await obterContrato(gestor, contratoId);
+    const m = await obterMedicao(gestor, id);
+    const extrato = await extratoDoContrato(gestor, contratoId);
+    // Excel: os mesmos arquivos que as rotas entregam.
+    const quem = { orgao: "Órgão de teste", nome: "Teste" };
+    const celula = (wb: Awaited<ReturnType<typeof pastaDoContrato>>, aba: string, rotulo: string) => {
+      let achado: number | null = null;
+      wb.getWorksheet(aba)!.eachRow((linha) => {
+        const valores = (linha.values as unknown[]).filter((v) => v != null && v !== "")
+          .map((v) => (typeof v === "object" && v && "result" in v ? (v as { result: unknown }).result : v));
+        if (valores[0] === rotulo) achado = Number(valores.filter((v) => typeof v === "number").at(-1));
+      });
+      if (achado == null) throw new Error(`"${rotulo}" não está na aba ${aba}.`);
+      return achado as number;
+    };
+    const xlsK = await pastaDoContrato(k, quem);
+    const xlsM = await pastaDaMedicao(m, quem);
+    // Posição do contrato (relatório impresso) e painel gerencial.
+    const posicao = await simularPosicao(gestor, contratoId, hojeIso());
+    const painel = (await painelGerencial(direcao)).obras.find((o) => o.id === obraId)!;
+
+    const centavos = (v: string | number) => Math.round(Number(v) * 100);
+    const iguais = (indicador: string, canais: Record<string, string | number>) => {
+      const valores = Object.entries(canais).map(([canal, v]) => [canal, centavos(v)] as const);
+      for (const [canal, v] of valores) expect(v, `${indicador}: ${canal} difere de ${valores[0][0]}`).toBe(valores[0][1]);
+    };
+    iguais("Valor do contrato", { tela: k.valorContratual, excel: celula(xlsK, "Planilha", "Valor do contrato"), extrato: extrato.valorContrato, posicao: posicao.contratado, painel: painel.contratado });
+    iguais("Soma dos itens", { tela: k.valorContratual, itens: k.itens.reduce((s, i) => s + centavos(i.total), 0) / 100, etapas: k.etapas.reduce((s, e) => s + centavos(e.total), 0) / 100 });
+    iguais("Medido", { contrato: k.medido, medicao: m.bruto, excel: celula(xlsM, "Boletim", "Valor medido"), extrato: extrato.medido, posicao: posicao.medido, painel: painel.medido });
+    iguais("Glosado", { medicao: m.glosa, extrato: extrato.glosado, posicao: posicao.glosado });
+    iguais("Retido", { medicao: m.retencao, extrato: extrato.retido, posicao: posicao.retido });
+    iguais("Líquido", { medicao: m.liquido, excel: celula(xlsM, "Demonstrativo", "Líquido a pagar"), extrato: extrato.liquido, posicao: posicao.liquido });
+    iguais("Pago", { contrato: k.pago, medicao: m.pago, extrato: extrato.pago, posicao: posicao.pago, painel: painel.pago });
+    iguais("Falta pagar", { medicao: m.aPagar, excel: celula(xlsM, "Demonstrativo", "Falta pagar"), extrato: extrato.aPagar, posicao: posicao.aPagar, painel: painel.aPagar });
+    iguais("Saldo a medir", { contrato: k.saldo, extrato: extrato.saldo, posicao: posicao.saldoAMedir, painel: painel.saldo });
   });
 });
 

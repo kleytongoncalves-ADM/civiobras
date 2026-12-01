@@ -44,6 +44,8 @@ export default async function RelatorioDaCotacao({ params }: { params: Promise<{
   resumo.push(`${s.convites.length} ${s.convites.length === 1 ? "fornecedor convidado" : "fornecedores convidados"}; ${s.respondidas} ${s.respondidas === 1 ? "enviou proposta" : "enviaram proposta"}, ${s.declinaram} ${s.declinaram === 1 ? "declinou" : "declinaram"} e ${s.pendentes} não ${s.pendentes === 1 ? "respondeu" : "responderam"}.`);
   if (foraDaComparacao.length) resumo.push(`Comparação feita com ${s.comparadas.length} das ${s.propostas.length} propostas recebidas, por escolha da equipe.`);
   resumo.push(`${m.itensCotados} de ${m.linhas.length} materiais receberam preço válido; ${m.itensComTres} com três preços ou mais.`);
+  const incompletas = m.fornecedores.filter((f) => !f.completa && f.itensCotados > 0).length;
+  if (incompletas) resumo.push(`${incompletas} ${incompletas === 1 ? "proposta incompleta fica" : "propostas incompletas ficam"} fora da comparação pelo total; o valor mostrado soma só os itens cotados.`);
   if (m.menorGlobal) resumo.push(`Menor proposta com todos os itens: ${m.menorGlobal.fornecedor}, ${moeda(m.menorGlobal.total)}${m.economiaGlobalPct != null ? ` (${difPct(-m.economiaGlobalPct)} em relação à referência)` : ""}.`);
   else if (s.propostas.length) resumo.push("Nenhum fornecedor cotou todos os itens.");
   if (m.itensCotados) resumo.push(`Soma do menor preço de cada item: ${moeda(m.somaMenores)}${m.economiaPorItemPct != null ? `, ${percentual(Math.abs(m.economiaPorItemPct), 1)} ${m.economiaPorItemPct >= 0 ? "abaixo" : "acima"} da referência dos itens cotados (${moeda(m.refDosMenores)})` : ""}.`);
@@ -164,7 +166,7 @@ export default async function RelatorioDaCotacao({ params }: { params: Promise<{
                 ))}</tbody>
                 <tfoot>
                   <tr><td colSpan={4}>Total dos itens cotados</td><td className="dir num">{valor(m.totalReferencia)}</td>{grupo.map((f) => <td key={f.conviteId} className="dir num">{valor(f.total)}{f.difSinapi != null ? <><br /><span style={{ fontWeight: 400 }}>{difPct(f.difSinapi)}</span></> : null}</td>)}<td className="dir num">{totalMedia == null ? "—" : valor(totalMedia)}</td><td className="dir num">{totalMediana == null ? "—" : valor(totalMediana)}</td></tr>
-                  <tr><td colSpan={5}>Itens cotados</td>{grupo.map((f) => <td key={f.conviteId} className="dir num">{f.itensCotados} de {f.itens}</td>)}<td /><td /></tr>
+                  <tr><td colSpan={5}>Itens cotados</td>{grupo.map((f) => <td key={f.conviteId} className="dir num">{f.itensCotados} de {f.itens}{!f.completa && <><br /><span style={{ fontWeight: 400 }}>incompleta</span></>}</td>)}<td /><td /></tr>
                 </tfoot>
               </table></div>
             ))}

@@ -1,7 +1,7 @@
 import { comContexto, type Contexto } from "../lib/db";
 import { type Ator } from "./obras";
 import { listarOrcamentos, rotuloOrcamento } from "./orcamentos";
-import { pode } from "./permissoes";
+import { pode, podeAbrir } from "./permissoes";
 import { FORMAS_EXECUCAO, SITUACOES, TIPOS_OBRA, type FormaExecucao, type Situacao, type TipoObra } from "./rotulos";
 
 const ctx = (a: Ator): Contexto => ({ usuarioId: a.id, orgaoId: a.orgaoId });
@@ -51,6 +51,12 @@ export type DadosFase = {
   medido: string;
   medicoes: number;
   pago: string;
+  /** Só a execução usa: sem estes dados o próximo passo fica no genérico. */
+  linhaBase?: boolean;
+  medicaoAberta?: { id: string; numero: number; situacao: "rascunho" | "atestada" } | null;
+  aPagar?: number;
+  /** Escolha da contratada do orçamento aprovado, quando registrada. */
+  contratacao?: { situacao: "em_analise" | "autorizada"; empresa: string | null } | null;
 };
 
 export type PanoramaFase = {
@@ -140,8 +146,10 @@ export function faseDaObra(obraId: string, d: DadosFase, hojeIso = new Date().to
       proximo = { rotulo: "Revisar e aprovar orçamento", href: `/orcamentos/${orcamento?.id ?? principalCot!.orcamentoId}` };
       break;
     case "aprovado":
-      detalhe = orc;
-      proximo = { rotulo: "Criar contrato", href: `/contratos/novo?orcamento=${aprovado!.id}` };
+      detalhe = d.contratacao?.situacao === "autorizada" ? `${orc} · contratada definida${d.contratacao.empresa ? `: ${d.contratacao.empresa}` : ""}`
+        : d.contratacao ? `${orc} · escolha da contratada em análise` : orc;
+      proximo = d.contratacao?.situacao === "em_analise" ? { rotulo: "Concluir escolha da contratada", href: `/orcamentos/${aprovado!.id}/contratacao` }
+        : { rotulo: d.contratacao ? "Cadastrar contrato" : "Criar contrato", href: `/contratos/novo?orcamento=${aprovado!.id}` };
       break;
     case "contratacao":
       detalhe = `Contrato ${k!.numero}${k!.empresa ? ` · ${k!.empresa}` : ""} · falta assinar`;
@@ -149,12 +157,22 @@ export function faseDaObra(obraId: string, d: DadosFase, hojeIso = new Date().to
       break;
     case "contratada":
       detalhe = `Contrato ${k!.numero}${k!.empresa ? ` · ${k!.empresa}` : ""} · nenhuma medição`;
-      proximo = { rotulo: "Lançar medição", href: `/obras/${obraId}/medicoes` };
+      proximo = d.linhaBase === false ? { rotulo: "Aprovar linha de base", href: `/obras/${obraId}/cronograma` }
+        : d.situacaoObra !== "em_execucao" ? { rotulo: "Iniciar execução", href: `/obras/${obraId}#situacao` }
+        : { rotulo: "Lançar medição", href: `/obras/${obraId}/medicoes` };
       break;
     case "execucao":
     case "paralisada":
       detalhe = k ? `Contrato ${k.numero}${k.empresa ? ` · ${k.empresa}` : ""} · ${n(d.medicoes, "medição", "medições")}` : "Execução direta";
-      proximo = { rotulo: "Ver medições", href: `/obras/${obraId}/medicoes` };
+      {
+        const ma = d.medicaoAberta;
+        const nn = ma ? String(ma.numero).padStart(2, "0") : "";
+        proximo = fase === "paralisada" ? { rotulo: "Ver medições", href: `/obras/${obraId}/medicoes` }
+          : ma?.situacao === "atestada" ? { rotulo: `Aprovar medição ${nn}`, href: `/medicoes/${ma.id}` }
+          : ma ? { rotulo: `Continuar medição ${nn}`, href: `/medicoes/${ma.id}` }
+          : d.aPagar ? { rotulo: "Registrar pagamento", href: `/pagamentos?obra=${obraId}` }
+          : { rotulo: k ? "Lançar medição" : "Ver medições", href: `/obras/${obraId}/medicoes` };
+      }
       break;
     case "concluida":
       detalhe = k ? `Contrato ${k.numero} encerrado` : "Obra entregue";
@@ -228,8 +246,8 @@ export async function panoramaDasObras(a: Ator, f: FiltrosPanorama = {}) {
               o.criado_em as "criadoEm", ${encontrado} as "encontradoEm"
          from obra o ${cond.length ? `where ${cond.join(" and ")}` : ""}`, params)).rows;
     const ids = obras.map((o) => o.id as string);
-    if (!ids.length) return { obras, itens: [], cotacoes: [], contratos: [], municipios: [] };
-    const [itens, cotacoes, contratos, municipios] = await Promise.all([
+    if (!ids.length) return { obras, itens: [], cotacoes: [], contratos: [], municipios: [], contratacoes: [] };
+    const [itens, cotacoes, contratos, municipios, contratacoes] = await Promise.all([
       verOrc ? c.query(
         `select r.id, count(i.id)::int as itens from orcamento r left join orcamento_item i on i.orcamento_id = r.id
           where r.obra_id = any($1::uuid[]) group by r.id`, [ids]) : Promise.resolve({ rows: [] }),
@@ -247,13 +265,23 @@ export async function panoramaDasObras(a: Ator, f: FiltrosPanorama = {}) {
                 e.razao_social as empresa, k.data_assinatura is not null as assinado,
                 coalesce((select sum(m.valor_bruto) from medicao m where m.contrato_id = k.id and m.situacao = 'aprovada'), 0)::text as medido,
                 (select count(*)::int from medicao m where m.contrato_id = k.id and m.situacao <> 'cancelada') as medicoes,
-                coalesce((select sum(p.valor) from pagamento p join medicao m on m.id = p.medicao_id where m.contrato_id = k.id), 0)::text as pago
+                coalesce((select sum(p.valor) from pagamento p join medicao m on m.id = p.medicao_id where m.contrato_id = k.id), 0)::text as pago,
+                exists (select 1 from cronograma g where g.contrato_id = k.id and g.situacao = 'linha_base') as "linhaBase",
+                (select json_build_object('id', m.id, 'numero', m.numero, 'situacao', m.situacao) from medicao m
+                  where m.contrato_id = k.id and m.situacao in ('rascunho', 'atestada') order by m.situacao = 'atestada' desc, m.numero limit 1) as "medicaoAberta",
+                (select count(*)::int from medicao m where m.contrato_id = k.id and m.situacao = 'aprovada'
+                    and m.valor_liquido > coalesce((select sum(p.valor) from pagamento p where p.medicao_id = m.id), 0)) as "aPagar"
            from contrato k left join empresa e on e.id = k.empresa_id
           where k.obra_id = any($1::uuid[]) and k.situacao <> 'rescindido'
           order by k.obra_id, k.situacao = 'vigente' desc, k.criado_em desc`, [ids]),
       c.query(`select distinct municipio from obra where municipio is not null and btrim(municipio) <> '' order by 1`),
+      verCot ? c.query(
+        `select t.obra_id as "obraId", t.situacao, e.razao_social as empresa
+           from contratacao t join orcamento r on r.id = t.orcamento_id and r.situacao = 'aprovado'
+           left join contratacao_proposta p on p.id = t.vencedora_id left join empresa e on e.id = p.empresa_id
+          where t.obra_id = any($1::uuid[]) and t.situacao <> 'cancelada'`, [ids]) : Promise.resolve({ rows: [] }),
     ]);
-    return { obras, itens: itens.rows, cotacoes: cotacoes.rows, contratos: contratos.rows, municipios: municipios.rows.map((r) => r.municipio as string) };
+    return { obras, itens: itens.rows, cotacoes: cotacoes.rows, contratos: contratos.rows, municipios: municipios.rows.map((r) => r.municipio as string), contratacoes: contratacoes.rows };
   });
 
   const orcs = verOrc && base.obras.length ? await listarOrcamentos(a, f.obraId ? { obraId: f.obraId } : {}) : [];
@@ -267,6 +295,7 @@ export async function panoramaDasObras(a: Ator, f: FiltrosPanorama = {}) {
     .map((o) => ({ obraId: o.obraId, id: o.id, numero: o.numero, versao: o.versao, situacao: o.situacao, itens: itensPorOrc.get(o.id) ?? 0, total: o.total })));
   const cotPorObra = porObra(base.cotacoes.map((r) => ({ ...r, prazo: new Date(r.prazo).toISOString() }) as CotacaoResumo & { obraId: string }));
   const kPorObra = new Map(base.contratos.map((k) => [k.obraId as string, k]));
+  const tPorObra = new Map(base.contratacoes.map((t) => [t.obraId as string, { situacao: t.situacao, empresa: t.empresa }]));
 
   let lista: ObraNoPanorama[] = base.obras.map((o) => {
     const k = kPorObra.get(o.id);
@@ -274,7 +303,10 @@ export async function panoramaDasObras(a: Ator, f: FiltrosPanorama = {}) {
     const p = faseDaObra(o.id, {
       situacaoObra: o.situacao, orcamentos: orcPorObra.get(o.id) ?? [], cotacoes: cotPorObra.get(o.id) ?? [],
       contrato, medido: k?.medido ?? "0", medicoes: k?.medicoes ?? 0, pago: k?.pago ?? "0",
+      linhaBase: k ? !!k.linhaBase : undefined, medicaoAberta: k?.medicaoAberta ?? null, aPagar: k?.aPagar ?? 0,
+      contratacao: tPorObra.get(o.id) ?? null,
     });
+    if (p.proximo && !podeAbrir(a, p.proximo.href)) p.proximo = null;
     return { ...o, ...p, contrato, medido: k?.medido ?? "0", pago: k?.pago ?? "0" } as ObraNoPanorama;
   });
 

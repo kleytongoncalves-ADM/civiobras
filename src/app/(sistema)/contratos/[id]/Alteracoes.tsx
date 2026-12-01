@@ -2,10 +2,10 @@ import Link from "@/componentes/Ligacao";
 import { FileText, Plus } from "lucide-react";
 import { EtiquetaAditivo } from "@/componentes/Etiquetas";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
-import { dataCurta, moeda, percentual } from "@/lib/formato";
-import { FUNDAMENTOS, ROTULO_REVISAO, rotuloAditivo, type Alteracoes as Dados } from "@/servicos/aditivos";
+import { dataCurta, dataHora, moeda, percentual } from "@/lib/formato";
+import { FUNDAMENTOS, ROTULO_RERRATIFICACAO, ROTULO_REVISAO, rotuloAditivo, type Alteracoes as Dados, type Rerratificacao } from "@/servicos/aditivos";
 import { INDICES } from "@/servicos/contratos";
-import { acaoNovoAditivo, acaoRevisao } from "../../aditivos/acoes";
+import { acaoDecidirRerratificacao, acaoNovoAditivo, acaoRerratificacao, acaoRevisao } from "../../aditivos/acoes";
 
 function Medidor({ rotulo, usado, limite, valor, saldo }: { rotulo: string; usado: number; limite: number; valor: string; saldo: string }) {
   const pct = limite > 0 ? Math.min(100, (usado / limite) * 100) : 0;
@@ -18,9 +18,10 @@ function Medidor({ rotulo, usado, limite, valor, saldo }: { rotulo: string; usad
   );
 }
 
-export function Alteracoes({ d }: { d: Dados }) {
+export function Alteracoes({ d, rerratificacoes = [], podeDecidir = false }: { d: Dados; rerratificacoes?: Rerratificacao[]; podeDecidir?: boolean }) {
   const k = d.contrato;
   const aberto = d.aditivos.find((a) => a.situacao === "rascunho");
+  const pode = k.situacao !== "rascunho" && d.podeElaborarRerratificacao;
   return (
     <section className="cartao surgir" id="aditivos" style={{ minWidth: 0 }}>
       <div className="barra-acoes">
@@ -131,6 +132,47 @@ export function Alteracoes({ d }: { d: Dados }) {
             </FormAcao>
           </details>
         </div>
+      )}
+
+      <h3 className="subtitulo-secao">Rerratificações</h3>
+      <p className="cartao-sub">Correção de erro material em contrato, aditivo ou apostilamento. Não muda valor, prazo nem quantidade; o texto original fica guardado.</p>
+      {rerratificacoes.map((r) => (
+        <div key={r.id} className="rerrat">
+          <div className="barra-acoes">
+            <b>{String(r.numero).padStart(2, "0")}ª rerratificação · {r.documento}</b>
+            <span className={`etiqueta ${r.situacao === "aprovada" ? "et-verde" : r.situacao === "recusada" ? "et-vermelha" : "et-azul"}`}>{ROTULO_RERRATIFICACAO[r.situacao]}</span>
+          </div>
+          <p className="fraco">{r.solicitante} · {dataHora(r.criadoEm)}</p>
+          <div className="rerrat-textos">
+            <div><small>Onde se lê</small><p>{r.textoOriginal}</p></div>
+            <div><small>Leia-se</small><p>{r.textoCorrigido}</p></div>
+          </div>
+          <p><b>Motivo:</b> {r.motivo}</p>
+          {r.pontosRatificados && <p><b>Ficam ratificados:</b> {r.pontosRatificados}</p>}
+          {r.tocaValores && <p className="aviso aviso-info" style={{ marginTop: 6 }}><span>A correção altera objeto, valor, prazo ou quantidade. Avalie o instrumento cabível: aditivo ou apostilamento.</span></p>}
+          {r.parecer && <p><b>Parecer:</b> {r.parecer} <span className="fraco">· {r.decididoPor}{r.decididoEm ? `, ${dataHora(r.decididoEm)}` : ""}</span></p>}
+          {r.situacao === "em_analise" && podeDecidir && (
+            <FormAcao acao={acaoDecidirRerratificacao.bind(null, k.id, r.id)} className="form-linha" style={{ marginTop: 8 }}>
+              <select name="decisao" className="entrada-texto" style={{ width: "auto" }} aria-label="Decisão" defaultValue={r.tocaValores ? "recusar" : "aprovar"}><option value="aprovar">Aprovar</option><option value="recusar">Recusar</option></select>
+              <input name="parecer" className="entrada-texto" placeholder="Parecer" aria-label="Parecer" style={{ flex: 1, minWidth: 160 }} />
+              <BotaoEnviar className="botao botao-neutro" enviando="Gravando…">Gravar decisão</BotaoEnviar>
+            </FormAcao>
+          )}
+        </div>
+      ))}
+      {pode && (
+        <details className="detalhe-acao" style={{ marginTop: 12 }}>
+          <summary>Registrar rerratificação</summary>
+          <FormAcao acao={acaoRerratificacao.bind(null, k.id)} className="grade-form" style={{ marginTop: 10 }} limpar>
+            <div className="campo c6"><label htmlFor="rr-doc">Documento corrigido</label><input id="rr-doc" name="documento" className="entrada-texto" required placeholder="Contrato, cláusula 3ª" /></div>
+            <div className="campo c6"><label htmlFor="rr-mot">Motivo</label><input id="rr-mot" name="motivo" className="entrada-texto" required placeholder="Erro de digitação no CNPJ" /></div>
+            <div className="campo c6"><label htmlFor="rr-orig">Onde se lê</label><textarea id="rr-orig" name="textoOriginal" className="entrada-texto" rows={3} required /></div>
+            <div className="campo c6"><label htmlFor="rr-corr">Leia-se</label><textarea id="rr-corr" name="textoCorrigido" className="entrada-texto" rows={3} required /></div>
+            <div className="campo c12"><label htmlFor="rr-rat">Pontos ratificados</label><input id="rr-rat" name="pontosRatificados" className="entrada-texto" placeholder="As demais cláusulas permanecem inalteradas" /></div>
+            <label className="c12" style={{ display: "flex", gap: 8, alignItems: "center" }}><input type="checkbox" name="tocaValores" /> A correção altera objeto, valor, prazo ou quantidade</label>
+            <div className="c12 rodape-form"><BotaoEnviar enviando="Registrando…"><Plus /> Registrar</BotaoEnviar></div>
+          </FormAcao>
+        </details>
       )}
     </section>
   );

@@ -13,6 +13,14 @@ type Props = {
 };
 
 /** Cronograma em barras: posição e largura proporcionais aos dias do período mostrado. */
+/** Com muitos períodos, o mês aparece sem o ano; o ano fica só no primeiro período e em janeiro. */
+function rotuloCurto(rotulo: string, primeiro: boolean, quantos: number) {
+  if (quantos <= 8) return rotulo;
+  const mes = /^([a-zç]{3})\/(\d{2})$/i.exec(rotulo);
+  if (mes) return primeiro || mes[1].toLowerCase() === "jan" ? rotulo : mes[1];
+  return rotulo.replace(/^Sem\. /, "S");
+}
+
 export function Gantt({ atividades, inicio, termino, periodos, hoje, fimContrato, mostrarAvanco }: Props) {
   const fimEscala = [termino, periodos.at(-1)?.fim ?? termino, fimContrato ?? termino].sort().at(-1)!;
   const total = diasEntre(inicio, fimEscala) + 1;
@@ -25,7 +33,7 @@ export function Gantt({ atividades, inicio, termino, periodos, hoje, fimContrato
     <div className="gantt-caixa">
       <table className="gantt">
         <colgroup>
-          <col style={{ width: 60 }} /><col style={{ width: 240 }} /><col style={{ width: 48 }} /><col style={{ width: 96 }} /><col style={{ width: 96 }} /><col style={{ width: 52 }} /><col />
+          <col style={{ width: 60 }} /><col style={{ width: 240 }} /><col style={{ width: 52 }} /><col style={{ width: 96 }} /><col style={{ width: 96 }} /><col style={{ width: 66 }} /><col />
         </colgroup>
         <thead>
           <tr>
@@ -33,7 +41,7 @@ export function Gantt({ atividades, inicio, termino, periodos, hoje, fimContrato
             <th className="gantt-escala">
               <div className="gantt-periodos">
                 {periodos.map((p) => (
-                  <span key={p.indice} style={{ left: pos(p.inicio), width: larg(p.inicio, p.fim > fimEscala ? fimEscala : p.fim) }} title={p.rotulo}>{periodos.length > 8 ? p.rotulo.replace(/^Sem\. /, "S") : p.rotulo}</span>
+                  <span key={p.indice} style={{ left: pos(p.inicio), width: larg(p.inicio, p.fim > fimEscala ? fimEscala : p.fim) }} title={p.rotulo}>{rotuloCurto(p.rotulo, p.indice === periodos[0].indice, periodos.length)}</span>
                 ))}
               </div>
             </th>

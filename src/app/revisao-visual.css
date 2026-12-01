@@ -1494,6 +1494,22 @@ button.dia-abrir { font: inherit; text-align: left; cursor: pointer; } button.di
 .memoria-conta svg { width: 15px; height: 15px; }
 .memoria-conta b { color: var(--texto); }
 
+/* Celular: botão com texto longo quebra em duas linhas em vez de empurrar a página para o lado;
+   linhas de lista com número, data e valor também quebram. */
+@media (max-width: 520px) {
+  .botao { white-space: normal; height: auto; min-height: 42px; padding-block: 8px; max-width: 100%; text-align: left; }
+  .botao-pequeno { min-height: 34px; padding-block: 6px; }
+  .lista-simples li { white-space: normal; overflow-wrap: anywhere; }
+  .cartao > .tabela-compacta th, .cartao > .tabela-compacta td { padding-left: 8px; padding-right: 8px; overflow-wrap: anywhere; }
+}
+
+/* Resumo do orçamento preso na lateral: em tela baixa (1366 × 768) o painel rola por dentro,
+   para os últimos botões ficarem ao alcance sem sair do lugar. */
+@media (min-width: 1201px) {
+  .resumo-orc { max-height: calc(100vh - 166px); overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+  .resumo-orc-titulo { position: sticky; top: 0; z-index: 1; }
+}
+
 /* ---------- Relatórios: ficha de identificação sem quadros vazios ---------- */
 .rel-identificacao { grid-template-columns: repeat(var(--rel-colunas, 4), minmax(0, 1fr)); gap: 1px; background: var(--rel-linha); }
 .rel-identificacao > div, .rel-identificacao > div:nth-child(n) { grid-column: span var(--rel-span, 1); border: 0; background: var(--rel-faixa); }
@@ -1569,3 +1585,175 @@ button.dia-abrir { font: inherit; text-align: left; cursor: pointer; } button.di
   .rel-cod b { font-size: 0.94em; overflow-wrap: break-word; }
 }
 .rel-itens { font-variant-numeric: tabular-nums; overflow-wrap: break-word; }
+
+/* ---------- Medição: tabelas dos cartões laterais cabem no cartão, com o valor sempre à vista ---------- */
+.medicao-cartoes .rolagem-x > .tabela { min-width: 0; }
+.medicao-cartoes .rolagem-x > .tabela td.num { white-space: nowrap; }
+/* Tabela de duas ou três colunas curtas: ocupa só a largura do cartão, sem rolagem lateral. */
+.rolagem-x > .tabela.tabela-cabe { min-width: 0; }
+.tabela-cabe td.num { white-space: nowrap; }
+
+/* ---------- Relatório em paisagem e cronograma de barras ---------- */
+@page paisagem { size: A4 landscape; margin: 11mm 11mm 15mm;
+  @bottom-left { content: "CiviObras"; font: 600 8pt Inter, Arial, sans-serif; color: #4d6a73; }
+  @bottom-right { content: "Página " counter(page) " de " counter(pages); font: 600 8pt Inter, Arial, sans-serif; color: #4d6a73; } }
+@media print { .rel-paisagem { page: paisagem; } }
+.rel-gantt td, .rel-gantt th { vertical-align: middle; }
+.rel-gantt-meses { padding: 0 !important; }
+.rel-gantt-meses > div { display: grid; }
+.rel-gantt-meses span { padding: 5px 4px; text-align: center; border-left: 1px solid var(--rel-linha); }
+.rel-gantt-faixa { padding: 3px 0 !important; }
+.rel-gantt-faixa > div { position: relative; height: 13px; background-image: linear-gradient(to right, var(--rel-linha) 1px, transparent 1px);
+  -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.rel-gantt-barra { position: absolute; top: 2px; height: 9px; border-radius: 3px; background: #2b6777; overflow: hidden; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.rel-gantt-barra.critica { background: #f28c28; }
+.rel-gantt-barra.antes { border-top-left-radius: 0; border-bottom-left-radius: 0; clip-path: polygon(5px 0, 100% 0, 100% 100%, 5px 100%, 0 50%); }
+.rel-gantt-barra.depois { border-top-right-radius: 0; border-bottom-right-radius: 0; clip-path: polygon(0 0, calc(100% - 5px) 0, 100% 50%, calc(100% - 5px) 100%, 0 100%); }
+.rel-gantt-barra.antes.depois { clip-path: polygon(5px 0, calc(100% - 5px) 0, 100% 50%, calc(100% - 5px) 100%, 5px 100%, 0 50%); }
+.rel-gantt-barra u { position: absolute; inset: 0 auto 0 0; background: rgba(11,42,51,0.55); }
+.rel-gantt-marco { position: absolute; top: 1px; width: 10px; height: 10px; margin-left: -5px; background: #0b2a33; transform: rotate(45deg); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.rel-gantt-hoje { position: absolute; top: -3px; bottom: -3px; width: 0; border-left: 1.5px dashed #c23a3a; }
+@media print { .rel-paisagem .rel-grafico svg { max-height: 82mm; } }
+
+/* ---------- Rerratificação: onde se lê / leia-se lado a lado ---------- */
+.rerrat { margin-top: 12px; padding: 12px 14px; border: 1px solid var(--linha); border-radius: 12px; display: grid; gap: 6px; }
+.rerrat-textos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 10px; }
+.rerrat-textos > div { padding: 8px 10px; border-radius: 8px; background: var(--chip, rgba(11,42,51,0.05)); }
+.rerrat-textos small { display: block; font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--texto-suave); }
+.rerrat-textos p { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Contratação: caminhos para definir a contratada e conferência em três colunas */
+.caminhos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 12px; }
+.caminho { display: grid; gap: 8px; align-content: start; padding: 14px 16px; border: 1px solid var(--linha); border-radius: 12px; }
+.caminho p { color: var(--texto-suave); font-size: 13.5px; min-height: 2.8em; }
+.conf th.conf-grupo { text-align: center; border-left: 1px solid var(--linha); }
+.conf td.conf-inicio, .conf th.conf-inicio { border-left: 1px solid var(--linha); }
+.conf tr.conf-difere td { background: rgba(242,140,40,0.12); }
+.checklist { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 6px; font-size: 13.5px; }
+.checklist li { display: flex; gap: 8px; align-items: baseline; }
+.checklist li svg { width: 15px; height: 15px; flex: none; transform: translateY(2px); }
+.checklist .ok { color: var(--texto-suave); } .checklist .ok svg { color: #17834a; }
+.checklist .falta svg { color: #c9650a; }
+.rascunho-aviso { grid-column: 1 / -1; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-bottom: 10px; }
+
+/* Acabamento de leitura e toque (só na tela; a impressão tem medidas próprias).
+   Cabeçalhos de tabela e rótulos com pelo menos 12 px; legendas secundárias com pelo menos 11 px. */
+@media screen {
+  main th, main th.gantt-escala, main dt { font-size: max(12px, 0.75rem) !important; }
+  main .barra-rotulo { font-size: max(11px, 0.6875rem) !important; }
+  main svg text { font-size: max(11px, 0.6875rem); }
+}
+/* No celular, tudo o que se toca tem pelo menos 40 px de altura. */
+@media screen and (max-width: 640px) {
+  main .botao, main a.chip, main button.chip, main .voltar-topo, main button:not(.galeria-excluir),
+  main input.entrada-texto, main select.entrada-texto, main input.entrada-pct, main input.entrada-qtd, main input.entrada-memoria { min-height: 40px; }
+  main a.chip, main button.chip { display: inline-flex; align-items: center; }
+  main summary { min-height: 40px; display: flex; align-items: center; gap: 6px; }
+  main summary::-webkit-details-marker { display: none; }
+  main summary::before { content: "▸"; flex: none; }
+  main details[open] > summary::before { content: "▾"; }
+}
+
+/* Primeira coluna fixa nas tabelas que rolam para o lado: o item ou a descrição continua à vista. */
+@media screen {
+  .tabela-caixa > .tabela :is(th, td):first-child:not([colspan]),
+  .rolagem-x > .tabela :is(th, td):first-child:not([colspan]) {
+    position: sticky; left: 0; z-index: 1; background-color: var(--cartao); box-shadow: 1px 0 0 var(--linha);
+  }
+  .tabela-caixa > .tabela thead th:first-child, .rolagem-x > .tabela thead th:first-child { z-index: 2; }
+  .tabela-caixa > .tabela tbody tr:hover > td:first-child:not([colspan]),
+  .rolagem-x > .tabela tbody tr:hover > td:first-child:not([colspan]) { background-image: linear-gradient(var(--chip), var(--chip)); }
+  .cartao-interno .rolagem-x > .tabela :is(th, td):first-child:not([colspan]) { background-color: var(--painel); }
+}
+/* No celular a coluna fixa ocupa no máximo 42% da largura, para sobrar espaço para os números. */
+@media screen and (max-width: 640px) {
+  .tabela-caixa > .tabela :is(th, td):first-child:not([colspan]),
+  .rolagem-x > .tabela :is(th, td):first-child:not([colspan]) { min-width: 0 !important; max-width: 42vw; white-space: normal; overflow-wrap: anywhere; }
+  /* O limite só vale de fato quando o conteúdo de dentro também quebra linha. */
+  .tabela-caixa > .tabela :is(th, td):first-child:not([colspan]) *,
+  .rolagem-x > .tabela :is(th, td):first-child:not([colspan]) * { white-space: normal !important; overflow-wrap: anywhere; min-width: 0 !important; }
+  .tabela-caixa > .tabela :is(th, td):first-child:not([colspan]) > *,
+  .rolagem-x > .tabela :is(th, td):first-child:not([colspan]) > * { max-width: 42vw; }
+}
+
+/* Portal da seleção de obra, na área do fornecedor. */
+.forn-selecao { display: grid; gap: 6px; align-content: start; text-decoration: none; color: inherit; }
+.forn-selecao > .etiqueta { justify-self: start; }
+.opcoes-forma { border: 1px solid var(--linha); border-radius: 12px; padding: 10px 14px; display: grid; gap: 8px; }
+.opcoes-forma legend { padding: 0 6px; font-size: 12px; font-weight: 700; color: var(--texto-suave); }
+.opcoes-forma label { display: flex; gap: 8px; align-items: center; font-size: 14px; min-height: 32px; }
+
+@media screen {
+  .tabela-caixa > .tabela tr.linha-total > td:first-child:not([colspan]),
+  .rolagem-x > .tabela tr.linha-total > td:first-child:not([colspan]),
+  .rolagem-x > .tabela tr.conf-difere > td:first-child:not([colspan]) { background-image: linear-gradient(rgba(242,140,40,0.1), rgba(242,140,40,0.1)); }
+}
+
+/* Tabela longa dentro de cartão: rola dentro do quadro, com o cabeçalho sempre à vista. */
+.tabela-rolavel { max-height: 520px; overflow: auto; }
+.tabela-rolavel > .tabela thead th { position: sticky; top: 0; z-index: 2; background-color: var(--cartao); box-shadow: 0 1px 0 var(--linha); }
+.tabela-rolavel > .tabela thead th:first-child { z-index: 3; }
+@media print { .tabela-rolavel { max-height: none; overflow: visible; } .tabela-rolavel > .tabela thead th { position: static; box-shadow: none; } }
+/* Período com duas datas num indicador: cabe inteiro, sem cortar o ano. */
+.indicador b.indicador-periodo { font-size: clamp(15px, 1.35vw, 19px); white-space: normal; line-height: 1.25; }
+.vazio > svg { display: block; margin-left: auto; margin-right: auto; }
+.tabela-rolavel.tabela-rolavel-alta { max-height: 78vh; }
+/* Planilha do aditivo: as dez colunas cabem na tela de notebook sem rolar para o lado. */
+@media screen and (min-width: 1100px) {
+  .tabela-aditivo { min-width: 0; width: 100%; table-layout: fixed; }
+  .tabela-aditivo th, .tabela-aditivo td { padding-left: 7px; padding-right: 7px; overflow-wrap: anywhere; }
+  .tabela-aditivo th { overflow-wrap: normal; letter-spacing: 0.04em; }
+  .tabela-aditivo th:nth-child(1) { width: 68px; } .tabela-aditivo th:nth-child(3) { width: 56px; }
+  .tabela-aditivo th:nth-child(4) { width: 94px; } .tabela-aditivo th:nth-child(5), .tabela-aditivo th:nth-child(6), .tabela-aditivo th:nth-child(8) { width: 82px; }
+  .tabela-aditivo th:nth-child(7) { width: 100px; } .tabela-aditivo th:nth-child(9) { width: 104px; } .tabela-aditivo th:nth-child(10) { width: 116px; }
+  .tabela-aditivo input.entrada-qtd { width: 100%; min-width: 0; }
+  .tabela-aditivo td.num, .tabela-aditivo td .num { white-space: nowrap; overflow-wrap: normal; }
+}
+.rel-indicador-destaque small, .rel-indicador-destaque .rel-indicador-detalhe { color: rgba(232,243,245,0.86) !important; }
+
+/* Tabelas longas (40 linhas ou mais, ou 8 grupos): rolam dentro do quadro e o cabeçalho fica sempre à vista,
+   como numa planilha. Na impressão voltam ao tamanho inteiro. */
+@media screen {
+  :is(.tabela-caixa, .rolagem-x):has(> .tabela > tbody > tr:nth-child(40), > .tabela > tbody:nth-of-type(8)) { max-height: 82vh; overflow: auto; overscroll-behavior: auto; }
+  :is(.tabela-caixa, .rolagem-x):has(> .tabela > tbody > tr:nth-child(40), > .tabela > tbody:nth-of-type(8)) > .tabela > thead th {
+    position: sticky; top: 0; z-index: 2; background-color: var(--cartao); box-shadow: 0 1px 0 var(--linha); }
+  :is(.tabela-caixa, .rolagem-x):has(> .tabela > tbody > tr:nth-child(40), > .tabela > tbody:nth-of-type(8)) > .tabela > thead th:first-child { z-index: 3; }
+  .cartao-interno .rolagem-x:has(> .tabela > tbody > tr:nth-child(40)) > .tabela > thead th { background-color: var(--painel); }
+}
+
+/* ---------- Ajustes do celular (revisão página por página) ---------- */
+/* Diário em campo: nada passa da largura do aparelho. */
+.campo-casca { grid-template-columns: minmax(0, 1fr); }
+.campo-casca > * { min-width: 0; }
+@media (max-width: 480px) {
+  /* Barra do diário em campo: tudo numa linha só. */
+  .campo-topo { flex-wrap: nowrap; gap: 6px; padding: 8px 10px; }
+  .campo-topo > img { width: 96px !important; height: auto; flex: 0 1 96px !important; min-width: 0; }
+  .campo-topo .campo-status { font-size: 11px; padding: 4px 8px; white-space: nowrap; flex: none; }
+  .campo-topo .redondo { flex: none; }
+  .campo-grade { grid-template-columns: minmax(0, 1fr); }
+  /* Passos da cotação: os cinco cabem sem cortar o último. */
+  .cot-passos { padding: 12px 6px; }
+  .cot-passos li { min-width: 0; font-size: 11px; }
+  /* Passos do orçamento: rótulo um pouco menor para "Identificação" caber. */
+  .trilha-orc .trilha-parte b { font-size: 9.5px; letter-spacing: -0.02em; }
+  .trilha-orc .trilha-parte > a, .trilha-orc .trilha-parte > span { padding: 0 1px 6px; }
+  /* Sequência das etapas: o nome da etapa não quebra letra a letra. */
+  .tabela-sequencia td:first-child { min-width: 150px !important; max-width: none !important; overflow-wrap: normal !important; word-break: normal; }
+}
+/* Texto de apoio fora de um campo: mesmo tamanho discreto do que fica dentro. */
+p.ajuda, span.ajuda, div.ajuda { font-size: 12.5px; line-height: 1.45; color: var(--texto-suave); }
+
+/* Avanço por atividade: o nome quebra linha e as quatro colunas cabem no cartão. */
+.tabela-avanco { min-width: 0 !important; width: 100%; table-layout: fixed; }
+.tabela-avanco th:nth-child(2) { width: 72px; } .tabela-avanco th:nth-child(3) { width: 92px; } .tabela-avanco th:nth-child(4) { width: 112px; }
+.tabela-avanco :is(th, td):not(:first-child) { padding-left: 8px; padding-right: 10px; }
+.tabela-avanco th { letter-spacing: 0.04em; }
+.tabela-avanco td:first-child { overflow-wrap: anywhere; max-width: none !important; }
+
+/* Gráfico de barras com muitas atividades: rola dentro do quadro e a escala dos meses fica sempre à vista. */
+@media screen {
+  .gantt-caixa:has(tbody tr:nth-child(30)) { max-height: 84vh; overflow: auto; }
+  .gantt-caixa:has(tbody tr:nth-child(30)) thead th { position: sticky; top: 0; z-index: 4; background-color: var(--cartao); box-shadow: 0 1px 0 var(--linha); }
+}
+.gantt-periodos span { text-transform: uppercase; }

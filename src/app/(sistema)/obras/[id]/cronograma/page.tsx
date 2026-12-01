@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "@/componentes/Ligacao";
-import { CalendarRange, CircleAlert, CopyPlus, FileSignature, FileSpreadsheet, Lock, Plus, Save, Trash2, TriangleAlert } from "lucide-react";
+import { CalendarRange, CircleAlert, CopyPlus, FileSignature, FileSpreadsheet, Lock, Plus, Printer, Save, Trash2, TriangleAlert } from "lucide-react";
 import { CurvaSComparada } from "@/componentes/CurvaSComparada";
 import { EtiquetaCronograma } from "@/componentes/Etiquetas";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
@@ -99,7 +99,8 @@ export default async function CronogramaDaObra({ params, searchParams }: { param
             ))}
           </div>
           <div className="barra-acoes" style={{ marginLeft: "auto" }}>
-            <Link href={`/contratos/${c.contratoId}`} className="botao botao-neutro"><FileSignature /> Contrato {c.contratoNumero}</Link>
+            {pode(ator, "contrato.ver") && <Link href={`/contratos/${c.contratoId}`} className="botao botao-neutro"><FileSignature /> Contrato {c.contratoNumero}</Link>}
+            <Link href={`/obras/${id}/cronograma/relatorio?versao=${c.id}`} className="botao botao-neutro"><Printer /> Imprimir</Link>
             <a href={`/obras/${id}/cronograma/excel?versao=${c.id}`} className="botao botao-neutro"><FileSpreadsheet /> Excel</a>
             {rascunho && pode(ator, "cronograma.linha_base") && (
               <FormAcao acao={acaoLinhaBase.bind(null, id, c.id)} confirmar="Gravar a linha de base? Depois dela, o cronograma só muda por nova versão." mostrarOk={false}>
@@ -111,8 +112,8 @@ export default async function CronogramaDaObra({ params, searchParams }: { param
 
         <div className="indicadores">
           <div className="indicador surgir" style={{ "--i": 0 } as React.CSSProperties}>
-            <span>Início e término</span><b className="num">{periodoCurto(c.inicio, c.termino)}</b>
-            <small className="num">{c.prazoDias} dias {c.calendario === "uteis" ? "úteis" : "corridos"} · {c.diasCorridos} dias corridos</small>
+            <span>Início e término</span><b className="num indicador-periodo">{periodoCurto(c.inicio, c.termino)}</b>
+            <small className="num">{c.calendario === "uteis" ? `${c.prazoDias} dias úteis · ${c.diasCorridos} dias corridos` : `${c.diasCorridos} dias corridos`}</small>
           </div>
           <div className="indicador surgir" style={{ "--i": 1 } as React.CSSProperties}>
             <span>Caminho crítico</span><b className="num">{c.criticas} de {c.atividades.length}</b><small>atividades sem folga</small>
@@ -160,8 +161,8 @@ export default async function CronogramaDaObra({ params, searchParams }: { param
             )}
             <section className="cartao surgir">
               <h2 className="cartao-titulo">Avanço por atividade</h2>
-              <div className="tabela-caixa" style={{ marginTop: 12 }}>
-                <table className="tabela tabela-compacta">
+              <div className="tabela-caixa tabela-rolavel" tabIndex={0} style={{ marginTop: 12 }}>
+                <table className="tabela tabela-compacta tabela-avanco">
                   <thead><tr><th>Atividade</th><th className="dir" title="Participação da atividade no valor total do cronograma">Peso</th><th className="dir">Previsto hoje</th><th className="dir">Executado</th></tr></thead>
                   <tbody>
                     {c.atividades.filter((a) => a.duracao > 0).map((a) => (

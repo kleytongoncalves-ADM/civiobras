@@ -39,7 +39,9 @@ export default async function Documentos() {
                   <td className="dir num">{o.total}</td>
                   <td className="dir num">{o.vencidos || "—"}</td>
                   <td className="dir num">{o.vencendo || "—"}</td>
-                  <td>{o.faltando.length ? o.faltando.join(", ") : <span className="fraco">—</span>}</td>
+                  <td>{o.faltando.length ? o.faltando.map((f, i) => (
+                    <span key={f.chave}>{i > 0 && ", "}<Link href={`/obras/${o.id}/documentos?exigencia=${f.chave}#enviar`} title={`Enviar ${f.rotulo}`}>{f.rotulo}</Link></span>
+                  )) : <span className="fraco">—</span>}</td>
                 </tr>
               ))}</tbody>
             </table></div>

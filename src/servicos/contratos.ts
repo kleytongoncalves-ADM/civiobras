@@ -21,6 +21,10 @@ export type SituacaoContrato = "rascunho" | "vigente" | "encerrado" | "rescindid
 export type Executor = "contratada" | "equipe_propria";
 export type Modalidade = "caucao" | "seguro_garantia" | "fianca_bancaria";
 export type Natureza = "obra_nova" | "reforma";
+export type Origem = "orcamento" | "selecao" | "direta" | "externo";
+export const ROTULO_ORIGEM: Record<Origem, string> = {
+  orcamento: "Orçamento aprovado", selecao: "Seleção da contratada", direta: "Contratação direta", externo: "Processo externo",
+};
 
 export const REGIMES: Regime[] = ["preco_unitario", "preco_global", "integral", "tarefa", "integrada", "semi_integrada", "direta"];
 export const ROTULO_REGIME_EXECUCAO: Record<Regime, string> = {
@@ -113,6 +117,10 @@ export type DadosContrato = {
   dataAssinatura?: string | null; dataOrdemServico?: string | null; prazoExecucaoDias?: string | number | null;
   vigenciaFim?: string | null; dataBase?: string | null; indiceReajuste?: string | null;
   gestorId?: string | null; fiscalId?: string | null;
+  /** Resultado autorizado da escolha da contratada: empresa, preços e prazo vêm da proposta aceita. */
+  contratacaoId?: string | null;
+  /** Seleção por lote ou item: de qual proposta vencedora é este contrato. */
+  propostaId?: string | null;
 };
 
 export type ItemServico = {
@@ -135,6 +143,7 @@ export type Contrato = {
   medidoAprovado: string; pagoTotal: string; medicoesAbertas: number;
   prazoInicialDias: number | null; vigenciaInicial: string | null; acrescimos: string; supressoes: string;
   aditivosAssinados: number; aditivosAbertos: number; revisoes: number; ultimoReajuste: string | null; reajusteMedido: string; fatorRevisao: string; fatorReajuste: string;
+  origem: Origem; contratacaoId: string | null; propostaId: string | null; prazoProposta: number | null; justificativaDiferencas: string | null;
 };
 
 const COLUNAS = `k.id, k.obra_id as "obraId", b.nome as "obraNome", b.codigo as "obraCodigo", b.situacao as "obraSituacao",
@@ -154,6 +163,8 @@ const COLUNAS = `k.id, k.obra_id as "obraId", b.nome as "obraNome", b.codigo as 
   fator_revisao(k.id, hoje_local())::text as "fatorRevisao", fator_revisao(k.id, hoje_local(), true)::text as "fatorReajuste",
   to_char(k.data_base, 'YYYY-MM-DD') as "dataBase", k.indice_reajuste as "indiceReajuste",
   k.gestor_id as "gestorId", ug.nome as "gestorNome", k.fiscal_id as "fiscalId", uf.nome as "fiscalNome",
+  k.origem, k.contratacao_id as "contratacaoId", k.proposta_id as "propostaId", k.justificativa_diferencas as "justificativaDiferencas",
+  (select pp.prazo_dias from contratacao_proposta pp where pp.id = k.proposta_id) as "prazoProposta",
   k.situacao, ua.nome as "assinadoPor", k.assinado_em as "assinadoEm", k.criado_em as "criadoEm",
   (select coalesce(sum(mm.valor_bruto), 0) from medicao mm where mm.contrato_id = k.id and mm.situacao = 'aprovada')::text as "medidoAprovado",
   (select coalesce(sum(p.valor), 0) from pagamento p join medicao mm on mm.id = p.medicao_id where mm.contrato_id = k.id)::text as "pagoTotal",
@@ -198,6 +209,7 @@ export type ResumoContrato = Contrato & {
   executadoPct: number; diasParaVencer: number | null;
 };
 
+const paraBr = (v: string) => v.replace(".", ",");
 const hoje = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
 
 function resumir(k: Contrato): ResumoContrato {
@@ -255,14 +267,29 @@ export async function orcamentosParaContratar(a: Ator) {
               case when b.data_inicio_prevista is not null and b.data_fim_prevista is not null
                    then (b.data_fim_prevista - b.data_inicio_prevista) + 1 end as "prazoDias",
               (select v.usuario_id from vinculo_obra v where v.obra_id = b.id and v.papel = 'gestor_contrato' and v.fim is null order by v.inicio desc limit 1) as "gestorId",
-              (select v.usuario_id from vinculo_obra v where v.obra_id = b.id and v.papel = 'fiscal' and v.fim is null order by v.inicio desc limit 1) as "fiscalId"
+              (select v.usuario_id from vinculo_obra v where v.obra_id = b.id and v.papel = 'fiscal' and v.fim is null order by v.inicio desc limit 1) as "fiscalId",
+              (select jsonb_build_object('id', t.id, 'numero', t.numero, 'caminho', t.caminho, 'situacao', t.situacao, 'julgamento', t.julgamento, 'empresaId', p.empresa_id,
+                        'empresa', e.razao_social, 'valor', p.valor_total::text, 'desconto', p.desconto::text, 'prazo', p.prazo_dias)
+                 from contratacao t left join contratacao_proposta p on p.id = t.vencedora_id left join empresa e on e.id = p.empresa_id
+                where t.orcamento_id = o.id and t.situacao <> 'cancelada') as contratacao,
+              (select coalesce(jsonb_agg(jsonb_build_object('propostaId', p.id, 'empresaId', p.empresa_id, 'empresa', e.razao_social, 'desconto', p.desconto::text,
+                        'prazo', p.prazo_dias, 'lotes', w.lotes, 'valor', w.valor::text) order by w.valor desc), '[]'::jsonb)
+                 from contratacao t join contratacao_proposta p on p.contratacao_id = t.id join empresa e on e.id = p.empresa_id
+                 join lateral (select count(*)::int as lotes, sum(x.valor) as valor from contratacao_vencedor x where x.proposta_id = p.id) w on w.lotes > 0
+                where t.orcamento_id = o.id and t.situacao = 'autorizada' and t.julgamento <> 'global'
+                  and not exists (select 1 from contrato k where k.proposta_id = p.id and k.situacao in ('rascunho', 'vigente'))) as vencedoras
          from orcamento o join obra b on b.id = o.obra_id
         where o.situacao = 'aprovado' and ${vis}
-          and not exists (select 1 from contrato k where k.orcamento_id = o.id and k.situacao in ('rascunho', 'vigente'))
+          and (not exists (select 1 from contrato k where k.orcamento_id = o.id and k.situacao in ('rascunho', 'vigente'))
+               or exists (select 1 from contratacao t join contratacao_vencedor x on x.contratacao_id = t.id
+                           where t.orcamento_id = o.id and t.situacao = 'autorizada'
+                             and not exists (select 1 from contrato k where k.proposta_id = x.proposta_id and k.situacao in ('rascunho', 'vigente'))))
         order by b.codigo`, pode(a, "obra.ver_todas") ? [] : [a.id]);
     return r.rows.map((o) => ({ ...o, rotulo: rotuloOrcamento(o) })) as {
       id: string; nome: string; rotulo: string; obraId: string; obraCodigo: string; obraNome: string; formaExecucao: string; tipoObra: string;
       processo: string | null; dataBase: string | null; prazoDias: number | null; gestorId: string | null; fiscalId: string | null;
+      vencedoras: { propostaId: string; empresaId: string; empresa: string; desconto: string; prazo: number | null; lotes: number; valor: string }[];
+      contratacao: { id: string; numero: number; caminho: Origem; situacao: string; julgamento: "global" | "lote" | "item"; empresaId: string | null; empresa: string | null; valor: string | null; desconto: string | null; prazo: number | null } | null;
     }[];
   });
 }
@@ -300,7 +327,7 @@ export function precoComDesconto(preco: Dec, desconto: Dec, regra: Regra) {
   return ajustar(mul(preco, UM - desconto / 100n), 2, regra);
 }
 
-async function gerarPlanilha(c: PoolClient, a: Ator, contratoId: string, o: Awaited<ReturnType<typeof obterOrcamento>>, desconto: Dec, regime: Regime, formaExecucao: string) {
+async function gerarPlanilha(c: PoolClient, a: Ator, contratoId: string, o: Awaited<ReturnType<typeof obterOrcamento>>, desconto: Dec, regime: Regime, formaExecucao: string, precos?: Map<string, Dec>, somente?: Set<string>) {
   await c.query("delete from item_servico where contrato_id = $1", [contratoId]);
   let planilha = (await c.query("select id from planilha_contratual where contrato_id = $1 and versao = 1", [contratoId])).rows[0]?.id as string | undefined;
   if (!planilha) {
@@ -311,8 +338,10 @@ async function gerarPlanilha(c: PoolClient, a: Ator, contratoId: string, o: Awai
   let ordem = 0;
   for (const e of o.etapas) {
     for (const i of e.itens) {
+      // Seleção por lote ou item: o contrato leva só o que a empresa venceu.
+      if (somente && !somente.has(i.id)) continue;
       ordem += 1;
-      const pu = precoComDesconto(dec(i.precoUnitario), desconto, o.arredondamento);
+      const pu = precos?.get(i.id) ?? precoComDesconto(dec(i.precoUnitario), desconto, o.arredondamento);
       const t = ajustar(mul(dec(i.quantidade), pu), 2, o.arredondamento);
       total += t;
       await c.query(
@@ -324,30 +353,71 @@ async function gerarPlanilha(c: PoolClient, a: Ator, contratoId: string, o: Awai
   await c.query("update contrato set valor_inicial = $2 where id = $1", [contratoId, texto(total)]);
 }
 
+/** Proposta aceita no resultado autorizado do orçamento, se houver. Escolha em análise impede o contrato. */
+async function propostaAceita(c: PoolClient, orcamentoId: string, propostaId?: string | null) {
+  const t = (await c.query(
+    `select t.id, t.caminho, t.situacao, t.julgamento, p.id as "propostaId", p.empresa_id as "empresaId", p.forma, p.desconto::text, p.prazo_dias as prazo
+       from contratacao t left join contratacao_proposta p on p.id = t.vencedora_id where t.orcamento_id = $1 and t.situacao <> 'cancelada'`, [orcamentoId])).rows[0] as
+    { id: string; caminho: Origem; situacao: string; julgamento: string; propostaId: string; empresaId: string; forma: string; desconto: string; prazo: number | null } | undefined;
+  if (!t) return null;
+  if (t.situacao !== "autorizada") throw new ErroDeRegra("A escolha da contratada deste orçamento ainda não foi autorizada.");
+  if (t.julgamento === "global") return { ...t, precos: await precosDaPropostaAceita(c, t.propostaId, t.forma), itens: undefined as Set<string> | undefined };
+  // Por lote ou item: uma proposta vencedora por contrato. Sem escolha, vale a única que ainda não tem contrato.
+  const pendentes = (await c.query(
+    `select p.id as "propostaId", p.empresa_id as "empresaId", p.forma, p.desconto::text, p.prazo_dias as prazo
+       from contratacao_proposta p
+      where p.contratacao_id = $1 and exists (select 1 from contratacao_vencedor w where w.proposta_id = p.id)
+        and not exists (select 1 from contrato k where k.proposta_id = p.id and k.situacao in ('rascunho', 'vigente'))`, [t.id])).rows as
+    { propostaId: string; empresaId: string; forma: string; desconto: string; prazo: number | null }[];
+  const escolhida = propostaId ? pendentes.find((p) => p.propostaId === propostaId) : pendentes.length === 1 ? pendentes[0] : undefined;
+  if (!escolhida) throw new ErroDeRegra(pendentes.length ? "Escolha de qual empresa vencedora é este contrato." : "Todas as empresas vencedoras deste orçamento já têm contrato.");
+  return { ...t, ...escolhida, precos: await precosDaPropostaAceita(c, escolhida.propostaId, escolhida.forma), itens: await itensVencidos(c, escolhida.propostaId) };
+}
+
+/** Itens do orçamento que a proposta venceu, na seleção por lote (etapas inteiras) ou por item. Vazio quer dizer seleção global. */
+async function itensVencidos(c: PoolClient, propostaId: string | null): Promise<Set<string> | undefined> {
+  if (!propostaId) return undefined;
+  const r = await c.query(
+    `select i.id from contratacao_vencedor w join orcamento_item i on i.id = w.item_id or i.etapa_id = w.etapa_id where w.proposta_id = $1`, [propostaId]);
+  return r.rowCount ? new Set(r.rows.map((x) => x.id as string)) : undefined;
+}
+
+async function precosDaPropostaAceita(c: PoolClient, propostaId: string | null, forma?: string) {
+  if (!propostaId) return undefined;
+  if (forma && forma !== "itens") return undefined;
+  const r = await c.query("select orcamento_item_id as id, preco_unitario::text as preco from contratacao_proposta_item where proposta_id = $1", [propostaId]);
+  return r.rowCount ? new Map<string, Dec>(r.rows.map((x) => [x.id as string, dec(x.preco)])) : undefined;
+}
+
 export async function criarContrato(a: Ator, d: DadosContrato): Promise<string> {
   exigir(a, "contrato.editar");
-  const { prazo, desconto } = validar(d);
   if (!uuid(d.orcamentoId)) throw new ErroDeRegra("Escolha o orçamento aprovado.");
   const o = await obterOrcamento(a, d.orcamentoId);
   if (o.situacao !== "aprovado") throw new ErroDeRegra("O contrato precisa de um orçamento aprovado.");
+  const aceita = await comContexto(ctx(a), (c) => propostaAceita(c, o.id, d.propostaId));
+  if (aceita) d = { ...d, empresaId: aceita.empresaId, desconto: paraBr(aceita.desconto), contratacaoId: aceita.id, prazoExecucaoDias: d.prazoExecucaoDias || aceita.prazo };
+  if (aceita && d.regime === "direta") throw new ErroDeRegra("O resultado autorizado tem uma contratada. Escolha outro regime de execução.");
+  const { prazo, desconto } = validar(d);
   return comContexto(ctx(a), async (c) => {
     const forma = (await c.query("select forma_execucao from obra where id = $1", [o.obraId])).rows[0].forma_execucao as string;
     let id: string;
     try {
       id = (await c.query(
         `insert into contrato (orgao_id, obra_id, orcamento_id, empresa_id, numero, processo, objeto, regime, natureza, desconto,
-                               data_assinatura, data_ordem_servico, prazo_execucao_dias, vigencia_fim, data_base, indice_reajuste, gestor_id, fiscal_id)
-         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) returning id`,
+                               data_assinatura, data_ordem_servico, prazo_execucao_dias, vigencia_fim, data_base, indice_reajuste, gestor_id, fiscal_id,
+                               origem, contratacao_id, proposta_id)
+         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21) returning id`,
         [a.orgaoId, o.obraId, o.id, d.regime === "direta" ? null : d.empresaId, d.numero.trim(), limpo(d.processo), d.objeto.trim(), d.regime, d.natureza,
           texto(desconto, 4), limpo(d.dataAssinatura), limpo(d.dataOrdemServico), prazo, limpo(d.vigenciaFim), limpo(d.dataBase) ?? `${o.mes}-01`,
-          limpo(d.indiceReajuste), uuid(d.gestorId) ? d.gestorId : null, uuid(d.fiscalId) ? d.fiscalId : null])).rows[0].id;
+          limpo(d.indiceReajuste), uuid(d.gestorId) ? d.gestorId : null, uuid(d.fiscalId) ? d.fiscalId : null,
+          aceita?.caminho ?? "orcamento", aceita?.id ?? null, aceita?.propostaId ?? null])).rows[0].id;
     } catch (e) {
       const k = (e as { constraint?: string }).constraint;
       if (k === "contrato_numero_unico") throw new ErroDeRegra("Já existe um contrato com este número.");
-      if (k === "contrato_um_por_orcamento") throw new ErroDeRegra("Este orçamento já tem contrato.");
+      if (k === "contrato_um_por_orcamento") throw new ErroDeRegra(aceita?.itens ? "Esta empresa vencedora já tem contrato." : "Este orçamento já tem contrato.");
       throw e;
     }
-    await gerarPlanilha(c, a, id, o, desconto, d.regime, forma);
+    await gerarPlanilha(c, a, id, o, desconto, d.regime, forma, aceita?.precos, aceita?.itens);
     return id;
   });
 }
@@ -360,6 +430,11 @@ export async function salvarContrato(a: Ator, id: string, d: Omit<DadosContrato,
   await comContexto(ctx(a), async (c) => {
     const k = await cabecalho(c, a, id);
     if (k.situacao !== "rascunho") throw new ErroDeRegra("Contrato assinado não pode ser alterado. A mudança é feita por aditivo ou apostilamento.");
+    // Com resultado autorizado, a empresa e os preços são os da proposta aceita.
+    if (k.contratacaoId) {
+      if (d.regime === "direta") throw new ErroDeRegra("O resultado autorizado tem uma contratada. Escolha outro regime de execução.");
+      d = { ...d, empresaId: k.empresaId, desconto: paraBr(k.desconto) };
+    }
     const { prazo, desconto } = validar({ ...d, orcamentoId: k.orcamentoId });
     try {
       await c.query(
@@ -376,8 +451,18 @@ export async function salvarContrato(a: Ator, id: string, d: Omit<DadosContrato,
     const mudouExecutor = (k.regime === "direta") !== (d.regime === "direta");
     if (dec(k.desconto) !== desconto || mudouExecutor) {
       const forma = (await c.query("select forma_execucao from obra where id = $1", [k.obraId])).rows[0].forma_execucao as string;
-      await gerarPlanilha(c, a, id, orc, desconto, d.regime, forma);
+      await gerarPlanilha(c, a, id, orc, desconto, d.regime, forma, await precosDaPropostaAceita(c, k.propostaId), await itensVencidos(c, k.propostaId));
     }
+  });
+}
+
+/** Justificativa das diferenças entre a proposta aceita e o contrato, exigida antes da assinatura. */
+export async function justificarDiferencas(a: Ator, id: string, justificativa: string) {
+  exigir(a, "contrato.editar");
+  await comContexto(ctx(a), async (c) => {
+    const k = await cabecalho(c, a, id);
+    if (k.situacao !== "rascunho") throw new ErroDeRegra("Contrato assinado não pode ser alterado.");
+    await c.query("update contrato set justificativa_diferencas = $2 where id = $1", [id, limpo(justificativa)]);
   });
 }
 
@@ -401,6 +486,9 @@ export function pendenciasDoContrato(k: Contrato, itens: number) {
   if (!k.vigenciaFim) p.push("Fim da vigência não informado.");
   if (!k.gestorId) p.push("Gestor do contrato não designado.");
   if (!k.fiscalId) p.push("Fiscal não designado.");
+  if (k.prazoProposta && k.prazoInicialDias && k.prazoProposta !== k.prazoInicialDias && !k.justificativaDiferencas) {
+    p.push("Prazo diferente do da proposta aceita, sem justificativa.");
+  }
   return p;
 }
 

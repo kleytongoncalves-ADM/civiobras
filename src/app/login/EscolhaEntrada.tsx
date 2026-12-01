@@ -28,7 +28,7 @@ export function EscolhaEntrada({ inicial, aviso }: { inicial: Perfil | null; avi
           <HardHat /><span><b>Contratante</b><small>Órgão ou empresa</small></span>
         </button>
         <button type="button" role="tab" aria-selected={fornecedor} className={fornecedor ? "ativa" : ""} onClick={() => escolher("fornecedor")}>
-          <Building2 /><span><b>Fornecedor</b><small>Responde cotações</small></span>
+          <Building2 /><span><b>Fornecedor</b><small>Cotações e seleções de obra</small></span>
         </button>
       </div>
       <h1 className="entrada-titulo">{fornecedor ? "Área do fornecedor" : "Entrar"}</h1>

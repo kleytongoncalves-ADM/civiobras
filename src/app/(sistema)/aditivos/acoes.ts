@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { ErroDeRegra } from "@/lib/db";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
 import {
-  assinarAditivo, cancelarAditivo, criarAditivo, incluirItem, registrarRevisao, removerItem, salvarAditivo, type TipoRevisao,
+  assinarAditivo, cancelarAditivo, criarAditivo, decidirRerratificacao, registrarRerratificacao, incluirItem, registrarRevisao, removerItem, salvarAditivo, type TipoRevisao,
 } from "@/servicos/aditivos";
 import type { Executor } from "@/servicos/contratos";
 import { SemPermissao } from "@/servicos/permissoes";
@@ -71,7 +71,7 @@ export async function acaoRemoverItem(id: string, contratoId: string, itemId: st
 
 export async function acaoAssinarAditivo(id: string, contratoId: string, _: Estado, f: FormData): Promise<Estado> {
   const a = await ator();
-  return executar(id, contratoId, () => assinarAditivo(a, id, t(f, "dataAssinatura")));
+  return executar(id, contratoId, () => assinarAditivo(a, id, t(f, "dataAssinatura"), t(f, "dataEficacia")));
 }
 
 export async function acaoCancelarAditivo(id: string, contratoId: string, _: Estado, f: FormData): Promise<Estado> {
@@ -92,4 +92,30 @@ export async function acaoRevisao(contratoId: string, _: Estado, f: FormData): P
   revalidatePath(`/contratos/${contratoId}`);
   revalidatePath("/medicoes");
   return { ok: "Apostilamento registrado." };
+}
+
+export async function acaoRerratificacao(contratoId: string, _: Estado, f: FormData): Promise<Estado> {
+  const a = await ator();
+  try {
+    await registrarRerratificacao(a, contratoId, {
+      documento: t(f, "documento"), textoOriginal: t(f, "textoOriginal"), textoCorrigido: t(f, "textoCorrigido"), pontosRatificados: t(f, "pontosRatificados"),
+      motivo: t(f, "motivo"), tocaValores: f.get("tocaValores") === "on",
+    });
+  } catch (e) {
+    return falha(e);
+  }
+  revalidatePath(`/contratos/${contratoId}`);
+  return { ok: "Correção registrada para análise." };
+}
+
+export async function acaoDecidirRerratificacao(contratoId: string, id: string, _: Estado, f: FormData): Promise<Estado> {
+  const a = await ator();
+  const aprovar = t(f, "decisao") === "aprovar";
+  try {
+    await decidirRerratificacao(a, id, { aprovar, parecer: t(f, "parecer") });
+  } catch (e) {
+    return falha(e);
+  }
+  revalidatePath(`/contratos/${contratoId}`);
+  return { ok: aprovar ? "Rerratificação aprovada." : "Rerratificação recusada." };
 }

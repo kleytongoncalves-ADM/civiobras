@@ -1,14 +1,15 @@
 import type { Metadata } from "next";
-import { Info } from "lucide-react";
+import { Check, Circle, Info } from "lucide-react";
+import Link from "@/componentes/Ligacao";
 import { dataCurta, numero } from "@/lib/formato";
 import { cicloDaObra, listarVinculos } from "@/servicos/obras";
-import { pode } from "@/servicos/permissoes";
+import { pode, podeAbrir } from "@/servicos/permissoes";
 import { proximasSituacoes, ROTULO_PAPEL, ROTULO_PERFIL, ROTULO_SITUACAO } from "@/servicos/rotulos";
 import { listarUsuarios } from "@/servicos/usuarios";
 import { CabecalhoObra } from "./CabecalhoObra";
 import { CicloObra } from "./CicloObra";
 import { carregarObra } from "./carregar";
-import { BotaoEncerrarVinculo, FormVinculo, PainelSituacao } from "./Paineis";
+import { BotaoArquivarObra, BotaoEncerrarVinculo, FormVinculo, PainelSituacao } from "./Paineis";
 
 export const metadata: Metadata = { title: "Obra" };
 
@@ -24,18 +25,26 @@ export default async function FichaObra({ params }: { params: Promise<{ id: stri
   const proximas = proximasSituacoes(obra.situacao, obra.formaExecucao);
   const podeMudar = pode(ator, "obra.mudar_situacao");
   const temFiscal = vinculos.some((v) => v.papel === "fiscal");
-  const faltas: string[] = [];
+  // Checklist de início: as mesmas conferências que o banco faz ao registrar "Em execução".
+  const checklist: { texto: string; ok: boolean; href?: string }[] = [];
   if (proximas.includes("em_execucao")) {
-    if (!obra.ordemServicoNumero || !obra.ordemServicoData) faltas.push("ordem de serviço com data");
-    if (!obra.artNumero) faltas.push("ART ou RRT");
-    if (!temFiscal) faltas.push("fiscal vinculado");
+    const k = ciclo.contrato;
+    checklist.push({ texto: "Orçamento aprovado", ok: !!ciclo.orcamentos.aprovado, href: ciclo.orcamentos.rascunho ? `/orcamentos/${ciclo.orcamentos.rascunho.id}` : `/orcamentos/novo?obra=${id}` });
+    if (obra.formaExecucao === "contratada") {
+      checklist.push({ texto: "Contrato assinado", ok: k?.situacao === "vigente", href: k ? `/contratos/${k.id}` : ciclo.orcamentos.aprovado ? `/contratos/novo?orcamento=${ciclo.orcamentos.aprovado.id}` : undefined });
+      checklist.push({ texto: "Linha de base do cronograma", ok: !!ciclo.cronograma?.linhaBase, href: k ? `/obras/${id}/cronograma` : undefined });
+    }
+    checklist.push({ texto: "Ordem de serviço com data", ok: !!obra.ordemServicoNumero && !!obra.ordemServicoData, href: `/obras/${id}/editar` });
+    checklist.push({ texto: "ART ou RRT", ok: !!obra.artNumero, href: `/obras/${id}/editar` });
+    checklist.push({ texto: "Fiscal vinculado", ok: temFiscal, href: "#equipe-da-obra" });
+    for (const c of checklist) if (c.href && !podeAbrir(ator, c.href)) c.href = undefined;
   }
   const d = (rotulo: string, valor: React.ReactNode) => (<div><dt>{rotulo}</dt><dd>{valor || "—"}</dd></div>);
 
   return (
     <>
       <CabecalhoObra obra={obra} aba="resumo" podeEditar={pode(ator, "obra.editar")} />
-      <CicloObra obraId={id} c={ciclo} />
+      <CicloObra obraId={id} c={ciclo} quem={ator} />
       <div className="grade duas-colunas" style={{ gridTemplateColumns: "minmax(0, 1.6fr) minmax(0, 1fr)", alignItems: "start" }}>
         <div className="grade">
           <section className="cartao surgir" style={{ "--i": 0 } as React.CSSProperties}>
@@ -82,16 +91,23 @@ export default async function FichaObra({ params }: { params: Promise<{ id: stri
           </section>
         </div>
 
-        <section className="cartao surgir" style={{ "--i": 3 } as React.CSSProperties}>
+        <section className="cartao surgir" id="situacao" style={{ "--i": 3 } as React.CSSProperties}>
           <h2 className="cartao-titulo">Situação</h2>
           <p className="cartao-sub" style={{ marginBottom: 14 }}>
             Hoje: <b style={{ color: "var(--texto)" }}>{ROTULO_SITUACAO[obra.situacao]}</b>.
           </p>
-          {faltas.length > 0 && (
-            <div className="aviso aviso-info" style={{ marginBottom: 12 }}>
-              <Info />
-              <span>Para iniciar a execução, falta: {faltas.join(", ")}.</span>
-            </div>
+          {checklist.length > 0 && (
+            <>
+              <h3 className="cartao-titulo" style={{ fontSize: 14, marginBottom: 8 }}>Para iniciar a execução</h3>
+              <ul className="checklist">
+                {checklist.map((c) => (
+                  <li key={c.texto} className={c.ok ? "ok" : "falta"}>
+                    {c.ok ? <Check aria-label="Feito" /> : <Circle aria-label="Falta" />}
+                    {c.ok || !c.href ? <span>{c.texto}</span> : <Link href={c.href}>{c.texto}</Link>}
+                  </li>
+                ))}
+              </ul>
+            </>
           )}
           {proximas.length === 0 ? (
             <p className="cartao-sub">Situação final.</p>
@@ -103,6 +119,7 @@ export default async function FichaObra({ params }: { params: Promise<{ id: stri
               <span>Próximas situações possíveis: {proximas.map((s) => ROTULO_SITUACAO[s]).join(", ")}. Quem registra a mudança: direção, engenheiro responsável ou gestor de contrato.</span>
             </div>
           )}
+          {pode(ator, "obra.ver_todas") && <div style={{ marginTop: 14 }}><BotaoArquivarObra obraId={id} /></div>}
         </section>
       </div>
     </>

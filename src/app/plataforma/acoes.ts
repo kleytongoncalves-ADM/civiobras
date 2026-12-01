@@ -11,6 +11,8 @@ import {
   alterarEmpresa, alterarFuncionario, criarEmpresa, criarFuncionario, definirEmpresaAtiva, definirFuncionarioAtivo,
   entrarPlataforma, redefinirSenha, sairPlataforma, trocarSenhaDono,
 } from "@/servicos/plataforma";
+import { prepararDemonstracaoCrea } from "@/servicos/demonstracao-crea";
+import { SemPermissao } from "@/servicos/permissoes";
 import type { Estado } from "../(sistema)/obras/acoes";
 
 export type EstadoEntrada = { erro?: string; email?: string };
@@ -145,4 +147,18 @@ export async function acaoTrocarMinhaSenha(_anterior: Estado, f: FormData): Prom
   }
   await registrarAcesso("plataforma", "senha_trocada", { email: dono.email, rede: await redeDaRequisicao() });
   return { ok: "Senha alterada." };
+}
+
+/** Leva a obra de demonstração do CREA até a execução, com dados fictícios. Só o dono da plataforma aciona. */
+export async function acaoPrepararDemonstracao(orgaoId: string, _: { erro?: string; ok?: string }): Promise<{ erro?: string; ok?: string }> {
+  await exigirDono();
+  try {
+    const passos = await prepararDemonstracaoCrea(orgaoId);
+    const feitos = passos.filter((p) => p.feito).length;
+    revalidatePath(`/plataforma/empresas/${orgaoId}`);
+    return { ok: feitos ? `Obra de demonstração preparada: ${feitos} ${feitos === 1 ? "passo feito" : "passos feitos"} agora.` : "A obra de demonstração já estava pronta." };
+  } catch (e) {
+    if (e instanceof ErroDeRegra || e instanceof DadosInvalidos || e instanceof SemPermissao) return { erro: e.message };
+    throw e;
+  }
 }

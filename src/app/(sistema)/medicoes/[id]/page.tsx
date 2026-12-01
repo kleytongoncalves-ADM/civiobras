@@ -5,7 +5,7 @@ import { Ban, CircleAlert, FileSpreadsheet, FileText, Plus, Save, Stamp, Trash2,
 import { PreencherSugestoes } from "@/componentes/PreencherSugestoes";
 import { EtiquetaMedicao, EtiquetaPagamento } from "@/componentes/Etiquetas";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
-import { Galeria } from "@/componentes/Fotos";
+import { EnviarFoto, Galeria } from "@/componentes/Fotos";
 import { ErroDeRegra } from "@/lib/db";
 import { rotuloFonteItem } from "@/servicos/precos";
 import { dataCurta, dataHora, moeda, paraCampo, percentual, quantidade, unidadeMedida, resumir } from "@/lib/formato";
@@ -14,11 +14,11 @@ import { rotuloContrato } from "@/servicos/contratos";
 import {
   obterMedicao, ROTULO_RETENCAO, ROTULO_TRAMITE, rotuloMedicao, SUGESTAO_RETENCAO, valorRetencaoSugerido, type TipoRetencao,
 } from "@/servicos/medicoes";
-import { evidenciasDoPeriodo } from "@/servicos/campo";
+import { evidenciasDoPeriodo, fotosDaMedicao } from "@/servicos/campo";
 import { pode, SemPermissao } from "@/servicos/permissoes";
 import {
   acaoAprovar, acaoAtestar, acaoBoletim, acaoCancelar, acaoDevolver, acaoGlosa, acaoNotaFiscal, acaoPagamento, acaoRemoverGlosa,
-  acaoRemoverRetencao, acaoRetencao,
+  acaoExcluirFotoDaMedicao, acaoRemoverRetencao, acaoRetencao,
 } from "../acoes";
 
 export const metadata: Metadata = { title: "Medição" };
@@ -34,6 +34,7 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
     throw e;
   }
   const ev = await evidenciasDoPeriodo(ator, m.obraId, m.periodoInicio, m.periodoFim).catch(() => null);
+  const fotos = await fotosDaMedicao(ator, id);
   const rascunho = m.situacao === "rascunho";
   const aberta = rascunho || m.situacao === "atestada";
   const aprovada = m.situacao === "aprovada";
@@ -91,7 +92,8 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
         {m.ajuste && m.observacao && <div className="aviso aviso-info surgir"><CircleAlert /><span>Medição de ajuste: {m.observacao}</span></div>}
 
         <section className="surgir" style={{ minWidth: 0 }}>
-            <FormAcao acao={acaoBoletim.bind(null, id)}>
+            <FormAcao acao={acaoBoletim.bind(null, id)} rascunho={editar ? `boletim:${id}` : undefined}>
+              <input type="hidden" name="versao" value={m.versao} />
               <div className="barra-acoes" style={{ marginBottom: 10 }}>
                 <h2 className="cartao-titulo">Boletim de medição</h2>
                 <span className="cartao-sub" style={{ marginLeft: "auto" }}>
@@ -118,7 +120,7 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
                   <thead>
                     <tr>
                       <th>Item</th><th>Descrição</th><th>Und.</th><th className="dir">Contratado</th><th className="dir">Anterior</th>
-                      <th className="dir">Nesta medição</th><th className="dir">Acumulado</th><th className="dir">Saldo</th><th className="dir">Valor</th><th>Memória de cálculo</th>
+                      <th className="dir">Nesta medição</th><th className="dir">Acumulado</th><th className="dir">Saldo</th><th className="dir">Valor</th><th>Memória de cálculo e local</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -144,6 +146,7 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
                                     {l.sugerido != null && <small className="sugestao-medicao" title="Avanço físico do cronograma menos o já medido">Avanço físico: {quantidade(String(l.sugerido))}</small>}
                                   </>
                                 ) : <b>{tem ? quantidade(l.nesta) : "—"}</b>}
+                                {n(l.glosada) > 0 && <small className="sugestao-medicao">Glosado {quantidade(l.glosada)} · aceito {quantidade(String(n(l.nesta) - n(l.glosada)))}</small>}
                               </td>
                               <td className="dir num">{quantidade(l.acumulado)}<br /><span className="fraco">{percentual(l.pctAcumulado, 1)}</span></td>
                               <td className="dir num">{quantidade(l.saldo)}</td>
@@ -153,6 +156,10 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
                                   <input name={`m_${l.itemServicoId}`} className="entrada-texto entrada-memoria" defaultValue={l.memoria ?? ""} placeholder="Ex.: 4,00 x 2,50 m"
                                     aria-label={`Memória de cálculo do item ${l.numero}`} />
                                 ) : <span className="fraco">{l.memoria ?? ""}</span>}
+                                {editar && l.medivel ? (
+                                  <input name={`l_${l.itemServicoId}`} className="entrada-texto entrada-memoria" style={{ marginTop: 4 }} defaultValue={l.local ?? ""} placeholder="Local: pavimento, eixo, trecho"
+                                    aria-label={`Local do item ${l.numero}`} />
+                                ) : l.local && <><br /><span className="fraco">Local: {l.local}</span></>}
                               </td>
                             </tr>
                           );
@@ -167,18 +174,44 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
             </FormAcao>
         </section>
 
+        {(fotos.length > 0 || (editar && medidos.length > 0)) && (
+          <section className="cartao surgir" id="fotos-da-medicao">
+            <h2 className="cartao-titulo">Fotos dos itens medidos</h2>
+            <p className="cartao-sub">Cada foto fica ligada ao item que comprova. Depois do atesto, as fotos não podem ser excluídas.</p>
+            {[...new Set(fotos.map((f) => f.itemServicoId))].map((item) => {
+              const doItem = fotos.filter((f) => f.itemServicoId === item);
+              return (
+                <div key={item} style={{ marginTop: 12 }}>
+                  <b className="num">{doItem[0].itemNumero}</b> <span>{doItem[0].itemDescricao}</span>
+                  <Galeria fotos={doItem} excluir={editar ? acaoExcluirFotoDaMedicao.bind(null, id) : undefined} />
+                </div>
+              );
+            })}
+            {editar && medidos.length > 0 && (
+              <div style={{ marginTop: 14 }}>
+                <EnviarFoto obraId={m.obraId} alvo={{ medicaoId: id }} caminho={`/medicoes/${id}`}
+                  itens={medidos.map((l) => ({ id: l.itemServicoId, rotulo: `${l.numero} · ${l.descricao.slice(0, 70)}` }))} />
+              </div>
+            )}
+          </section>
+        )}
+
         {ev && (ev.diarios.length > 0 || ev.fotos.length > 0) && (
           <section className="cartao surgir">
             <div className="barra-acoes">
               <h2 className="cartao-titulo">Diário de obra no período</h2>
-              <Link href={`/obras/${m.obraId}/diario/relatorio?de=${m.periodoInicio}&ate=${m.periodoFim}`} className="botao botao-neutro botao-pequeno" style={{ marginLeft: "auto" }}><FileText /> Relatório do período</Link>
+              {pode(ator, "diario.ver") && <Link href={`/obras/${m.obraId}/diario/relatorio?de=${m.periodoInicio}&ate=${m.periodoFim}`} className="botao botao-neutro botao-pequeno" style={{ marginLeft: "auto" }}><FileText /> Relatório do período</Link>}
             </div>
             <p className="cartao-sub" style={{ marginTop: 6 }}>
               {ev.diarios.length} {ev.diarios.length === 1 ? "diário" : "diários"} · {ev.diarios.filter((d) => d.situacao === "assinado").length} assinados · {ev.diarios.reduce((s, d) => s + d.fotos, 0)} fotos
               {ev.diarios.some((d) => d.horasParadas > 0) && ` · ${ev.diarios.reduce((s, d) => s + d.horasParadas, 0).toLocaleString("pt-BR")} h paradas`}
             </p>
             <div className="form-linha" style={{ marginTop: 8 }}>
-              {ev.diarios.map((d) => <Link key={d.id} href={`/diario/${d.id}`} className={`etiqueta ${d.situacao === "assinado" ? "et-verde" : "et-laranja"} num`}>{dataCurta(d.data).slice(0, 5)}</Link>)}
+              {ev.diarios.map((d) => {
+                const cls = `etiqueta ${d.situacao === "assinado" ? "et-verde" : "et-laranja"} num`;
+                const dia = dataCurta(d.data).slice(0, 5);
+                return pode(ator, "diario.ver") ? <Link key={d.id} href={`/diario/${d.id}`} className={cls}>{dia}</Link> : <span key={d.id} className={cls}>{dia}</span>;
+              })}
             </div>
             <Galeria fotos={ev.fotos} />
           </section>
@@ -235,13 +268,30 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
             </section>
 
           <section className="cartao surgir">
+            <h2 className="cartao-titulo">Resumo da medição</h2>
+            <div className="rolagem-x" tabIndex={0}><table className="tabela tabela-compacta" style={{ marginTop: 10 }}>
+              <tbody>
+                {m.previstoPeriodo != null && <tr><td>Previsto no período</td><td className="dir num">{moeda(m.previstoPeriodo)}</td></tr>}
+                <tr><td>Medido</td><td className="dir num">{moeda(m.bruto)}</td></tr>
+                {reajustado && <tr><td>Reajuste</td><td className="dir num">{moeda(m.reajuste)}</td></tr>}
+                <tr><td>Glosado</td><td className="dir num">{moeda(m.glosa)}</td></tr>
+                <tr className="linha-total"><td>{aprovada ? "Aprovado" : "Aceito"}</td><td className="dir num">{moeda(m.valorNota)}</td></tr>
+                {!direta && <tr><td>Retido</td><td className="dir num">{moeda(m.retencao)}</td></tr>}
+                {!direta && <tr><td>Líquido</td><td className="dir num">{moeda(m.liquido)}</td></tr>}
+                {aprovada && !direta && <tr><td>Pago</td><td className="dir num">{moeda(m.pago)}</td></tr>}
+                {aprovada && !direta && <tr className="linha-total"><td>A pagar</td><td className="dir num">{moeda(m.aPagar)}</td></tr>}
+              </tbody>
+            </table></div>
+          </section>
+
+          <section className="cartao surgir">
             <h2 className="cartao-titulo">Glosas</h2>
             {m.glosas.length === 0 ? <p className="cartao-sub" style={{ marginTop: 8 }}>Nenhuma glosa.</p> : (
               <div className="rolagem-x" tabIndex={0}><table className="tabela tabela-compacta" style={{ marginTop: 10 }}>
                 <tbody>
                   {m.glosas.map((g) => (
                     <tr key={g.id}>
-                      <td>{g.motivo}{g.itemNumero && <span className="fraco"> · item {g.itemNumero}</span>}<br /><span className="fraco">{g.por}</span></td>
+                      <td>{g.motivo}{g.itemNumero && <span className="fraco"> · item {g.itemNumero}{g.quantidade ? `, ${quantidade(g.quantidade)} ${unidadeMedida(g.unidade ?? "")}` : ""}</span>}<br /><span className="fraco">{g.por}</span></td>
                       <td className="dir num forte">{moeda(g.valor)}</td>
                       {ajustar && <td className="dir"><FormAcao acao={acaoRemoverGlosa.bind(null, id, g.id)} mostrarOk={false} confirmar="Remover esta glosa?">
                         <BotaoEnviar className="botao botao-texto botao-pequeno" ariaLabel="Remover glosa"><Trash2 /></BotaoEnviar></FormAcao></td>}
@@ -253,14 +303,15 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
             )}
             {ajustar && (
               <FormAcao acao={acaoGlosa.bind(null, id)} className="grade-form" style={{ marginTop: 14 }} limpar>
-                <div className="campo c8"><label htmlFor="g-motivo">Motivo</label><input id="g-motivo" name="motivo" className="entrada-texto" required /></div>
-                <div className="campo c4"><label htmlFor="g-valor">Valor (R$)</label><input id="g-valor" name="valor" className="entrada-texto num" inputMode="decimal" required /></div>
-                <div className="campo c8"><label htmlFor="g-item">Item</label>
+                <div className="campo c12"><label htmlFor="g-motivo">Motivo</label><input id="g-motivo" name="motivo" className="entrada-texto" required /></div>
+                <div className="campo c12"><label htmlFor="g-item">Item</label>
                   <select id="g-item" name="itemServicoId" className="entrada-texto" defaultValue="">
                     <option value="">Medição inteira</option>
                     {medidos.map((l) => <option key={l.itemServicoId} value={l.itemServicoId}>{l.numero} · {resumir(l.descricao, 60)}</option>)}
                   </select>
                 </div>
+                <div className="campo c4"><label htmlFor="g-qtd">Quantidade</label><input id="g-qtd" name="quantidade" className="entrada-texto num" inputMode="decimal" /></div>
+                <div className="campo c4"><label htmlFor="g-valor">ou valor (R$)</label><input id="g-valor" name="valor" className="entrada-texto num" inputMode="decimal" /></div>
                 <div className="c4 rodape-form"><BotaoEnviar className="botao botao-neutro" enviando="…"><Plus /> Glosar</BotaoEnviar></div>
               </FormAcao>
             )}

@@ -15,6 +15,7 @@ import {
 import { ehMedidaDaObra } from "@/servicos/pacotes";
 import { lerNumeroBr, texto } from "@/lib/decimal";
 import { SemPermissao } from "@/servicos/permissoes";
+import { salvarDependenciasDasEtapas, salvarPremissasDePrazo, type PremissaPrazo } from "@/servicos/prazo-estimado";
 import type { TipoInsumo } from "@/servicos/precos";
 import type { Regra } from "@/lib/decimal";
 
@@ -132,6 +133,27 @@ export async function acaoCronograma(id: string, _: Estado, f: FormData): Promis
   return executar(id, () => salvarCronograma(a, id, {
     periodos: Number(t(f, "periodos")), unidadePeriodo: t(f, "unidadePeriodo") as "semana" | "mes", inicio: t(f, "inicio"), percentuais,
   }), "Cronograma salvo.");
+}
+
+export async function acaoPrazoEstimado(id: string, _: Estado, f: FormData): Promise<Estado> {
+  const a = await ator();
+  const porItem = new Map<string, PremissaPrazo>();
+  for (const [k, v] of f.entries()) {
+    const m = /^(equipe|espera|informada)_([0-9a-f-]{36})$/.exec(k);
+    if (!m) continue;
+    const p = porItem.get(m[2]) ?? { itemId: m[2], equipe: "", esperaDias: "", duracaoInformada: "" };
+    p[m[1] === "equipe" ? "equipe" : m[1] === "espera" ? "esperaDias" : "duracaoInformada"] = String(v);
+    porItem.set(m[2], p);
+  }
+  const dependencias: Record<string, string> = {};
+  for (const [k, v] of f.entries()) {
+    const m = /^depende_([0-9a-f-]{36})$/.exec(k);
+    if (m) dependencias[m[1]] = String(v);
+  }
+  return executar(id, async () => {
+    await salvarPremissasDePrazo(a, id, [...porItem.values()]);
+    if (Object.keys(dependencias).length) await salvarDependenciasDasEtapas(a, id, dependencias);
+  }, "Prazo estimado salvo.");
 }
 
 export async function acaoAprovar(id: string): Promise<Estado> {

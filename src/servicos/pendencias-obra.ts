@@ -87,6 +87,22 @@ export async function pendenciasDaObra(a: Ator, obraId: string): Promise<Pendenc
       }
     }
 
+    if (pode(a, "contrato.ver")) {
+      const abertas = (await c.query(
+        `select k.id, k.numero, count(*)::int as n from reuniao_pendencia p join reuniao_formalizacao r on r.id = p.reuniao_id join contrato k on k.id = r.contrato_id
+          where k.obra_id = $1 and k.situacao in ('rascunho', 'vigente') and p.resolvida_em is null group by k.id, k.numero`, [obraId])).rows;
+      for (const x of abertas) {
+        add("contrato", { texto: `${plural(x.n, "pendência", "pendências")} da reunião de formalização do contrato ${x.numero}`, href: `/contratos/${x.id}/formalizacao`, acao: "Resolver", grave: false });
+      }
+    }
+    if (pode(a, "cotacao.ver") && !contratos.length) {
+      const t = (await c.query(
+        `select t.orcamento_id as "orcamentoId", t.situacao from contratacao t join orcamento r on r.id = t.orcamento_id and r.situacao = 'aprovado'
+          where t.obra_id = $1 and t.situacao <> 'cancelada'`, [obraId])).rows[0];
+      if (t?.situacao === "em_analise") add("contrato", { texto: "Escolha da contratada em análise", href: `/orcamentos/${t.orcamentoId}/contratacao`, acao: "Concluir", grave: false });
+      else if (t && pode(a, "contrato.editar")) add("contrato", { texto: "Contratada definida, falta cadastrar o contrato", href: `/contratos/novo?orcamento=${t.orcamentoId}`, acao: "Cadastrar contrato", grave: false });
+    }
+
     // Cronograma
     if (pode(a, "cronograma.ver")) {
       for (const k of contratos.filter((x) => x.situacao === "vigente")) {

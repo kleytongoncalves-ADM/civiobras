@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { cargaDemonstracao } from "../src/dados/base-demonstracao";
+import { cargaDemonstracao } from "./dados/base-de-teste";
 import { comContexto, ErroDeRegra, fecharPool, pool } from "../src/lib/db";
 import { salvarEmpresa } from "../src/servicos/contratos";
 import {

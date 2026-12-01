@@ -125,7 +125,7 @@ export default async function Boletim({ params }: { params: Promise<{ id: string
                   ...linhas.map((l) => (
                     <tr key={l.itemServicoId}>
                       <td className="num">{l.numero}</td>
-                      <td>{l.descricao}<div className="rel-memoria">Fonte: {rotuloFonteItem(l.fonte, l.codigo)}</div>{l.memoria && <div className="rel-memoria">Memória: {l.memoria}</div>}</td>
+                      <td>{l.descricao}<div className="rel-memoria">Fonte: {rotuloFonteItem(l.fonte, l.codigo)}</div>{l.memoria && <div className="rel-memoria">Memória: {l.memoria}</div>}{l.local && <div className="rel-memoria">Local: {l.local}</div>}</td>
                       <td>{unidadeMedida(l.unidade)}</td>
                       <td className="dir num">{quantidade(l.contratado)}</td>
                       <td className="dir num">{quantidade(l.anterior)}</td>
@@ -149,7 +149,7 @@ export default async function Boletim({ params }: { params: Promise<{ id: string
               <tbody>
                 <tr><td>Valor medido a preços do contrato</td><td className="dir num">{moeda(m.bruto)}</td></tr>
                 {n(m.reajuste) !== 0 && <tr><td>(+) Reajuste de {percentual(m.reajustePctAplicado, 4)} sobre o valor medido</td><td className="dir num">{moeda(m.reajuste)}</td></tr>}
-                {m.glosas.map((g) => <tr key={g.id}><td>(−) Glosa: {g.motivo}{g.itemNumero ? ` (item ${g.itemNumero})` : ""}</td><td className="dir num">{moeda(g.valor)}</td></tr>)}
+                {m.glosas.map((g) => <tr key={g.id}><td>(−) Glosa: {g.motivo}{g.itemNumero ? ` (item ${g.itemNumero}${g.quantidade ? `, ${quantidade(g.quantidade)} ${unidadeMedida(g.unidade ?? "")}` : ""})` : ""}</td><td className="dir num">{moeda(g.valor)}</td></tr>)}
                 <tr className="rel-linha-etapa"><td>Valor da nota fiscal</td><td className="dir num">{moeda(m.valorNota)}</td></tr>
                 {m.retencoes.map((r) => (
                   <tr key={r.id}><td>(−) {ROTULO_RETENCAO[r.tipo]}{r.descricao ? ` · ${r.descricao}` : ""}: {percentual(r.aliquota)} sobre {moeda(r.base)}</td><td className="dir num">{moeda(r.valor)}</td></tr>

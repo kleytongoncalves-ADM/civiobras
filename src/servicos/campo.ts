@@ -500,8 +500,10 @@ export async function evidenciasDoPeriodo(a: Ator, obraId: string, de: string, a
 // ---------------------------------------------------------------------------
 // Fotos
 // ---------------------------------------------------------------------------
-export type AlvoFoto = { diarioId?: string; naoConformidadeId?: string; ocorrenciaSegurancaId?: string; inspecaoId?: string };
+export type AlvoFoto = { diarioId?: string; naoConformidadeId?: string; ocorrenciaSegurancaId?: string; inspecaoId?: string; medicaoId?: string };
 export type NovaFoto = {
+  /** Só com medicaoId: o item do contrato que a foto comprova. */
+  itemServicoId?: string | null;
   obraId: string; alvo: AlvoFoto; momento?: "antes" | "depois" | null; legenda?: string | null; tiradaEm?: string | null;
   latitude?: number | null; longitude?: number | null; mime: string; largura: number; altura: number; conteudo: Buffer; miniatura: Buffer;
 };
@@ -511,7 +513,7 @@ export async function enviarFoto(a: Ator, f: NovaFoto): Promise<string> {
   const alvos = Object.entries(f.alvo).filter(([, v]) => v);
   if (alvos.length !== 1 || !uuid(alvos[0][1] as string)) throw new ErroDeRegra("Foto sem destino.");
   const [tipo, alvoId] = alvos[0] as [keyof AlvoFoto, string];
-  const acao: Acao = tipo === "diarioId" ? "diario.lancar" : tipo === "ocorrenciaSegurancaId" ? "seguranca.registrar"
+  const acao: Acao = tipo === "medicaoId" ? "medicao.elaborar" : tipo === "diarioId" ? "diario.lancar" : tipo === "ocorrenciaSegurancaId" ? "seguranca.registrar"
     : tipo === "naoConformidadeId" ? (f.momento === "depois" ? "qualidade.corrigir" : "qualidade.registrar") : "qualidade.registrar";
   if (!pode(a, acao) && !(tipo === "naoConformidadeId" && pode(a, "qualidade.verificar"))) throw new SemPermissao();
   // O tipo vem do conteúdo da foto, não do que o navegador informou.
@@ -529,14 +531,25 @@ export async function enviarFoto(a: Ator, f: NovaFoto): Promise<string> {
   const enviados: string[] = [];
   return comContexto(ctxCampo(a), async (c) => {
     await obraNoAcesso(c, a, f.obraId);
-    const tabela = { diarioId: "diario", naoConformidadeId: "nao_conformidade", ocorrenciaSegurancaId: "ocorrencia_seguranca", inspecaoId: "inspecao" }[tipo];
-    const alvo = (await c.query(`select obra_id from ${tabela} where id = $1`, [alvoId])).rows[0];
+    const tabela = { diarioId: "diario", naoConformidadeId: "nao_conformidade", ocorrenciaSegurancaId: "ocorrencia_seguranca", inspecaoId: "inspecao", medicaoId: "medicao" }[tipo];
+    const alvo = (await c.query(
+      tipo === "medicaoId" ? "select k.obra_id, m.situacao, m.contrato_id from medicao m join contrato k on k.id = m.contrato_id where m.id = $1" : `select obra_id from ${tabela} where id = $1`,
+      [alvoId])).rows[0];
     if (!alvo || alvo.obra_id !== f.obraId) throw new ErroDeRegra("Destino da foto não encontrado.");
+    let item: string | null = null;
+    if (tipo === "medicaoId") {
+      if (alvo.situacao !== "rascunho") throw new ErroDeRegra("Só a medição em elaboração recebe fotos.");
+      if (!uuid(f.itemServicoId)) throw new ErroDeRegra("Escolha o item que a foto comprova.");
+      if (!(await c.query("select 1 from item_medido where medicao_id = $1 and item_servico_id = $2", [alvoId, f.itemServicoId])).rowCount) {
+        throw new ErroDeRegra("Este item não tem quantidade lançada nesta medição.");
+      }
+      item = f.itemServicoId!;
+    }
     if (tipo === "naoConformidadeId") {
       const nc = (await c.query("select situacao from nao_conformidade where id = $1", [alvoId])).rows[0];
       if (nc.situacao === "encerrada" || nc.situacao === "cancelada") throw new ErroDeRegra("Não conformidade encerrada não recebe fotos.");
     }
-    const coluna = { diarioId: "diario_id", naoConformidadeId: "nao_conformidade_id", ocorrenciaSegurancaId: "ocorrencia_seguranca_id", inspecaoId: "inspecao_id" }[tipo];
+    const coluna = { diarioId: "diario_id", naoConformidadeId: "nao_conformidade_id", ocorrenciaSegurancaId: "ocorrencia_seguranca_id", inspecaoId: "inspecao_id", medicaoId: "medicao_id" }[tipo];
     // Com armazenamento configurado, os bytes vão para lá e o banco guarda o caminho.
     let arquivo: string | null = null, arquivoMini: string | null = null;
     if (arm) {
@@ -548,10 +561,10 @@ export async function enviarFoto(a: Ator, f: NovaFoto): Promise<string> {
       await arm.guardar(arquivoMini, f.miniatura, "image/jpeg");
     }
     return (await c.query(
-      `insert into foto (id, orgao_id, obra_id, ${coluna}, momento, legenda, tirada_em, latitude, longitude, mime, largura, altura, conteudo, miniatura, arquivo, arquivo_miniatura)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) returning id`,
+      `insert into foto (id, orgao_id, obra_id, ${coluna}, momento, legenda, tirada_em, latitude, longitude, mime, largura, altura, conteudo, miniatura, arquivo, arquivo_miniatura, item_servico_id)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) returning id`,
       [id, a.orgaoId, f.obraId, alvoId, tipo === "naoConformidadeId" ? (f.momento ?? "antes") : null, limpo(f.legenda), tirada, lat, lng,
-        f.mime, Math.round(f.largura), Math.round(f.altura), arm ? null : f.conteudo, arm ? null : f.miniatura, arquivo, arquivoMini])).rows[0].id as string;
+        f.mime, Math.round(f.largura), Math.round(f.altura), arm ? null : f.conteudo, arm ? null : f.miniatura, arquivo, arquivoMini, item])).rows[0].id as string;
   }).catch(async (e) => {
     // Nada fica solto no armazenamento se a gravação no banco não acontecer.
     if (arm && enviados.length) await arm.remover(enviados).catch(() => {});
@@ -561,7 +574,7 @@ export async function enviarFoto(a: Ator, f: NovaFoto): Promise<string> {
 
 export async function lerFoto(a: Ator, id: string, miniatura: boolean): Promise<{ mime: string; bytes: Buffer } | null> {
   if (!uuid(id)) return null;
-  if (!pode(a, "diario.ver") && !pode(a, "qualidade.ver") && !pode(a, "seguranca.ver")) return null;
+  if (!pode(a, "diario.ver") && !pode(a, "qualidade.ver") && !pode(a, "seguranca.ver") && !pode(a, "medicao.ver")) return null;
   const r = await comContexto(ctxCampo(a), async (c) => {
     const v = obrasVisiveis(a, "f.obra_id", 2);
     const r = (await c.query(
@@ -582,6 +595,33 @@ export async function lerGuardado(r: { mime: string; bytes: Buffer | null; arqui
     if (!r.bytes) return null;
   }
   return r.bytes ? { mime: r.mime, bytes: r.bytes } : null;
+}
+
+/** Fotos da medição, cada uma com o item do contrato que comprova. */
+export async function fotosDaMedicao(a: Ator, medicaoId: string) {
+  if (!pode(a, "medicao.ver") || !uuid(medicaoId)) return [];
+  return comContexto(ctxCampo(a), async (c) => {
+    const v = obrasVisiveis(a, "f.obra_id", 2);
+    return (await c.query(
+      `select ${COLUNAS_FOTO}, f.item_servico_id as "itemServicoId", i.numero as "itemNumero", i.descricao as "itemDescricao"
+         from foto f left join usuario u on u.id = f.criado_por join item_servico i on i.id = f.item_servico_id
+        where f.medicao_id = $1 and ${v.sql} order by i.ordem, f.tirada_em nulls last, f.criado_em`, [medicaoId, ...v.params])).rows as
+      (FotoResumo & { itemServicoId: string; itemNumero: string; itemDescricao: string })[];
+  });
+}
+
+/** Exclui foto de medição ainda em elaboração. Depois de atestada, a evidência fica. */
+export async function excluirFotoDaMedicao(a: Ator, id: string) {
+  exigir(a, "medicao.elaborar");
+  if (!uuid(id)) throw new ErroDeRegra("Foto não encontrada.");
+  const caminhos = await comContexto(ctxCampo(a), async (c) => {
+    const v = obrasVisiveis(a, "f.obra_id", 2);
+    const r = await c.query(
+      `delete from foto f using medicao m where f.id = $1 and m.id = f.medicao_id and m.situacao = 'rascunho' and ${v.sql} returning f.arquivo, f.arquivo_miniatura`, [id, ...v.params]);
+    if (!r.rowCount) throw new ErroDeRegra("Foto de medição já atestada não se exclui.");
+    return [r.rows[0].arquivo, r.rows[0].arquivo_miniatura].filter(Boolean) as string[];
+  });
+  if (caminhos.length) await armazenamentoObrigatorio().remover(caminhos).catch((e) => console.error("Foto excluída, arquivo não removido:", caminhos, e));
 }
 
 export async function excluirFoto(a: Ator, id: string) {

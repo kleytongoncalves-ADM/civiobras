@@ -1,6 +1,7 @@
 import Link from "@/componentes/Ligacao";
 import { ArrowRight, CircleCheck, CircleDot, Lock } from "lucide-react";
 import { dataCurta, moeda } from "@/lib/formato";
+import { podeAbrir, type Quem } from "@/servicos/permissoes";
 import type { CicloDaObra } from "@/servicos/obras";
 import { rotuloOrcamento } from "@/servicos/orcamentos";
 
@@ -14,7 +15,7 @@ const ROTULO_ESTADO: Record<Estado, string> = { feito: "Concluído", andamento: 
  * (número do orçamento, do contrato, da medição) e o próximo passo; o que ainda não pode ser feito diz o
  * motivo e leva ao que resolve.
  */
-export function CicloObra({ obraId, c }: { obraId: string; c: CicloDaObra }) {
+export function CicloObra({ obraId, c, quem }: { obraId: string; c: CicloDaObra; quem: Quem }) {
   const o = c.orcamentos, k = c.contrato, m = c.medicoes;
   const vigente = k?.situacao === "vigente" || k?.situacao === "encerrado";
   const ct = c.cotacoes;
@@ -53,6 +54,8 @@ export function CicloObra({ obraId, c }: { obraId: string; c: CicloDaObra }) {
       : { nome: "Pagamentos", estado: c.pagamentos.total ? "andamento" : "livre", linha: c.pagamentos.total ? `${moeda(c.pagamentos.pago)} pagos em ${c.pagamentos.total} ${c.pagamentos.total === 1 ? "pagamento" : "pagamentos"}` : "Medição aprovada aguardando pagamento", acao: { rotulo: "Abrir", href: "/pagamentos" } },
   ];
   // A cotação é opcional: só vira o próximo passo quando está aberta e a obra ainda não tem contrato.
+  // Atalho só aparece para quem consegue abrir o destino.
+  for (const p of partes) if (p.acao && !podeAbrir(quem, p.acao.href)) p.acao = undefined;
   const proxima = partes.find((p) => p === cotacao ? p.estado === "andamento" && !k : p.estado === "andamento" || p.estado === "livre");
   return (
     <section className="cartao ciclo-obra surgir" aria-label="Ciclo da obra">

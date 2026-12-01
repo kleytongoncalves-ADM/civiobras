@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "@/componentes/Ligacao";
 import { notFound } from "next/navigation";
-import { CalendarRange, CircleAlert, FileSpreadsheet, FileSignature, Plus, Ruler, Save, TriangleAlert } from "lucide-react";
+import { CalendarRange, CircleAlert, ClipboardCheck, ClipboardList, FileSpreadsheet, FileSignature, Plus, Ruler, Save, TriangleAlert, CalendarClock } from "lucide-react";
 import { EtiquetaContrato } from "@/componentes/Etiquetas";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
 import { ErroDeRegra } from "@/lib/db";
@@ -16,7 +16,7 @@ import { ROTULO_FONTE } from "@/servicos/precos";
 import { ROTULO_PERFIL, type Perfil } from "@/servicos/rotulos";
 import { acaoAssinar, acaoDesignar, acaoExecutor, acaoGarantia, acaoSalvarContrato } from "../acoes";
 import { CamposContrato } from "../CamposContrato";
-import { alteracoesDoContrato } from "@/servicos/aditivos";
+import { alteracoesDoContrato, rerratificacoesDoContrato } from "@/servicos/aditivos";
 import { Alteracoes } from "./Alteracoes";
 
 export const metadata: Metadata = { title: "Contrato" };
@@ -35,6 +35,7 @@ export default async function FichaContrato({ params }: { params: Promise<{ id: 
   const rascunho = k.situacao === "rascunho";
   const [empresas, pessoas] = editar ? await Promise.all([listarEmpresas(ator), pessoasDesignaveis(ator)]) : [[], []];
   const alteracoes = rascunho ? null : await alteracoesDoContrato(ator, id);
+  const rerratificacoes = rascunho ? [] : await rerratificacoesDoContrato(ator, id);
   const aditivado = Number(k.acrescimos) !== 0 || Number(k.supressoes) !== 0;
   const reajustado = Number(k.valorAtual) !== Number(k.valorContratual);
   const prazoAditivo = k.prazoInicialDias != null && k.prazoExecucaoDias != null ? k.prazoExecucaoDias - k.prazoInicialDias : 0;
@@ -58,6 +59,9 @@ export default async function FichaContrato({ params }: { params: Promise<{ id: 
           <a href={`/contratos/${id}/excel`} className="botao botao-neutro"><FileSpreadsheet /> Planilha Excel</a>
           <Link href={`/obras/${k.obraId}/cronograma`} className="botao botao-neutro"><CalendarRange /> Cronograma</Link>
           {k.situacao !== "rascunho" && pode(ator, "medicao.ver") && <Link href={`/obras/${k.obraId}/medicoes`} className="botao botao-neutro"><Ruler /> Medições</Link>}
+          {k.situacao !== "rascunho" && pode(ator, "medicao.ver") && <Link href={`/contratos/${id}/posicoes`} className="botao botao-neutro"><ClipboardList /> Posição do contrato</Link>}
+          <Link href={`/contratos/${id}/formalizacao`} className="botao botao-neutro"><ClipboardCheck /> Formalização</Link>
+          {k.situacao !== "rascunho" && <Link href={`/contratos/${id}/prazo`} className="botao botao-neutro"><CalendarClock /> Prazo</Link>}
           {rascunho && pode(ator, "contrato.assinar") && (
             <FormAcao acao={acaoAssinar.bind(null, id)} confirmar="Assinar o contrato? Depois de assinado, ele só muda por aditivo ou apostilamento." mostrarOk={false}>
               <BotaoEnviar enviando="Assinando…" desativado={k.pendencias.length > 0} title={k.pendencias.length ? `Falta: ${k.pendencias.join(" ")}` : undefined}><FileSignature /> Assinar contrato</BotaoEnviar>
@@ -131,8 +135,8 @@ export default async function FichaContrato({ params }: { params: Promise<{ id: 
         {rascunho && editar && (
           <section className="cartao surgir">
             <h2 className="cartao-titulo">Dados do contrato</h2>
-            <FormAcao acao={acaoSalvarContrato.bind(null, id)} className="grade-form" style={{ marginTop: 14 }}>
-              <CamposContrato k={k} empresas={empresas} pessoas={pessoas} />
+            <FormAcao acao={acaoSalvarContrato.bind(null, id)} className="grade-form" style={{ marginTop: 14 }} rascunho={`contrato:${id}`}>
+              <CamposContrato k={k} empresas={empresas} pessoas={pessoas} aceita={k.contratacaoId ? { empresa: k.empresaNome ?? "", desconto: k.desconto, valor: k.valorInicial } : null} />
               <div className="c12 rodape-form"><BotaoEnviar enviando="Salvando…"><Save /> Salvar</BotaoEnviar></div>
             </FormAcao>
           </section>
@@ -178,7 +182,7 @@ export default async function FichaContrato({ params }: { params: Promise<{ id: 
           </div>
         </section>
 
-        {alteracoes && <Alteracoes d={alteracoes} />}
+        {alteracoes && <Alteracoes d={alteracoes} rerratificacoes={rerratificacoes} podeDecidir={pode(ator, "aditivo.assinar")} />}
 
         <section className="cartao surgir">
           <h2 className="cartao-titulo">Garantias</h2>

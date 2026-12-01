@@ -374,7 +374,7 @@ export async function dispensarExigencia(a: Ator, obraId: string, exigencia: str
 // Visão de todas as obras
 // ---------------------------------------------------------------------------
 export type ResumoDocumentosObra = {
-  id: string; codigo: string; nome: string; situacao: Situacao; total: number; vencidos: number; vencendo: number; pendentes: number; faltando: string[];
+  id: string; codigo: string; nome: string; situacao: Situacao; total: number; vencidos: number; vencendo: number; pendentes: number; faltando: { chave: string; rotulo: string }[];
 };
 export type PainelDocumentos = {
   obras: ResumoDocumentosObra[];
@@ -397,7 +397,7 @@ export async function painelDocumentos(a: Ator): Promise<PainelDocumentos> {
       const docs = await documentosNaTransacao(c, o.id);
       const ex = await exigenciasDaObra(c, o.id, o.forma, docs);
       const ativa = OBRA_ATIVA.includes(o.situacao);
-      const faltando = ativa ? ex.filter((e) => !e.atendida).map((e) => e.rotulo) : [];
+      const faltando = ativa ? ex.filter((e) => !e.atendida).map((e) => ({ chave: e.chave, rotulo: e.rotulo })) : [];
       if (ativa && ex.some((e) => e.chave === "art_execucao" && !e.atendida)) semArt++;
       todos.push(...docs.map((d) => ({ ...d, obraCodigo: o.codigo })));
       resumo.push({ id: o.id, codigo: o.codigo, nome: o.nome, situacao: o.situacao, total: docs.filter((d) => d.situacao !== "superado").length,

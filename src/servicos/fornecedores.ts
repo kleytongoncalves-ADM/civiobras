@@ -309,11 +309,11 @@ export async function declinarNaArea(f: Fornecedor, conviteId: string, motivo: s
 // ---------------------------------------------------------------------------
 // Caixa de mensagens
 // ---------------------------------------------------------------------------
-export type Mensagem = { id: string; tipo: string; titulo: string; texto: string; conviteId: string | null; lida: boolean; criadoEm: Date };
+export type Mensagem = { id: string; tipo: string; titulo: string; texto: string; conviteId: string | null; selecaoId: string | null; lida: boolean; criadoEm: Date };
 
 export async function mensagensDoFornecedor(f: Fornecedor): Promise<Mensagem[]> {
   return (await pool().query(
-    `select id, tipo, titulo, texto, convite_id as "conviteId", lida_em is not null as lida, criado_em as "criadoEm"
+    `select id, tipo, titulo, texto, convite_id as "conviteId", contratacao_convite_id as "selecaoId", lida_em is not null as lida, criado_em as "criadoEm"
        from mensagem_fornecedor where conta_id = $1 order by criado_em desc limit 200`, [f.contaId])).rows;
 }
 
