@@ -106,7 +106,7 @@ export default async function ApuracaoDaCotacao({ params }: { params: Promise<{ 
             <section className="cartao surgir">
               <h2 className="cartao-titulo">Homologação</h2>
               {s.podeHomologar ? (
-                <FormAcao acao={acaoHomologar.bind(null, id)} confirmar="Homologar a apuração? O resultado fica registrado e não pode ser alterado.">
+                <FormAcao acao={acaoHomologar.bind(null, id)} confirmar="Homologar o resultado? Ele fica registrado e não pode ser alterado.">
                   {s.criterio !== "item" && completas.length > 1 && (
                     <div className="campo" style={{ marginTop: 12 }}>
                       <label htmlFor="escolhido">Fornecedor homologado</label>

@@ -151,7 +151,7 @@ export async function acaoEscolherComparadas(id: string, _: Estado, f: FormData)
 
 export async function acaoHomologar(id: string, _: Estado, f: FormData): Promise<Estado> {
   const a = await ator();
-  return executar(id, () => homologar(a, id, { escolhidoConviteId: t(f, "escolhido") || null, justificativa: t(f, "justificativa") }), "Apuração homologada.");
+  return executar(id, () => homologar(a, id, { escolhidoConviteId: t(f, "escolhido") || null, justificativa: t(f, "justificativa") }), "Resultado homologado.");
 }
 
 /** Proposta recebida por outro meio, digitada pela equipe. */

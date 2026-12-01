@@ -469,6 +469,17 @@ export async function registrarPagamento(a: Ator, id: string, d: { data: string;
     const m = await aprovadaParaPagar(c, a, id);
     if (m.aprovadaEm && d.data < diaLocal(m.aprovadaEm)) throw new ErroDeRegra("O pagamento não pode ser anterior à aprovação da medição.");
     if (!(await c.query("select 1 from nota_fiscal where medicao_id = $1", [id])).rowCount) throw new ErroDeRegra("Registre a nota fiscal antes do pagamento.");
+    // Envio repetido (outra aba, clique duplo, rede que reenviou): a medição já está travada, então o primeiro envio já está visível aqui.
+    const ob = limpo(d.ordemBancaria);
+    if (ob && (await c.query("select 1 from pagamento where medicao_id = $1 and upper(btrim(ordem_bancaria)) = upper($2)", [id, ob])).rowCount) {
+      throw new ErroDeRegra(`A ordem bancária ${ob} já está registrada nesta medição.`);
+    }
+    if ((await c.query(
+      `select 1 from pagamento where medicao_id = $1 and data = $2 and valor = $3 and coalesce(upper(btrim(empenho)), '') = upper($4)
+          and coalesce(btrim(ordem_bancaria), '') = $5 and criado_em > now() - interval '10 minutes'`,
+      [id, d.data, texto(valor), limpo(d.empenho), ob ?? ""])).rowCount) {
+      throw new ErroDeRegra("Um pagamento igual (mesma data, valor e empenho) acabou de ser registrado nesta medição. Confira a lista antes de lançar de novo.");
+    }
     await c.query("insert into pagamento (orgao_id, medicao_id, data, valor, empenho, liquidacao, ordem_bancaria) values ($1,$2,$3,$4,$5,$6,$7)",
       [a.orgaoId, id, d.data, texto(valor), limpo(d.empenho), limpo(d.liquidacao), limpo(d.ordemBancaria)]);
   });

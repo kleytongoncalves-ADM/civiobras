@@ -349,6 +349,24 @@ describe("encerramento e apuração", () => {
     expect(v.eventos.map((e) => e.tipo)).toEqual(expect.arrayContaining(["prorrogacao", "encerramento", "avaliacao", "homologacao", "reabertura"]));
   });
 
+  it("homologação confirmada em duas abas grava um resultado só", async () => {
+    const { id, s, links, cnpjs } = await aberta(3, { criterio: "global" });
+    const ref = s.materiais.map((m) => Number(m.precoReferencia));
+    const p = (f: number) => ref.map((r) => (r * f).toFixed(2).replace(".", ","));
+    for (const [i, f] of [0.9, 1.0, 1.1].entries()) await enviarProposta(links[i], proposta(s, cnpjs[i], p(f)), null);
+    await encerrarAntes(eng, id);
+    const [c1, c2] = await Promise.all([homologar(direcao, id), homologar(direcao, id)]);
+    expect(c1).toBe(c2);
+    const v = await obterSolicitacao(eng, id);
+    expect(v.situacao).toBe("apurada");
+    expect(v.apuracoes).toHaveLength(1);
+    expect(v.eventos.filter((e) => e.tipo === "homologacao")).toHaveLength(1);
+    expect(await homologar(direcao, id)).toBe(c1);
+    // Quem tentou escolher outro fornecedor na segunda aba é avisado, sem mudar o resultado.
+    await expect(homologar(direcao, id, { escolhidoConviteId: s.convites[1].id, justificativa: "Prazo de entrega menor." })).rejects.toThrow(/já foi homologado/);
+    expect((await obterSolicitacao(eng, id)).apuracoes).toHaveLength(1);
+  });
+
   it("com mais de três propostas, a equipe escolhe quais entram na comparação", async () => {
     const { id, s, links, cnpjs } = await aberta(4, { criterio: "global" });
     const ref = s.materiais.map((m) => Number(m.precoReferencia));

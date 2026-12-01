@@ -33,7 +33,7 @@ export type SituacaoConvite = "convidado" | "abriu" | "preenchendo" | "respondeu
 export const ROTULO_CONVITE: Record<SituacaoConvite, string> = {
   convidado: "Convidado", abriu: "Abriu o link", preenchendo: "Preenchendo", respondeu: "Respondeu", declinou: "Declinou", nao_respondeu: "Não respondeu",
 };
-export const PASSOS = ["Montar", "Convidar", "Receber", "Encerrar", "Apurar"] as const;
+export const PASSOS = ["Montar", "Convidar", "Receber", "Encerrar", "Homologar"] as const;
 export const passoAtual = (s: SituacaoSolicitacao, convites: number) =>
   s === "rascunho" ? (convites ? 1 : 0) : s === "aberta" ? 2 : s === "encerrada" ? 4 : s === "apurada" ? 5 : -1;
 
@@ -781,7 +781,14 @@ export async function homologar(a: Ator, id: string, d: { escolhidoConviteId?: s
     if (!uuid(id)) throw new ErroDeRegra("Cotação não encontrada.");
     await c.query("select id from solicitacao_cotacao where id = $1 and orgao_id = $2 for update", [id, a.orgaoId]);
     const s = await carregar(c, a, await base(c, a, id));
-    if (s.situacao === "apurada" && s.apuracoes[0]) return s.apuracoes[0].codigo;
+    // Confirmação repetida (outra aba, clique duplo): devolve o resultado já gravado, sem gravar de novo.
+    if (s.situacao === "apurada" && s.apuracoes[0]) {
+      const gravada = s.apuracoes[0];
+      if (uuid(d.escolhidoConviteId) && d.escolhidoConviteId !== gravada.escolhidoConviteId) {
+        throw new ErroDeRegra(`O resultado já foi homologado${gravada.homologadaPor ? ` por ${gravada.homologadaPor}` : ""} com outro fornecedor. Para mudar a escolha, reabra a cotação.`);
+      }
+      return gravada.codigo;
+    }
     if (s.situacao !== "encerrada") throw new ErroDeRegra("Só uma solicitação encerrada pode ser homologada.");
     if (!s.mapa || !s.comparadas.length) throw new ErroDeRegra("Não há proposta para apurar.");
     const menosDeTres = s.comparadas.length < 3;
@@ -805,7 +812,7 @@ export async function homologar(a: Ator, id: string, d: { escolhidoConviteId?: s
       [a.orgaoId, id, s.criterio, JSON.stringify(s.pesos), JSON.stringify(resultado), resultado.totalReferencia, resultado.totalResultado, resultado.economia,
         previa.vencedor?.conviteId ?? null, resultado.vencedor?.conviteId ?? null, j, codigo, a.id]);
     await c.query("update solicitacao_cotacao set situacao = 'apurada' where id = $1", [id]);
-    await evento(c, a.orgaoId, id, "homologacao", "Apuração homologada", { usuarioId: a.id, detalhe: { criterio: s.criterio, total: resultado.totalResultado, codigo, justificativa: j } });
+    await evento(c, a.orgaoId, id, "homologacao", "Resultado homologado", { usuarioId: a.id, detalhe: { criterio: s.criterio, total: resultado.totalResultado, codigo, justificativa: j } });
     return codigo;
   });
 }
