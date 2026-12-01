@@ -3,6 +3,7 @@
  * Função pura, a mesma no navegador (prévia durante o gesto) e no servidor (o que vai para o orçamento).
  * Cadeia: elemento → medida → regra → serviço (código da base) → preço.
  */
+import { comprimentoDeBeiral, comprimentoDeCumeeira, geometriaDoTelhado, INCLINACAO_MINIMA, ROTULO_TELHA, type TelhaTipo } from "./telhado";
 import { CATALOGO, itemDoCatalogo, type ItemCatalogo, type Medida, type Regra, type Situacao } from "./catalogo";
 import {
   area, comprimento, comprimentoCurvo, comprimentoFace, comprimentoReto, centro, dentro, distancia, maisProximo, trechos,
@@ -78,7 +79,8 @@ export function codigoDaRegra(r: Regra, props: Record<string, number | string>):
 export function regrasAplicaveis(item: ItemCatalogo, el: Elemento): Regra[] {
   const props = propsDe(el, item);
   const fases = el.situacao === "executar" ? ["executar"] : el.situacao === "remover" ? ["remover"] : el.situacao === "substituir" ? ["remover", "executar"] : [];
-  return item.regras.filter((r) => fases.includes(r.quando ?? "executar") && (!r.se || r.se.valores.includes(String(props[r.se.prop]))));
+  const vale = (c: { prop: string; valores: string[] }) => c.valores.includes(String(props[c.prop]));
+  return item.regras.filter((r) => fases.includes(r.quando ?? "executar") && (!r.se || (Array.isArray(r.se) ? r.se.every(vale) : vale(r.se))));
 }
 
 // ------------------------------------------------------------------ geometria dos elementos
@@ -246,6 +248,19 @@ export function medir(geo: Geometria, el: Elemento, medida: Medida): Resultado {
     return { q, memoria: `Face ${face}: ${n2(compr)} m × ${n2(faixa)} m${parte}${txt.join("")} = ${n2(q)} m²` };
   }
 
+  if (el.item === "telhado" && (medida === "areaTelhado" || medida === "cumeeira" || medida === "beiral")) {
+    const g = geometriaDoTelhado(el.pontos ?? [], p);
+    if (!g) return { q: 0, memoria: "", aviso: "Desenhe o contorno do telhado" };
+    const tel = String(p.telha) as TelhaTipo;
+    const minimo = INCLINACAO_MINIMA[tel] ?? 0;
+    const aviso = g.i * 100 < minimo - 1e-6 ? `${ROTULO_TELHA[tel]} pede inclinação mínima de ${minimo}% (está com ${n2(g.i * 100)}%)` : undefined;
+    if (medida === "cumeeira") return { ...comprimentoDeCumeeira(g), aviso };
+    if (medida === "beiral") return { ...comprimentoDeBeiral(g), aviso };
+    const A = medidasDoContorno(el).area;
+    const q = A * g.fator;
+    return { q, memoria: `Projeção ${n2(A)} m² × √(1 + ${n2(g.i)}²) = ${n2(A)} × ${g.fator.toFixed(3).replace(".", ",")} = ${n2(q)} m²`, aviso };
+  }
+
   if (item?.desenho === "area") {
     const m = medidasDoContorno(el);
     const cants = canteirosDentro(geo, el);
@@ -356,7 +371,7 @@ export function valorDoElemento(lancamentos: Lancamento[], precos: Record<string
 }
 
 function ordemDasEtapas(): string[] {
-  const base = ["Demolições e remoções", "Movimento de terra", "Estrutura", "Paredes e vedações", "Muros e fechamentos", "Esquadrias", "Revestimentos", "Impermeabilização", "Pisos", "Pintura", "Louças e metais", "Pavimentação", "Drenagem"];
+  const base = ["Demolições e remoções", "Movimento de terra", "Estrutura", "Paredes e vedações", "Muros e fechamentos", "Cobertura", "Esquadrias", "Revestimentos", "Impermeabilização", "Pisos", "Pintura", "Louças e metais", "Pavimentação", "Drenagem"];
   for (const i of CATALOGO) for (const r of i.regras) if (!base.includes(r.etapa)) base.push(r.etapa);
   return base;
 }
@@ -366,7 +381,7 @@ export function medidaPrincipal(geo: Geometria, el: Elemento): { valor: number; 
   const item = itemDoCatalogo(el.item);
   if (!item) return { valor: 0, unidade: "" };
   const m = medir(geo, el, item.principal);
-  const u: Record<string, string> = { areaParede: "M2", areaFaces: "M2", areaFace: "M2", area: "M2", areaVao: "M2", volume: "M3", volumeParede: "M3", valaVolume: "M3", reaterroVolume: "M3", unidade: "UN" };
+  const u: Record<string, string> = { areaTelhado: "M2", areaParede: "M2", areaFaces: "M2", areaFace: "M2", area: "M2", areaVao: "M2", volume: "M3", volumeParede: "M3", valaVolume: "M3", reaterroVolume: "M3", unidade: "UN" };
   return { valor: m.q, unidade: u[item.principal] ?? "M" };
 }
 

@@ -6,6 +6,7 @@
  * desenha a planta da tela e a prancha impressa com a mesma hierarquia de traços:
  *   corte 0,50 mm · vista 0,25 mm · fina 0,13 mm (proporção 1 : 1/2 : 1/4).
  */
+import { geometriaDoTelhado, ROTULO_FORMA, ROTULO_TELHA, type TelhaTipo } from "@/servicos/planta/telhado";
 import { Fragment } from "react";
 import { itemDoCatalogo } from "@/servicos/planta/catalogo";
 import { amostrar, amostrarPercurso, arcoDoTrecho, dentro, distancia, pontoNaPosicao, type Ponto, type Trecho } from "@/servicos/planta/geometria";
@@ -112,7 +113,8 @@ export function PlantaTecnica({ geo, u, camadas, reforma, selecionado, destacado
   };
   const lista = esquadrias(geo);
   const porId = new Map(lista.map((x) => [x.el.id, x]));
-  const pisos = els.filter((e) => itemDoCatalogo(e.item)?.desenho === "area");
+  const pisos = els.filter((e) => itemDoCatalogo(e.item)?.desenho === "area" && e.item !== "telhado");
+  const telhados = els.filter((e) => e.item === "telhado" && e.pontos?.length);
 
   return (
     <g className="pt" strokeLinejoin="miter">
@@ -198,6 +200,9 @@ export function PlantaTecnica({ geo, u, camadas, reforma, selecionado, destacado
 
       {/* 7. Peças soltas: louças e caixas */}
       {els.filter((e) => itemDoCatalogo(e.item)?.desenho === "ponto" && e.pontos?.[0]).map((e) => <Peca key={e.id} el={e} u={u} opacidade={opac(e)} />)}
+
+      {/* 7b. Projeção da cobertura (acima do plano de corte): tracejado, com cumeeira e espigões */}
+      {telhados.map((e) => <ProjecaoTelhado key={e.id} el={e} u={u} opacidade={opac(e)} humanizada={humanizada} />)}
 
       {/* 8. Acabamentos aplicados em face de parede */}
       {camadas.acabamentos && els.filter((e) => itemDoCatalogo(e.item)?.desenho === "face").map((e) => {
@@ -487,6 +492,31 @@ function Vao({ geo, el, u, esq, camadas, opacidade, ocupados }: { geo: Geometria
 }
 
 // ------------------------------------------------------------------ peças
+function ProjecaoTelhado({ el, u, opacidade, humanizada }: { el: Elemento; u: number; opacidade?: number; humanizada?: boolean }) {
+  const p = propsDe(el);
+  const g = geometriaDoTelhado(el.pontos ?? [], p);
+  if (!g) return null;
+  const cor = humanizada ? "#8a4a2a" : "var(--mc-tinta)";
+  const tracejado = `${7 * u} ${3.5 * u}`;
+  const eixo = `${14 * u} ${3 * u} ${2 * u} ${3 * u}`;
+  const linha = (a: Ponto, b: Ponto, k: number) => <line key={k} x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} />;
+  const texto = `Projeção da cobertura · ${ROTULO_FORMA[g.forma]} · ${ROTULO_TELHA[String(p.telha) as TelhaTipo] ?? ""} · i = ${n2(g.i * 100).replace(",00", "")}%`;
+  const fs = 7.5 * u;
+  const cabe = texto.length * fs * 0.55 < g.x1 - g.x0 - 0.3;
+  return (
+    <g opacity={opacidade} fill="none" stroke={cor} className="pt-telhado">
+      <rect x={g.x0} y={g.y0} width={g.x1 - g.x0} height={g.y1 - g.y0} strokeWidth={PENA.vista * u} strokeDasharray={tracejado} />
+      <g strokeWidth={PENA.fina * u} strokeDasharray={eixo}>
+        {g.cumeeira && linha(g.cumeeira[0], g.cumeeira[1], 0)}
+        {g.espigoes.map((s, i) => linha(s[0], s[1], i + 1))}
+      </g>
+      {cabe && 1 / u >= 30 && (
+        <text x={g.x0 + 0.15} y={g.y0 + 0.12 + fs} style={{ fontSize: fs }} fill={cor} stroke="none" className="pt-cota-texto">{texto}</text>
+      )}
+    </g>
+  );
+}
+
 function Peca({ el, u, opacidade }: { el: Elemento; u: number; opacidade?: number }) {
   const [x, y] = el.pontos![0];
   const t = "var(--mc-tinta)";

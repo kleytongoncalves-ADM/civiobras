@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import { CAMADAS_PADRAO, CotaLinear, DefsPlanta, PlantaTecnica, usaConvencaoDeReforma, type Camadas } from "./PlantaTecnica";
 import { Prancha } from "./Prancha";
-import { escalaDaTela } from "@/servicos/planta/desenho";
+import { cortada, escalaDaTela } from "@/servicos/planta/desenho";
 
 const Vista3D = dynamic(() => import("./Vista3D").then((m) => m.Vista3D), { ssr: false, loading: () => <div className="mc-3d-carregando">Montando a vista 3D…</div> });
 import { moeda, unidadeMedida } from "@/lib/formato";
@@ -20,6 +20,7 @@ import {
 import {
   amostrar, arcoDoTrecho, areaFechada, comprimento, dentro, distancia, flechaPeloPonto, flechaPeloRaio,
   maisProximo, naGrade, pontoNaPosicao, trechos, type Ponto, type Trecho,
+  amostrarPercurso,
 } from "@/servicos/planta/geometria";
 import {
   agrupar, medidaPrincipal, n2, propsDe, quantitativos, r2, totalDe, trechosDe, valorDoElemento,
@@ -414,6 +415,7 @@ export function ModoConstrucao({ estudo, precos, bdi, origemBdi, base, obras, re
       }
     }
     if (ev.button === 1 || ferramenta.tipo === "mao" || (ev.button === 0 && ev.shiftKey && ferramenta.tipo === "selecionar")) {
+      if (ev.button === 1) ev.preventDefault();
       setGesto({ tipo: "pan", tela: [ev.clientX, ev.clientY], vista });
       (ev.target as Element).setPointerCapture?.(ev.pointerId);
       return;
@@ -483,6 +485,21 @@ export function ModoConstrucao({ estudo, precos, bdi, origemBdi, base, obras, re
     if (d === "area" && modoArea === "retangulo") {
       if (gesto?.tipo === "retangulo") { confirmarRetangulo(gesto.a, p); return; }
       setGesto({ tipo: "retangulo", a: p, tela });
+      return;
+    }
+    if (d === "area" && modoArea === "preencher" && itemFerramenta.id === "telhado") {
+      // Telhado: cobre a edificação inteira (face externa das paredes) mais o beiral.
+      // Só paredes de altura cheia: muretas e muros baixos ficam fora da cobertura.
+      const paredes = geo.elementos.filter((e) => e.item === "parede" && cortada(e) && e.situacao !== "remover" && e.pontos?.length);
+      if (!paredes.length) { setSalvo("Desenhe as paredes antes do telhado."); return; }
+      const pts = paredes.flatMap((e) => amostrarPercurso(trechosDe(e)));
+      const esp = Math.max(...paredes.map((x) => Number(propsDe(x).espessura ?? 0.15)));
+      const props = propsDaFerramenta(itemFerramenta);
+      const b = esp / 2 + Number(props.beiral ?? 0.5);
+      const x0 = Math.min(...pts.map((q) => q[0])) - b, x1 = Math.max(...pts.map((q) => q[0])) + b;
+      const y0 = Math.min(...pts.map((q) => q[1])) - b, y1 = Math.max(...pts.map((q) => q[1])) + b;
+      const el: Elemento = { id: novoId(), item: "telhado", situacao, props, pontos: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], fechado: true };
+      registrar({ ...geo, elementos: [...geo.elementos, el] });
       return;
     }
     if (d === "area" && modoArea === "preencher") {
@@ -605,7 +622,8 @@ export function ModoConstrucao({ estudo, precos, bdi, origemBdi, base, obras, re
   // ------------------------------------------------------------------ seleção
   const elementoSob = (p: Ponto): string | null => {
     const tol = 8 / vista.k;
-    const ordem = (e: Elemento) => ({ ponto: 0, encaixe: 0, face: 1, linha: 2, percurso: 2, area: 3 } as const)[itemDoCatalogo(e.item)!.desenho];
+    // O telhado cobre tudo: só é escolhido quando não há outra peça sob o cursor.
+    const ordem = (e: Elemento) => (e.item === "telhado" ? 4 : ({ ponto: 0, encaixe: 0, face: 1, linha: 2, percurso: 2, area: 3 } as const)[itemDoCatalogo(e.item)!.desenho]);
     const lista = [...geo.elementos].sort((a, b) => ordem(a) - ordem(b));
     for (const e of lista) {
       const d = itemDoCatalogo(e.item)!.desenho;
@@ -766,6 +784,7 @@ export function ModoConstrucao({ estudo, precos, bdi, origemBdi, base, obras, re
     if (d === "linha" || d === "percurso") return modoLinha === "composto" || d === "percurso"
       ? "Clique ponto a ponto. A alterna o próximo trecho em arco, Backspace volta um trecho, Enter termina, clique no primeiro ponto fecha."
       : "Arraste do início ao fim, ou clique e clique. Digite o comprimento e Enter.";
+    if (d === "area" && itemFerramenta?.id === "telhado" && modoArea === "preencher") return "Clique na planta: o telhado cobre a edificação com o beiral.";
     if (d === "area") return modoArea === "preencher" ? "Clique dentro de um ambiente fechado por paredes." : modoArea === "contorno" ? "Clique os cantos e feche no primeiro ponto ou com Enter." : "Arraste de um canto ao outro.";
     if (d === "encaixe") return "Passe sobre uma parede e clique para encaixar.";
     if (d === "face") return "Clique numa face de parede. Arraste ao longo dela para aplicar só num trecho.";
@@ -833,7 +852,7 @@ export function ModoConstrucao({ estudo, precos, bdi, origemBdi, base, obras, re
                 <button key={m} type="button" className={modoLinha === m ? "ativo" : ""} onClick={() => { setModoLinha(m); setGesto(null); }}>{ROTULO_MODO_LINHA[m]}</button>
               ))}
               {itemFerramenta.desenho === "area" && (["retangulo", "contorno", "preencher"] as ModoArea[]).map((m) => (
-                <button key={m} type="button" className={modoArea === m ? "ativo" : ""} onClick={() => { setModoArea(m); setGesto(null); }}>{ROTULO_MODO_AREA[m]}</button>
+                <button key={m} type="button" className={modoArea === m ? "ativo" : ""} onClick={() => { setModoArea(m); setGesto(null); }}>{m === "preencher" && itemFerramenta.id === "telhado" ? "Cobrir a edificação" : ROTULO_MODO_AREA[m]}</button>
               ))}
               {(itemFerramenta.desenho === "percurso" || modoLinha === "composto" || (itemFerramenta.desenho === "area" && modoArea === "contorno")) && (
                 <button type="button" className={arcoProximo ? "ativo" : ""} onClick={() => setArcoProximo((v) => !v)}>Próximo trecho em arco (A)</button>
@@ -851,7 +870,7 @@ export function ModoConstrucao({ estudo, precos, bdi, origemBdi, base, obras, re
           ) : (
           <div className={`mc-linha-palco ${modoVista === "dividida" ? "dividida" : ""}`}>
           <svg ref={svgRef} className={`mc-svg ${colorida ? "mc-colorida " : ""}${sobre && sobre !== selecionado ? "sobre " : ""}${ferramenta.tipo === "mao" || gesto?.tipo === "pan" ? "mao" : ferramenta.tipo === "item" ? "lapis" : ""}`}
-            onPointerDown={aoApertar} onPointerMove={aoMover} onPointerUp={aoSoltar} onPointerCancel={aoSoltar} onPointerLeave={(e) => { if (e.pointerType !== "touch") { setCursor(null); setTelaCursor(null); setSobre(null); } }}
+            onPointerDown={aoApertar} onMouseDown={(e) => { if (e.button === 1) e.preventDefault(); /* sem a rolagem automática do navegador */ }} onPointerMove={aoMover} onPointerUp={aoSoltar} onPointerCancel={aoSoltar} onPointerLeave={(e) => { if (e.pointerType !== "touch") { setCursor(null); setTelaCursor(null); setSobre(null); } }}
             onWheel={aoRolar} onDoubleClick={() => { if (gesto?.tipo === "traco") finalizarTraco(gesto); }} onContextMenu={(e) => e.preventDefault()}
             role="application" aria-label="Terreno: área de desenho">
             <defs>

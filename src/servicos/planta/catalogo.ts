@@ -43,7 +43,8 @@ export type Medida =
   | "areaParede" | "areaFaces" | "comprimento" | "comprimentoReto" | "comprimentoCurvo" | "volumeParede"
   | "vaos" | "areaVao" | "larguraVao" | "areaFace"
   | "area" | "perimetro" | "volume" | "perimetroReto" | "perimetroCurvo"
-  | "valaVolume" | "reaterroVolume" | "unidade";
+  | "valaVolume" | "reaterroVolume" | "unidade"
+  | "areaTelhado" | "cumeeira" | "beiral";
 
 export type Regra = {
   chave: string;
@@ -57,7 +58,7 @@ export type Regra = {
   /** Em que situação a regra vale: execução (padrão) ou remoção. */
   quando?: "executar" | "remover";
   /** Só vale quando a propriedade tem um destes valores. */
-  se?: { prop: string; valores: string[] };
+  se?: { prop: string; valores: string[] } | { prop: string; valores: string[] }[];
 };
 
 export type Propriedade = {
@@ -222,6 +223,37 @@ export const CATALOGO: ItemCatalogo[] = [
     id: "laje", nome: "Laje", grupo: "Pisos e cômodos", desenho: "area", tipos: ["edificacao"], cor: "#a0a0a0", principal: "area",
     props: [espessura(0.1)],
     regras: [{ chave: "laje", nome: "Laje", unidade: "M2", medida: "area", etapa: "Estrutura" }],
+  },
+  {
+    id: "telhado", nome: "Telhado", grupo: "Cobertura", desenho: "area", tipos: PREDIAL, cor: "#b5562f", principal: "areaTelhado",
+    props: [
+      { chave: "forma", nome: "Forma", tipo: "opcao", padrao: "duas", opcoes: [{ valor: "uma", nome: "1 água" }, { valor: "duas", nome: "2 águas" }, { valor: "quatro", nome: "4 águas" }] },
+      { chave: "telha", nome: "Telha", tipo: "opcao", padrao: "ceramica", opcoes: [
+        { valor: "ceramica", nome: "Cerâmica portuguesa" }, { valor: "colonial", nome: "Cerâmica colonial" }, { valor: "concreto", nome: "Concreto" },
+        { valor: "fibrocimento", nome: "Fibrocimento 6 mm" }, { valor: "metalica", nome: "Aço 0,5 mm" },
+      ] },
+      { chave: "inclinacao", nome: "Inclinação", tipo: "numero", unidade: "%", padrao: 30, min: 5, max: 100, passo: 1 },
+      { chave: "cumeeira", nome: "Cumeeira", tipo: "opcao", padrao: "auto", opcoes: [{ valor: "auto", nome: "No sentido do lado maior" }, { valor: "x", nome: "Na horizontal da planta" }, { valor: "y", nome: "Na vertical da planta" }] },
+      { chave: "altura", nome: "Altura do apoio (respaldo)", tipo: "numero", unidade: "m", padrao: 2.8, min: 2, max: 12, passo: 0.05 },
+      { chave: "beiral", nome: "Beiral", tipo: "numero", unidade: "m", padrao: 0.5, min: 0, max: 1.5, passo: 0.05 },
+      { chave: "calha", nome: "Calha nos beirais", tipo: "opcao", padrao: "nao", opcoes: [{ valor: "nao", nome: "Sem calha" }, { valor: "sim", nome: "Calha galvanizada 50 cm" }] },
+    ],
+    regras: [
+      { chave: "trama", nome: "Trama de madeira (ripas, caibros e terças)", unidade: "M2", medida: "areaTelhado", codigo: "92539", etapa: "Cobertura",
+        se: [{ prop: "forma", valores: ["uma", "duas"] }, { prop: "telha", valores: ["ceramica", "colonial", "concreto"] }] },
+      { chave: "trama4", nome: "Trama de madeira (ripas, caibros e terças), mais de 2 águas", unidade: "M2", medida: "areaTelhado", codigo: "92540", etapa: "Cobertura",
+        se: [{ prop: "forma", valores: ["quatro"] }, { prop: "telha", valores: ["ceramica", "colonial", "concreto"] }] },
+      { chave: "tercas", nome: "Trama de madeira (terças)", unidade: "M2", medida: "areaTelhado", codigo: "92543", etapa: "Cobertura", se: { prop: "telha", valores: ["fibrocimento", "metalica"] } },
+      { chave: "telhamento", nome: "Telhamento", unidade: "M2", medida: "areaTelhado", etapa: "Cobertura", se: { prop: "forma", valores: ["uma", "duas"] },
+        porOpcao: { prop: "telha", codigos: { ceramica: "94195", colonial: "94201", concreto: "94189", fibrocimento: "94207", metalica: "94213" } } },
+      { chave: "telhamento4", nome: "Telhamento, mais de 2 águas", unidade: "M2", medida: "areaTelhado", etapa: "Cobertura", se: { prop: "forma", valores: ["quatro"] },
+        porOpcao: { prop: "telha", codigos: { ceramica: "94198", colonial: "94204", concreto: "94192", fibrocimento: "94207", metalica: "94213" } } },
+      { chave: "cumeeira", nome: "Cumeeira", unidade: "M", medida: "cumeeira", etapa: "Cobertura", se: { prop: "forma", valores: ["duas"] },
+        porOpcao: { prop: "telha", codigos: { ceramica: "94221", colonial: "94221", concreto: "94222", fibrocimento: "94223", metalica: "100326" } } },
+      { chave: "cumeeira4", nome: "Cumeeira e espigões", unidade: "M", medida: "cumeeira", etapa: "Cobertura", se: { prop: "forma", valores: ["quatro"] },
+        porOpcao: { prop: "telha", codigos: { ceramica: "94219", colonial: "94219", concreto: "94220", fibrocimento: "94223", metalica: "100326" } } },
+      { chave: "calha", nome: "Calha em chapa galvanizada, 50 cm", unidade: "M", medida: "beiral", codigo: "94228", etapa: "Cobertura", se: { prop: "calha", valores: ["sim"] } },
+    ],
   },
   {
     id: "calcada", nome: "Calçada de concreto", grupo: "Pavimentação", desenho: "area", tipos: TODOS, cor: "#bdbdb5", principal: "area",

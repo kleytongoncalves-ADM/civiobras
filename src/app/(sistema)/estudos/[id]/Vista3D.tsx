@@ -13,6 +13,7 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { amostrarPercurso, arcoDoTrecho, comprimentoTrecho, pontoNaPosicao, type Ponto, type Trecho } from "@/servicos/planta/geometria";
 import { ALTURA_DO_CORTE, alturaDe, espessuraDe, pontasLigadas } from "@/servicos/planta/desenho";
+import { geometriaDoTelhado } from "@/servicos/planta/telhado";
 import { propsDe, trechosDe, vaosDe, type Elemento, type Geometria } from "@/servicos/planta/quantitativos";
 import { itemDoCatalogo } from "@/servicos/planta/catalogo";
 
@@ -20,9 +21,14 @@ type Props = { geo: Geometria; selecionado: string | null; destacados: string[];
 
 // ------------------------------------------------------------------ biblioteca 3D
 /** Peça da biblioteca para cada item, com a medida nominal que o modelo representa (para escalar à medida desenhada). */
-const MODELOS: Record<string, { codigo: string; largura: number; altura: number }> = {
-  "porta:abrir": { codigo: "ESQ-PMD-002", largura: 0.8, altura: 2.1 },
-  "porta:correr": { codigo: "ESQ-PAL-002", largura: 1.6, altura: 2.1 },
+/**
+ * folga: quanto o marco/batente passa da medida nominal da folha, de cada lado e no topo.
+ * O vão na parede é aberto com essa folga, para o batente caber justo, sem fresta nem parede por cima.
+ * prof: profundidade do batente no modelo; é esticado até a espessura da parede (guarnições assentam nas faces).
+ */
+const MODELOS: Record<string, { codigo: string; largura: number; altura: number; folga?: [number, number]; prof?: number }> = {
+  "porta:abrir": { codigo: "ESQ-PMD-002", largura: 0.8, altura: 2.1, folga: [0.035, 0.035], prof: 0.14 },
+  "porta:correr": { codigo: "ESQ-PAL-002", largura: 1.6, altura: 2.1, folga: [0.04, 0.04] },
   "janela:correr": { codigo: "ESQ-JAN-001", largura: 1.2, altura: 1.0 },
   "janela:maximar": { codigo: "ESQ-JAN-002", largura: 0.6, altura: 0.6 },
   "janela:basculante": { codigo: "ESQ-JAN-003", largura: 0.6, altura: 0.4 },
@@ -33,6 +39,19 @@ const MODELOS: Record<string, { codigo: string; largura: number; altura: number 
   lavatorio: { codigo: "HID-LOU-003", largura: 0, altura: 0 },
   caixa: { codigo: "HID-CXS-005", largura: 0, altura: 0 },
 };
+
+function modeloDoVao(el: Elemento) {
+  const p = propsDe(el);
+  return MODELOS[`${el.item}:${String(p.abertura ?? (el.item === "janela" ? "correr" : "abrir"))}`];
+}
+
+/** Vãos da parede como abertos na obra (vão bruto = folha + batente). */
+function vaos3D(geo: Geometria, id: string) {
+  return vaosDe(geo, id).map((v) => {
+    const [lat, topo] = modeloDoVao(v.el)?.folga ?? [0, 0];
+    return { ...v, largura: v.largura + 2 * lat, altura: v.altura + topo };
+  });
+}
 
 let carregador: GLTFLoader | null = null;
 const cache = new Map<string, Promise<GLTF>>();
@@ -199,7 +218,7 @@ function parede(geo: Geometria, el: Elemento, ligadas: [boolean, boolean], refor
   // Faces da caixa: +x, -x, topo, base, +z, -z. Com as paredes baixas, o topo mostra o corte.
   const mat = cortar && el.situacao !== "remover" ? [corpo, corpo, TOPO_CORTADO, corpo, corpo, corpo] : corpo;
   const comRodape = el.item === "parede" && el.situacao !== "remover";
-  const vaos = el.situacao === "remover" ? [] : vaosDe(geo, el.id);
+  const vaos = el.situacao === "remover" ? [] : vaos3D(geo, el.id);
   let s = 0;
   ts.forEach((t, iT) => {
     const L = comprimentoTrecho(t);
@@ -287,7 +306,7 @@ function tuboAoLongo(pts: Ponto[], raio: number, y: number, mat: THREE.Material,
 }
 
 /** Coloca a peça da biblioteca: centrada, apoiada na base e escalada para a medida desenhada. */
-function encaixarModelo(gltf: GLTF, alvo: { largura?: number; altura?: number; profundidade?: number; escala?: [number, number] }) {
+function encaixarModelo(gltf: GLTF, alvo: { largura?: number; altura?: number; profundidade?: number; escala?: [number, number]; prof?: number }) {
   const o = gltf.scene.clone(true);
   o.traverse((n) => { const m = n as THREE.Mesh; if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; m.userData.biblioteca = true; } });
   const bb = new THREE.Box3().setFromObject(o);
@@ -298,43 +317,156 @@ function encaixarModelo(gltf: GLTF, alvo: { largura?: number; altura?: number; p
   pivo.add(o);
   const sx = alvo.largura && alvo.escala ? (alvo.largura * (tam.x / alvo.escala[0])) / tam.x : 1;
   const sy = alvo.altura && alvo.escala ? (alvo.altura * (tam.y / alvo.escala[1])) / tam.y : 1;
-  const sz = alvo.profundidade && tam.z > alvo.profundidade ? alvo.profundidade / tam.z : 1;
+  const sz = alvo.prof ?? (alvo.profundidade && tam.z > alvo.profundidade ? alvo.profundidade / tam.z : 1);
   pivo.scale.set(sx, sy, sz);
   return pivo;
 }
 
-const MADEIRA_BATENTE = new THREE.MeshStandardMaterial({ color: 0x9a6a42, roughness: 0.6 });
-const ALUMINIO = new THREE.MeshStandardMaterial({ color: 0xdfe2e4, roughness: 0.35, metalness: 0.4 });
 const GRANITO = new THREE.MeshStandardMaterial({ color: 0x5d5f61, roughness: 0.25 });
 
-/** Arremates do vão como na obra: batente e guarnições nas portas; contramarco e peitoril de granito nas janelas. */
-function arremates(item: string, w: number, h: number, esp: number, id: string) {
-  const g = new THREE.Group();
-  const bloco = (lx: number, ly: number, lz: number, x: number, y: number, z: number, mat: THREE.Material) => {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(lx, ly, lz), mat);
-    m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; m.userData.id = id;
-    g.add(m);
-  };
-  const madeira = item === "porta";
-  const mat = madeira ? MADEIRA_BATENTE : ALUMINIO;
-  const e = 0.03; // espessura do batente/contramarco
-  // Batente (forra o vão na espessura da parede)
-  bloco(e, h, esp + 0.004, -w / 2 + e / 2, h / 2, 0, mat);
-  bloco(e, h, esp + 0.004, w / 2 - e / 2, h / 2, 0, mat);
-  bloco(w, e, esp + 0.004, 0, h - e / 2, 0, mat);
-  if (madeira) {
-    // Guarnições de 5 cm nas duas faces
-    for (const lado of [1, -1]) {
-      const z = lado * (esp / 2 + 0.006);
-      bloco(0.05, h + 0.05, 0.012, -w / 2 - 0.025, (h + 0.05) / 2, z, mat);
-      bloco(0.05, h + 0.05, 0.012, w / 2 + 0.025, (h + 0.05) / 2, z, mat);
-      bloco(w + 0.1, 0.05, 0.012, 0, h + 0.025, z, mat);
+/** Peitoril de granito sob a janela, 3 cm além do vão nas laterais e 2,5 cm além das faces da parede. */
+function peitoril(w: number, esp: number, id: string) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w + 0.06, 0.02, esp + 0.05), GRANITO);
+  m.position.set(0, -0.01, 0); m.castShadow = true; m.receiveShadow = true; m.userData.id = id;
+  return m;
+}
+
+// ------------------------------------------------------------------ telhado
+/** Telha desenhada na hora: 1 repetição = 1 módulo da telha (largura × fiada). */
+const telhas = new Map<string, { map: THREE.CanvasTexture; tw: number; th: number }>();
+function texturaDeTelha(tipo: string) {
+  const ja = telhas.get(tipo);
+  if (ja) return ja;
+  const c = document.createElement("canvas");
+  c.width = c.height = 128;
+  const g = c.getContext("2d")!;
+  let tw = 0.21, th = 0.36;
+  const faixa = (y: number, h: number, cor: string) => { g.fillStyle = cor; g.fillRect(0, y, 128, h); };
+  if (tipo === "fibrocimento" || tipo === "metalica") {
+    // Ondas (fibrocimento) ou nervuras trapezoidais (aço) no sentido da água.
+    tw = tipo === "metalica" ? 0.25 : 0.177; th = 1;
+    const base = tipo === "metalica" ? [168, 176, 181] : [196, 198, 196];
+    for (let x = 0; x < 128; x++) {
+      const k = tipo === "metalica" ? (x < 22 || x > 106 ? 1.1 : x < 30 || x > 98 ? 0.86 : 1) : 0.88 + 0.16 * Math.cos((x / 128) * Math.PI * 2);
+      g.fillStyle = `rgb(${base.map((v) => Math.min(255, Math.round(v * k))).join(",")})`;
+      g.fillRect(x, 0, 1, 128);
     }
-  } else if (item === "janela") {
-    bloco(w, e, esp + 0.004, 0, e / 2, 0, mat);
-    // Peitoril de granito com pingadeira para fora
-    bloco(w + 0.06, 0.02, esp + 0.05, 0, -0.01, 0.0, GRANITO);
+  } else {
+    const [clara, escura, sombra] = tipo === "concreto" ? ["#8b8e90", "#797c7e", "#55585a"] : ["#b9603a", "#a8532f", "#6e3018"];
+    faixa(0, 128, clara);
+    if (tipo === "colonial") {
+      // Capa e canal: meia-cana no sentido da água.
+      for (let x = 0; x < 128; x++) { const k = 0.82 + 0.25 * Math.sin((x / 128) * Math.PI); g.fillStyle = `rgba(255,255,255,${Math.max(0, k - 1) * 0.6})`; g.fillRect(x, 0, 1, 128); g.fillStyle = `rgba(0,0,0,${Math.max(0, 1 - k) * 0.9})`; g.fillRect(x, 0, 1, 128); }
+      tw = 0.16; th = 0.4;
+    } else {
+      // Encaixe (portuguesa, concreto): onda suave e sombra da fiada de cima.
+      for (let x = 0; x < 128; x++) { const k = Math.sin((x / 128) * Math.PI * 2); g.fillStyle = k > 0 ? `rgba(255,255,255,${k * 0.12})` : `rgba(0,0,0,${-k * 0.18})`; g.fillRect(x, 0, 1, 128); }
+      faixa(0, 10, escura);
+    }
+    faixa(0, 4, sombra);
+    for (let i = 0; i < 900; i++) { g.fillStyle = `rgba(0,0,0,${Math.random() * 0.06})`; g.fillRect(Math.random() * 128, Math.random() * 128, 2, 2); }
   }
+  const map = new THREE.CanvasTexture(c);
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 8;
+  const r = { map, tw, th };
+  telhas.set(tipo, r);
+  return r;
+}
+
+/** Água do telhado: polígono convexo em planta, com a altura de cada vértice; UV alinhado ao beiral (fiadas paralelas a ele). */
+function agua(pts: Ponto[], alturas: number[], beiral: [Ponto, Ponto], fator: number, mat: THREE.Material, tw: number, th: number, id: string) {
+  const [o, b] = beiral;
+  const L = Math.hypot(b[0] - o[0], b[1] - o[1]);
+  const d: Ponto = [(b[0] - o[0]) / L, (b[1] - o[1]) / L];
+  const pos: number[] = [], uv: number[] = [];
+  for (let k = 1; k < pts.length - 1; k++) {
+    for (const j of [0, k, k + 1]) {
+      const p = pts[j];
+      pos.push(p[0], alturas[j], p[1]);
+      const rx = p[0] - o[0], rz = p[1] - o[1];
+      uv.push((rx * d[0] + rz * d[1]) / tw, (Math.abs(rx * d[1] - rz * d[0]) * fator) / th);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  geo.computeVertexNormals();
+  const m = new THREE.Mesh(geo, mat);
+  m.castShadow = true; m.receiveShadow = true; m.userData.id = id;
+  return m;
+}
+
+/** Peça reta entre dois pontos 3D (cumeeira, espigão, testeira). */
+function pecaEntre(a: THREE.Vector3, b: THREE.Vector3, larg: number, alt: number, mat: THREE.Material, id: string) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(larg, alt, a.distanceTo(b)), mat);
+  m.position.copy(a).add(b).multiplyScalar(0.5);
+  m.lookAt(b);
+  m.castShadow = true; m.userData.id = id;
+  return m;
+}
+
+/** Oitão: triângulo de alvenaria rebocada sobre a parede, até a água do telhado. */
+function oitao(pts: THREE.Vector3[], esp: number, mat: THREE.Material, id: string) {
+  const [a, b, c] = pts;
+  const eixo = new THREE.Vector3().subVectors(b, a).normalize();
+  const forma = new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(a.distanceTo(b), 0), new THREE.Vector2(new THREE.Vector3().subVectors(c, a).dot(eixo), c.y - a.y)]);
+  const geo = new THREE.ExtrudeGeometry(forma, { depth: esp, bevelEnabled: false });
+  geo.translate(0, 0, -esp / 2);
+  const m = new THREE.Mesh(geo, mat);
+  m.position.copy(a);
+  m.rotation.y = -Math.atan2(eixo.z, eixo.x);
+  m.castShadow = true; m.receiveShadow = true; m.userData.id = id;
+  return m;
+}
+
+const TESTEIRA = new THREE.MeshStandardMaterial({ color: 0xf2f0ec, roughness: 0.7 });
+
+function telhado(el: Elemento) {
+  const g = new THREE.Group();
+  const p = propsDe(el);
+  const t = geometriaDoTelhado(el.pontos ?? [], p);
+  if (!t) return g;
+  const tipo = String(p.telha ?? "ceramica");
+  const tx = texturaDeTelha(tipo);
+  const mat = new THREE.MeshStandardMaterial({ map: tx.map, roughness: tipo === "metalica" ? 0.45 : 0.85, metalness: tipo === "metalica" ? 0.35 : 0, side: THREE.DoubleSide });
+  const cumeeiraMat = new THREE.MeshStandardMaterial({ color: tipo === "concreto" ? 0x6c6f71 : tipo === "fibrocimento" ? 0xb4b6b4 : tipo === "metalica" ? 0x9aa2a7 : 0x9a4a28, roughness: 0.8 });
+  const { L, V, i, fator, beiral: bei, beiralAltura: hb, topo } = t;
+  // Sistema local: s ao longo da cumeeira, v no vão.
+  const P = (s: number, v: number): Ponto => (t.aoLongoDeX ? [t.x0 + s, t.y0 + v] : [t.x0 + v, t.y0 + s]);
+  const V3 = (s: number, v: number, h: number) => { const q = P(s, v); return new THREE.Vector3(q[0], h, q[1]); };
+  const esp = 0.15;
+  const parede = materialParede({ id: "", item: "parede", situacao: "executar" } as Elemento, false);
+  const testeira = (a: THREE.Vector3, b: THREE.Vector3) => g.add(pecaEntre(a.clone().add(new THREE.Vector3(0, -0.09, 0)), b.clone().add(new THREE.Vector3(0, -0.09, 0)), 0.025, 0.2, TESTEIRA, el.id));
+  if (t.forma === "duas") {
+    g.add(agua([P(0, 0), P(L, 0), P(L, V / 2), P(0, V / 2)], [hb, hb, topo, topo], [P(0, 0), P(L, 0)], fator, mat, tx.tw, tx.th, el.id));
+    g.add(agua([P(0, V), P(0, V / 2), P(L, V / 2), P(L, V)], [hb, topo, topo, hb], [P(0, V), P(L, V)], fator, mat, tx.tw, tx.th, el.id));
+    g.add(pecaEntre(V3(0, V / 2, topo + 0.03), V3(L, V / 2, topo + 0.03), 0.26, 0.09, cumeeiraMat, el.id));
+    testeira(V3(0, 0, hb), V3(L, 0, hb)); testeira(V3(0, V, hb), V3(L, V, hb));
+    for (const sg of [bei + esp / 2, L - bei - esp / 2]) {
+      g.add(oitao([V3(sg, bei, t.base), V3(sg, V - bei, t.base), V3(sg, V / 2, topo - 0.02)], esp, parede, el.id));
+    }
+  } else if (t.forma === "quatro") {
+    const m = Math.min(V / 2, L / 2);
+    const A = P(m, V / 2), B = P(L - m, V / 2);
+    g.add(agua([P(0, 0), P(L, 0), B, A], [hb, hb, topo, topo], [P(0, 0), P(L, 0)], fator, mat, tx.tw, tx.th, el.id));
+    g.add(agua([P(L, V), P(0, V), A, B], [hb, hb, topo, topo], [P(L, V), P(0, V)], fator, mat, tx.tw, tx.th, el.id));
+    g.add(agua([P(0, V), P(0, 0), A], [hb, hb, topo], [P(0, V), P(0, 0)], fator, mat, tx.tw, tx.th, el.id));
+    g.add(agua([P(L, 0), P(L, V), B], [hb, hb, topo], [P(L, 0), P(L, V)], fator, mat, tx.tw, tx.th, el.id));
+    const a3 = V3(m, V / 2, topo + 0.03), b3 = V3(L - m, V / 2, topo + 0.03);
+    if (L - 2 * m > 0.01) g.add(pecaEntre(a3, b3, 0.26, 0.09, cumeeiraMat, el.id));
+    for (const [c, alvo] of [[V3(0, 0, hb + 0.03), a3], [V3(0, V, hb + 0.03), a3], [V3(L, 0, hb + 0.03), b3], [V3(L, V, hb + 0.03), b3]] as const) g.add(pecaEntre(c, alvo, 0.24, 0.08, cumeeiraMat, el.id));
+    testeira(V3(0, 0, hb), V3(L, 0, hb)); testeira(V3(L, 0, hb), V3(L, V, hb)); testeira(V3(L, V, hb), V3(0, V, hb)); testeira(V3(0, V, hb), V3(0, 0, hb));
+  } else {
+    g.add(agua([P(0, 0), P(L, 0), P(L, V), P(0, V)], [hb, hb, topo, topo], [P(0, 0), P(L, 0)], fator, mat, tx.tw, tx.th, el.id));
+    testeira(V3(0, 0, hb), V3(L, 0, hb));
+    // Lado alto: a parede sobe até a água; nas laterais, oitões triangulares.
+    const alto = t.base + i * (V - 2 * bei);
+    for (const sg of [bei + esp / 2, L - bei - esp / 2]) g.add(oitao([V3(sg, bei, t.base), V3(sg, V - bei, t.base), V3(sg, V - bei, alto - 0.02)], esp, parede, el.id));
+    if (alto - t.base > 0.02) g.add(caixa(L - 2 * bei, alto - t.base - 0.02, esp, parede, V3(bei, V - bei - esp / 2, 0), V3(L - bei, V - bei - esp / 2, 0), t.base, el.id));
+  }
+  g.traverse((n) => { n.userData.telhado = true; });
   return g;
 }
 
@@ -363,7 +495,8 @@ function montar(geo: Geometria, reforma: boolean, cortar: boolean, aoCarregar: (
     const p = propsDe(el);
     const g = new THREE.Group();
     g.userData.id = el.id;
-    if ((el.item === "parede" || el.item === "muro") && el.pontos?.length) g.add(parede(geo, el, ligadas.get(el.id) ?? [false, false], reforma, cortar));
+    if (el.item === "telhado" && el.pontos?.length) g.add(telhado(el));
+    else if ((el.item === "parede" || el.item === "muro") && el.pontos?.length) g.add(parede(geo, el, ligadas.get(el.id) ?? [false, false], reforma, cortar));
     else if (el.item === "piso" && el.pontos?.length) {
       const porcelanato = p.acabamento === "porcelanato";
       const map = texturaDePiso(porcelanato ? "porcelanato" : "ceramico").clone();
@@ -416,7 +549,7 @@ function montar(geo: Geometria, reforma: boolean, cortar: boolean, aoCarregar: (
           ? (() => { const map = texturaDePiso("azulejo").clone(); map.repeat.set(1 / 0.3, 1 / 0.3); map.needsUpdate = true; return new THREE.MeshStandardMaterial({ map, roughness: 0.3 }); })()
           : el.item === "impermeabilizacao" ? new THREE.MeshStandardMaterial({ color: 0x3a4a55, roughness: 0.8 }) : new THREE.MeshStandardMaterial({ color: 0xf6efe2, roughness: 0.85 });
         const n = Math.max(1, Math.ceil((i1 - i0) / 0.25));
-        const vaos = vaosDe(geo, host.id);
+        const vaos = vaos3D(geo, host.id);
         for (let i = 0; i < n; i++) {
           const a = i0 + ((i1 - i0) * i) / n, b = i0 + ((i1 - i0) * (i + 1)) / n, m = (a + b) / 2;
           const vao = vaos.find((v) => m > v.posicao - v.largura / 2 && m < v.posicao + v.largura / 2);
@@ -435,6 +568,7 @@ function montar(geo: Geometria, reforma: boolean, cortar: boolean, aoCarregar: (
         const base = el.item === "janela" ? Number(p.peitoril ?? 1) : 0;
         const abertura = String(p.abertura ?? (el.item === "janela" ? "correr" : "abrir"));
         const ref = MODELOS[`${el.item}:${abertura}`];
+        const [lat, topo] = ref?.folga ?? [0, 0];
         const esp = espessuraDe(host);
         g.position.set(r.ponto[0], base, r.ponto[1]);
         g.rotation.y = -Math.atan2(r.tangente[1], r.tangente[0]) + (String(p.sentido ?? "A") === "B" ? Math.PI : 0);
@@ -442,9 +576,10 @@ function montar(geo: Geometria, reforma: boolean, cortar: boolean, aoCarregar: (
         const prov = new THREE.Mesh(new THREE.BoxGeometry(w, h, Math.min(0.06, esp)), new THREE.MeshStandardMaterial({ color: el.item === "janela" ? 0x9cc4d8 : 0x9b6a3a, transparent: el.item === "janela", opacity: 0.6 }));
         prov.position.y = h / 2; prov.userData.id = el.id;
         g.add(prov);
-        g.add(arremates(el.item, w, h, esp, el.id));
+        if (el.item === "janela") g.add(peitoril(w, esp, el.id));
         if (ref) carregar(ref.codigo).then((gltf) => {
-          const o = encaixarModelo(gltf, { largura: w, altura: h, profundidade: esp + 0.04, escala: [ref.largura, ref.altura] });
+          // Escala pelo marco: marco externo = vão bruto aberto na parede.
+          const o = encaixarModelo(gltf, { largura: w + 2 * lat, altura: h + topo, escala: [ref.largura + 2 * lat, ref.altura + topo], prof: ref.prof ? esp / ref.prof : undefined, profundidade: ref.prof ? undefined : esp + 0.04 });
           if (String(p.lado ?? "esquerda") === "direita") o.scale.x *= -1;
           o.traverse((n) => { n.userData = { ...n.userData, id: el.id }; });
           g.remove(prov); g.add(o); aoCarregar();
@@ -502,6 +637,9 @@ export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar, c
     modelo?: THREE.Group; pedir: () => void; enquadrado: boolean;
   } | null>(null);
   const [cortar, setCortar] = useState(false);
+  const [semTelhado, setSemTelhado] = useState(false);
+  const semTelhadoRef = useRef(false);
+  const temTelhado = geo.elementos.some((e) => e.item === "telhado");
   const [semWebgl] = useState(() => { try { const c = document.createElement("canvas"); return !(c.getContext("webgl2") || c.getContext("webgl")); } catch { return true; } });
   const selRef = useRef<{ sel: string | null; dest: string[] }>({ sel: selecionado, dest: destacados });
   const aoSelecionarRef = useRef(aoSelecionar);
@@ -537,6 +675,8 @@ export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar, c
     controles.minDistance = 1.5;
     controles.maxDistance = 250;
     controles.screenSpacePanning = true;
+    // Rodinha: girar aproxima; segurar e arrastar move a vista (como nos programas de desenho).
+    controles.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.PAN };
     cena.add(new THREE.HemisphereLight(0xffffff, 0xb4b8bc, 0.85));
     const sol = new THREE.DirectionalLight(0xfff4e6, 2.7);
     sol.castShadow = true;
@@ -574,6 +714,8 @@ export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar, c
       aoSelecionarRef.current(alvo?.object.userData.id ?? null);
     };
     renderer.domElement.addEventListener("pointerdown", apertar);
+    const semAutoRolagem = (e: MouseEvent) => { if (e.button === 1) e.preventDefault(); };
+    renderer.domElement.addEventListener("mousedown", semAutoRolagem);
     renderer.domElement.addEventListener("pointerup", soltar);
     motor.current = { renderer, cena, camera, controles, sol, pedir, enquadrado: false };
     return () => {
@@ -581,6 +723,7 @@ export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar, c
       cancelAnimationFrame(pedido);
       controles.dispose();
       renderer.domElement.removeEventListener("pointerdown", apertar);
+      renderer.domElement.removeEventListener("mousedown", semAutoRolagem);
       renderer.domElement.removeEventListener("pointerup", soltar);
       renderer.dispose();
       renderer.domElement.remove();
@@ -597,6 +740,7 @@ export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar, c
       const novo = montar(geo, reforma, cortar, () => { realcar(m.modelo, selRef.current); m.pedir(); });
       m.modelo = novo;
       m.cena.add(novo);
+      novo.traverse((n) => { if (n.userData.telhado) n.visible = !semTelhadoRef.current; });
       const { largura: L, profundidade: Pz } = geo.terreno;
       // Enquadra a obra (ou o terreno, se vazio) na primeira montagem.
       if (!m.enquadrado) {
@@ -622,6 +766,14 @@ export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar, c
     }, 60);
     return () => clearTimeout(t);
   }, [geo, reforma, cortar]);
+
+  // Telhado oculto: mostra o interior sem remontar a cena.
+  useEffect(() => {
+    semTelhadoRef.current = semTelhado;
+    const m = motor.current;
+    m?.modelo?.traverse((n) => { if (n.userData.telhado) n.visible = !semTelhado; });
+    m?.pedir();
+  }, [semTelhado]);
 
   // Paredes baixas: corta tudo no plano da planta (1,50 m), inclusive portas e louças altas.
   useEffect(() => {
@@ -656,9 +808,10 @@ export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar, c
       <div className="mc-3d-acoes" role="toolbar" aria-label="Vista 3D">
         <button type="button" onClick={perspectiva}>Perspectiva</button>
         <button type="button" onClick={vistaDeCima}>De cima</button>
+        {temTelhado && <button type="button" className={semTelhado ? "ativo" : ""} onClick={() => setSemTelhado((v) => !v)} title="Esconde o telhado para ver o interior">Sem telhado</button>}
         <button type="button" className={cortar ? "ativo" : ""} onClick={() => setCortar((v) => !v)} title="Mostra as paredes cortadas na altura da planta (1,50 m)">Paredes baixas</button>
       </div>
-      {!compacto && <p className="mc-3d-dica">Arraste para girar, botão direito ou dois dedos para mover, roda ou pinça para aproximar. Clique numa peça para ver os serviços.</p>}
+      {!compacto && <p className="mc-3d-dica">Arraste para girar. Rodinha pressionada move a vista; girar a rodinha aproxima. Clique numa peça para ver os serviços.</p>}
     </div>
   );
 }
