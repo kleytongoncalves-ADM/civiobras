@@ -11,7 +11,7 @@ import { listarMedicoes } from "@/servicos/medicoes";
 import { pendenciasDeSuprimentos } from "@/servicos/suprimentos";
 import { destinoDoEvento, eventosRecentes } from "@/servicos/obras";
 import { FASES, ROTULO_FASE, panoramaDasObras } from "@/servicos/panorama-obras";
-import { pode } from "@/servicos/permissoes";
+import { pode, podeAbrir } from "@/servicos/permissoes";
 import { ROTULO_PERFIL } from "@/servicos/rotulos";
 
 export const metadata: Metadata = { title: "Início" };
@@ -185,7 +185,7 @@ export default async function Inicio() {
           ) : (
             <div style={{ margin: "0 -8px" }}>
               {eventos.slice(0, 6).map((e) => (
-                <Link key={e.id} href={destinoDoEvento(e, e.obraId)} className="atividade">
+                <Link key={e.id} href={podeAbrir(ator, destinoDoEvento(e, e.obraId)) ? destinoDoEvento(e, e.obraId) : `/obras/${e.obraId}/linha-do-tempo`} className="atividade">
                   <span className="atividade-icone"><History /></span>
                   <span style={{ minWidth: 0 }}>
                     <span style={{ display: "block", fontSize: 13.5, fontWeight: 600 }}>{e.obraNome}</span>

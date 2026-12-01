@@ -142,7 +142,9 @@ export function podeAbrir(quem: Quem, href: string): boolean {
   if (h.startsWith("/cotacoes/")) return pode(quem, "cotacao.ver");
   if (h.startsWith("/orcamentos/")) return pode(quem, "orcamento.ver");
   if (h.startsWith("/contratos/novo")) return pode(quem, "contrato.editar");
-  if (h.startsWith("/contratos/")) return pode(quem, "contrato.ver");
+  if (h.startsWith("/contratos/") || h.startsWith("/aditivos/")) return pode(quem, "contrato.ver");
+  if (h.startsWith("/nao-conformidades/")) return pode(quem, "qualidade.ver");
+  if (h.startsWith("/seguranca/")) return pode(quem, "seguranca.ver");
   if (h.endsWith("/cronograma")) return pode(quem, "cronograma.ver");
   if (h.startsWith("/medicoes/") || h.endsWith("/medicoes") || h === "/pagamentos") return pode(quem, "medicao.ver");
   if (h.startsWith("/diario/")) return pode(quem, "diario.ver");

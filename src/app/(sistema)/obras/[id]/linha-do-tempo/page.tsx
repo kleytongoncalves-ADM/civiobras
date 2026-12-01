@@ -3,7 +3,7 @@ import { ArrowRightLeft, BookOpen, CalendarRange, Calculator, ClipboardCheck, Fi
 import { dataHora } from "@/lib/formato";
 import Link from "@/componentes/Ligacao";
 import { destinoDoEvento, linhaDoTempo } from "@/servicos/obras";
-import { pode } from "@/servicos/permissoes";
+import { pode, podeAbrir } from "@/servicos/permissoes";
 import { CabecalhoObra } from "../CabecalhoObra";
 import { carregarObra } from "../carregar";
 
@@ -28,7 +28,7 @@ export default async function LinhaDoTempo({ params }: { params: Promise<{ id: s
                 <span className="ponto"><Icone /></span>
                 <div>
                   <div style={{ fontSize: 14.5, fontWeight: 600 }}>
-                    {e.registroId ? <Link href={destinoDoEvento(e, id)}>{e.resumo.replace(/\.{2,}$/, ".")}</Link> : e.resumo.replace(/\.{2,}$/, ".")}
+                    {e.registroId && podeAbrir(ator, destinoDoEvento(e, id)) ? <Link href={destinoDoEvento(e, id)}>{e.resumo.replace(/\.{2,}$/, ".")}</Link> : e.resumo.replace(/\.{2,}$/, ".")}
                   </div>
                   <div className="cartao-sub num">{dataHora(new Date(e.quando))}{e.autor ? ` · ${e.autor}` : ""}</div>
                 </div>
