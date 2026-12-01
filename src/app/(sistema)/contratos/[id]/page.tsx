@@ -107,8 +107,11 @@ export default async function FichaContrato({ params }: { params: Promise<{ id: 
             {aditivado && reajustado ? " · " : ""}
             {reajustado ? `reajuste ${moeda(Number(k.valorAtual) - Number(k.valorContratual))}` : ""}
           </small>}</div>
-        <div className="indicador surgir" style={{ "--i": 2 } as React.CSSProperties}><span>Medido</span><b className="num">{moeda(k.medido)}</b>
-          <small className="num">{percentual(k.executadoPct, 1)} do contrato{k.regime !== "direta" ? ` · pago ${moeda(k.pago)}` : ""}</small></div>
+        {k.regime !== "direta" && pode(ator, "medicao.ver")
+          ? <Link href={`/pagamentos?contrato=${id}`} className="indicador surgir" style={{ "--i": 2 } as React.CSSProperties} title="Medições, pagamentos e retenções deste contrato">
+              <span>Medido</span><b className="num">{moeda(k.medido)}</b><small className="num">{percentual(k.executadoPct, 1)} do contrato · pago {moeda(k.pago)}</small></Link>
+          : <div className="indicador surgir" style={{ "--i": 2 } as React.CSSProperties}><span>Medido</span><b className="num">{moeda(k.medido)}</b>
+              <small className="num">{percentual(k.executadoPct, 1)} do contrato</small></div>}
         <div className="indicador indicador-destaque surgir" style={{ "--i": 3 } as React.CSSProperties}><span>Saldo</span><b className="num">{moeda(k.saldo)}</b></div>
       </div>
 

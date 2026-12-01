@@ -1668,10 +1668,11 @@ button.dia-abrir { font: inherit; text-align: left; cursor: pointer; } button.di
 /* No celular a coluna fixa ocupa no máximo 42% da largura, para sobrar espaço para os números. */
 @media screen and (max-width: 640px) {
   .tabela-caixa > .tabela :is(th, td):first-child:not([colspan]),
-  .rolagem-x > .tabela :is(th, td):first-child:not([colspan]) { min-width: 0 !important; max-width: 42vw; white-space: normal; overflow-wrap: anywhere; }
-  /* O limite só vale de fato quando o conteúdo de dentro também quebra linha. */
+  .rolagem-x > .tabela :is(th, td):first-child:not([colspan]) { min-width: 0 !important; max-width: 42vw; white-space: normal; overflow-wrap: break-word; }
+  /* O limite só vale de fato quando o conteúdo de dentro também quebra linha. Quebra entre palavras
+     (break-word, não anywhere): com anywhere a coluna encolhia até uma letra por linha. */
   .tabela-caixa > .tabela :is(th, td):first-child:not([colspan]) *,
-  .rolagem-x > .tabela :is(th, td):first-child:not([colspan]) * { white-space: normal !important; overflow-wrap: anywhere; min-width: 0 !important; }
+  .rolagem-x > .tabela :is(th, td):first-child:not([colspan]) * { white-space: normal !important; overflow-wrap: break-word; min-width: 0 !important; }
   .tabela-caixa > .tabela :is(th, td):first-child:not([colspan]) > *,
   .rolagem-x > .tabela :is(th, td):first-child:not([colspan]) > * { max-width: 42vw; }
 }
@@ -1934,3 +1935,8 @@ p.ajuda, span.ajuda, div.ajuda { font-size: 12.5px; line-height: 1.45; color: va
 /* Número do item que abre o histórico e o saldo do item. */
 .link-item { color: var(--destaque); text-decoration: underline dotted; text-underline-offset: 3px; }
 .link-item:hover { text-decoration-style: solid; }
+/* Pagamentos: conta que fecha os quadros e tabela com todas as colunas de valor. */
+.conferencia-financeira { margin: -4px 0 16px; }
+.tabela-caixa > .tabela.tabela-financeira { min-width: 860px; }
+.tabela-financeira tfoot td { font-weight: 700; }
+.tabela-financeira td:first-child .num { white-space: normal; }
