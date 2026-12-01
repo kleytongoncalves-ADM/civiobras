@@ -1886,3 +1886,28 @@ p.ajuda, span.ajuda, div.ajuda { font-size: 12.5px; line-height: 1.45; color: va
 .caixa-marcar { display: flex; align-items: flex-start; gap: 8px; padding: 6px 0; font-size: 14px; }
 .caixa-marcar input { margin-top: 3px; width: 18px; height: 18px; flex: none; }
 #anexos .cartao-titulo svg, #negociacao .cartao-titulo svg { display: inline-block; vertical-align: -3px; width: 20px; height: 20px; margin-right: 4px; color: var(--destaque); }
+
+/* Cronograma estimado: comparação de prazos e referência linear */
+.cenarios-prazo { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 12px; margin-top: 12px; }
+.cenario-prazo { border: 1px solid var(--campo-borda); border-radius: 10px; padding: 12px 14px; }
+.cenario-prazo h3 { font-size: 13px; font-weight: 700; margin: 0 0 8px; }
+.cenario-prazo dl { display: grid; gap: 6px; margin: 0; }
+.cenario-prazo dl > div { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 8px; }
+.cenario-prazo dt { color: var(--texto-suave); font-size: 12.5px; }
+.cenario-prazo dd { margin: 0; font-size: 13px; font-weight: 600; }
+.cenario-sugerido { border-color: var(--laranja); }
+.comparar-prazo { margin-top: 12px; }
+.comparar-prazo summary { cursor: pointer; font-weight: 650; font-size: 13.5px; display: inline-flex; align-items: center; gap: 6px; }
+.comparar-prazo summary svg, #comparar-prazo .cartao-titulo svg { width: 16px; height: 16px; display: inline-block; vertical-align: -3px; }
+.barra-linear { position: absolute; left: 0; right: 0; height: 0; border-top: 2px dashed var(--laranja); pointer-events: none; }
+.legenda-linear { margin-left: auto; font-size: 12px; color: var(--texto-suave); display: inline-flex; align-items: center; gap: 6px; }
+.legenda-linear i { display: inline-block; width: 18px; border-top: 2px dashed var(--laranja); }
+.tabela tr.linha-linear td { font-size: 12px; color: var(--texto-suave); }
+.tabela td.laranja, .laranja { color: var(--laranja-escuro, #c86a12); }
+@media print { .barra-linear { border-top-color: #c86a12; } .comparar-prazo, #comparar-prazo form { display: none; } }
+.tres-crono-legenda { margin: 10px 0 0; padding-left: 18px; display: grid; gap: 4px; font-size: 13px; color: var(--texto-suave); }
+.tres-crono-legenda b { color: var(--texto); font-weight: 650; }
+#tres-cronogramas .cartao-titulo svg { width: 18px; height: 18px; display: inline-block; vertical-align: -3px; }
+.tabela tr.linha-hoje td { background: rgba(242, 140, 40, 0.08); }
+.tabela tr.linha-linear td small { font-weight: 400; }
+.tabela tr.linha-hoje td:first-child { background: rgba(242, 140, 40, 0.08); }

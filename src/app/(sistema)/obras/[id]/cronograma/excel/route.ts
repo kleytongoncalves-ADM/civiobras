@@ -2,7 +2,8 @@ import { ErroDeRegra } from "@/lib/db";
 import { abaTabela, capa, FORMATO, novaPasta, responderPlanilha, type Linha } from "@/lib/excel-modelo";
 import { dataCurta } from "@/lib/formato";
 import { comoAtor, usuarioAtual } from "@/lib/sessao";
-import { ROTULO_SITUACAO_CRONO, obterCronograma } from "@/servicos/cronogramas";
+import { ROTULO_SITUACAO_CRONO, cronogramasDaObra, obterCronograma } from "@/servicos/cronogramas";
+import { tresCronogramas } from "@/servicos/tres-cronogramas";
 import { obterObra } from "@/servicos/obras";
 import { SemPermissao } from "@/servicos/permissoes";
 
@@ -72,5 +73,29 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     ],
     linhas: c.curva.map((p): Linha => ({ valores: [p.rotulo, dataCurta(p.inicio), dataCurta(p.fim), p.previsto, p.previstoPct, p.realizado, p.realizadoPct] })),
   });
+  const tres = await tresCronogramas(a, c, (await cronogramasDaObra(a, id)).lista).catch(() => null);
+  if (tres?.contratual) {
+    const k = tres.contratual;
+    const linhasT = tres.linhas;
+    const soma = (f: (l: (typeof linhasT)[number]) => number | null) => linhasT.reduce((s, l) => s + (f(l) ?? 0), 0);
+    await abaTabela(wb, doc, "Orçado x contratado", {
+      titulo: "Estimativa do orçamento, cronograma contratual e previsão atualizada", paisagem: true,
+      nota: [
+        tres.orcamento ? `Estimativa: valor orçado do orçamento ${tres.orcamento.rotulo}.` : "Estimativa do orçamento indisponível.",
+        `Contratual: contrato ${k.contrato}, versão ${k.versao}${k.situacao === "linha_base" ? " (linha de base)" : " (em elaboração)"}.`,
+        tres.previsao ? `Previsão: realizado até ${dataCurta(tres.hoje)} e saldo distribuído conforme a linha de base.` : "Previsão disponível depois da linha de base.",
+        `Linear: valor contratual ÷ ${k.meses} meses.`,
+      ].join(" "),
+      colunas: [
+        { titulo: "Mês", largura: 10 }, { titulo: "Estimativa do orçamento", largura: 18, formato: FORMATO.moeda },
+        { titulo: "Contratual", largura: 16, formato: FORMATO.moeda }, { titulo: "Previsão atualizada", largura: 17, formato: FORMATO.moeda },
+        { titulo: "Realizado", largura: 15, formato: FORMATO.moeda }, { titulo: "Linear do contrato", largura: 16, formato: FORMATO.moeda },
+      ],
+      linhas: [
+        ...tres.linhas.map((l): Linha => ({ valores: [l.rotulo, l.orcamento, l.contratual, l.previsao, l.realizado, l.linear] })),
+        { tipo: "total", valores: ["Total", tres.orcamento ? soma((l) => l.orcamento) : null, soma((l) => l.contratual), tres.previsao ? soma((l) => l.previsao) : null, tres.previsao ? soma((l) => l.realizado) : null, soma((l) => l.linear)] },
+      ],
+    });
+  }
   return responderPlanilha(wb, `cronograma-${obra.codigo}-v${c.versao}.xlsx`);
 }

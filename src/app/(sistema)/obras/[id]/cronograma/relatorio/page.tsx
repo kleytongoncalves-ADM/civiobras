@@ -11,6 +11,7 @@ import { rotuloContrato } from "@/servicos/contratos";
 import { diasEntre, periodos, type Periodo } from "@/servicos/cpm";
 import { cronogramasDaObra, obterCronograma, ROTULO_SITUACAO_CRONO, type Atividade } from "@/servicos/cronogramas";
 import { pode } from "@/servicos/permissoes";
+import { tresCronogramas } from "@/servicos/tres-cronogramas";
 import { carregarObra } from "../../carregar";
 
 export const metadata: Metadata = { title: "Cronograma físico-financeiro" };
@@ -43,6 +44,9 @@ export default async function RelatorioCronograma({ params, searchParams }: { pa
   const datadas = c.atividades.filter((a) => a.inicio && a.fim);
   const linhaBase = c.situacao === "linha_base";
   const mensal = c.unidadePeriodo === "mes" ? c.curva : null;
+  const tres = await tresCronogramas(ator, c, lista).catch(() => null);
+  const v = (n: number | null) => (n == null || Math.abs(n) < 0.005 ? "—" : numero(n, 2));
+  const somaT = (f: (l: NonNullable<typeof tres>["linhas"][number]) => number | null) => (tres?.linhas ?? []).reduce((s, l) => s + (f(l) ?? 0), 0);
 
   return (
     <div className="grade">
@@ -126,7 +130,27 @@ export default async function RelatorioCronograma({ params, searchParams }: { pa
           );
         })}
 
-        {mensal && (
+        {tres?.contratual ? (
+          <Secao numero={semestres.length + 2} quebra titulo="Quadro por mês: orçado, contratado e previsto"
+            descricao={[
+              tres.orcamento ? `Estimativa: valor orçado do orçamento ${tres.orcamento.rotulo}.` : "Estimativa do orçamento indisponível.",
+              `Contratual: contrato ${tres.contratual.contrato}, versão ${tres.contratual.versao}${tres.contratual.situacao === "linha_base" ? " (linha de base)" : " (em elaboração)"}.`,
+              tres.previsao ? `Previsão: realizado até ${dataCurta(tres.hoje)} e saldo distribuído conforme a linha de base.` : "Previsão depois da linha de base.",
+              `Linear: valor contratual ÷ ${tres.contratual.meses} meses.`,
+            ].join(" ")}>
+            <table className="rel-tabela">
+              <thead><tr><th>Mês</th><th className="dir">Orçamento (R$)</th><th className="dir">Contratual (R$)</th><th className="dir">Previsão (R$)</th><th className="dir">Realizado (R$)</th><th className="dir">Linear (R$)</th></tr></thead>
+              <tbody>
+                {tres.linhas.map((l) => (
+                  <tr key={l.chave}><td>{l.rotulo}</td><td className="dir num">{v(l.orcamento)}</td><td className="dir num">{v(l.contratual)}</td><td className="dir num">{v(l.previsao)}</td><td className="dir num">{v(l.realizado)}</td><td className="dir num">{v(l.linear)}</td></tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr><td>Total</td><td className="dir num">{tres.orcamento ? numero(somaT((l) => l.orcamento), 2) : "—"}</td><td className="dir num">{numero(somaT((l) => l.contratual), 2)}</td><td className="dir num">{tres.previsao ? numero(somaT((l) => l.previsao), 2) : "—"}</td><td className="dir num">{tres.previsao ? numero(somaT((l) => l.realizado), 2) : "—"}</td><td className="dir num">{numero(somaT((l) => l.linear), 2)}</td></tr>
+              </tfoot>
+            </table>
+          </Secao>
+        ) : mensal && (
           <Secao numero={semestres.length + 2} quebra titulo="Quadro físico-financeiro por mês" descricao="Previsto pela distribuição das atividades no calendário do cronograma. Realizado pelo avanço físico registrado.">
             <table className="rel-tabela">
               <thead><tr><th>Mês</th><th className="dir">Previsto (R$)</th><th className="dir">Previsto acumulado</th><th className="dir">%</th>{linhaBase && <><th className="dir">Realizado (R$)</th><th className="dir">%</th></>}</tr></thead>
