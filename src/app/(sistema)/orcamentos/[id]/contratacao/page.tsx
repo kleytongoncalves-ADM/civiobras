@@ -290,6 +290,7 @@ export default async function Contratacao({ params }: { params: Promise<{ id: st
               ))}
             </tbody>
           </table></div>
+          <p className="ajuda" style={{ marginTop: 10 }}>Reunião de formalização (opcional): cadastre o contrato, que fica em rascunho, e registre pauta, participantes, ata e pendências na página Formalização do contrato, antes da assinatura.</p>
         </section>
       )}
 
@@ -304,10 +305,12 @@ export default async function Contratacao({ params }: { params: Promise<{ id: st
             {k.justificativa && <div><dt>Justificativa</dt><dd>{k.justificativa}</dd></div>}
           </dl>
           <div className="rodape-form" style={{ marginTop: 14 }}>
-            {k.contratoId ? <Link href={`/contratos/${k.contratoId}`} className="botao botao-neutro"><FileSignature /> Abrir contrato {k.contratoNumero}</Link>
+            {k.contratoId ? <><Link href={`/contratos/${k.contratoId}`} className="botao botao-neutro"><FileSignature /> Abrir contrato {k.contratoNumero}</Link>
+              <Link href={`/contratos/${k.contratoId}/formalizacao`} className="botao botao-texto">Formalização e reunião</Link></>
               : pode(ator, "contrato.editar") ? <Link href={`/contratos/novo?orcamento=${id}`} className="botao botao-primario"><FileSignature /> Cadastrar contrato</Link>
                 : <span className="fraco">O contrato é cadastrado pela direção, gestor de contrato ou administrativo.</span>}
           </div>
+          <p className="ajuda" style={{ marginTop: 10 }}>Reunião de formalização (opcional): cadastre o contrato, que fica em rascunho, e registre pauta, participantes, ata e pendências na página Formalização do contrato, antes da assinatura.</p>
         </section>
       )}
 

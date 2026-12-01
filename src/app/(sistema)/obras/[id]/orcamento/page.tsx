@@ -19,6 +19,8 @@ export default async function OrcamentoDaObra({ params }: { params: Promise<{ id
   const vigente = lista.find((o) => o.situacao === "aprovado");
   const planta = pode(ator, "orcamento.ver") ? (await listarEstudos(ator, { obraId: id }))[0] : undefined;
   const linkPlanta = planta ? `/estudos/${planta.id}` : `/estudos?obra=${id}`;
+  const rascunhos = lista.filter((o) => o.situacao === "rascunho");
+  const editar = pode(ator, "orcamento.editar");
 
   return (
     <>
@@ -38,22 +40,36 @@ export default async function OrcamentoDaObra({ params }: { params: Promise<{ id
               {pode(ator, "orcamento.editar") && <Link href={`/orcamentos/novo?obra=${id}`} className="botao botao-primario"><Plus /> Criar orçamento</Link>}
             </div>
           ) : (
-            <div className="tabela-caixa surgir">
-              <table className="tabela">
-                <thead><tr><th>Orçamento</th><th>Base</th><th>Criado</th><th>Situação</th><th className="dir">Total</th></tr></thead>
-                <tbody>
-                  {lista.map((o) => (
-                    <tr key={o.id}>
-                      <td><Link href={`/orcamentos/${o.id}`}><span className="forte">{o.nome}</span><br /><span className="fraco num">{rotuloOrcamento(o)}</span></Link></td>
-                      <td>{ROTULO_FONTE[o.fonte]} {o.uf} {mesAno(o.mes)} · {ROTULO_REGIME[o.regime]}</td>
-                      <td className="num">{dataHora(o.criadoEm)}</td>
-                      <td><EtiquetaOrcamento situacao={o.situacao} /></td>
-                      <td className="dir num forte">{moeda(o.total)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <section id="versoes" className="grade surgir">
+              {rascunhos.length > 1 && (
+                <div className="aviso aviso-info">
+                  <span><b>Escolher orçamento para continuar.</b> Esta obra tem {rascunhos.length} orçamentos em elaboração{vigente ? ` e o ${rotuloOrcamento(vigente)} em vigor` : ""}. Confira a data da última alteração e abra o que vai seguir; os demais podem ser cancelados na página de versões.</span>
+                </div>
+              )}
+              <div className="tabela-caixa">
+                <table className="tabela tabela-versoes">
+                  <thead><tr><th>Orçamento</th><th>Base</th><th className="dir">Serviços</th><th>Última alteração</th><th>Situação</th><th>Contrato</th><th className="dir">Total</th><th><span className="so-leitor">Ação</span></th></tr></thead>
+                  <tbody>
+                    {lista.map((o) => (
+                      <tr key={o.id} className={o.situacao === "substituido" || o.situacao === "cancelado" ? "linha-apagada" : undefined}>
+                        <td><Link href={`/orcamentos/${o.id}`}><span className="forte">{o.nome}</span><br /><span className="fraco num">{rotuloOrcamento(o)}</span></Link></td>
+                        <td>{ROTULO_FONTE[o.fonte]} {o.uf} {mesAno(o.mes)} · {ROTULO_REGIME[o.regime]}</td>
+                        <td className="dir num">{o.itens}</td>
+                        <td className="num">{dataHora(o.alteradoEm)}</td>
+                        <td><EtiquetaOrcamento situacao={o.situacao} />{o === vigente && <small className="fraco"> referência da obra</small>}</td>
+                        <td>{o.contratos?.length ? o.contratos.map((k, i) => <span key={k.id}>{i > 0 && ", "}<Link href={`/contratos/${k.id}`} className="num">{k.numero}</Link></span>) : "—"}</td>
+                        <td className="dir num forte">{moeda(o.total)}</td>
+                        <td className="dir">
+                          {o.situacao === "rascunho" && editar
+                            ? <Link href={o.itens ? `/orcamentos/${o.id}` : `/orcamentos/${o.id}/montar`} className="botao botao-neutro botao-pequeno">Continuar este</Link>
+                            : <Link href={`/orcamentos/${o.id}`} className="botao botao-texto botao-pequeno">Abrir</Link>}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
           )}
         </div>
       )}

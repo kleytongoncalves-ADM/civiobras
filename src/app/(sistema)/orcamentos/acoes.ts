@@ -9,10 +9,13 @@ import type { TipoObraBdi } from "@/servicos/calculo";
 import {
   adicionarComposicao, adicionarCotacao, adicionarEtapa, adicionarInsumo, adicionarItemCotado, aprovarOrcamento,
   cancelarOrcamento, criarOrcamento, editarItem, novaVersao, removerCotacao, removerEtapa, removerItem, renomearEtapa, salvarMedidas,
-  salvarCronograma, salvarDadosGerais, trocarBase, type CriterioCotacao,
+  salvarCronograma, salvarDadosGerais, trocarBase, type CriterioCotacao, obterOrcamento,
   configurarMontagem, etapaPeloNome, moverEtapa, moverItem, alterarQuantidade, salvarMedidasDaObra,
 } from "@/servicos/orcamentos";
 import { ehMedidaDaObra } from "@/servicos/pacotes";
+import { obterObra } from "@/servicos/obras";
+import { redistribuir, sugestaoDaObra } from "@/servicos/cronograma-orcamento";
+import { dataCurta } from "@/lib/formato";
 import { lerNumeroBr, texto } from "@/lib/decimal";
 import { SemPermissao } from "@/servicos/permissoes";
 import { salvarDependenciasDasEtapas, salvarPremissasDePrazo, type PremissaPrazo } from "@/servicos/prazo-estimado";
@@ -135,6 +138,23 @@ export async function acaoCronograma(id: string, _: Estado, f: FormData): Promis
   }), "Cronograma salvo.");
 }
 
+/** Aplica o prazo do cadastro da obra: redistribui os percentuais de cada etapa mantendo a curva. */
+export async function acaoAplicarSugestaoPrazo(id: string, _: Estado, _f: FormData): Promise<Estado> {
+  const a = await ator();
+  let msg = "";
+  return executar(id, async () => {
+    const o = await obterOrcamento(a, id);
+    const s = sugestaoDaObra(await obterObra(a, o.obraId));
+    if (!s) throw new ErroDeRegra("A obra não tem início e término previstos no cadastro.");
+    const de = o.periodos;
+    const percentuais = Object.fromEntries(o.etapas.map((e) => [e.id, o.unidadePeriodo === "mes" ? redistribuir(e.percentuais, de, s.periodos) : {}]));
+    await salvarCronograma(a, id, { periodos: s.periodos, unidadePeriodo: "mes", inicio: s.inicio, percentuais });
+    msg = o.unidadePeriodo === "mes"
+      ? `Cronograma ajustado para ${s.periodos} meses a partir de ${dataCurta(s.inicio)}. Cada etapa manteve o mesmo formato de curva e a mesma soma.`
+      : `Cronograma ajustado para ${s.periodos} meses a partir de ${dataCurta(s.inicio)}. Distribua as etapas na nova grade.`;
+  }).then((r) => (r.erro ? r : { ok: msg }));
+}
+
 export async function acaoPrazoEstimado(id: string, _: Estado, f: FormData): Promise<Estado> {
   const a = await ator();
   const porItem = new Map<string, PremissaPrazo>();
@@ -164,7 +184,8 @@ export async function acaoAprovar(id: string): Promise<Estado> {
     return falha(e);
   }
   revalidatePath("/", "layout");
-  redirect(`/orcamentos/${id}/nota`);
+  // Fica na tela de resultado, com as ações de conferir, baixar e seguir; a nota abre pelo aviso.
+  redirect(`/orcamentos/${id}?aprovado=1`);
 }
 
 export async function acaoCancelar(id: string): Promise<Estado> {

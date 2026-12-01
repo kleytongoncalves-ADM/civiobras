@@ -56,9 +56,10 @@ export default async function MedicoesDaObra({ params }: { params: Promise<{ id:
                 </div>
 
                 {sugestao && (
-                  <div className="cartao">
+                  <div className="cartao" id="nova-medicao">
                     {aberta ? (
-                      <p className="cartao-sub">A <Link href={`/medicoes/${aberta.id}`} className="forte">{rotuloMedicao(aberta)}</Link> está em andamento.</p>
+                      <p className="cartao-sub" style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>A {rotuloMedicao(aberta)} está {aberta.situacao === "atestada" ? "atestada, aguardando aprovação" : "em elaboração"}. Uma nova medição abre depois que esta for aprovada.
+                        <Link href={`/medicoes/${aberta.id}`} className="botao botao-neutro botao-pequeno">{aberta.situacao === "rascunho" ? "Continuar" : "Abrir"} {rotuloMedicao(aberta).toLowerCase()}</Link></p>
                     ) : (
                       <FormAcao acao={acaoNovaMedicao.bind(null, k.id)} className="form-linha form-base">
                         <div className="campo"><label htmlFor={`ini-${k.id}`}>Início do período</label><input id={`ini-${k.id}`} name="periodoInicio" type="date" className="entrada-texto" required defaultValue={sugestao.inicio} /></div>

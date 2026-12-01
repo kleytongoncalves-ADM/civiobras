@@ -35,6 +35,12 @@ async function executar(id: string, contratoId: string, fn: () => Promise<unknow
 
 const dados = (f: FormData) => ({
   objeto: t(f, "objeto"), justificativa: t(f, "justificativa"), fundamento: t(f, "fundamento"), prazoDias: t(f, "prazoDias"), novaVigencia: t(f, "novaVigencia"),
+  // Campos ausentes do formulário mantêm o que já estava gravado.
+  ocorrencias: f.has("oc_presente") ? f.getAll("ocorrencia").map(String) : null,
+  reequilibrio: !f.has("re_presente") ? null : !f.get("re_ativo") ? {} : {
+    percentual: t(f, "rePercentual"), inicio: t(f, "reInicio"), evento: t(f, "reEvento"), risco: t(f, "reRisco"),
+    pedidoEm: t(f, "rePedidoEm"), documento: t(f, "reDocumento"), memoria: t(f, "reMemoria"),
+  },
 });
 
 export async function acaoNovoAditivo(contratoId: string, _: Estado, f: FormData): Promise<Estado> {
@@ -91,7 +97,7 @@ export async function acaoRevisao(contratoId: string, _: Estado, f: FormData): P
   }
   revalidatePath(`/contratos/${contratoId}`);
   revalidatePath("/medicoes");
-  return { ok: "Apostilamento registrado." };
+  return { ok: "Reajuste registrado por apostila. Os novos preços entram nas medições a partir da data informada." };
 }
 
 export async function acaoRerratificacao(contratoId: string, _: Estado, f: FormData): Promise<Estado> {

@@ -62,6 +62,13 @@ export default async function ContratoDaObra({ params }: { params: Promise<{ id:
                   </tr>
                 ))}
               </tbody>
+              {lista.length > 1 && (
+                <tfoot><tr>
+                  <td colSpan={5} className="forte">{lista.length} contratos da obra{lista.some((k) => k.contratacaoId) ? " (contratação dividida em lotes)" : ""}</td>
+                  <td className="dir num forte">{moeda(lista.filter((k) => k.situacao !== "rescindido").reduce((t, k) => t + Number(k.valorAtual), 0))}</td>
+                  <td className="dir num forte">{moeda(lista.filter((k) => k.situacao !== "rescindido").reduce((t, k) => t + Number(k.saldo), 0))}</td>
+                </tr></tfoot>
+              )}
             </table>
           </div>
         )}

@@ -33,7 +33,7 @@ const TABELA: Record<string, string> = {
   avanco: "Avanço físico", apontamento: "Apontamento de horas", apontamento_equipamento: "Apontamento de equipamento", medicao: "Medição",
   item_medido: "Item medido", glosa: "Glosa", retencao: "Retenção", nota_fiscal: "Nota fiscal", pagamento: "Pagamento",
   orcamento: "Orçamento", orcamento_item: "Item do orçamento", contrato: "Contrato", garantia: "Garantia", aditivo: "Termo aditivo",
-  aditivo_item: "Item do aditivo", revisao_preco: "Apostilamento", documento: "Documento", documento_versao: "Versão de documento",
+  aditivo_item: "Item do aditivo", revisao_preco: "Revisão de preço", documento: "Documento", documento_versao: "Versão de documento",
   documento_dispensa: "Dispensa de documento", documento_empresa: "Documento de empresa", habilitacao: "ASO ou treinamento",
   nao_conformidade: "Não conformidade", inspecao: "Inspeção", ensaio: "Ensaio", ocorrencia_seguranca: "Ocorrência de segurança",
   entrega_epi: "Entrega de EPI", material: "Material", requisicao: "Requisição", cotacao_compra: "Cotação", pedido: "Pedido de compra",

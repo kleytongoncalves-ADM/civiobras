@@ -14,10 +14,15 @@ import {
 import { pode, SemPermissao } from "@/servicos/permissoes";
 import { ROTULO_FONTE } from "@/servicos/precos";
 import { ROTULO_PERFIL, type Perfil } from "@/servicos/rotulos";
-import { acaoAssinar, acaoDesignar, acaoExecutor, acaoGarantia, acaoSalvarContrato } from "../acoes";
+import { acaoAssinar, acaoDesignar, acaoEncerrarContrato, acaoExecutor, acaoGarantia, acaoLiberarGarantia, acaoSalvarContrato } from "../acoes";
+import { situacaoDoEncerramento } from "@/servicos/encerramento";
+import { hoje } from "@/servicos/medicoes";
 import { CamposContrato } from "../CamposContrato";
 import { alteracoesDoContrato, rerratificacoesDoContrato } from "@/servicos/aditivos";
 import { Alteracoes } from "./Alteracoes";
+import { baseReoneracao } from "@/servicos/reoneracao";
+import { PainelFicha } from "@/componentes/PainelFicha";
+import { recortarQuadro, tarefasDaObra, ultimasMovimentacoes } from "@/servicos/tarefas-obra";
 
 export const metadata: Metadata = { title: "Contrato" };
 
@@ -36,9 +41,18 @@ export default async function FichaContrato({ params }: { params: Promise<{ id: 
   const [empresas, pessoas] = editar ? await Promise.all([listarEmpresas(ator), pessoasDesignaveis(ator)]) : [[], []];
   const alteracoes = rascunho ? null : await alteracoesDoContrato(ator, id);
   const rerratificacoes = rascunho ? [] : await rerratificacoesDoContrato(ator, id);
+  const reoneracao = alteracoes?.podeElaborar ? await baseReoneracao(ator, id).catch(() => null) : null;
   const aditivado = Number(k.acrescimos) !== 0 || Number(k.supressoes) !== 0;
   const reajustado = Number(k.valorAtual) !== Number(k.valorContratual);
   const prazoAditivo = k.prazoInicialDias != null && k.prazoExecucaoDias != null ? k.prazoExecucaoDias - k.prazoInicialDias : 0;
+  const quadroObra = await tarefasDaObra(ator, k.obraId).catch(() => null);
+  const recorte = quadroObra ? recortarQuadro(quadroObra, (t) => t.contratoId === id || t.registroId === id) : null;
+  const historico = await ultimasMovimentacoes(ator, k.obraId, [id, ...(alteracoes?.aditivos.map((x) => x.id) ?? [])], 4).catch(() => []);
+  const assinar = pode(ator, "contrato.assinar");
+  // Encerramento: aparece depois da conclusão da obra, ou com o contrato já encerrado.
+  const perto = ["concluida", "recebida_provisoriamente", "recebida_definitivamente"].includes(k.obraSituacao);
+  const enc = k.situacao === "encerrado" || (k.situacao === "vigente" && perto) ? await situacaoDoEncerramento(ator, id).catch(() => null) : null;
+  const garantiasAbertas = k.garantias.filter((g) => !g.liberadaEm);
 
   return (
     <>
@@ -70,6 +84,27 @@ export default async function FichaContrato({ params }: { params: Promise<{ id: 
         </div>
       </div>
 
+      {recorte && (
+        <PainelFicha
+          aqui={`/contratos/${id}`}
+          quadro={recorte}
+          outras={recorte.outras}
+          rotuloAndamento="Também em andamento nesta obra"
+          semTarefa={rascunho ? "Contrato em elaboração." : "Nada pendente neste contrato."}
+          identificacao={[
+            { rotulo: "Obra", valor: <Link href={`/obras/${k.obraId}`}>{k.obraCodigo}</Link> },
+            { rotulo: "Contratada", valor: k.empresaNome ?? "Equipe própria" },
+            { rotulo: "Processo", valor: k.processo },
+            { rotulo: "Assinatura", valor: k.dataAssinatura ? dataCurta(k.dataAssinatura) : null },
+            { rotulo: "Vigência", valor: k.vigenciaFim ? `até ${dataCurta(k.vigenciaFim)}` : null },
+            { rotulo: "Fiscal", valor: k.fiscalNome ?? "A designar" },
+            { rotulo: "Gestor", valor: k.gestorNome ?? "A designar" },
+          ]}
+          pendencias={rascunho ? k.pendencias.map((texto) => ({ texto, quem: "gestão de contratos", href: "#dados-do-contrato", acao: "Completar" })) : []}
+          historico={historico}
+        />
+      )}
+
       <div className="indicadores">
         <div className="indicador surgir" style={{ "--i": 0 } as React.CSSProperties}><span>Valor inicial</span><b className="num">{moeda(k.valorInicial)}</b>
           {Number(k.desconto) > 0 && <small className="num">Desconto de {percentual(k.desconto)} sobre {moeda(k.valorOrcado)}</small>}</div>
@@ -79,13 +114,16 @@ export default async function FichaContrato({ params }: { params: Promise<{ id: 
             {aditivado && reajustado ? " · " : ""}
             {reajustado ? `reajuste ${moeda(Number(k.valorAtual) - Number(k.valorContratual))}` : ""}
           </small>}</div>
-        <div className="indicador surgir" style={{ "--i": 2 } as React.CSSProperties}><span>Medido</span><b className="num">{moeda(k.medido)}</b>
-          <small className="num">{percentual(k.executadoPct, 1)} do contrato{k.regime !== "direta" ? ` · pago ${moeda(k.pago)}` : ""}</small></div>
+        {k.regime !== "direta" && pode(ator, "medicao.ver")
+          ? <Link href={`/pagamentos?contrato=${id}`} className="indicador surgir" style={{ "--i": 2 } as React.CSSProperties} title="Medições, pagamentos e retenções deste contrato">
+              <span>Medido</span><b className="num">{moeda(k.medido)}</b><small className="num">{percentual(k.executadoPct, 1)} do contrato · pago {moeda(k.pago)}</small></Link>
+          : <div className="indicador surgir" style={{ "--i": 2 } as React.CSSProperties}><span>Medido</span><b className="num">{moeda(k.medido)}</b>
+              <small className="num">{percentual(k.executadoPct, 1)} do contrato</small></div>}
         <div className="indicador indicador-destaque surgir" style={{ "--i": 3 } as React.CSSProperties}><span>Saldo</span><b className="num">{moeda(k.saldo)}</b></div>
       </div>
 
       <div className="grade">
-        {k.pendencias.length > 0 && (
+        {k.pendencias.length > 0 && !recorte && (
           <div className="aviso aviso-info surgir"><CircleAlert /><span>Para assinar: {k.pendencias.join(" ")}</span></div>
         )}
         {k.alertas.map((a) => (
@@ -133,7 +171,7 @@ export default async function FichaContrato({ params }: { params: Promise<{ id: 
         </div>
 
         {rascunho && editar && (
-          <section className="cartao surgir">
+          <section className="cartao surgir" id="dados-do-contrato">
             <h2 className="cartao-titulo">Dados do contrato</h2>
             <FormAcao acao={acaoSalvarContrato.bind(null, id)} className="grade-form" style={{ marginTop: 14 }} rascunho={`contrato:${id}`}>
               <CamposContrato k={k} empresas={empresas} pessoas={pessoas} aceita={k.contratacaoId ? { empresa: k.empresaNome ?? "", desconto: k.desconto, valor: k.valorInicial } : null} />
@@ -155,7 +193,7 @@ export default async function FichaContrato({ params }: { params: Promise<{ id: 
                   <EtapaPlanilha key={e.nome} nome={e.nome} total={e.total}>
                     {e.itens.map((i) => (
                       <tr key={i.id}>
-                        <td className="num">{i.numero}{(i.incluidoPorAditivo || i.alteradoPorAditivo) && <><br /><span className="etiqueta et-azul etiqueta-mini">{i.incluidoPorAditivo ? "Incluído" : "Aditivado"}</span></>}</td>
+                        <td className="num"><Link href={`/contratos/${id}/itens/${i.id}`} title="Histórico e saldo do item" className="link-item">{i.numero}</Link>{(i.incluidoPorAditivo || i.alteradoPorAditivo) && <><br /><span className="etiqueta et-azul etiqueta-mini">{i.incluidoPorAditivo ? "Incluído" : "Aditivado"}</span></>}</td>
                         <td className="num">{i.codigo ?? "—"}<br /><span className="fraco">{ROTULO_FONTE[i.fonte]}</span></td>
                         <td>{i.descricao}</td>
                         <td>{unidadeMedida(i.unidade)}</td>
@@ -182,25 +220,43 @@ export default async function FichaContrato({ params }: { params: Promise<{ id: 
           </div>
         </section>
 
-        {alteracoes && <Alteracoes d={alteracoes} rerratificacoes={rerratificacoes} podeDecidir={pode(ator, "aditivo.assinar")} />}
+        {alteracoes && <Alteracoes d={alteracoes} rerratificacoes={rerratificacoes} podeDecidir={pode(ator, "aditivo.assinar")} reoneracao={reoneracao} />}
 
-        <section className="cartao surgir">
+        <section className="cartao surgir" id="garantias">
           <h2 className="cartao-titulo">Garantias</h2>
           {k.garantias.length === 0 ? <p className="cartao-sub" style={{ marginTop: 8 }}>Nenhuma garantia registrada.</p> : (
             <div className="tabela-caixa" style={{ marginTop: 12 }}>
               <table className="tabela tabela-compacta">
-                <thead><tr><th>Modalidade</th><th>Instituição</th><th>Documento</th><th>Início</th><th>Vencimento</th><th className="dir">Valor</th></tr></thead>
+                <thead><tr><th>Modalidade</th><th>Instituição e documento</th><th>Vigência</th><th>Liberação</th><th className="dir">Valor</th></tr></thead>
                 <tbody>
                   {k.garantias.map((g) => (
                     <tr key={g.id}>
-                      <td>{ROTULO_MODALIDADE[g.modalidade]}</td><td>{g.instituicao ?? "—"}</td><td>{g.documento ?? "—"}</td>
-                      <td className="num">{dataCurta(g.inicio)}</td><td className="num">{dataCurta(g.vencimento)}</td><td className="dir num">{moeda(g.valor)}</td>
+                      <td>{ROTULO_MODALIDADE[g.modalidade]}</td>
+                      <td>{g.instituicao ?? "—"}{g.documento && <small className="fraco" style={{ display: "block" }}>{g.documento}</small>}</td>
+                      <td className="num">{dataCurta(g.inicio)} a {dataCurta(g.vencimento)}</td>
+                      <td>{g.liberadaEm ? <><span className="num">{dataCurta(g.liberadaEm)}</span><small className="fraco" style={{ display: "block" }}>{g.liberacaoDocumento}</small></> : <span className="fraco">Em vigor</span>}</td>
+                      <td className="dir num">{moeda(g.valor)}</td>
                     </tr>
                   ))}
-                  <tr className="linha-total"><td colSpan={5}>Total ({percentual(k.garantiaPct)} do contrato)</td><td className="dir num">{moeda(k.garantiaTotal)}</td></tr>
+                  <tr className="linha-total"><td colSpan={4}>Total ({percentual(k.garantiaPct)} do contrato)</td><td className="dir num">{moeda(k.garantiaTotal)}</td></tr>
                 </tbody>
               </table>
             </div>
+          )}
+          {assinar && k.situacao !== "rascunho" && garantiasAbertas.length > 0 && (k.situacao !== "vigente" || perto) && (
+            <details className="detalhe-acao" style={{ marginTop: 14 }} open={k.obraSituacao === "recebida_definitivamente" || undefined}>
+              <summary>Registrar liberação da garantia</summary>
+              <FormAcao acao={acaoLiberarGarantia.bind(null, id)} className="grade-form" style={{ marginTop: 10 }} limpar>
+                <div className="campo c6"><label htmlFor="lib-garantia">Garantia</label>
+                  <select id="lib-garantia" name="garantiaId" className="entrada-texto" required defaultValue={garantiasAbertas.length === 1 ? garantiasAbertas[0].id : ""}>
+                    {garantiasAbertas.length > 1 && <option value="" disabled>Escolha</option>}
+                    {garantiasAbertas.map((g) => <option key={g.id} value={g.id}>{ROTULO_MODALIDADE[g.modalidade]} · {moeda(g.valor)}{g.documento ? ` · ${g.documento}` : ""}</option>)}
+                  </select></div>
+                <div className="campo c3"><label htmlFor="lib-data">Data</label><input id="lib-data" name="data" type="date" className="entrada-texto" required max={hoje()} defaultValue={hoje()} /></div>
+                <div className="campo c3"><label htmlFor="lib-doc">Documento</label><input id="lib-doc" name="documento" className="entrada-texto" required placeholder="Ofício ou termo de devolução" /></div>
+                <div className="c12 rodape-form"><BotaoEnviar className="botao botao-neutro" enviando="Registrando…"><ClipboardCheck /> Registrar liberação</BotaoEnviar></div>
+              </FormAcao>
+            </details>
           )}
           {editar && (k.situacao === "rascunho" || k.situacao === "vigente") && (
             <FormAcao acao={acaoGarantia.bind(null, id)} className="grade-form" style={{ marginTop: 16 }} limpar>
@@ -218,6 +274,44 @@ export default async function FichaContrato({ params }: { params: Promise<{ id: 
             </FormAcao>
           )}
         </section>
+
+        {enc && (
+          <section className="cartao surgir" id="encerramento">
+            <h2 className="cartao-titulo">Encerramento</h2>
+            {enc.termo ? (
+              <dl className="dados" style={{ marginTop: 12 }}>
+                <div><dt>Termo de encerramento</dt><dd>{enc.termo.documento}</dd></div>
+                <div><dt>Data</dt><dd className="num">{dataCurta(enc.termo.data)}</dd></div>
+                {enc.termo.por && <div><dt>Registrado por</dt><dd>{enc.termo.por}</dd></div>}
+                {enc.termo.observacao && <div><dt>Observação</dt><dd>{enc.termo.observacao}</dd></div>}
+              </dl>
+            ) : (
+              <>
+                <p className="cartao-sub" style={{ marginTop: 6 }}>O termo encerra o contrato depois do recebimento definitivo, com tudo pago e os tributos recolhidos.</p>
+                {enc.impedimentos.length > 0 && (
+                  <ul className="checklist" style={{ marginTop: 10 }}>
+                    {enc.impedimentos.map((x) => <li key={x.texto} className="falta"><CircleAlert aria-hidden /> <Link href={x.href}>{x.texto}</Link></li>)}
+                  </ul>
+                )}
+                {(enc.caucao.n > 0 || garantiasAbertas.length > 0) && (
+                  <p className="cartao-sub" style={{ marginTop: 8 }}>
+                    Ainda em aberto, sem impedir o termo: {[enc.caucao.n > 0 ? <Link key="c" href={`/pagamentos?contrato=${id}#retencoes`}>caução de {moeda(enc.caucao.valor)} a devolver</Link> : null,
+                      garantiasAbertas.length > 0 ? <a key="g" href="#garantias">{garantiasAbertas.length === 1 ? "garantia sem liberação" : `${garantiasAbertas.length} garantias sem liberação`}</a> : null]
+                      .filter(Boolean).flatMap((x, n) => (n ? ["; ", x] : [x]))}.
+                  </p>
+                )}
+                {assinar && enc.impedimentos.length === 0 && (
+                  <FormAcao acao={acaoEncerrarContrato.bind(null, id, k.obraId)} className="grade-form" style={{ marginTop: 12 }}>
+                    <div className="campo c3"><label htmlFor="enc-data">Data</label><input id="enc-data" name="data" type="date" className="entrada-texto" required max={hoje()} defaultValue={hoje()} /></div>
+                    <div className="campo c9"><label htmlFor="enc-doc">Termo de encerramento</label><input id="enc-doc" name="documento" className="entrada-texto" required placeholder="Número do termo" /></div>
+                    <div className="campo c12"><label htmlFor="enc-obs">Observação</label><textarea id="enc-obs" name="observacao" className="entrada-texto" rows={2} /></div>
+                    <div className="c12 rodape-form"><BotaoEnviar enviando="Encerrando…"><FileSignature /> Encerrar contrato</BotaoEnviar></div>
+                  </FormAcao>
+                )}
+              </>
+            )}
+          </section>
+        )}
       </div>
     </>
   );

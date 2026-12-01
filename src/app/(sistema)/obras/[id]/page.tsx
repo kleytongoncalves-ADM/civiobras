@@ -8,7 +8,11 @@ import { proximasSituacoes, ROTULO_PAPEL, ROTULO_PERFIL, ROTULO_SITUACAO } from 
 import { listarUsuarios } from "@/servicos/usuarios";
 import { CabecalhoObra } from "./CabecalhoObra";
 import { CicloObra } from "./CicloObra";
+import { PainelFicha, type PendenciaFicha } from "@/componentes/PainelFicha";
+import { tarefasDaObra, ultimasMovimentacoes } from "@/servicos/tarefas-obra";
+import { rotuloOrcamento } from "@/servicos/orcamentos";
 import { carregarObra } from "./carregar";
+import { encerramentoDaObra } from "@/servicos/encerramento";
 import { BotaoArquivarObra, BotaoEncerrarVinculo, FormVinculo, PainelSituacao } from "./Paineis";
 
 export const metadata: Metadata = { title: "Obra" };
@@ -17,10 +21,13 @@ export default async function FichaObra({ params }: { params: Promise<{ id: stri
   const { id } = await params;
   const { ator, obra } = await carregarObra(id);
   const podeVincular = pode(ator, "obra.vincular");
-  const [vinculos, usuarios, ciclo] = await Promise.all([
+  const [vinculos, usuarios, ciclo, quadro, historico, encerramento] = await Promise.all([
     listarVinculos(ator, id),
     podeVincular ? listarUsuarios(ator, { somenteAtivos: true }) : Promise.resolve([]),
     cicloDaObra(ator, id),
+    tarefasDaObra(ator, id),
+    ultimasMovimentacoes(ator, id, [], 3),
+    encerramentoDaObra(ator, id).catch((e) => { console.error("Encerramento da obra", e); return null; }),
   ]);
   const proximas = proximasSituacoes(obra.situacao, obra.formaExecucao);
   const podeMudar = pode(ator, "obra.mudar_situacao");
@@ -39,11 +46,39 @@ export default async function FichaObra({ params }: { params: Promise<{ id: stri
     checklist.push({ texto: "Fiscal vinculado", ok: temFiscal, href: "#equipe-da-obra" });
     for (const c of checklist) if (c.href && !podeAbrir(ator, c.href)) c.href = undefined;
   }
+  // Pendências de todas as abas, as atrasadas primeiro, com quem resolve.
+  const QUEM: Record<string, string> = {
+    resumo: "engenharia ou administrativo", orcamento: "engenharia", contrato: "gestão de contratos", cronograma: "engenharia",
+    medicoes: "fiscal", diario: "campo e fiscal", qualidade: "fiscal", seguranca: "segurança do trabalho", suprimentos: "compras",
+    equipes: "engenharia", documentos: "responsável pelos documentos",
+  };
+  const pendencias: PendenciaFicha[] = Object.entries(obra.pendencias ?? {})
+    .flatMap(([aba, lista]) => (lista ?? []).map((p) => ({ texto: p.texto, quem: QUEM[aba], href: p.href, acao: p.acao, grave: p.grave })))
+    // O que já é tarefa de alguém (medição aberta, visto do diário) aparece em "Minha próxima ação" ou "Em andamento".
+    .filter((p) => !quadro.todas.some((t) => t.href.split("#")[0] === p.href.split("#")[0]))
+    .sort((x, y) => Number(!!y.grave) - Number(!!x.grave)).slice(0, 6);
+  const fiscal = vinculos.find((v) => v.papel === "fiscal"), gestor = vinculos.find((v) => v.papel === "gestor_contrato");
+  const orcRef = ciclo.orcamentos.aprovado ?? ciclo.orcamentos.rascunho;
   const d = (rotulo: string, valor: React.ReactNode) => (<div><dt>{rotulo}</dt><dd>{valor || "—"}</dd></div>);
 
   return (
     <>
       <CabecalhoObra obra={obra} aba="resumo" podeEditar={pode(ator, "obra.editar")} />
+      <PainelFicha
+        quadro={quadro}
+        historico={historico}
+        pendencias={pendencias}
+        identificacao={[
+          { rotulo: "Obra", valor: <span className="num">{obra.codigo}</span> },
+          { rotulo: "Situação", valor: ROTULO_SITUACAO[obra.situacao] },
+          { rotulo: "Orçamento de referência", valor: orcRef ? `${rotuloOrcamento(orcRef)} · ${ciclo.orcamentos.aprovado ? "aprovado" : "em elaboração"}` : null },
+          { rotulo: ciclo.contratos.length > 1 ? `Contratos (${ciclo.contratos.length} lotes)` : "Contrato", valor: ciclo.contratos.length > 1
+            ? <Link href={`/obras/${id}/contrato`}>{ciclo.contratos.map((x) => x.numero).join(", ")}</Link>
+            : ciclo.contrato ? `${ciclo.contrato.numero}${ciclo.contrato.empresa ? ` · ${ciclo.contrato.empresa}` : ""}` : null },
+          { rotulo: "Fiscal", valor: fiscal?.nome },
+          { rotulo: "Gestor do contrato", valor: gestor?.nome },
+        ]}
+      />
       <CicloObra obraId={id} c={ciclo} quem={ator} />
       <div className="grade duas-colunas" style={{ gridTemplateColumns: "minmax(0, 1.6fr) minmax(0, 1fr)", alignItems: "start" }}>
         <div className="grade">
@@ -109,10 +144,28 @@ export default async function FichaObra({ params }: { params: Promise<{ id: stri
               </ul>
             </>
           )}
+          {encerramento?.mostrar && (
+            <>
+              <h3 className="cartao-titulo" id="encerramento" style={{ fontSize: 14, marginBottom: 4 }}>Conclusão, recebimento e encerramento</h3>
+              <p className="cartao-sub" style={{ marginBottom: 8 }}>{encerramento.feitos} de {encerramento.passos.length} concluídos.</p>
+              <ul className="checklist checklist-detalhada">
+                {encerramento.passos.map((c) => (
+                  <li key={c.chave} className={c.ok ? "ok" : "falta"}>
+                    {c.ok ? <Check aria-label="Feito" /> : <Circle aria-label="Falta" />}
+                    <span>
+                      {c.href ? <Link href={c.href}>{c.texto}</Link> : c.texto}
+                      <small>{[c.detalhe, c.ok ? null : c.quem].filter(Boolean).join(" · ")}</small>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
           {proximas.length === 0 ? (
             <p className="cartao-sub">Situação final.</p>
           ) : podeMudar ? (
-            <PainelSituacao obraId={id} proximas={proximas} />
+            <PainelSituacao obraId={id} proximas={proximas}
+              sugerida={encerramento?.passos.find((p) => p.chave === "medido")?.ok && encerramento.passos.find((p) => p.chave === "andamento")?.ok ? "concluida" : undefined} />
           ) : (
             <div className="aviso aviso-info">
               <Info />

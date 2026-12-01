@@ -129,7 +129,11 @@ export type ItemServico = {
   incluidoPorAditivo?: boolean; alteradoPorAditivo?: boolean;
 };
 
-export type Garantia = { id: string; modalidade: Modalidade; valor: string; instituicao: string | null; documento: string | null; inicio: string; vencimento: string };
+export type Garantia = {
+  id: string; modalidade: Modalidade; valor: string; instituicao: string | null; documento: string | null; inicio: string; vencimento: string;
+  /** Devolução ou execução da garantia, registrada uma única vez. */
+  liberadaEm: string | null; liberacaoDocumento: string | null;
+};
 
 export type Contrato = {
   id: string; obraId: string; obraNome: string; obraCodigo: string; obraSituacao: string;
@@ -560,7 +564,8 @@ export async function obterContrato(a: Ator, id: string): Promise<ContratoComple
               quantidade_vigente(id) <> quantidade as "alteradoPorAditivo"
          from item_servico where contrato_id = $1 and item_vigente(id) order by ordem`, [id])).rows as ItemServico[];
     const garantias = (await c.query(
-      `select id, modalidade, valor::text, instituicao, documento, to_char(inicio, 'YYYY-MM-DD') as inicio, to_char(vencimento, 'YYYY-MM-DD') as vencimento
+      `select id, modalidade, valor::text, instituicao, documento, to_char(inicio, 'YYYY-MM-DD') as inicio, to_char(vencimento, 'YYYY-MM-DD') as vencimento,
+              to_char(liberada_em, 'YYYY-MM-DD') as "liberadaEm", liberacao_documento as "liberacaoDocumento"
          from garantia where contrato_id = $1 order by vencimento`, [id])).rows as Garantia[];
     return { k, itens, garantias };
   });
@@ -589,7 +594,7 @@ async function montarContrato(a: Ator, k: Contrato, itens: ItemServico[], garant
   if (k.situacao === "vigente") {
     if (k.vigenciaFim) aviso(diasEntre(hj, k.vigenciaFim), "A vigência");
     if (fimExecucao) aviso(diasEntre(hj, fimExecucao), "O prazo de execução");
-    for (const g of garantias) aviso(diasEntre(hj, g.vencimento), `A garantia (${ROTULO_MODALIDADE[g.modalidade].toLowerCase()})`);
+    for (const g of garantias) if (!g.liberadaEm) aviso(diasEntre(hj, g.vencimento), `A garantia (${ROTULO_MODALIDADE[g.modalidade].toLowerCase()})`);
     if (k.dataBase && k.regime !== "direta") {
       const aniversario = anoDepois(k.ultimoReajuste ?? k.dataBase);
       const d = diasEntre(hj, aniversario);

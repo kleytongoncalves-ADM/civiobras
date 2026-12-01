@@ -12,6 +12,7 @@ import {
 import { requisitarDaCotacao } from "@/servicos/compra-da-cotacao";
 import { SemPermissao } from "@/servicos/permissoes";
 import { abrirConversa, registrarAberturaManual } from "@/servicos/comunicacao";
+import { abrirRodada, anexarNaCotacao, removerAnexoDaCotacao } from "@/servicos/cotacao-negociacao";
 
 export type Estado = { erro?: string; ok?: string };
 
@@ -199,4 +200,34 @@ export async function acaoRequisitarDaCotacao(id: string, _: Estado, f: FormData
   }
   revalidatePath(`/cotacoes/${id}`, "layout");
   redirect(`/requisicoes/${requisicao}`);
+}
+
+// ---------------------------------------------------------------------------
+// Anexos e rodada de negociação
+// ---------------------------------------------------------------------------
+async function arquivoDo(f: FormData) {
+  const a = f.get("arquivo");
+  if (!(a instanceof File) || !a.size) return { nome: "", conteudo: Buffer.alloc(0) };
+  return { nome: a.name, conteudo: Buffer.from(await a.arrayBuffer()) };
+}
+
+export async function acaoAnexar(id: string, _: Estado, f: FormData): Promise<Estado> {
+  const a = await ator();
+  let nome = "";
+  const r = await executar(id, async () => { nome = (await anexarNaCotacao(a, id, await arquivoDo(f), t(f, "descricao"))).nome; });
+  return r.erro ? r : { ok: `${nome} anexado. Os fornecedores convidados veem o arquivo na página da cotação.` };
+}
+
+export async function acaoRemoverAnexo(id: string, anexoId: string): Promise<Estado> {
+  const a = await ator();
+  return executar(id, () => removerAnexoDaCotacao(a, id, anexoId), "Anexo retirado.");
+}
+
+export async function acaoAbrirRodada(id: string, _: Estado, f: FormData): Promise<Estado> {
+  const a = await ator();
+  const caixa: { r?: Awaited<ReturnType<typeof abrirRodada>> } = {};
+  const e = await executar(id, async () => { caixa.r = await abrirRodada(a, id, { conviteIds: f.getAll("convite").map(String), prazo: t(f, "prazo"), mensagem: t(f, "mensagem") }); });
+  const x = caixa.r;
+  if (e.erro || !x) return e;
+  return { ok: `Rodada de negociação ${x.numero} aberta com ${x.fornecedores.join(", ")}. ${x.fornecedores.length === 1 ? "A empresa recebeu" : "As empresas receberam"} o aviso e ${x.fornecedores.length === 1 ? "pode" : "podem"} enviar nova oferta até o prazo.` };
 }

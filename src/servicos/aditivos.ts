@@ -7,6 +7,7 @@ import { somarDias } from "./cpm";
 import type { Ator } from "./obras";
 import { exigir, pode, SemPermissao } from "./permissoes";
 import type { Fonte } from "./precos";
+import { aplicacaoDoContrato, CASOS_ALTERACAO, fundamento, seAplica, type Ocorrencia } from "./fundamentos";
 
 const ctx = (a: Ator): Contexto => ({ usuarioId: a.id, orgaoId: a.orgaoId });
 const uuid = (v: string | null | undefined) => !!v && /^[0-9a-f-]{36}$/i.test(v);
@@ -23,16 +24,63 @@ export type TipoRevisao = "reajuste" | "reequilibrio";
 
 export const ROTULO_SITUACAO_ADITIVO: Record<SituacaoAditivo, string> = { rascunho: "Em elaboração", assinado: "Assinado", cancelado: "Cancelado" };
 export const ROTULO_REVISAO: Record<TipoRevisao, string> = { reajuste: "Reajuste", reequilibrio: "Reequilíbrio econômico-financeiro" };
-export const FUNDAMENTOS = [
-  "Lei 14.133/2021, art. 124, I, a (modificação do projeto ou das especificações)",
-  "Lei 14.133/2021, art. 124, I, b (acréscimo ou diminuição quantitativa do objeto)",
-  "Lei 14.133/2021, art. 124, II, d (reequilíbrio econômico-financeiro)",
-  "Lei 14.133/2021, art. 107 (prorrogação de prazo de serviço contínuo)",
-  "Lei 14.133/2021, art. 111 (prorrogação do prazo de conclusão do escopo)",
+/**
+ * Fundamentos que o termo aditivo pode citar, filtrados pela natureza do contrato:
+ * obra e reforma são contratos de escopo, então a prorrogação de serviço contínuo (art. 107) não aparece.
+ */
+export function fundamentosDoAditivo(natureza: string): string[] {
+  const ap = aplicacaoDoContrato(natureza);
+  return OPCOES_FUNDAMENTO.filter((o) => { const x = fundamento(o.id); return !!x && seAplica(x, ap); }).map((o) => o.texto);
+}
+const OPCOES_FUNDAMENTO = [
+  { id: "art124-I-a", texto: "Lei 14.133/2021, art. 124, I, a (modificação do projeto ou das especificações)" },
+  { id: "art124-I-b", texto: "Lei 14.133/2021, art. 124, I, b, e art. 125 (acréscimo ou supressão de quantidades)" },
+  { id: "art124-II-d", texto: "Lei 14.133/2021, art. 124, II, d (reequilíbrio econômico-financeiro)" },
+  { id: "art130", texto: "Lei 14.133/2021, art. 130 (reequilíbrio no mesmo termo da alteração unilateral)" },
+  { id: "art134", texto: "Lei 14.133/2021, art. 134 (criação, alteração ou extinção de tributo ou encargo legal)" },
+  { id: "art111", texto: "Lei 14.133/2021, art. 111 (vigência de contrato de escopo não concluído no prazo)" },
+  { id: "art107", texto: "Lei 14.133/2021, art. 107 (prorrogação de serviço contínuo)" },
 ];
 
+export type EventoReequilibrio = "forca_maior" | "caso_fortuito" | "fato_principe" | "tributos" | "fato_administracao" | "imprevisivel" | "alteracao_unilateral";
+export const ROTULO_EVENTO: Record<EventoReequilibrio, string> = {
+  forca_maior: "Força maior",
+  caso_fortuito: "Caso fortuito",
+  fato_principe: "Fato do príncipe",
+  tributos: "Criação, alteração ou extinção de tributo ou encargo legal",
+  fato_administracao: "Fato da Administração (desapropriação, licença, servidão)",
+  imprevisivel: "Fato imprevisível ou de consequências incalculáveis",
+  alteracao_unilateral: "Alteração unilateral que mudou os encargos do contratado",
+};
+/** Dispositivo citado no termo para cada evento. */
+export const FUNDAMENTO_EVENTO: Record<EventoReequilibrio, string> = {
+  forca_maior: "Lei 14.133/2021, art. 124, II, d",
+  caso_fortuito: "Lei 14.133/2021, art. 124, II, d",
+  fato_principe: "Lei 14.133/2021, art. 124, II, d",
+  tributos: "Lei 14.133/2021, art. 134, c/c art. 124, II, d",
+  fato_administracao: "Lei 14.133/2021, art. 124, II, d, e § 2º",
+  imprevisivel: "Lei 14.133/2021, art. 124, II, d",
+  alteracao_unilateral: "Lei 14.133/2021, art. 130",
+};
+export type RiscoMatriz = "contratante" | "contratado" | "compartilhado" | "sem_matriz";
+export const ROTULO_RISCO: Record<RiscoMatriz, string> = {
+  contratante: "Atribuído à contratante",
+  contratado: "Atribuído ao contratado",
+  compartilhado: "Compartilhado",
+  sem_matriz: "Contrato sem matriz de riscos",
+};
+export type OcorrenciaAditivo = Extract<Ocorrencia, "quantidade" | "especificacao" | "atraso" | "evento">;
+export const OCORRENCIAS_ADITIVO: OcorrenciaAditivo[] = ["quantidade", "especificacao", "atraso", "evento"];
+export const ROTULO_OCORRENCIA: Record<OcorrenciaAditivo, string> = Object.fromEntries(
+  CASOS_ALTERACAO.filter((c) => (OCORRENCIAS_ADITIVO as string[]).includes(c.id)).map((c) => [c.id, c.rotulo]),
+) as Record<OcorrenciaAditivo, string>;
+
 export const rotuloAditivo = (a: { numero: number }) => `${a.numero}º termo aditivo`;
-export const rotuloRevisao = (r: { numero: number; tipo: TipoRevisao }) => `${r.numero}º apostilamento · ${r.tipo === "reajuste" ? "reajuste" : "reequilíbrio"}`;
+/** Reajuste: "2º apostilamento · reajuste". Reequilíbrio: "reequilíbrio · 3º termo aditivo". */
+export const rotuloRevisao = (r: { ordemApostila: number | null; tipo: TipoRevisao; aditivoNumero: number | null }) =>
+  r.aditivoNumero != null
+    ? `Reequilíbrio · ${r.aditivoNumero}º termo aditivo`
+    : `${r.ordemApostila}º apostilamento · ${r.tipo === "reajuste" ? "reajuste" : "reequilíbrio"}`;
 
 // ---------------------------------------------------------------------------
 // Leitura
@@ -42,6 +90,8 @@ export type Aditivo = {
   prazoDias: number; novaVigencia: string | null; situacao: SituacaoAditivo; dataAssinatura: string | null; dataEficacia: string | null;
   acrescimo: string; supressao: string; assinadoPorNome: string | null; assinadoEm: Date | null; canceladoMotivo: string | null;
   criadoPorNome: string | null; criadoEm: Date; itens: number;
+  ocorrencias: OcorrenciaAditivo[]; reequilibrioPercentual: string | null; reequilibrioInicio: string | null; reequilibrioEvento: EventoReequilibrio | null;
+  reequilibrioRisco: RiscoMatriz | null; reequilibrioPedidoEm: string | null; reequilibrioDocumento: string | null; reequilibrioMemoria: string | null;
 };
 
 const COLUNAS = `d.id, d.contrato_id as "contratoId", d.numero, d.objeto, d.justificativa, d.fundamento, d.prazo_dias as "prazoDias",
@@ -50,13 +100,17 @@ const COLUNAS = `d.id, d.contrato_id as "contratoId", d.numero, d.objeto, d.just
   coalesce(d.valor_acrescimo, (select sum(valor) from aditivo_item where aditivo_id = d.id and valor > 0), 0)::text as acrescimo,
   coalesce(d.valor_supressao, (select -sum(valor) from aditivo_item where aditivo_id = d.id and valor < 0), 0)::text as supressao,
   ua.nome as "assinadoPorNome", d.assinado_em as "assinadoEm", d.cancelado_motivo as "canceladoMotivo", uc.nome as "criadoPorNome", d.criado_em as "criadoEm",
-  (select count(*)::int from aditivo_item where aditivo_id = d.id) as itens`;
+  (select count(*)::int from aditivo_item where aditivo_id = d.id) as itens,
+  d.ocorrencias, d.reequilibrio_percentual::text as "reequilibrioPercentual", to_char(d.reequilibrio_inicio, 'YYYY-MM-DD') as "reequilibrioInicio",
+  d.reequilibrio_evento as "reequilibrioEvento", d.reequilibrio_risco as "reequilibrioRisco", to_char(d.reequilibrio_pedido_em, 'YYYY-MM-DD') as "reequilibrioPedidoEm",
+  d.reequilibrio_documento as "reequilibrioDocumento", d.reequilibrio_memoria as "reequilibrioMemoria"`;
 const DE = "from aditivo d left join usuario ua on ua.id = d.assinado_por left join usuario uc on uc.id = d.criado_por";
 
 export type RevisaoPreco = {
   id: string; numero: number; tipo: TipoRevisao; indice: string | null; indiceBase: string | null; indiceAtual: string | null;
   percentual: string; inicio: string; justificativa: string | null; documento: string | null; valorSaldo: string; valorImpacto: string;
   criadoPorNome: string | null; criadoEm: Date; fatorAcumulado: string;
+  instrumento: "apostila" | "aditivo"; aditivoId: string | null; aditivoNumero: number | null; ordemApostila: number | null; fundamento: string | null;
 };
 
 async function lerRevisoes(c: PoolClient, contratoId: string): Promise<RevisaoPreco[]> {
@@ -64,8 +118,11 @@ async function lerRevisoes(c: PoolClient, contratoId: string): Promise<RevisaoPr
     `select r.id, r.numero, r.tipo, r.indice, r.indice_base::text as "indiceBase", r.indice_atual::text as "indiceAtual", r.percentual::text,
             to_char(r.inicio, 'YYYY-MM-DD') as inicio, r.justificativa, r.documento, r.valor_saldo::text as "valorSaldo",
             r.valor_impacto::text as "valorImpacto", u.nome as "criadoPorNome", r.criado_em as "criadoEm",
-            fator_revisao(r.contrato_id, r.inicio)::text as "fatorAcumulado"
-       from revisao_preco r left join usuario u on u.id = r.criado_por where r.contrato_id = $1 order by r.numero`, [contratoId])).rows;
+            fator_revisao(r.contrato_id, r.inicio)::text as "fatorAcumulado",
+            r.instrumento, r.aditivo_id as "aditivoId", ad.numero as "aditivoNumero", r.fundamento,
+            case when r.instrumento = 'apostila' then (row_number() over (partition by r.instrumento order by r.numero))::int end as "ordemApostila"
+       from revisao_preco r left join usuario u on u.id = r.criado_por left join aditivo ad on ad.id = r.aditivo_id
+      where r.contrato_id = $1 order by r.numero`, [contratoId])).rows;
 }
 
 export type Alteracoes = {
@@ -188,7 +245,18 @@ export async function obterAditivo(a: Ator, id: string): Promise<AditivoCompleto
 
     const pendencias: string[] = [];
     if (d.situacao === "rascunho") {
-      if (acr === ZERO && sup === ZERO && d.prazoDias === 0 && !d.novaVigencia) pendencias.push("O aditivo não altera valor, prazo nem vigência.");
+      if (acr === ZERO && sup === ZERO && d.prazoDias === 0 && !d.novaVigencia && !d.reequilibrioPercentual) pendencias.push("O aditivo não altera valor, prazo, vigência nem preços.");
+      if (d.reequilibrioPercentual) {
+        const falta = [
+          !d.reequilibrioEvento && "o evento", !d.reequilibrioInicio && "a data dos novos preços",
+          !d.reequilibrioMemoria && "a memória de cálculo", !d.reequilibrioDocumento && "o processo ou parecer",
+        ].filter(Boolean);
+        if (falta.length) pendencias.push(`Reequilíbrio: falta ${falta.join(", ")}.`);
+        if (d.reequilibrioRisco === "contratado" && d.reequilibrioEvento !== "tributos" && d.reequilibrioEvento !== "alteracao_unilateral") {
+          pendencias.push("O evento está atribuído ao contratado na matriz de riscos; nesse caso não cabe reequilíbrio (art. 103, § 5º).");
+        }
+        if (d.reequilibrioPedidoEm && vigenciaAnterior && d.reequilibrioPedidoEm > vigenciaAnterior) pendencias.push("O pedido de reequilíbrio foi feito depois do fim da vigência.");
+      }
       const novosSem = linhas.filter((x) => x.novo && dec(x.variacao) === ZERO);
       if (novosSem.length) pendencias.push(`Item novo sem quantidade: ${novosSem.map((x) => x.numero).join(", ")}.`);
       const abaixo = linhas.filter((x) => dec(x.nova) < dec(x.medido));
@@ -217,7 +285,14 @@ export async function obterAditivo(a: Ator, id: string): Promise<AditivoCompleto
 // ---------------------------------------------------------------------------
 // Elaboração
 // ---------------------------------------------------------------------------
-export type DadosAditivo = { objeto: string; justificativa: string; fundamento?: string | null; prazoDias?: string | number | null; novaVigencia?: string | null };
+export type DadosReequilibrio = {
+  percentual?: string | null; inicio?: string | null; evento?: string | null; risco?: string | null;
+  pedidoEm?: string | null; documento?: string | null; memoria?: string | null;
+};
+export type DadosAditivo = {
+  objeto: string; justificativa: string; fundamento?: string | null; prazoDias?: string | number | null; novaVigencia?: string | null;
+  ocorrencias?: string[] | null; reequilibrio?: DadosReequilibrio | null;
+};
 
 function validar(d: DadosAditivo) {
   if (!d.objeto.trim()) throw new ErroDeRegra("Informe o objeto do aditivo.");
@@ -226,7 +301,26 @@ function validar(d: DadosAditivo) {
   if (!Number.isInteger(prazo) || prazo < 0 || prazo > 3650) throw new ErroDeRegra("Acréscimo de prazo inválido.");
   const vig = limpo(d.novaVigencia);
   if (vig && !dataValida(vig)) throw new ErroDeRegra("Data da nova vigência inválida.");
-  return { prazo, vig };
+  const ocorrencias = [...new Set((d.ocorrencias ?? []).filter((o): o is OcorrenciaAditivo => (OCORRENCIAS_ADITIVO as string[]).includes(o)))];
+  const r = d.reequilibrio ?? {};
+  let pct: Dec | null = null;
+  if (limpo(r.percentual)) {
+    pct = lerNumeroBr(r.percentual!);
+    if (pct == null || pct === ZERO || pct <= -100n * UM) throw new ErroDeRegra("Percentual de reequilíbrio inválido.");
+    pct = ajustar(pct, 4, "arredondar");
+  }
+  const inicio = limpo(r.inicio), pedido = limpo(r.pedidoEm);
+  if (inicio && !dataValida(inicio)) throw new ErroDeRegra("Data dos novos preços inválida.");
+  if (pedido && !dataValida(pedido)) throw new ErroDeRegra("Data do pedido de reequilíbrio inválida.");
+  const evento = limpo(r.evento) as EventoReequilibrio | null;
+  if (evento && !(evento in ROTULO_EVENTO)) throw new ErroDeRegra("Evento de reequilíbrio inválido.");
+  const risco = limpo(r.risco) as RiscoMatriz | null;
+  if (risco && !(risco in ROTULO_RISCO)) throw new ErroDeRegra("Alocação de risco inválida.");
+  if (pct != null && !ocorrencias.includes("evento") && evento !== "alteracao_unilateral") ocorrencias.push("evento");
+  return {
+    prazo, vig, ocorrencias,
+    reeq: [pct == null ? null : texto(pct, 4), inicio, evento, risco, pedido, limpo(r.documento), limpo(r.memoria)] as const,
+  };
 }
 
 export async function criarAditivo(a: Ator, contratoId: string, d: DadosAditivo): Promise<string> {
@@ -238,9 +332,10 @@ export async function criarAditivo(a: Ator, contratoId: string, d: DadosAditivo)
     if (k.aditivosAbertos) throw new ErroDeRegra("Já existe um aditivo em elaboração neste contrato. Assine ou cancele antes de abrir outro.");
     const numero = (await c.query("select coalesce(max(numero), 0) + 1 as n from aditivo where contrato_id = $1", [contratoId])).rows[0].n as number;
     return (await c.query(
-      `insert into aditivo (orgao_id, contrato_id, numero, objeto, justificativa, fundamento, prazo_dias, nova_vigencia)
-       values ($1,$2,$3,$4,$5,$6,$7,$8) returning id`,
-      [a.orgaoId, contratoId, numero, d.objeto.trim(), d.justificativa.trim(), limpo(d.fundamento), v.prazo, v.vig])).rows[0].id as string;
+      `insert into aditivo (orgao_id, contrato_id, numero, objeto, justificativa, fundamento, prazo_dias, nova_vigencia, ocorrencias,
+                            reequilibrio_percentual, reequilibrio_inicio, reequilibrio_evento, reequilibrio_risco, reequilibrio_pedido_em, reequilibrio_documento, reequilibrio_memoria)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) returning id`,
+      [a.orgaoId, contratoId, numero, d.objeto.trim(), d.justificativa.trim(), limpo(d.fundamento), v.prazo, v.vig, v.ocorrencias, ...v.reeq])).rows[0].id as string;
   });
 }
 
@@ -259,8 +354,16 @@ export async function salvarAditivo(a: Ator, id: string, d: DadosAditivo & { lin
   const v = validar(d);
   await comContexto(ctx(a), async (c) => {
     const { k } = await emElaboracao(c, a, id);
-    await c.query("update aditivo set objeto = $2, justificativa = $3, fundamento = $4, prazo_dias = $5, nova_vigencia = $6 where id = $1",
-      [id, d.objeto.trim(), d.justificativa.trim(), limpo(d.fundamento), v.prazo, v.vig]);
+    const atual = (await c.query(
+      `select ocorrencias, reequilibrio_percentual::text as p, to_char(reequilibrio_inicio, 'YYYY-MM-DD') as i, reequilibrio_evento as e, reequilibrio_risco as r,
+              to_char(reequilibrio_pedido_em, 'YYYY-MM-DD') as pe, reequilibrio_documento as doc, reequilibrio_memoria as m from aditivo where id = $1`, [id])).rows[0];
+    // Formulário sem a seção de reequilíbrio mantém o que já estava gravado.
+    const reeq = d.reequilibrio == null ? [atual.p, atual.i, atual.e, atual.r, atual.pe, atual.doc, atual.m] : v.reeq;
+    await c.query(
+      `update aditivo set objeto = $2, justificativa = $3, fundamento = $4, prazo_dias = $5, nova_vigencia = $6, ocorrencias = $7,
+              reequilibrio_percentual = $8, reequilibrio_inicio = $9, reequilibrio_evento = $10, reequilibrio_risco = $11,
+              reequilibrio_pedido_em = $12, reequilibrio_documento = $13, reequilibrio_memoria = $14 where id = $1`,
+      [id, d.objeto.trim(), d.justificativa.trim(), limpo(d.fundamento), v.prazo, v.vig, d.ocorrencias == null ? atual.ocorrencias : v.ocorrencias, ...reeq]);
     const itens = new Map((await c.query(
       "select id, numero, preco_unitario::text as pu, aditivo_id from item_servico where contrato_id = $1", [k.id])).rows.map((i) => [i.id as string, i]));
     for (const l of d.linhas) {
@@ -351,9 +454,25 @@ export async function assinarAditivo(a: Ator, id: string, dataAssinatura: string
     await c.query("select 1 from contrato where id = $1 for update", [d.contratoId]);
     await c.query("update aditivo set situacao = 'assinado', data_assinatura = $2, data_eficacia = $4, assinado_por = $3, assinado_em = now() where id = $1",
       [id, dataAssinatura, a.id, eficacia]);
+    if (d.reequilibrioPercentual) await revisaoDoReequilibrio(c, a, d);
     // Nova versão do cronograma, em elaboração, para gravar a nova linha de base com o aditivo.
     await versaoParaAditivo(c, d.contratoId, rotuloAditivo(d).replace(/^./, (x) => x.toUpperCase()));
   });
+}
+
+/** Grava o reequilíbrio do termo assinado como revisão de preço, para que as medições usem os novos preços a partir do início informado. */
+async function revisaoDoReequilibrio(c: PoolClient, a: Ator, d: Aditivo) {
+  const k = await contratoNaTransacao(c, a, d.contratoId);
+  const pct = dec(d.reequilibrioPercentual!);
+  const fatorAntes = dec((await c.query("select fator_revisao($1, $2)::text as f", [d.contratoId, d.reequilibrioInicio])).rows[0].f);
+  const saldo = dec(k.saldo) > ZERO ? dec(k.saldo) : ZERO;
+  const impacto = ajustar(mul(mul(saldo, fatorAntes), pct / 100n), 2, "arredondar");
+  const numero = (await c.query("select coalesce(max(numero), 0) + 1 as n from revisao_preco where contrato_id = $1", [d.contratoId])).rows[0].n as number;
+  const fundamento = d.reequilibrioEvento ? FUNDAMENTO_EVENTO[d.reequilibrioEvento] : "Lei 14.133/2021, art. 124, II, d";
+  await c.query(
+    `insert into revisao_preco (orgao_id, contrato_id, numero, tipo, percentual, inicio, justificativa, documento, valor_saldo, valor_impacto, instrumento, aditivo_id, fundamento)
+     values ($1,$2,$3,'reequilibrio',$4,$5,$6,$7,$8,$9,'aditivo',$10,$11)`,
+    [a.orgaoId, d.contratoId, numero, d.reequilibrioPercentual, d.reequilibrioInicio, d.reequilibrioMemoria, d.reequilibrioDocumento, texto(saldo), texto(impacto), d.id, fundamento]);
 }
 
 export async function cancelarAditivo(a: Ator, id: string, motivo: string) {
@@ -367,7 +486,7 @@ export async function cancelarAditivo(a: Ator, id: string, motivo: string) {
 }
 
 // ---------------------------------------------------------------------------
-// Revisão de preço (apostilamento)
+// Reajuste por apostila (o reequilíbrio vem do termo aditivo)
 // ---------------------------------------------------------------------------
 export type DadosRevisao = {
   tipo: TipoRevisao; inicio: string; indice?: string | null; indiceBase?: string | null; indiceAtual?: string | null;
@@ -381,7 +500,10 @@ export function percentualDoIndice(base: Dec, atual: Dec) {
 
 export async function registrarRevisao(a: Ator, contratoId: string, d: DadosRevisao): Promise<string> {
   exigir(a, "revisao.registrar");
-  if (d.tipo !== "reajuste" && d.tipo !== "reequilibrio") throw new ErroDeRegra("Escolha o tipo de revisão.");
+  if (d.tipo === "reequilibrio") {
+    throw new ErroDeRegra("O reequilíbrio econômico-financeiro é formalizado por termo aditivo (Lei 14.133/2021, art. 124, II, d), não por apostila. Abra um termo aditivo com o efeito de reequilíbrio.");
+  }
+  if (d.tipo !== "reajuste") throw new ErroDeRegra("Escolha o tipo de revisão.");
   if (!dataValida(d.inicio)) throw new ErroDeRegra("Informe a data de início dos novos preços.");
   let pct: Dec;
   let base: Dec | null = null, atual: Dec | null = null;
@@ -418,8 +540,8 @@ export async function registrarRevisao(a: Ator, contratoId: string, d: DadosRevi
     const impacto = ajustar(mul(mul(saldo, fatorAntes), pct / 100n), 2, "arredondar");
     const numero = (await c.query("select coalesce(max(numero), 0) + 1 as n from revisao_preco where contrato_id = $1", [contratoId])).rows[0].n as number;
     return (await c.query(
-      `insert into revisao_preco (orgao_id, contrato_id, numero, tipo, indice, indice_base, indice_atual, percentual, inicio, justificativa, documento, valor_saldo, valor_impacto)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) returning id`,
+      `insert into revisao_preco (orgao_id, contrato_id, numero, tipo, indice, indice_base, indice_atual, percentual, inicio, justificativa, documento, valor_saldo, valor_impacto, fundamento)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'Lei 14.133/2021, art. 136, I, e cláusula de reajuste do contrato') returning id`,
       [a.orgaoId, contratoId, numero, d.tipo, d.tipo === "reajuste" ? limpo(d.indice) : null, base == null ? null : texto(base, 6), atual == null ? null : texto(atual, 6),
         texto(pct, 4), d.inicio, limpo(d.justificativa), limpo(d.documento), texto(saldo), texto(impacto)])).rows[0].id as string;
   });

@@ -9,7 +9,7 @@ import { ErroDeRegra } from "@/lib/db";
 import { SemPermissao } from "@/servicos/permissoes";
 import { dataCurta, dataHora, moeda, percentual, quantidade, valor, unidadeMedida } from "@/lib/formato";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
-import { obterAditivo, ROTULO_SITUACAO_ADITIVO, rotuloAditivo } from "@/servicos/aditivos";
+import { FUNDAMENTO_EVENTO, obterAditivo, ROTULO_EVENTO, ROTULO_RISCO, ROTULO_SITUACAO_ADITIVO, rotuloAditivo } from "@/servicos/aditivos";
 import { formatarCnpj, ROTULO_NATUREZA, rotuloContrato } from "@/servicos/contratos";
 
 export const metadata: Metadata = { title: "Termo aditivo" };
@@ -47,9 +47,15 @@ export default async function TermoAditivo({ params }: { params: Promise<{ id: s
   }
   if (d.prazoDias > 0) resumo.push(`O prazo de execução passa de ${d.prazoAnterior} para ${d.prazoNovo} dias corridos${d.fimExecucaoNovo ? `, com término em ${dataCurta(d.fimExecucaoNovo)}` : ""}.`);
   if (d.novaVigencia) resumo.push(`A vigência passa de ${dataCurta(d.vigenciaAnterior)} para ${dataCurta(d.novaVigencia)}.`);
+  const reeq = d.reequilibrioPercentual;
+  if (reeq) resumo.push(`Reequilíbrio econômico-financeiro de ${percentual(reeq, 4)} sobre os preços, a partir de ${dataCurta(d.reequilibrioInicio)}.`);
+  const fundamentoTermo = [d.fundamento, reeq && d.reequilibrioEvento ? FUNDAMENTO_EVENTO[d.reequilibrioEvento] : null]
+    .filter((x, i, a): x is string => !!x && a.indexOf(x) === i).join("; ") || "Lei 14.133/2021, arts. 124 e 125";
 
   let clausula = 0;
-  const ordinal = ["primeira", "segunda", "terceira", "quarta", "quinta", "sexta"];
+  const ordinal = ["primeira", "segunda", "terceira", "quarta", "quinta", "sexta", "sétima", "oitava"];
+  let secao = 0;
+  const sec = () => ++secao;
   const proxima = () => `Cláusula ${ordinal[clausula++]}`;
 
   return (
@@ -79,18 +85,19 @@ export default async function TermoAditivo({ params }: { params: Promise<{ id: s
 
         {d.situacao === "cancelado" && <p className="rel-alerta">Aditivo cancelado: {d.canceladoMotivo}</p>}
 
-        <Secao numero={1} titulo="Resumo executivo">
+        <Secao numero={sec()} titulo="Resumo executivo">
           <Indicadores itens={[
             { rotulo: "Acréscimos", valor: moeda(d.acrescimo), detalhe: percentual(d.acrescimoPct, 2) },
             { rotulo: "Supressões", valor: moeda(d.supressao), detalhe: percentual(d.supressaoPct, 2) },
             { rotulo: "Valor após o aditivo", valor: moeda(d.valorNovo), destaque: true, detalhe: `antes ${moeda(d.valorAnterior)}` },
             { rotulo: "Prazo de execução", valor: d.prazoNovo != null ? `${d.prazoNovo} dias` : "—", detalhe: d.prazoDias ? `+${d.prazoDias} dias` : "sem alteração" },
             { rotulo: "Vigência", valor: dataCurta(d.vigenciaNova), detalhe: d.novaVigencia ? `antes ${dataCurta(d.vigenciaAnterior)}` : "sem alteração" },
+            ...(reeq ? [{ rotulo: "Reequilíbrio", valor: percentual(reeq, 4), detalhe: `a partir de ${dataCurta(d.reequilibrioInicio)}` }] : []),
           ]} />
           <ul className="rel-pontos">{resumo.map((t, i) => <li key={i}>{t}</li>)}</ul>
         </Secao>
 
-        <Secao numero={2} titulo="Cláusulas">
+        <Secao numero={sec()} titulo="Cláusulas">
           <div className="rel-clausulas">
             <p><b>{proxima()} · Do objeto.</b> {d.objeto}.</p>
             <p><b>{proxima()} · Da justificativa.</b> {d.justificativa}</p>
@@ -102,13 +109,18 @@ export default async function TermoAditivo({ params }: { params: Promise<{ id: s
               <p><b>{proxima()} · Do prazo.</b> {d.prazoDias > 0 ? `O prazo de execução fica prorrogado em ${d.prazoDias} dias corridos, totalizando ${d.prazoNovo} dias${d.fimExecucaoNovo ? `, com término em ${dataCurta(d.fimExecucaoNovo)}` : ""}.` : ""}
                 {d.novaVigencia ? ` A vigência do contrato fica prorrogada até ${dataCurta(d.novaVigencia)}.` : ""}</p>
             )}
-            <p><b>{proxima()} · Do fundamento.</b> {d.fundamento ?? "Lei 14.133/2021, arts. 124 e 125"}.</p>
+            {reeq && (
+              <p><b>{proxima()} · Do reequilíbrio econômico-financeiro.</b> Fica restabelecido o equilíbrio econômico-financeiro inicial do contrato
+                {d.reequilibrioEvento ? `, em razão de ${ROTULO_EVENTO[d.reequilibrioEvento].toLowerCase()}` : ""}, com {n(reeq) < 0 ? "redução" : "acréscimo"} de {percentual(Math.abs(n(reeq)), 4)} sobre os preços contratuais,
+                aplicável às medições cujo período começa em {dataCurta(d.reequilibrioInicio)} ou depois, conforme a memória de cálculo deste termo e {d.reequilibrioDocumento ?? "o processo administrativo"}.</p>
+            )}
+            <p><b>{proxima()} · Do fundamento.</b> {fundamentoTermo}.</p>
             <p><b>{proxima()} · Da ratificação.</b> Ficam mantidas as demais cláusulas e condições do contrato original e dos termos anteriores.</p>
           </div>
         </Secao>
 
         {temValor && (
-          <Secao numero={3} titulo="Planilha do aditivo" descricao="Somente os itens alterados. Valor = variação × preço unitário do contrato.">
+          <Secao numero={sec()} titulo="Planilha do aditivo" descricao="Somente os itens alterados. Valor = variação × preço unitário do contrato.">
             <table className="rel-tabela rel-tabela-planilha rel-fixa">
               <colgroup>
                 <col style={{ width: "7%" }} /><col /><col style={{ width: "5%" }} /><col style={{ width: "10%" }} /><col style={{ width: "11%" }} />
@@ -141,7 +153,24 @@ export default async function TermoAditivo({ params }: { params: Promise<{ id: s
           </Secao>
         )}
 
-        <Secao numero={temValor ? 4 : 3} titulo="Limites legais" descricao="Lei 14.133/2021, art. 125, sobre o valor inicial atualizado pelos reajustes. Acréscimos e supressões são somados separadamente.">
+        {reeq && (
+          <Secao numero={sec()} titulo="Reequilíbrio econômico-financeiro" descricao="Pedido, análise e cálculo que fundamentam a alteração dos preços.">
+            <table className="rel-tabela">
+              <tbody>
+                <tr><td>Evento</td><td>{d.reequilibrioEvento ? ROTULO_EVENTO[d.reequilibrioEvento] : "—"}</td></tr>
+                <tr><td>Fundamento</td><td>{d.reequilibrioEvento ? FUNDAMENTO_EVENTO[d.reequilibrioEvento] : "Lei 14.133/2021, art. 124, II, d"}</td></tr>
+                <tr><td>Alocação do risco na matriz</td><td>{d.reequilibrioRisco ? ROTULO_RISCO[d.reequilibrioRisco] : "—"}</td></tr>
+                <tr><td>Data do pedido</td><td className="num">{dataCurta(d.reequilibrioPedidoEm)}</td></tr>
+                <tr><td>Processo ou parecer</td><td>{d.reequilibrioDocumento ?? "—"}</td></tr>
+                <tr><td>Percentual sobre os preços</td><td className="num forte">{percentual(reeq, 4)}</td></tr>
+                <tr><td>Novos preços a partir de</td><td className="num">{dataCurta(d.reequilibrioInicio)}</td></tr>
+              </tbody>
+            </table>
+            <div className="rel-clausulas" style={{ marginTop: 8 }}><p><b>Memória de cálculo.</b> <span style={{ whiteSpace: "pre-wrap" }}>{d.reequilibrioMemoria}</span></p></div>
+          </Secao>
+        )}
+
+        <Secao numero={sec()} titulo="Limites legais" descricao="Lei 14.133/2021, art. 125, sobre o valor inicial atualizado pelos reajustes. Acréscimos e supressões são somados separadamente.">
           <div className="rel-duas">
             <div>
               <table className="rel-tabela">
@@ -166,12 +195,13 @@ export default async function TermoAditivo({ params }: { params: Promise<{ id: s
           </div>
         </Secao>
 
-        <Secao numero={temValor ? 5 : 4} titulo="Metodologia e fontes">
+        <Secao numero={sec()} titulo="Metodologia e fontes">
           <ul className="rel-metodologia">
             <li><b>Quantidade atual:</b> quantidade da planilha inicial somada às variações dos aditivos assinados antes deste.</li>
             <li><b>Preços:</b> preço unitário do contrato, com valores {k.arredondamento === "truncar" ? "truncados" : "arredondados"} em 2 casas. Serviços novos com preço e fonte informados no aditivo.</li>
             <li><b>Supressões:</b> nenhuma quantidade fica abaixo do já medido no item.</li>
             <li><b>Prazo:</b> dias corridos contados da ordem de serviço ({dataCurta(k.dataOrdemServico)}).</li>
+            {reeq && <li><b>Reequilíbrio:</b> o percentual incide sobre os preços do contrato, já reajustados, nas medições a partir da data indicada; não entra no limite de acréscimos do art. 125.</li>}
           </ul>
         </Secao>
 

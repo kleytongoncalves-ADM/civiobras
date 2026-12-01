@@ -1,5 +1,5 @@
 import Link from "@/componentes/Ligacao";
-import { CalendarClock, Lock, RotateCcw, Trash2, XCircle } from "lucide-react";
+import { CalendarClock, Handshake, Lock, RotateCcw, Trash2, XCircle } from "lucide-react";
 import { dataHoraCurta, EtiquetaCotacao, Passos, prazoDaqui, tempoRestante } from "@/componentes/cotacao/Pecas";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
 import { mesAno } from "@/lib/formato";
@@ -45,6 +45,11 @@ export default async function LayoutCotacao({ children, params }: { children: Re
         <div className="aviso aviso-info nao-imprimir"><CalendarClock /><span>O orçamento tem versão mais nova. Esta cotação segue com as quantidades e os preços de referência da versão {s.orcamentoVersao}.</span></div>
       )}
 
+      {(() => {
+        const r = s.rodadas.find((x) => !x.encerradaEm);
+        return r ? <div className="aviso aviso-info nao-imprimir"><Handshake /><span><b>Rodada de negociação {r.numero}</b> com {r.fornecedores.join(", ")}, até {dataHoraCurta(r.prazo)}. Só essas empresas podem enviar nova oferta. <Link href={`/cotacoes/${id}#negociacao`} className="botao-texto">Ver a negociação</Link></span></div> : null;
+      })()}
+
       {s.podeSolicitar && s.situacao !== "cancelada" && (
         <div className="barra-acoes nao-imprimir" style={{ marginBottom: 14 }}>
           {s.situacao === "aberta" && (
@@ -61,6 +66,9 @@ export default async function LayoutCotacao({ children, params }: { children: Re
                 <BotaoEnviar className="botao botao-neutro botao-pequeno" enviando="Encerrando…"><Lock /> Encerrar recebimento</BotaoEnviar>
               </FormAcao>
             </>
+          )}
+          {s.situacao === "encerrada" && s.respondidas > 0 && (
+            <Link href={`/cotacoes/${id}#negociacao`} className="botao botao-neutro botao-pequeno"><Handshake /> Negociar com fornecedores</Link>
           )}
           {(s.situacao === "encerrada" || s.situacao === "apurada") && (
             <details className="gaveta">

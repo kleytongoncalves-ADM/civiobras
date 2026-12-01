@@ -320,6 +320,8 @@ export { SemPermissao };
 export type CicloDaObra = {
   orcamentos: { total: number; aprovado: { id: string; numero: number; versao: number } | null; rascunho: { id: string; numero: number; versao: number } | null; itens: number };
   contrato: { id: string; numero: string; situacao: string; valor: string; assinado: boolean; empresa: string | null } | null;
+  /** Todos os contratos da obra (um por lote, quando a contratação foi dividida), o principal primeiro. */
+  contratos: { id: string; numero: string; situacao: string; valor: string; assinado: boolean; empresa: string | null }[];
   cronograma: { id: string; versao: number; linhaBase: boolean } | null;
   medicoes: { total: number; aprovadas: number; ultima: { id: string; numero: number; situacao: string } | null; medido: string };
   pagamentos: { total: number; pago: string };
@@ -336,21 +338,25 @@ export async function cicloDaObra(a: Ator, obraId: string): Promise<CicloDaObra>
         order by o.situacao = 'aprovado' desc, itens desc, o.criado_em desc`, [obraId])).rows;
     const aprovado = orc.find((o) => o.situacao === "aprovado") ?? null;
     const rascunho = orc.find((o) => o.situacao === "rascunho") ?? null;
-    const k = (await c.query(
+    const contratos = (await c.query(
       `select k.id, k.numero, k.situacao, k.valor_inicial::text as valor, k.data_assinatura is not null as assinado, e.razao_social as empresa
          from contrato k left join empresa e on e.id = k.empresa_id
-        where k.obra_id = $1 and k.situacao <> 'rescindido' order by k.situacao = 'vigente' desc, k.criado_em desc limit 1`, [obraId])).rows[0] ?? null;
+        where k.obra_id = $1 and k.situacao <> 'rescindido' order by k.situacao = 'vigente' desc, k.criado_em desc`, [obraId])).rows;
+    const k = contratos[0] ?? null;
+    const ids = contratos.map((x) => x.id);
     const cro = k ? (await c.query(
       `select id, versao, situacao = 'linha_base' as "linhaBase" from cronograma where contrato_id = $1 and situacao <> 'substituido'
         order by situacao = 'linha_base' desc, versao desc limit 1`, [k.id])).rows[0] ?? null : null;
+    // Medições e pagamentos somam todos os contratos da obra; a "última" é a aberta mais recente, se houver.
     const med = k ? (await c.query(
       `select count(*) filter (where situacao <> 'cancelada')::int as total, count(*) filter (where situacao = 'aprovada')::int as aprovadas,
               coalesce(sum(valor_bruto) filter (where situacao = 'aprovada'), 0)::text as medido
-         from medicao where contrato_id = $1`, [k.id])).rows[0] : { total: 0, aprovadas: 0, medido: "0" };
+         from medicao where contrato_id = any($1::uuid[])`, [ids])).rows[0] : { total: 0, aprovadas: 0, medido: "0" };
     const ultima = k ? (await c.query(
-      "select id, numero, situacao from medicao where contrato_id = $1 and situacao <> 'cancelada' order by numero desc limit 1", [k.id])).rows[0] ?? null : null;
+      `select id, numero, situacao from medicao where contrato_id = any($1::uuid[]) and situacao <> 'cancelada'
+        order by situacao in ('rascunho', 'atestada') desc, criado_em desc limit 1`, [ids])).rows[0] ?? null : null;
     const pag = k ? (await c.query(
-      `select count(*)::int as total, coalesce(sum(p.valor), 0)::text as pago from pagamento p join medicao m on m.id = p.medicao_id where m.contrato_id = $1`, [k.id])).rows[0] : { total: 0, pago: "0" };
+      `select count(*)::int as total, coalesce(sum(p.valor), 0)::text as pago from pagamento p join medicao m on m.id = p.medicao_id where m.contrato_id = any($1::uuid[])`, [ids])).rows[0] : { total: 0, pago: "0" };
     const cot = pode(a, "cotacao.ver") ? (await c.query(
       `select s.id, s.numero, s.situacao, s.prazo,
               (select count(*)::int from convite_cotacao v where v.solicitacao_id = s.id) as convidados,
@@ -370,7 +376,7 @@ export async function cicloDaObra(a: Ator, obraId: string): Promise<CicloDaObra>
     const curto = (o: { id: string; numero: number; versao: number }) => ({ id: o.id, numero: o.numero, versao: o.versao });
     return {
       orcamentos: { total: orc.length, aprovado: aprovado ? curto(aprovado) : null, rascunho: rascunho ? curto(rascunho) : null, itens: (rascunho ?? aprovado)?.itens ?? 0 },
-      contrato: k, cronograma: cro, medicoes: { ...med, ultima }, pagamentos: pag, cotacoes,
+      contrato: k, contratos, cronograma: cro, medicoes: { ...med, ultima }, pagamentos: pag, cotacoes,
     };
   });
 }

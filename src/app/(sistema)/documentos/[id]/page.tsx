@@ -6,7 +6,7 @@ import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
 import { ErroDeRegra } from "@/lib/db";
 import { dataCurta, dataHora, diaLocal } from "@/lib/formato";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
-import { EXIGENCIAS, EXTENSOES_ACEITAS, obterDocumento, ROTULO_CATEGORIA } from "@/servicos/documentos";
+import { documentosDaObra, EXIGENCIAS, EXTENSOES_ACEITAS, obterDocumento, ROTULO_CATEGORIA } from "@/servicos/documentos";
 import { pode, SemPermissao } from "@/servicos/permissoes";
 import { acaoBaixarArt, acaoNovaVersao, acaoSalvarDocumento, acaoSuperar } from "../acoes";
 import { EtiquetaDocumento, opcoesDocumento, tamanhoArquivo } from "../Apoio";
@@ -16,8 +16,9 @@ export const metadata: Metadata = { title: "Documento" };
 const hoje = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
 const NA_TELA = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
 
-export default async function PaginaDocumento({ params }: { params: Promise<{ id: string }> }) {
+export default async function PaginaDocumento({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ enviado?: string }> }) {
   const { id } = await params;
+  const { enviado } = await searchParams;
   const ator = comoAtor(await exigirUsuario());
   if (!pode(ator, "documentos.ver")) return <div className="cartao vazio"><b>Seu perfil não acessa os documentos</b></div>;
   let d;
@@ -26,6 +27,10 @@ export default async function PaginaDocumento({ params }: { params: Promise<{ id
   const editavel = d.podeEnviar && vigente;
   const art = d.categoria === "art_rrt";
   const atual = d.versoes[0];
+  // Logo depois do envio: a exigência que o documento atende ficou resolvida? E o que ainda falta na obra?
+  const situacaoObra = enviado ? await documentosDaObra(ator, d.obra.id) : null;
+  const exigenciaAtual = situacaoObra && d.exigencia ? situacaoObra.exigencias.find((e) => e.chave === d.exigencia) ?? null : null;
+  const faltam = situacaoObra ? situacaoObra.exigencias.filter((e) => !e.atendida) : [];
 
   const ficha: [string, React.ReactNode][] = [
     ["Categoria", ROTULO_CATEGORIA[d.categoria]], ["Tipo", d.tipo], ["Número", d.numero ?? "—"], ["Emissor", d.emissor ?? "—"],
@@ -54,6 +59,21 @@ export default async function PaginaDocumento({ params }: { params: Promise<{ id
           <a href={`/documentos/arquivo/${atual.id}?baixar`} className="botao botao-primario"><Download /> Baixar</a>
         </div>
       </div>
+
+      {situacaoObra && (
+        <div className={`aviso ${exigenciaAtual && !exigenciaAtual.atendida ? "aviso-erro" : "aviso-ok"}`} style={{ marginBottom: 14 }} role="status">
+          <span>
+            {exigenciaAtual
+              ? exigenciaAtual.atendida
+                ? <>Documento enviado. A exigência <b>{exigenciaAtual.rotulo}</b> da obra {d.obra.codigo} está atendida.</>
+                : <>Documento enviado, mas a exigência <b>{exigenciaAtual.rotulo}</b> continua pendente{d.situacao === "vencido" ? ": o documento está vencido" : ""}.</>
+              : <>Documento enviado. Ele não está ligado a uma exigência da obra.</>}
+            {" "}{faltam.length
+              ? <>Ainda {faltam.length === 1 ? "falta" : "faltam"}: {faltam.map((e, i) => <span key={e.chave}>{i ? ", " : ""}<Link href={`/obras/${d.obra.id}/documentos?exigencia=${e.chave}#enviar`}>{e.rotulo}</Link></span>)}.</>
+              : <>Todas as exigências da obra estão atendidas.</>}
+          </span>
+        </div>
+      )}
 
       {d.superadoPor && (
         <div className="aviso aviso-info" style={{ marginBottom: 14 }}>

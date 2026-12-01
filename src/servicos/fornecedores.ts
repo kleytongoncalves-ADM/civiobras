@@ -4,6 +4,8 @@
  * A resposta usa as mesmas regras do link da cotação: o que muda é só o acesso.
  */
 import { randomBytes, scryptSync } from "node:crypto";
+import { anexarDoFornecedor, anexoParaFornecedor } from "./cotacao-negociacao";
+import type { Arquivo } from "./documentos";
 import type { PoolClient } from "pg";
 import { comContexto, conferirPapelDoBanco, ErroDeRegra, pool } from "../lib/db";
 import { conferirSenha, gerarHashSenha, hashToken, validarSenhaNova } from "./auth";
@@ -299,6 +301,15 @@ export async function enviarPropostaNaArea(f: Fornecedor, conviteId: string, d: 
   exigirResposta(f);
   // O CNPJ vem da conta: a empresa já se identificou no cadastro.
   return enviarPropostaDoConvite(await orgaoDoConvite(f, conviteId), conviteId, { ...d, cnpj: f.cnpj }, rede);
+}
+
+export async function anexoNaArea(f: Fornecedor, conviteId: string, anexoId: string) {
+  return anexoParaFornecedor(await orgaoDoConvite(f, conviteId), conviteId, anexoId);
+}
+
+export async function anexarNaArea(f: Fornecedor, conviteId: string, arquivo: Arquivo, descricao: string | null) {
+  exigirResposta(f);
+  return anexarDoFornecedor(await orgaoDoConvite(f, conviteId), conviteId, arquivo, descricao);
 }
 
 export async function declinarNaArea(f: Fornecedor, conviteId: string, motivo: string | null, rede: string | null) {

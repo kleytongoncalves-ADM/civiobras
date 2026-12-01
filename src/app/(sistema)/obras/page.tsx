@@ -216,7 +216,7 @@ function CartaoObra({ o, compacto, verOrc }: { o: ObraNoPanorama; compacto?: boo
         </span>
         {o.proximo
           ? <Link href={o.proximo.href} className="botao botao-neutro botao-pequeno">{o.proximo.rotulo} <ArrowRight /></Link>
-          : <Link href={`/obras/${o.id}`} className="botao botao-texto botao-pequeno">Abrir obra</Link>}
+          : <span className="obra-aguardando">{o.aguardando && <small className="fraco">{o.aguardando} · </small>}<Link href={`/obras/${o.id}`} className="botao botao-texto botao-pequeno">Abrir obra</Link></span>}
       </footer>
     </article>
   );

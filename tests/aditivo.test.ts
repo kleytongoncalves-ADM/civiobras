@@ -6,6 +6,7 @@ import {
 } from "../src/servicos/aditivos";
 import { assinarContrato, criarContrato, listarContratos, obterContrato, salvarEmpresa, type Natureza } from "../src/servicos/contratos";
 import { aprovarMedicao, atestarMedicao, criarMedicao, obterMedicao, registrarNotaFiscal, salvarBoletim } from "../src/servicos/medicoes";
+import { historicoDoItem } from "../src/servicos/historico-item";
 import { criarObra, vincular, type Ator } from "../src/servicos/obras";
 import { adicionarComposicao, adicionarEtapa, aprovarOrcamento, criarOrcamento, obterOrcamento, salvarCronograma, salvarDadosGerais } from "../src/servicos/orcamentos";
 import { SemPermissao } from "../src/servicos/permissoes";
@@ -111,14 +112,17 @@ describe("aditivo", () => {
     expect(k2.vigenciaFim).toBe("2027-04-30");
     expect(k2.fimExecucao).toBe("2026-12-16");
 
-    await salvarBoletim(eng, m, { ...periodo, linhas: [
+    // O aditivo vale a partir da assinatura (sem data de eficácia): o período que termina antes dela continua no limite antigo.
+    await expect(salvarBoletim(eng, m, { ...periodo, linhas: [{ itemServicoId: alvenaria.id, quantidade: "24", memoria: "x" }] })).rejects.toThrow(/passa da contratada/);
+    const depoisDaAssinatura = { periodoInicio: "2026-11-02", periodoFim: "2026-11-25" };
+    await salvarBoletim(eng, m, { ...depoisDaAssinatura, linhas: [
       { itemServicoId: alvenaria.id, quantidade: "24", memoria: "Muro inteiro" },
       { itemServicoId: novo, quantidade: "2", memoria: "Trecho A" },
     ] });
     const mm = await obterMedicao(eng, m);
     expect(mm.linhas.find((l) => l.itemServicoId === alvenaria.id)).toMatchObject({ contratado: "24.0000", saldo: "0.0000", pctAcumulado: 100 });
     expect(mm.linhas.find((l) => l.itemServicoId === novo)).toMatchObject({ contratado: "4.0000", totalContratado: "50.00" });
-    await expect(salvarBoletim(eng, m, { ...periodo, linhas: [{ itemServicoId: alvenaria.id, quantidade: "25", memoria: "x" }] })).rejects.toThrow(/passa da contratada/);
+    await expect(salvarBoletim(eng, m, { ...depoisDaAssinatura, linhas: [{ itemServicoId: alvenaria.id, quantidade: "25", memoria: "x" }] })).rejects.toThrow(/passa da contratada/);
 
     ad = await obterAditivo(gestor, id);
     expect(ad.situacao).toBe("assinado");
@@ -196,7 +200,9 @@ describe("revisão de preço", () => {
     await registrarRevisao(gestor, contratoId, { tipo: "reajuste", inicio: "2026-11-02", indice: "INCC-DI", indiceBase: "1.000,000", indiceAtual: "1.050,000" });
     await expect(registrarRevisao(gestor, contratoId, { tipo: "reajuste", inicio: "2026-11-10", indice: "INCC-DI", indiceBase: "1050", indiceAtual: "1060" }))
       .rejects.toThrow(/12 meses/);
-    await expect(registrarRevisao(gestor, contratoId, { tipo: "reequilibrio", inicio: "2026-11-10", percentual: "2" })).rejects.toThrow(/justificativa/);
+    // Reequilíbrio não é apostila: vai por termo aditivo (Lei 14.133/2021, art. 124, II, d).
+    await expect(registrarRevisao(gestor, contratoId, { tipo: "reequilibrio", inicio: "2026-11-10", percentual: "2", justificativa: "x", documento: "y" }))
+      .rejects.toThrow(/termo aditivo/);
 
     const id = await medirEAprovar(contratoId, [{ itemServicoId: alvenaria.id, quantidade: "8" }]);
     const m = await obterMedicao(financeiro, id);
@@ -207,11 +213,24 @@ describe("revisão de preço", () => {
     await expect(registrarNotaFiscal(financeiro, id, { numero: "1", data: "2026-11-20", valor: "698,64" })).rejects.toThrow(/733,57/);
     await registrarNotaFiscal(financeiro, id, { numero: "1", data: "2026-11-20", valor: "733,57" });
 
-    await registrarRevisao(gestor, contratoId, {
-      tipo: "reequilibrio", inicio: "2026-11-16", percentual: "2", justificativa: "Alta extraordinária do aço", documento: "Processo 123/2026",
-    });
+    const reeq = {
+      percentual: "2", inicio: "2026-11-16", evento: "imprevisivel", risco: "contratado", pedidoEm: "2026-11-12",
+      documento: "Processo 123/2026", memoria: "Aço CA-50: alta de 38% sobre a data-base; peso do aço no saldo 5,3%; 0,38 × 5,3% ≈ 2%.",
+    };
+    const ad = await criarAditivo(gestor, contratoId, { objeto: "Reequilíbrio econômico-financeiro", justificativa: "Alta extraordinária do aço", ocorrencias: ["evento"], reequilibrio: reeq });
+    // Risco atribuído ao contratado na matriz não gera reequilíbrio.
+    await expect(assinarAditivo(gestor, ad, "2026-11-20")).rejects.toThrow(/matriz de riscos/);
+    await salvarAditivo(gestor, ad, { objeto: "Reequilíbrio econômico-financeiro", justificativa: "Alta extraordinária do aço", reequilibrio: { ...reeq, risco: "sem_matriz" }, linhas: [] });
+    // A revisão só nasce do termo assinado; inserir direto no banco é recusado.
+    await expect(comContexto({ usuarioId: gestor.id, orgaoId: orgao }, (c) =>
+      c.query("insert into revisao_preco (orgao_id, contrato_id, numero, tipo, percentual, inicio, justificativa, documento, valor_saldo, valor_impacto) values ($1,$2,9,'reequilibrio',2,'2026-11-16','x','y',0,0)", [orgao, contratoId])))
+      .rejects.toThrow(/termo aditivo/);
+    await assinarAditivo(gestor, ad, "2026-11-20");
     const alt = await alteracoesDoContrato(gestor, contratoId);
     expect(alt.revisoes.map((r) => r.percentual)).toEqual(["5.0000", "2.0000"]);
+    expect(alt.revisoes.map((r) => r.instrumento)).toEqual(["apostila", "aditivo"]);
+    expect(alt.revisoes[1].aditivoId).toBe(ad);
+    expect(alt.aditivos.find((x) => x.id === ad)?.reequilibrioPercentual).toBe("2.0000");
     expect(alt.revisoes[1].fatorAcumulado).toBe("1.071000000000");
     expect(alt.reajustePct).toBeCloseTo(7.1, 6);
     const k = await obterContrato(gestor, contratoId);
@@ -230,5 +249,49 @@ describe("revisão de preço", () => {
     await expect(comContexto({ usuarioId: gestor.id, orgaoId: orgao }, (c) =>
       c.query("insert into revisao_preco (orgao_id, contrato_id, numero, tipo, indice, indice_base, indice_atual, percentual, inicio, valor_saldo, valor_impacto) values ($1,$2,1,'reajuste','X',100,104,4,'2026-12-01',0,0)", [orgao, contratoId])))
       .rejects.toThrow(/12 meses/);
+  });
+  it("histórico do item: saldo na data da medição, aditivo que mudou depois e informado x aferido", async () => {
+    const { contratoId, alvenaria } = await contrato();
+    // Medição 01 (02 a 15/11): a engenharia informa 15 m² e o fiscal afere 14.
+    const m1 = await criarMedicao(eng, contratoId, periodo);
+    await salvarBoletim(eng, m1, { ...periodo, linhas: [{ itemServicoId: alvenaria.id, quantidade: "15", memoria: "Trecho A" }] });
+    await salvarBoletim(fiscal, m1, { ...periodo, linhas: [{ itemServicoId: alvenaria.id, quantidade: "14", memoria: "Trecho A aferido" }] });
+    expect((await obterMedicao(eng, m1)).linhas.find((x) => x.itemServicoId === alvenaria.id))
+      .toMatchObject({ informado: "15.0000", nesta: "14.0000", contratadoInicial: "20.0000", contratado: "20.0000" });
+    await atestarMedicao(fiscal, m1);
+    await aprovarMedicao(gestor, m1);
+
+    // 1º aditivo: +5 m², assinado em 20/11 com eficácia em 22/11.
+    const ad = await criarAditivo(gestor, contratoId, { objeto: "Trecho B", justificativa: "Ampliação" });
+    await salvarAditivo(gestor, ad, { objeto: "Trecho B", justificativa: "Ampliação", linhas: [{ itemServicoId: alvenaria.id, variacao: "5" }] });
+    await expect(assinarAditivo(gestor, ad, "2026-11-20", "2026-11-19")).rejects.toThrow();
+    await assinarAditivo(gestor, ad, "2026-11-20", "2026-11-22");
+
+    // Na data da medição 01: 20 vigentes, 14 aprovados, saldo 6; o aditivo aparece como alteração posterior.
+    const h = await historicoDoItem(gestor, contratoId, alvenaria.id, "2026-11-15");
+    expect(h.item).toMatchObject({ inicial: "20.0000", vigente: "25.0000" });
+    expect(h.naData).toMatchObject({ vigente: "20.0000", acumulado: "14.0000", saldo: "6.0000", medicoes: [1] });
+    expect(h.naData!.depois).toEqual([{ numero: 1, data: "2026-11-22", variacao: "5.0000", aditivoId: ad }]);
+    expect(h.eventos.map((e) => [e.tipo, e.data, e.vigente, e.acumulado, e.saldo])).toEqual([
+      ["contrato", "2026-11-02", "20.0000", "0", "20.0000"],
+      ["medicao", "2026-11-15", "20.0000", "14.0000", "6.0000"],
+      ["aditivo", "2026-11-22", "25.0000", "14.0000", "11.0000"],
+    ]);
+    // Entre a assinatura e a eficácia, ainda vale a quantidade antiga; depois da eficácia, a nova.
+    expect((await historicoDoItem(gestor, contratoId, alvenaria.id, "2026-11-21")).naData).toMatchObject({ vigente: "20.0000", saldo: "6.0000" });
+    expect((await historicoDoItem(gestor, contratoId, alvenaria.id, "2026-11-22")).naData).toMatchObject({ vigente: "25.0000", saldo: "11.0000", depois: [] });
+
+    // A medição 02, em elaboração, aparece com o que propõe, sem entrar no acumulado da data.
+    const p2 = { periodoInicio: "2026-11-16", periodoFim: "2026-11-30" };
+    const m2 = await criarMedicao(eng, contratoId, p2);
+    await salvarBoletim(eng, m2, { ...p2, linhas: [{ itemServicoId: alvenaria.id, quantidade: "10", memoria: "Trecho B" }] });
+    const h2 = await historicoDoItem(gestor, contratoId, alvenaria.id, "2026-11-30");
+    expect(h2.eventos.at(-1)).toMatchObject({ tipo: "medicao", situacao: "rascunho", medido: "10.0000", vigente: "25.0000", acumulado: "24.0000", saldo: "1.0000" });
+    expect(h2.naData).toMatchObject({ acumulado: "14.0000", saldo: "11.0000", medicoes: [1] });
+
+    // Outro órgão e item de outro contrato não abrem.
+    await expect(historicoDoItem(outro, contratoId, alvenaria.id)).rejects.toThrow();
+    const outroContrato = await contrato();
+    await expect(historicoDoItem(gestor, outroContrato.contratoId, alvenaria.id)).rejects.toThrow(/não encontrado/);
   });
 });
