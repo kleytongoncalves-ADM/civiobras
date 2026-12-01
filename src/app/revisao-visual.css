@@ -1639,8 +1639,8 @@ button.dia-abrir { font: inherit; text-align: left; cursor: pointer; } button.di
 /* Acabamento de leitura e toque (só na tela; a impressão tem medidas próprias).
    Cabeçalhos de tabela e rótulos com pelo menos 12 px; legendas secundárias com pelo menos 11 px. */
 @media screen {
-  main th, main th.gantt-escala, main label, main dt { font-size: max(12px, 0.75rem) !important; }
-  main small, main i, main .barra-rotulo, main td b, main li > b.num { font-size: max(11px, 0.6875rem) !important; }
+  main th, main th.gantt-escala, main dt { font-size: max(12px, 0.75rem) !important; }
+  main .barra-rotulo { font-size: max(11px, 0.6875rem) !important; }
   main svg text { font-size: max(11px, 0.6875rem); }
 }
 /* No celular, tudo o que se toca tem pelo menos 40 px de altura. */
@@ -1669,4 +1669,17 @@ button.dia-abrir { font: inherit; text-align: left; cursor: pointer; } button.di
 @media screen and (max-width: 640px) {
   .tabela-caixa > .tabela :is(th, td):first-child:not([colspan]),
   .rolagem-x > .tabela :is(th, td):first-child:not([colspan]) { min-width: 0 !important; max-width: 42vw; white-space: normal; overflow-wrap: anywhere; }
+}
+
+/* Portal da seleção de obra, na área do fornecedor. */
+.forn-selecao { display: grid; gap: 6px; align-content: start; text-decoration: none; color: inherit; }
+.forn-selecao > .etiqueta { justify-self: start; }
+.opcoes-forma { border: 1px solid var(--linha); border-radius: 12px; padding: 10px 14px; display: grid; gap: 8px; }
+.opcoes-forma legend { padding: 0 6px; font-size: 12px; font-weight: 700; color: var(--texto-suave); }
+.opcoes-forma label { display: flex; gap: 8px; align-items: center; font-size: 14px; min-height: 32px; }
+
+@media screen {
+  .tabela-caixa > .tabela tr.linha-total > td:first-child:not([colspan]),
+  .rolagem-x > .tabela tr.linha-total > td:first-child:not([colspan]),
+  .rolagem-x > .tabela tr.conf-difere > td:first-child:not([colspan]) { background-image: linear-gradient(rgba(242,140,40,0.1), rgba(242,140,40,0.1)); }
 }

@@ -11,6 +11,7 @@ import {
   salvarPrecosDaProposta, type Caminho, type DadosContratacao,
 } from "@/servicos/contratacoes";
 import { SemPermissao } from "@/servicos/permissoes";
+import { convidarParaASelecao, retirarConviteDaSelecao } from "@/servicos/portal-selecao";
 
 export type Estado = { erro?: string; ok?: string };
 
@@ -29,7 +30,7 @@ async function executar(orcamentoId: string, fn: () => Promise<unknown>, ok?: st
 }
 
 const lerDados = (f: FormData): DadosContratacao => ({
-  objeto: t(f, "objeto"), criterio: t(f, "criterio"), hipotese: t(f, "hipotese"), fundamento: t(f, "fundamento"),
+  objeto: t(f, "objeto"), criterio: t(f, "criterio"), julgamento: t(f, "julgamento"), prazoPropostas: t(f, "prazoPropostas"), hipotese: t(f, "hipotese"), fundamento: t(f, "fundamento"),
   justificativaPreco: t(f, "justificativaPreco"), razaoEscolha: t(f, "razaoEscolha"), processoExterno: t(f, "processoExterno"),
   modalidadeExterna: t(f, "modalidadeExterna"), dataResultado: t(f, "dataResultado"), documento: t(f, "documento"),
 });
@@ -89,4 +90,19 @@ export async function acaoAutorizar(orcamentoId: string, id: string, _: Estado, 
 export async function acaoCancelar(orcamentoId: string, id: string, _: Estado, f: FormData): Promise<Estado> {
   const a = comoAtor(await exigirUsuario());
   return executar(orcamentoId, () => cancelarContratacao(a, id, t(f, "motivo")), "Registro cancelado.");
+}
+
+export async function acaoConvidar(orcamentoId: string, id: string, _: Estado, f: FormData): Promise<Estado> {
+  const a = comoAtor(await exigirUsuario());
+  let temConta = false;
+  const r = await executar(orcamentoId, async () => { temConta = (await convidarParaASelecao(a, id, t(f, "empresaId"))).temConta; });
+  if (r.erro) return r;
+  return { ok: temConta
+    ? "Empresa convidada. O convite já aparece na área do fornecedor dela."
+    : "Empresa convidada. Ela ainda não tem conta na área do fornecedor: o convite aparece assim que criar a conta com este CNPJ." };
+}
+
+export async function acaoRetirarConvite(orcamentoId: string, id: string, conviteId: string): Promise<Estado> {
+  const a = comoAtor(await exigirUsuario());
+  return executar(orcamentoId, () => retirarConviteDaSelecao(a, id, conviteId));
 }

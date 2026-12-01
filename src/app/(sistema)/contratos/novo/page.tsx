@@ -12,8 +12,8 @@ import { SelecaoQueNavega } from "@/componentes/SelecaoQueNavega";
 
 export const metadata: Metadata = { title: "Novo contrato" };
 
-export default async function NovoContrato({ searchParams }: { searchParams: Promise<{ orcamento?: string }> }) {
-  const { orcamento } = await searchParams;
+export default async function NovoContrato({ searchParams }: { searchParams: Promise<{ orcamento?: string; proposta?: string }> }) {
+  const { orcamento, proposta } = await searchParams;
   const ator = comoAtor(await exigirUsuario());
   if (!pode(ator, "contrato.editar")) {
     return <div className="cartao vazio"><b>Seu perfil não cadastra contratos</b>Quem pode: direção, gestor de contrato e administrativo.</div>;
@@ -21,7 +21,13 @@ export default async function NovoContrato({ searchParams }: { searchParams: Pro
   const [orcamentos, empresas, pessoas] = await Promise.all([orcamentosParaContratar(ator), listarEmpresas(ator), pessoasDesignaveis(ator)]);
   const escolhido = orcamentos.find((o) => o.id === orcamento) ?? orcamentos[0];
   const t = escolhido?.contratacao ?? null;
-  const aceita = t?.situacao === "autorizada" ? t : null;
+  // Por lote ou item, cada empresa vencedora tem o seu contrato, só com o que venceu.
+  const porLote = t?.situacao === "autorizada" && t.julgamento !== "global";
+  const vencedoras = porLote ? escolhido!.vencedoras : [];
+  const vencedora = vencedoras.find((v) => v.propostaId === proposta) ?? vencedoras[0];
+  const aceita = t?.situacao !== "autorizada" ? null
+    : porLote ? (vencedora ? { ...t, empresaId: vencedora.empresaId, empresa: vencedora.empresa, valor: vencedora.valor, desconto: vencedora.desconto, prazo: vencedora.prazo } : null)
+      : t;
   const emAnalise = !!t && !aceita;
   const contratada = escolhido?.formaExecucao !== "direta";
 
@@ -36,12 +42,20 @@ export default async function NovoContrato({ searchParams }: { searchParams: Pro
       {orcamentos.length === 0 ? (
         <div className="cartao vazio"><b>Nenhum orçamento aprovado sem contrato</b><Link href="/orcamentos" className="botao botao-texto">Ver orçamentos</Link></div>
       ) : (
-        <FormAcao key={escolhido?.id} acao={acaoCriarContrato} className="cartao grade-form" style={{ maxWidth: 980 }} rascunho={`contrato-novo:${escolhido?.id}`}>
+        <FormAcao key={`${escolhido?.id}-${vencedora?.propostaId ?? ""}`} acao={acaoCriarContrato} className="cartao grade-form" style={{ maxWidth: 980 }} rascunho={`contrato-novo:${escolhido?.id}:${vencedora?.propostaId ?? ""}`}>
           <div className="campo c12">
             <label htmlFor="orcamentoId">Orçamento aprovado</label>
             <SelecaoQueNavega id="orcamentoId" name="orcamentoId" className="entrada-texto" valor={escolhido?.id} required parametro="orcamento"
               opcoes={orcamentos.map((o) => ({ valor: o.id, rotulo: `${o.obraCodigo} · ${o.obraNome} · ${o.rotulo} ${o.nome}` }))} />
           </div>
+          {porLote && vencedora && (
+            <div className="campo c12">
+              <label htmlFor="propostaId">Empresa vencedora</label>
+              <SelecaoQueNavega id="propostaId" name="propostaId" className="entrada-texto" valor={vencedora.propostaId} required parametro="proposta"
+                opcoes={vencedoras.map((v) => ({ valor: v.propostaId, rotulo: `${v.empresa} · ${v.lotes} ${t!.julgamento === "lote" ? (v.lotes === 1 ? "lote" : "lotes") : v.lotes === 1 ? "item" : "itens"} · ${moeda(v.valor)}` }))} />
+              <small className="ajuda">A planilha do contrato leva só {t!.julgamento === "lote" ? "os lotes" : "os itens"} que esta empresa venceu.</small>
+            </div>
+          )}
           {aceita && (
             <div className="c12 aviso aviso-info"><CircleAlert />
               <span>{ROTULO_ORIGEM[aceita.caminho]} {String(aceita.numero).padStart(3, "0")} autorizada: <b>{aceita.empresa}</b>, {moeda(aceita.valor)} (desconto de {percentual(aceita.desconto)}){aceita.prazo ? `, ${aceita.prazo} dias` : ""}. Empresa, preços e prazo vêm da proposta. <Link href={`/orcamentos/${escolhido!.id}/contratacao`}>Ver resultado</Link></span>

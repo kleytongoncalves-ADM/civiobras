@@ -24,7 +24,8 @@ export default async function PrecosPorItem({ params }: { params: Promise<{ id: 
     if (e instanceof ErroDeRegra) notFound();
     throw e;
   }
-  const edita = k.situacao === "em_analise" && pode(ator, "cotacao.solicitar");
+  const edita = k.situacao === "em_analise" && pode(ator, "cotacao.solicitar") && !d.proposta.peloPortal;
+  const parcial = k.julgamento !== "global";
   const voltar = `/orcamentos/${id}/contratacao`;
 
   return (
@@ -32,7 +33,9 @@ export default async function PrecosPorItem({ params }: { params: Promise<{ id: 
       <div className="barra-acoes">
         <div>
           <h2 className="cartao-titulo">Preços por item · {d.proposta.empresaNome}</h2>
-          <p className="cartao-sub">Total atual {moeda(d.proposta.valorTotal)}. Os campos já trazem o preço da proposta; altere os itens que a empresa cotou com outro valor.</p>
+          <p className="cartao-sub">Total atual {moeda(d.proposta.valorTotal)}. {d.proposta.peloPortal ? "Preços enviados pela empresa pelo portal." : parcial
+            ? `Julgamento ${k.julgamento === "lote" ? "por lote" : "por item"}: deixe em branco o que a empresa não cotou. ${k.julgamento === "lote" ? "Ela só concorre no lote em que cotou todos os itens." : ""}`
+            : "Os campos já trazem o preço da proposta; altere os itens que a empresa cotou com outro valor."}</p>
         </div>
         <Link href={voltar} className="botao botao-neutro" data-voltar><ArrowLeft /> Voltar</Link>
       </div>
@@ -50,8 +53,8 @@ export default async function PrecosPorItem({ params }: { params: Promise<{ id: 
                   <td className="dir num">{moeda(i.precoReferencia)}</td>
                   <td className="dir">
                     {edita
-                      ? <input name={`p_${i.id}`} className="entrada-texto num" inputMode="decimal" defaultValue={paraCampo(i.preco)} aria-label={`Preço do item ${i.numero}`} style={{ maxWidth: 140, marginLeft: "auto" }} required />
-                      : <span className="num">{moeda(i.preco)}</span>}
+                      ? <input name={`p_${i.id}`} className="entrada-texto num" inputMode="decimal" defaultValue={i.preco == null ? "" : paraCampo(i.preco)} aria-label={`Preço do item ${i.numero}`} style={{ maxWidth: 140, marginLeft: "auto" }} required={!parcial} />
+                      : <span className="num">{i.preco == null ? "Não cotado" : moeda(i.preco)}</span>}
                   </td>
                 </tr>
               ))}

@@ -15,6 +15,9 @@ export type Caminho = "selecao" | "direta" | "externo";
 export type Criterio = "menor_preco" | "maior_desconto";
 export type SituacaoContratacao = "em_analise" | "autorizada" | "cancelada";
 export type FormaProposta = "desconto" | "itens";
+export type Julgamento = "global" | "lote" | "item";
+export const JULGAMENTOS: Julgamento[] = ["global", "lote", "item"];
+export const ROTULO_JULGAMENTO: Record<Julgamento, string> = { global: "Global (uma contratada)", lote: "Por lote (etapa do orçamento)", item: "Por item" };
 
 export const CAMINHOS: Caminho[] = ["selecao", "direta", "externo"];
 export const ROTULO_CAMINHO: Record<Caminho, string> = {
@@ -44,12 +47,14 @@ export type ItemDeReferencia = { id: string; quantidade: string; precoUnitario: 
  * Preço e total de cada item numa proposta. Com desconto linear, o preço é o do orçamento com o desconto;
  * com preços por item, vale o preço informado. O total é sempre a soma dos itens, na regra de casas do orçamento.
  */
-export function calcularProposta(itens: ItemDeReferencia[], regra: Regra, p: { forma: FormaProposta; desconto: Dec; precos?: Map<string, Dec> }) {
+export function calcularProposta(itens: ItemDeReferencia[], regra: Regra, p: { forma: FormaProposta; desconto: Dec; precos?: Map<string, Dec>; parcial?: boolean }) {
   const linhas = new Map<string, { preco: Dec; total: Dec }>();
   let total = ZERO;
   let referencia = ZERO;
   for (const i of itens) {
     const informado = p.forma === "itens" ? p.precos?.get(i.id) : undefined;
+    // Proposta parcial (seleção por lote ou item): item sem preço não foi cotado e fica fora da soma.
+    if (p.parcial && p.forma === "itens" && informado == null) continue;
     const preco = informado ?? precoComDesconto(dec(i.precoUnitario), p.forma === "itens" ? ZERO : p.desconto, regra);
     const t = ajustar(mul(dec(i.quantidade), preco), 2, regra);
     linhas.set(i.id, { preco, total: t });
@@ -79,16 +84,74 @@ export function classificar<T extends PropostaParaClassificar>(propostas: T[], c
 }
 
 // ---------------------------------------------------------------------------
+// Lotes: na seleção por lote, cada etapa do orçamento é um lote; por item, cada item é um.
+// ---------------------------------------------------------------------------
+export type Lote = { chave: string; tipo: "etapa" | "item"; rotulo: string; etapa: string; itens: ItemDeReferencia[] };
+type EtapaDeReferencia = { id: string; ordem: number; nome: string; itens: (ItemDeReferencia & { numero: string; descricao: string })[] };
+
+export function lotesDoOrcamento(etapas: EtapaDeReferencia[], julgamento: Julgamento): Lote[] {
+  const comItens = etapas.filter((e) => e.itens.length);
+  if (julgamento === "global") return [];
+  if (julgamento === "lote") return comItens.map((e) => ({ chave: e.id, tipo: "etapa", rotulo: `${e.ordem}. ${e.nome}`, etapa: `${e.ordem}. ${e.nome}`, itens: e.itens }));
+  return comItens.flatMap((e) => e.itens.map((i): Lote => ({ chave: i.id, tipo: "item", rotulo: `${i.numero} ${i.descricao}`, etapa: `${e.ordem}. ${e.nome}`, itens: [i] })));
+}
+
+export type PropostaParaApurar = { id: string; situacao: "classificada" | "desclassificada"; forma: FormaProposta; desconto: string; precos?: Map<string, Dec>; recebidaEm?: string | null };
+export type LanceNoLote = { propostaId: string; valor: Dec; desconto: Dec };
+export type ResultadoDoLote = {
+  lote: Lote; referencia: Dec;
+  /** Propostas classificadas que cotaram o lote inteiro dentro do orçamento, da melhor para a pior. */
+  lances: LanceNoLote[];
+  /** Propostas que cotaram o lote acima do orçamento de referência e por isso não concorrem nele. */
+  acima: string[];
+  vencedora: string | null;
+};
+
+/**
+ * Apura cada lote: concorre quem está classificado, cotou todos os itens do lote e ficou dentro do orçamento.
+ * Vence o menor valor (o maior desconto dá a mesma ordem dentro do lote); empate fica com a proposta recebida antes.
+ */
+export function apurarLotes(lotes: Lote[], propostas: PropostaParaApurar[], regra: Regra): ResultadoDoLote[] {
+  const validas = propostas.filter((p) => p.situacao === "classificada");
+  return lotes.map((lote) => {
+    let referencia = ZERO;
+    const lances: (LanceNoLote & { recebidaEm: string })[] = [];
+    const acima: string[] = [];
+    for (const p of validas) {
+      const calc = calcularProposta(lote.itens, regra, { forma: p.forma, desconto: dec(p.desconto), precos: p.precos, parcial: true });
+      referencia = calcularProposta(lote.itens, regra, { forma: "desconto", desconto: ZERO }).referencia;
+      if (calc.linhas.size < lote.itens.length) continue;
+      if (calc.total > calc.referencia) acima.push(p.id);
+      else lances.push({ propostaId: p.id, valor: calc.total, desconto: calc.desconto, recebidaEm: p.recebidaEm ?? "9999" });
+    }
+    if (!validas.length) referencia = calcularProposta(lote.itens, regra, { forma: "desconto", desconto: ZERO }).referencia;
+    lances.sort((x, y) => Number(x.valor - y.valor) || x.recebidaEm.localeCompare(y.recebidaEm));
+    return { lote, referencia, lances: lances.map(({ propostaId, valor, desconto }) => ({ propostaId, valor, desconto })), acima, vencedora: lances[0]?.propostaId ?? null };
+  });
+}
+
+// ---------------------------------------------------------------------------
 // Leitura
 // ---------------------------------------------------------------------------
 export type Proposta = {
   id: string; empresaId: string; empresaNome: string; empresaCnpj: string; forma: FormaProposta; desconto: string; valorTotal: string;
   prazoDias: number | null; validade: string | null; recebidaEm: string | null; observacao: string | null;
   situacao: "classificada" | "desclassificada"; motivo: string | null; posicao: number | null; acimaDaReferencia: boolean;
+  /** Seleção por lote ou item: quantos lotes a proposta cotou por inteiro, quantos venceu e quanto isso soma. */
+  lotesCotados: number; lotesVencidos: number; valorVencido: string;
+  /** Proposta enviada pela própria empresa pelo portal. */
+  peloPortal: boolean;
 };
 
+export type LinhaDoLote = {
+  chave: string; rotulo: string; etapa: string; referencia: string;
+  lances: { propostaId: string; empresaNome: string; valor: string; desconto: string }[];
+  acima: number; vencedoraId: string | null;
+};
+export type Vencedora = { propostaId: string; empresaId: string; empresaNome: string; lotes: number; valor: string; referencia: string; contratoId: string | null; contratoNumero: string | null };
+
 export type Contratacao = {
-  id: string; numero: number; obraId: string; obraNome: string; obraCodigo: string; orcamentoId: string; caminho: Caminho; objeto: string; criterio: Criterio;
+  id: string; numero: number; obraId: string; obraNome: string; obraCodigo: string; orcamentoId: string; caminho: Caminho; objeto: string; criterio: Criterio; julgamento: Julgamento; prazoPropostas: string | null;
   hipotese: string | null; fundamento: string | null; justificativaPreco: string | null; razaoEscolha: string | null;
   processoExterno: string | null; modalidadeExterna: string | null; dataResultado: string | null; documento: string | null;
   situacao: SituacaoContratacao; vencedoraId: string | null; justificativa: string | null;
@@ -96,9 +159,13 @@ export type Contratacao = {
   contratoId: string | null; contratoNumero: string | null;
 };
 
-export type ContratacaoCompleta = Contratacao & { propostas: Proposta[]; referencia: string; vencedora: Proposta | null; pendencias: string[] };
+export type ContratacaoCompleta = Contratacao & {
+  propostas: Proposta[]; referencia: string; vencedora: Proposta | null; pendencias: string[];
+  /** Seleção por lote ou item: apuração de cada lote e resumo por empresa vencedora. */
+  lotes: LinhaDoLote[]; vencedoras: Vencedora[];
+};
 
-const COLUNAS = `t.id, t.numero, t.obra_id as "obraId", b.nome as "obraNome", b.codigo as "obraCodigo", t.orcamento_id as "orcamentoId", t.caminho, t.objeto, t.criterio,
+const COLUNAS = `t.id, t.numero, t.obra_id as "obraId", b.nome as "obraNome", b.codigo as "obraCodigo", t.orcamento_id as "orcamentoId", t.caminho, t.objeto, t.criterio, t.julgamento, to_char(t.prazo_propostas, 'YYYY-MM-DD') as "prazoPropostas",
   t.hipotese, t.fundamento, t.justificativa_preco as "justificativaPreco", t.razao_escolha as "razaoEscolha",
   t.processo_externo as "processoExterno", t.modalidade_externa as "modalidadeExterna", to_char(t.data_resultado, 'YYYY-MM-DD') as "dataResultado", t.documento,
   t.situacao, t.vencedora_id as "vencedoraId", t.justificativa, uc.nome as responsavel, t.criado_em as "criadoEm",
@@ -125,14 +192,25 @@ async function cabecalho(c: PoolClient, a: Ator, id: string, travar = false): Pr
   return r.rows[0];
 }
 
-async function propostasDe(c: PoolClient, k: Contratacao, referencia: Dec): Promise<Proposta[]> {
+type PropostaBruta = Omit<Proposta, "posicao" | "acimaDaReferencia" | "lotesCotados" | "lotesVencidos" | "valorVencido">;
+
+async function propostasDe(c: PoolClient, k: Contratacao) {
   const r = await c.query(
     `select p.id, p.empresa_id as "empresaId", e.razao_social as "empresaNome", e.cnpj as "empresaCnpj", p.forma, p.desconto::text, p.valor_total::text as "valorTotal",
             p.prazo_dias as "prazoDias", to_char(p.validade, 'YYYY-MM-DD') as validade, to_char(p.recebida_em, 'YYYY-MM-DD') as "recebidaEm",
-            p.observacao, p.situacao, p.motivo
+            p.observacao, p.situacao, p.motivo, p.enviada_em is not null as "peloPortal"
        from contratacao_proposta p join empresa e on e.id = p.empresa_id where p.contratacao_id = $1 order by p.criado_em`, [k.id]);
-  return classificar(r.rows as Omit<Proposta, "posicao" | "acimaDaReferencia">[], k.criterio)
-    .map((p) => ({ ...p, acimaDaReferencia: dec(p.valorTotal) > referencia }));
+  const itens = await c.query(
+    `select i.proposta_id as "propostaId", i.orcamento_item_id as id, i.preco_unitario::text as preco
+       from contratacao_proposta_item i join contratacao_proposta p on p.id = i.proposta_id where p.contratacao_id = $1`, [k.id]);
+  const precos = new Map<string, Map<string, Dec>>();
+  for (const x of itens.rows) {
+    if (!precos.has(x.propostaId)) precos.set(x.propostaId, new Map());
+    precos.get(x.propostaId)!.set(x.id, dec(x.preco));
+  }
+  const contratos = (await c.query(
+    "select proposta_id as \"propostaId\", id, numero from contrato where contratacao_id = $1 and situacao <> 'rescindido'", [k.id])).rows as { propostaId: string; id: string; numero: string }[];
+  return { brutas: r.rows as PropostaBruta[], precos, contratos };
 }
 
 /** O que falta para autorizar. Lista vazia quer dizer pronto. */
@@ -141,6 +219,9 @@ export function pendenciasDaContratacao(k: Contratacao, propostas: Proposta[]): 
   const validas = propostas.filter((x) => x.situacao === "classificada");
   if (!propostas.length) p.push(k.caminho === "selecao" ? "Nenhuma proposta lançada." : "Proposta da empresa não lançada.");
   else if (!validas.length) p.push("Todas as propostas estão desclassificadas.");
+  else if (k.julgamento !== "global" && !validas.some((x) => x.lotesVencidos > 0)) {
+    p.push(k.julgamento === "lote" ? "Nenhum lote tem proposta completa dentro do orçamento." : "Nenhum item tem proposta dentro do orçamento.");
+  }
   if (k.caminho === "direta") {
     if (!k.hipotese) p.push("Hipótese não informada.");
     if (!k.fundamento) p.push("Fundamento legal não informado.");
@@ -158,11 +239,48 @@ export async function obterContratacao(a: Ator, id: string): Promise<Contratacao
   const k = await comContexto(ctx(a), (c) => cabecalho(c, a, id));
   const o = await obterOrcamento(a, k.orcamentoId);
   const referencia = dec(o.totais.total);
-  const propostas = await comContexto(ctx(a), (c) => propostasDe(c, k, referencia));
-  return {
-    ...k, propostas, referencia: texto(referencia), vencedora: propostas.find((p) => p.id === k.vencedoraId) ?? null,
-    pendencias: k.situacao === "em_analise" ? pendenciasDaContratacao(k, propostas) : [],
+  const { brutas, precos, contratos } = await comContexto(ctx(a), (c) => propostasDe(c, k));
+  const porLote = k.julgamento !== "global";
+  const apuracao = porLote
+    ? apurarLotes(lotesDoOrcamento(o.etapas, k.julgamento), brutas.map((p) => ({ ...p, precos: precos.get(p.id) })), o.arredondamento)
+    : [];
+  const resumo = new Map<string, { cotados: number; vencidos: number; valor: Dec; referencia: Dec }>();
+  const soma = (id: string) => resumo.get(id) ?? resumo.set(id, { cotados: 0, vencidos: 0, valor: ZERO, referencia: ZERO }).get(id)!;
+  for (const r of apuracao) {
+    for (const l of r.lances) soma(l.propostaId).cotados += 1;
+    for (const x of r.acima) soma(x).cotados += 1;
+    if (r.vencedora) {
+      const s = soma(r.vencedora);
+      s.vencidos += 1; s.valor += r.lances[0].valor; s.referencia += r.referencia;
+    }
+  }
+  const propostas: Proposta[] = classificar(brutas, k.criterio).map((p) => ({
+    ...p, acimaDaReferencia: !porLote && dec(p.valorTotal) > referencia,
+    lotesCotados: resumo.get(p.id)?.cotados ?? 0, lotesVencidos: resumo.get(p.id)?.vencidos ?? 0, valorVencido: texto(resumo.get(p.id)?.valor ?? ZERO),
+  }));
+  // Por lote ou item não há uma ordem única: a lista segue quem leva o maior valor.
+  if (porLote) {
+    propostas.sort((x, y) => Number(y.situacao === "classificada") - Number(x.situacao === "classificada") || Number(dec(y.valorVencido) - dec(x.valorVencido)));
+    propostas.forEach((p) => { p.posicao = null; });
+  }
+  const nome = new Map(propostas.map((p) => [p.id, p]));
+  const contratoDe = (propostaId: string) => contratos.find((x) => x.propostaId === propostaId) ?? null;
+  const vencedoras: Vencedora[] = porLote
+    ? propostas.filter((p) => p.lotesVencidos > 0).map((p) => ({
+      propostaId: p.id, empresaId: p.empresaId, empresaNome: p.empresaNome, lotes: p.lotesVencidos, valor: p.valorVencido, referencia: texto(resumo.get(p.id)!.referencia),
+      contratoId: contratoDe(p.id)?.id ?? null, contratoNumero: contratoDe(p.id)?.numero ?? null,
+    }))
+    : [];
+  const completa: ContratacaoCompleta = {
+    ...k, propostas, referencia: texto(referencia), vencedora: propostas.find((p) => p.id === k.vencedoraId) ?? null, pendencias: [],
+    lotes: apuracao.map((r) => ({
+      chave: r.lote.chave, rotulo: r.lote.rotulo, etapa: r.lote.etapa, referencia: texto(r.referencia), acima: r.acima.length, vencedoraId: r.vencedora,
+      lances: r.lances.map((l) => ({ propostaId: l.propostaId, empresaNome: nome.get(l.propostaId)?.empresaNome ?? "", valor: texto(l.valor), desconto: texto(l.desconto, 4) })),
+    })),
+    vencedoras,
   };
+  if (k.situacao === "em_analise") completa.pendencias = pendenciasDaContratacao(k, propostas);
+  return completa;
 }
 
 /** Contratação em andamento ou autorizada do orçamento (as canceladas ficam só no histórico). */
@@ -196,14 +314,14 @@ export async function precosDaProposta(a: Ator, id: string, propostaId: string) 
   const o = await obterOrcamento(a, k.orcamentoId);
   const informados = await comContexto(ctx(a), (c) => precosInformados(c, propostaId));
   const itens = o.etapas.flatMap((e) => e.itens);
-  const calc = calcularProposta(itens, o.arredondamento, { forma: p.forma, desconto: dec(p.desconto), precos: informados });
+  const calc = calcularProposta(itens, o.arredondamento, { forma: p.forma, desconto: dec(p.desconto), precos: informados, parcial: k.julgamento !== "global" });
   return {
     contratacao: k, proposta: p,
     etapas: o.etapas.filter((e) => e.itens.length).map((e) => ({
       nome: `${e.ordem}. ${e.nome}`,
       itens: e.itens.map((i) => ({
         id: i.id, numero: i.numero, descricao: i.descricao, unidade: i.unidade, quantidade: i.quantidade, precoReferencia: i.precoUnitario,
-        preco: texto(calc.linhas.get(i.id)!.preco), total: texto(calc.linhas.get(i.id)!.total),
+        preco: calc.linhas.has(i.id) ? texto(calc.linhas.get(i.id)!.preco) : null, total: calc.linhas.has(i.id) ? texto(calc.linhas.get(i.id)!.total) : null,
       })),
     })),
   };
@@ -218,14 +336,16 @@ async function precosInformados(c: PoolClient, propostaId: string) {
 // Escrita
 // ---------------------------------------------------------------------------
 export type DadosContratacao = {
-  objeto?: string | null; criterio?: string | null;
+  objeto?: string | null; criterio?: string | null; julgamento?: string | null; prazoPropostas?: string | null;
   hipotese?: string | null; fundamento?: string | null; justificativaPreco?: string | null; razaoEscolha?: string | null;
   processoExterno?: string | null; modalidadeExterna?: string | null; dataResultado?: string | null; documento?: string | null;
 };
 
 function validarDados(d: DadosContratacao) {
   if (!dataValida(d.dataResultado)) throw new ErroDeRegra("Data do resultado inválida.");
+  if (!dataValida(d.prazoPropostas)) throw new ErroDeRegra("Prazo das propostas inválido.");
   if (d.criterio && d.criterio !== "menor_preco" && d.criterio !== "maior_desconto") throw new ErroDeRegra("Critério inválido.");
+  if (d.julgamento && !JULGAMENTOS.includes(d.julgamento as Julgamento)) throw new ErroDeRegra("Forma de julgamento inválida.");
 }
 
 export async function iniciarContratacao(a: Ator, orcamentoId: string, caminho: Caminho, d: DadosContratacao = {}): Promise<string> {
@@ -261,12 +381,24 @@ export async function salvarContratacao(a: Ator, id: string, d: DadosContratacao
     const k = await cabecalho(c, a, id, true);
     if (k.situacao !== "em_analise") throw new ErroDeRegra("Resultado já autorizado ou cancelado não pode ser alterado.");
     if (!limpo(d.objeto)) throw new ErroDeRegra("Informe o objeto.");
+    const julgamento = k.caminho === "selecao" && d.julgamento ? d.julgamento : k.julgamento;
+    const criterio = d.criterio || k.criterio;
+    if ((julgamento !== k.julgamento || criterio !== k.criterio) && (await c.query("select 1 from contratacao_proposta where contratacao_id = $1", [id])).rowCount) {
+      throw new ErroDeRegra("O critério e a forma de julgamento são definidos antes das propostas. Remova as propostas para mudar.");
+    }
     await c.query(
       `update contratacao set objeto = $2, criterio = $3, hipotese = $4, fundamento = $5, justificativa_preco = $6, razao_escolha = $7,
-              processo_externo = $8, modalidade_externa = $9, data_resultado = $10, documento = $11 where id = $1`,
-      [id, limpo(d.objeto), d.criterio || k.criterio, limpo(d.hipotese), limpo(d.fundamento), limpo(d.justificativaPreco), limpo(d.razaoEscolha),
-        limpo(d.processoExterno), limpo(d.modalidadeExterna), limpo(d.dataResultado), limpo(d.documento)]);
+              processo_externo = $8, modalidade_externa = $9, data_resultado = $10, documento = $11, julgamento = $12, prazo_propostas = $13 where id = $1`,
+      [id, limpo(d.objeto), criterio, limpo(d.hipotese), limpo(d.fundamento), limpo(d.justificativaPreco), limpo(d.razaoEscolha),
+        limpo(d.processoExterno), limpo(d.modalidadeExterna), limpo(d.dataResultado), limpo(d.documento), julgamento, k.caminho === "selecao" ? limpo(d.prazoPropostas) : null]);
   });
+}
+
+/** Proposta que a própria empresa enviou pelo portal não é alterada pelo órgão: a correção é um novo envio dela. */
+async function recusarSeDoPortal(c: PoolClient, propostaId: string) {
+  if ((await c.query("select 1 from contratacao_proposta where id = $1 and enviada_em is not null", [propostaId])).rowCount) {
+    throw new ErroDeRegra("Esta proposta foi enviada pela empresa pelo portal. Para corrigir, a empresa envia de novo; para tirá-la da disputa, desclassifique com o motivo.");
+  }
 }
 
 export type DadosProposta = {
@@ -309,6 +441,7 @@ export async function lancarProposta(a: Ator, id: string, d: DadosProposta, prop
     const campos = [d.empresaId, texto(desconto, 4), texto(calc.total), prazo, limpo(d.validade), limpo(d.recebidaEm), limpo(d.observacao)];
     try {
       if (propostaId) {
+        await recusarSeDoPortal(c, propostaId);
         const r = await c.query(
           `update contratacao_proposta set empresa_id = $3, forma = 'desconto', desconto = $4, valor_total = $5, prazo_dias = $6, validade = $7, recebida_em = $8, observacao = $9
             where id = $2 and contratacao_id = $1`, [id, propostaId, ...campos]);
@@ -333,16 +466,21 @@ export async function salvarPrecosDaProposta(a: Ator, id: string, propostaId: st
   if (k.situacao !== "em_analise") throw new ErroDeRegra("Resultado já autorizado ou cancelado não pode ser alterado.");
   const o = await obterOrcamento(a, k.orcamentoId);
   const itens = o.etapas.flatMap((e) => e.itens);
+  const parcial = k.julgamento !== "global";
   const mapa = new Map<string, Dec>();
   for (const i of itens) {
-    const v = lerValorBr(precos[i.id] ?? "");
-    if (v == null || v < ZERO) throw new ErroDeRegra(`Informe o preço do item ${i.numero}.`);
+    const digitado = (precos[i.id] ?? "").trim();
+    if (parcial && !digitado) continue;
+    const v = lerValorBr(digitado);
+    if (v == null || v < ZERO) throw new ErroDeRegra(parcial ? `Preço inválido no item ${i.numero}.` : `Informe o preço do item ${i.numero}.`);
     mapa.set(i.id, ajustar(v, 2, "arredondar"));
   }
-  const calc = calcularProposta(itens, o.arredondamento, { forma: "itens", desconto: ZERO, precos: mapa });
+  if (!mapa.size) throw new ErroDeRegra("Informe o preço de pelo menos um item.");
+  const calc = calcularProposta(itens, o.arredondamento, { forma: "itens", desconto: ZERO, precos: mapa, parcial });
   if (calc.desconto <= dec(-100)) throw new ErroDeRegra("Os preços informados passam do dobro do orçamento. Confira os valores.");
   await comContexto(ctx(a), async (c) => {
     await cabecalho(c, a, id, true);
+    await recusarSeDoPortal(c, propostaId);
     const r = await c.query("update contratacao_proposta set forma = 'itens', desconto = $3, valor_total = $4 where id = $2 and contratacao_id = $1",
       [id, propostaId, texto(calc.desconto, 4), texto(calc.total)]);
     if (!r.rowCount) throw new ErroDeRegra("Proposta não encontrada.");
@@ -359,6 +497,7 @@ export async function removerProposta(a: Ator, id: string, propostaId: string) {
   await comContexto(ctx(a), async (c) => {
     const k = await cabecalho(c, a, id, true);
     if (k.situacao !== "em_analise") throw new ErroDeRegra("Resultado já autorizado ou cancelado não pode ser alterado.");
+    await recusarSeDoPortal(c, propostaId);
     const r = await c.query("delete from contratacao_proposta where id = $2 and contratacao_id = $1", [id, propostaId]);
     if (!r.rowCount) throw new ErroDeRegra("Proposta não encontrada.");
   });
@@ -388,6 +527,26 @@ export async function autorizarContratacao(a: Ator, id: string, d: { vencedoraId
   if (k.situacao !== "em_analise") throw new ErroDeRegra("Este resultado já foi autorizado ou cancelado.");
   if (k.pendencias.length) throw new ErroDeRegra(`Resolva antes de autorizar: ${k.pendencias.join(" ")}`);
   const validas = k.propostas.filter((p) => p.situacao === "classificada");
+  if (k.julgamento !== "global") {
+    // Por lote ou item, cada lote fica com a sua primeira colocada; a proposta que leva o maior valor representa o resultado.
+    const justificativa = limpo(d.justificativa);
+    if (k.propostas.length === 1 && !justificativa) throw new ErroDeRegra("Justifique a decisão com uma única proposta.");
+    const ganhos = k.lotes.filter((l) => l.vencedoraId);
+    const principal = k.vencedoras[0];
+    await comContexto(ctx(a), async (c) => {
+      await cabecalho(c, a, id, true);
+      await c.query("delete from contratacao_vencedor where contratacao_id = $1", [id]);
+      await c.query(
+        `insert into contratacao_vencedor (orgao_id, contratacao_id, proposta_id, etapa_id, item_id, valor, referencia)
+         select $1, $2, x.proposta, case when $7 then x.chave end, case when not $7 then x.chave end, x.valor, x.referencia
+           from unnest($3::uuid[], $4::uuid[], $5::numeric[], $6::numeric[]) as x(proposta, chave, valor, referencia)`,
+        [a.orgaoId, id, ganhos.map((l) => l.vencedoraId), ganhos.map((l) => l.chave), ganhos.map((l) => l.lances[0].valor), ganhos.map((l) => l.referencia), k.julgamento === "lote"]);
+      await c.query(
+        "update contratacao set situacao = 'autorizada', vencedora_id = $2, justificativa = $3, autorizado_por = $4, autorizado_em = now() where id = $1 and situacao = 'em_analise'",
+        [id, principal.propostaId, justificativa, a.id]);
+    });
+    return;
+  }
   const escolhida = uuid(d.vencedoraId) ? validas.find((p) => p.id === d.vencedoraId) : validas[0];
   if (!escolhida) throw new ErroDeRegra("Escolha uma proposta classificada.");
   if (escolhida.acimaDaReferencia) throw new ErroDeRegra("A proposta está acima do orçamento de referência. Desclassifique a proposta ou revise o orçamento.");
@@ -450,19 +609,25 @@ export async function conferenciaDoContrato(a: Ator, contratoId: string): Promis
       `select p.forma, p.desconto::text, p.valor_total::text as total, p.prazo_dias as prazo, e.razao_social as empresa
          from contratacao_proposta p join empresa e on e.id = p.empresa_id where p.id = $1`, [k.propostaId])).rows[0] : null;
     const precos = k.propostaId ? await precosInformados(c, k.propostaId) : undefined;
-    return { k, itens, proposta, precos };
+    // Seleção por lote ou item: o contrato é comparado só com o que a empresa venceu.
+    const vencidos = k.propostaId ? (await c.query(
+      "select i.id from contratacao_vencedor w join orcamento_item i on i.id = w.item_id or i.etapa_id = w.etapa_id where w.proposta_id = $1", [k.propostaId])).rows.map((x) => x.id as string) : [];
+    return { k, itens, proposta, precos, vencidos: vencidos.length ? new Set(vencidos) : null };
   });
   const { k, proposta } = base;
   const o = await obterOrcamento(a, k.orcamentoId);
   const itensOrc = o.etapas.flatMap((e) => e.itens);
-  const calc = proposta ? calcularProposta(itensOrc, o.arredondamento, { forma: proposta.forma, desconto: dec(proposta.desconto), precos: base.precos }) : null;
+  const calc = proposta ? calcularProposta(itensOrc, o.arredondamento, { forma: proposta.forma, desconto: dec(proposta.desconto), precos: base.precos, parcial: !!base.vencidos }) : null;
+  let totalOrcamento = ZERO, totalProposta = ZERO;
   const doContrato = new Map<string, { quantidade: string; preco: string; total: string }>(base.itens.map((i) => [i.id as string, i]));
   const linhas: LinhaConferencia[] = [];
   for (const e of o.etapas) for (const i of e.itens) {
+    if (base.vencidos && !base.vencidos.has(i.id)) continue;
     const p = calc?.linhas.get(i.id);
     const kI = doContrato.get(i.id);
     const totalOrc = ajustar(mul(dec(i.quantidade), dec(i.precoUnitario)), 2, o.arredondamento);
     const comparado = p ?? { preco: dec(i.precoUnitario), total: totalOrc };
+    totalOrcamento += totalOrc; totalProposta += p?.total ?? ZERO;
     linhas.push({
       numero: i.numero, descricao: i.descricao, unidade: i.unidade, etapa: `${e.ordem}. ${e.nome}`,
       quantidadeOrcamento: i.quantidade, precoOrcamento: i.precoUnitario, totalOrcamento: texto(totalOrc),
@@ -477,7 +642,7 @@ export async function conferenciaDoContrato(a: Ator, contratoId: string): Promis
   if (proposta?.prazo && k.prazo && proposta.prazo !== k.prazo) diferencas.push(`Prazo de execução: ${proposta.prazo} dias na proposta e ${k.prazo} dias no contrato.`);
   return {
     origem: k.origem, contratacaoId: k.contratacaoId, contratacaoNumero: k.contratacaoNumero, empresaProposta: proposta?.empresa ?? null,
-    linhas, totalOrcamento: o.totais.total, totalProposta: calc ? texto(calc.total) : null, totalContrato: k.valor,
+    linhas, totalOrcamento: base.vencidos ? texto(totalOrcamento) : o.totais.total, totalProposta: calc ? texto(base.vencidos ? totalProposta : calc.total) : null, totalContrato: k.valor,
     prazoObra: k.prazoObra, prazoProposta: proposta?.prazo ?? null, prazoContrato: k.prazo,
     diferencas, justificativa: k.justificativa,
   };

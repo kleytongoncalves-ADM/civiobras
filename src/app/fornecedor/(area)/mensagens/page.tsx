@@ -29,6 +29,7 @@ export default async function Mensagens() {
               <span>{m.texto}</span>
               <small>{dataHoraCurta(m.criadoEm)}</small>
               {m.conviteId && <Link href={`/fornecedor/cotacoes/${m.conviteId}`} className="botao botao-texto">Abrir cotação <ArrowRight /></Link>}
+              {m.selecaoId && <Link href={`/fornecedor/selecoes/${m.selecaoId}`} className="botao botao-texto">Abrir seleção <ArrowRight /></Link>}
             </li>
           ))}
         </ul>

@@ -46,7 +46,7 @@ export async function acaoCriarContrato(_: Estado, f: FormData): Promise<Estado>
   const a = await ator();
   let id: string;
   try {
-    id = await criarContrato(a, { ...lerContrato(f), orcamentoId: t(f, "orcamentoId") });
+    id = await criarContrato(a, { ...lerContrato(f), orcamentoId: t(f, "orcamentoId"), propostaId: t(f, "propostaId") || null });
   } catch (e) {
     return falha(e);
   }

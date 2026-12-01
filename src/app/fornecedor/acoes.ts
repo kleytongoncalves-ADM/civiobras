@@ -13,6 +13,8 @@ import {
 import { abrirConversaDoConvite, enviarMensagemFornecedor } from "@/servicos/comunicacao";
 import { anotarEntrada, AVISO_BLOQUEIO, AVISO_MUITAS_TENTATIVAS, entradaTravada, redeDaRequisicao } from "@/lib/protecao-entrada";
 import { DadosInvalidos } from "@/servicos/obras";
+import { enviarPropostaPeloPortal } from "@/servicos/portal-selecao";
+import { moeda } from "@/lib/formato";
 import { pedidosDemais, registrarAcesso } from "@/servicos/registro-acesso";
 
 const t = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -238,4 +240,23 @@ export async function acaoConversarComOrgao(conviteId: string): Promise<Retorno>
     throw e;
   }
   redirect(`/fornecedor/conversas/${id}`);
+}
+
+// ---------------------------------------------------------------------------
+// Seleção de obra: proposta da própria empresa
+// ---------------------------------------------------------------------------
+export async function acaoEnviarPropostaDaSelecao(conviteId: string, _: Estado, f: FormData): Promise<Estado> {
+  const quem = await exigirFornecedor();
+  const precos: Record<string, string> = {};
+  for (const [k, v] of f.entries()) if (k.startsWith("p_")) precos[k.slice(2)] = String(v);
+  try {
+    const r = await enviarPropostaPeloPortal(quem, conviteId, {
+      forma: t(f, "forma"), desconto: t(f, "desconto"), precos, prazoDias: t(f, "prazoDias"), validade: t(f, "validade"), observacao: t(f, "observacao"),
+    });
+    revalidatePath("/fornecedor", "layout");
+    return { ok: `Proposta enviada: ${moeda(r.valor)}.` };
+  } catch (e) {
+    if (e instanceof ErroDeRegra) return { erro: e.message };
+    throw e;
+  }
 }

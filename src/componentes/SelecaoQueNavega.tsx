@@ -8,7 +8,13 @@ export function SelecaoQueNavega({ parametro, opcoes, valor, ...resto }: {
 } & Omit<React.SelectHTMLAttributes<HTMLSelectElement>, "onChange" | "defaultValue" | "value">) {
   const router = useRouter();
   return (
-    <select {...resto} defaultValue={valor} onChange={(e) => router.replace(`?${parametro}=${encodeURIComponent(e.target.value)}`, { scroll: false })}>
+    <select {...resto} defaultValue={valor} onChange={(e) => {
+      // Mantém os outros parâmetros da página; ao trocar o orçamento, a empresa vencedora escolhida deixa de valer.
+      const q = new URLSearchParams(window.location.search);
+      q.set(parametro, e.target.value);
+      if (parametro === "orcamento") q.delete("proposta");
+      router.replace(`?${q.toString()}`, { scroll: false });
+    }}>
       {opcoes.map((o) => <option key={o.valor} value={o.valor}>{o.rotulo}</option>)}
     </select>
   );

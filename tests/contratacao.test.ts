@@ -1,11 +1,14 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { cargaDemonstracao } from "./dados/base-de-teste";
 import { fecharPool, pool } from "../src/lib/db";
-import { dec, texto } from "../src/lib/decimal";
+import { ajustar, dec, mul, texto } from "../src/lib/decimal";
+const vezes = (preco: string, fator: string) => texto(ajustar(mul(dec(preco), dec(fator)), 2, "arredondar"));
 import {
   autorizarContratacao, calcularProposta, cancelarContratacao, classificar, conferenciaDoContrato, contratacaoDoOrcamento, descontoEfetivo, iniciarContratacao,
-  julgarProposta, lancarProposta, obterContratacao, salvarContratacao, salvarPrecosDaProposta,
+  apurarLotes, julgarProposta, lancarProposta, lotesDoOrcamento, obterContratacao, salvarContratacao, salvarPrecosDaProposta,
 } from "../src/servicos/contratacoes";
+import { cadastrarFornecedor, fornecedorDaSessao, mensagensDoFornecedor } from "../src/servicos/fornecedores";
+import { convidarParaASelecao, convitesDaSelecao, enviarPropostaPeloPortal, retirarConviteDaSelecao, selecaoDoFornecedor, selecoesDoFornecedor } from "../src/servicos/portal-selecao";
 import { criarContrato, justificarDiferencas, obterContrato, salvarEmpresa } from "../src/servicos/contratos";
 import { adicionarPendenciaDaReuniao, registrarReuniao, resolverPendenciaDaReuniao, reunioesDoContrato } from "../src/servicos/formalizacao";
 import { criarObra, vincular, type Ator } from "../src/servicos/obras";
@@ -225,5 +228,163 @@ describe("reunião de formalização", () => {
     lista = await reunioesDoContrato(gestor, contratoId);
     expect(lista[0].pendencias[0].resolvidaEm).not.toBeNull();
     await expect(reunioesDoContrato(outro, contratoId)).rejects.toThrow();
+  });
+});
+
+/** Orçamento aprovado com duas etapas: alvenaria 20 m² e chapisco 40 m². */
+async function orcamentoEmDuasEtapas() {
+  const obraId = await criarObra(eng, dadosObra());
+  await vincular(direcao, obraId, gestor.id, "gestor_contrato");
+  const orc = await criarOrcamento(eng, { obraId, nome: "Muro em lotes", tabelaId: nd });
+  const e1 = await adicionarEtapa(eng, orc, "Alvenaria");
+  const e2 = await adicionarEtapa(eng, orc, "Revestimento");
+  const comp = async (busca: string) => (await buscarComposicoes(eng, { tabelaId: nd, busca }))[0];
+  await adicionarComposicao(eng, orc, (await comp("alvenaria")).id, { etapaId: e1, quantidade: "20" });
+  await adicionarComposicao(eng, orc, (await comp("chapisco")).id, { etapaId: e2, quantidade: "40" });
+  await salvarDadosGerais(eng, orc, { ...(await obterOrcamento(eng, orc)), responsavelTecnico: "Eng. Teste" });
+  await salvarCronograma(eng, orc, { periodos: 1, unidadePeriodo: "mes", percentuais: { [e1]: { 1: "100" }, [e2]: { 1: "100" } } });
+  await aprovarOrcamento(eng, orc);
+  return { obraId, orc, o: await obterOrcamento(eng, orc) };
+}
+
+describe("seleção por lote ou por item", () => {
+  it("apura cada lote com quem cotou tudo dentro do orçamento", () => {
+    const etapas = [
+      { id: "e1", ordem: 1, nome: "Alvenaria", itens: [{ id: "a", numero: "1.1", descricao: "Alvenaria", quantidade: "20", precoUnitario: "100.00" }, { id: "b", numero: "1.2", descricao: "Verga", quantidade: "10", precoUnitario: "50.00" }] },
+      { id: "e2", ordem: 2, nome: "Revestimento", itens: [{ id: "c", numero: "2.1", descricao: "Chapisco", quantidade: "40", precoUnitario: "10.00" }] },
+    ];
+    const propostas = [
+      { id: "linear", situacao: "classificada" as const, forma: "desconto" as const, desconto: "5", recebidaEm: "2026-11-01" },
+      { id: "parcial", situacao: "classificada" as const, forma: "itens" as const, desconto: "0", precos: new Map([["a", dec("90")], ["c", dec("8")]]), recebidaEm: "2026-11-02" },
+      { id: "cara", situacao: "classificada" as const, forma: "itens" as const, desconto: "0", precos: new Map([["c", dec("11")]]) },
+      { id: "fora", situacao: "desclassificada" as const, forma: "desconto" as const, desconto: "50" },
+    ];
+    const porLote = apurarLotes(lotesDoOrcamento(etapas, "lote"), propostas, "arredondar");
+    // No lote 1 a parcial não cotou a verga: só a linear concorre. No lote 2 vence a parcial; a cara fica acima do orçamento.
+    expect(porLote.map((l) => [l.lote.rotulo, l.vencedora, l.lances.length, l.acima.length])).toEqual([["1. Alvenaria", "linear", 1, 0], ["2. Revestimento", "parcial", 2, 1]]);
+    expect(texto(porLote[0].lances[0].valor)).toBe("2375.00");
+    expect(texto(porLote[1].referencia)).toBe("400.00");
+    const porItem = apurarLotes(lotesDoOrcamento(etapas, "item"), propostas, "arredondar");
+    expect(porItem.map((l) => l.vencedora)).toEqual(["parcial", "linear", "parcial"]);
+    expect(lotesDoOrcamento(etapas, "global")).toEqual([]);
+  });
+
+  it("cada empresa vencedora recebe um contrato só com o lote que venceu", async () => {
+    const { orc, o } = await orcamentoEmDuasEtapas();
+    const [alv, chap] = o.etapas.map((e) => e.itens[0]);
+    const id = await iniciarContratacao(eng, orc, "selecao");
+    await salvarContratacao(eng, id, { objeto: "Muro", julgamento: "lote" });
+    await lancarProposta(eng, id, { empresaId: alfa, desconto: "5", prazoDias: 90, recebidaEm: "2026-11-03" });
+    const pBeta = await lancarProposta(eng, id, { empresaId: beta, desconto: "0", prazoDias: 60, recebidaEm: "2026-11-04" });
+    const barato = vezes(chap.precoUnitario, "0.8");
+    await salvarPrecosDaProposta(eng, id, pBeta, { [chap.id]: barato.replace(".", ",") });
+    const pGama = await lancarProposta(eng, id, { empresaId: gama, desconto: "0", recebidaEm: "2026-11-05" });
+    await salvarPrecosDaProposta(eng, id, pGama, { [alv.id]: vezes(alv.precoUnitario, "1.2").replace(".", ",") });
+    await expect(salvarContratacao(eng, id, { objeto: "Muro", julgamento: "global" })).rejects.toThrow(/antes das propostas/);
+
+    let k = await obterContratacao(eng, id);
+    expect(k.lotes.map((l) => [l.lances[0]?.empresaNome, l.acima])).toEqual([["Alfa Construções Ltda", 1], ["Beta Engenharia Ltda", 0]]);
+    expect(k.vencedoras.map((v) => [v.empresaNome, v.lotes]).sort()).toEqual([["Alfa Construções Ltda", 1], ["Beta Engenharia Ltda", 1]]);
+    expect(k.propostas.find((p) => p.empresaId === gama)).toMatchObject({ lotesCotados: 1, lotesVencidos: 0 });
+    expect(k.pendencias).toEqual([]);
+
+    await autorizarContratacao(direcao, id);
+    k = await obterContratacao(eng, id);
+    expect(k.situacao).toBe("autorizada");
+
+    await expect(criarContrato(direcao, contrato(orc))).rejects.toThrow(/qual empresa vencedora/);
+    const cBeta = await criarContrato(direcao, contrato(orc, { propostaId: pBeta, prazoExecucaoDias: 60 }));
+    const kb = await obterContrato(direcao, cBeta);
+    expect(kb.itens.map((i) => [i.descricao, i.precoUnitario])).toEqual([[chap.descricao, barato]]);
+    expect(kb.valorInicial).toBe(vezes(barato, "40"));
+    const conf = await conferenciaDoContrato(direcao, cBeta);
+    expect([conf.linhas.length, conf.diferencas, conf.totalProposta]).toEqual([1, [], kb.valorInicial]);
+
+    // A outra vencedora é a única que falta: o contrato dela dispensa a escolha.
+    const cAlfa = await criarContrato(direcao, contrato(orc, { prazoExecucaoDias: 90 }));
+    const ka = await obterContrato(direcao, cAlfa);
+    expect(ka.itens.map((i) => i.descricao)).toEqual([alv.descricao]);
+    expect(ka.empresaNome).toBe("Alfa Construções Ltda");
+    await expect(criarContrato(direcao, contrato(orc))).rejects.toThrow(/já têm contrato/);
+    k = await obterContratacao(eng, id);
+    expect(k.vencedoras.every((v) => v.contratoId)).toBe(true);
+  });
+
+  it("por item, o item sem proposta válida fica fora e a autorização exige alguma vencedora", async () => {
+    const { orc, o } = await orcamentoEmDuasEtapas();
+    const [alv] = o.etapas.map((e) => e.itens[0]);
+    const id = await iniciarContratacao(eng, orc, "selecao");
+    await salvarContratacao(eng, id, { objeto: "Muro", julgamento: "item" });
+    const p = await lancarProposta(eng, id, { empresaId: alfa, desconto: "0", prazoDias: 30 });
+    await salvarPrecosDaProposta(eng, id, p, { [alv.id]: vezes(alv.precoUnitario, "1.5").replace(".", ",") });
+    expect((await obterContratacao(eng, id)).pendencias).toEqual(["Nenhum item tem proposta dentro do orçamento."]);
+    await salvarPrecosDaProposta(eng, id, p, { [alv.id]: alv.precoUnitario.replace(".", ",") });
+    const k = await obterContratacao(eng, id);
+    expect(k.lotes.map((l) => !!l.vencedoraId)).toEqual([true, false]);
+    await expect(autorizarContratacao(direcao, id)).rejects.toThrow(/única proposta/);
+    await autorizarContratacao(direcao, id, { justificativa: "Só uma empresa atendeu ao convite." });
+    const c = await criarContrato(direcao, contrato(orc));
+    expect((await obterContrato(direcao, c)).itens.length).toBe(1);
+  });
+});
+
+describe("proposta enviada pela empresa pelo portal", () => {
+  const conta = async (cnpj: string, n: number) => {
+    const s = await cadastrarFornecedor({ cnpj, razaoSocial: `Construtora do Portal ${n}`, nome: "Rui Propostas", email: `rui.${n}.${Date.now()}@construtora.exemplo`, senha: "Forn@123", uf: "RJ" }, `10.9.0.${n}`);
+    return (await fornecedorDaSessao(s.token))!;
+  };
+
+  it("a convidada vê a seleção, envia, reenvia e acompanha o resultado", async () => {
+    const { orc, o } = await orcamentoAprovado();
+    const id = await iniciarContratacao(eng, orc, "selecao");
+    const fAlfa = await conta("11444777000161", 1);
+    const intruso = await conta("45997418000153", 2);
+    expect((await convidarParaASelecao(eng, id, alfa)).temConta).toBe(true);
+    await expect(convidarParaASelecao(eng, id, alfa)).rejects.toThrow(/já foi convidada/);
+    await expect(convidarParaASelecao(fiscal, id, beta)).rejects.toThrow();
+    expect((await mensagensDoFornecedor(fAlfa)).some((m) => m.selecaoId && /seleção de obra/.test(m.titulo))).toBe(true);
+
+    const [s] = await selecoesDoFornecedor(fAlfa);
+    expect(s).toMatchObject({ estado: "aberta", objeto: (await obterContratacao(eng, id)).objeto });
+    expect(await selecoesDoFornecedor(intruso)).toEqual([]);
+    expect(await selecaoDoFornecedor(intruso, s.conviteId)).toBeNull();
+    const pagina = (await selecaoDoFornecedor(fAlfa, s.conviteId))!;
+    expect([pagina.referencia, pagina.aceitaEnvio, pagina.proposta]).toEqual([o.totais.total, true, null]);
+
+    const itens = o.etapas.flatMap((e) => e.itens);
+    const caro = Object.fromEntries(itens.map((i) => [i.id, vezes(i.precoUnitario, "1.5").replace(".", ",")]));
+    await expect(enviarPropostaPeloPortal(fAlfa, s.conviteId, { forma: "itens", precos: caro, prazoDias: "90" })).rejects.toThrow(/acima do orçamento/);
+    await expect(enviarPropostaPeloPortal(fAlfa, s.conviteId, { forma: "desconto", desconto: "7" })).rejects.toThrow(/prazo de execução/);
+    await enviarPropostaPeloPortal(fAlfa, s.conviteId, { forma: "desconto", desconto: "7", prazoDias: "90" });
+    const reenvio = await enviarPropostaPeloPortal(fAlfa, s.conviteId, { forma: "desconto", desconto: "8,5", prazoDias: "80", observacao: "Preço revisto" });
+
+    let k = await obterContratacao(eng, id);
+    expect(k.propostas).toHaveLength(1);
+    expect(k.propostas[0]).toMatchObject({ peloPortal: true, valorTotal: reenvio.valor, prazoDias: 80, desconto: "8.5000" });
+    expect((await convitesDaSelecao(eng, id))[0]).toMatchObject({ temConta: true, enviadaEm: expect.any(Date), abertoEm: expect.any(Date) });
+    // O órgão julga, mas não altera nem remove o que a empresa enviou.
+    await expect(lancarProposta(eng, id, { empresaId: alfa, desconto: "20" }, k.propostas[0].id)).rejects.toThrow(/pelo portal/);
+    await expect(retirarConviteDaSelecao(eng, id, s.conviteId)).rejects.toThrow(/já enviou/);
+
+    await lancarProposta(eng, id, { empresaId: beta, desconto: "3", prazoDias: 100 });
+    await autorizarContratacao(direcao, id);
+    k = await obterContratacao(eng, id);
+    expect(k.vencedora?.empresaId).toBe(alfa);
+    const depois = (await selecaoDoFornecedor(fAlfa, s.conviteId))!;
+    expect([depois.estado, depois.aceitaEnvio, depois.resultado?.venceu]).toEqual(["vencedora", false, true]);
+    await expect(enviarPropostaPeloPortal(fAlfa, s.conviteId, { forma: "desconto", desconto: "9", prazoDias: "80" })).rejects.toThrow(/encerrada/);
+  });
+
+  it("depois do prazo o portal não recebe mais", async () => {
+    const { orc } = await orcamentoAprovado();
+    const id = await iniciarContratacao(eng, orc, "selecao");
+    await salvarContratacao(eng, id, { objeto: "Muro", prazoPropostas: "2020-01-01" });
+    await convidarParaASelecao(eng, id, beta);
+    const fBeta = await conta("11222333000181", 3);
+    const [s] = await selecoesDoFornecedor(fBeta);
+    expect(s.estado).toBe("encerrada");
+    await expect(enviarPropostaPeloPortal(fBeta, s.conviteId, { forma: "desconto", desconto: "5", prazoDias: "60" })).rejects.toThrow(/prazo para enviar/);
+    await retirarConviteDaSelecao(eng, id, s.conviteId);
+    expect(await selecoesDoFornecedor(fBeta)).toEqual([]);
   });
 });

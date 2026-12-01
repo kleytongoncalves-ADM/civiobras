@@ -17,6 +17,7 @@ import {
 } from "./medicoes";
 import { arquivarObra, editarObra, listarObras, listarVinculos, mudarSituacao, obterObra, vincular, type Ator, type DadosObra } from "./obras";
 import { aprovarOrcamento, obterOrcamento, salvarCronograma, salvarDadosGerais } from "./orcamentos";
+import { salvarDependenciasDasEtapas } from "./prazo-estimado";
 import { emitirPosicao, listarPosicoes } from "./posicoes";
 import type { Perfil } from "./rotulos";
 
@@ -119,6 +120,18 @@ export async function prepararDemonstracaoCrea(orgaoId: string): Promise<PassoDe
       }
       await salvarCronograma(engenheiro, orcamentoId, { periodos: 12, unidadePeriodo: "mes", inicio: ORDEM_SERVICO, percentuais });
     }
+    // Sequência entre etapas, coerente com os períodos do cronograma (premissa da demonstração).
+    const etapaPorNome = (trecho: string) => orc.etapas.find((e) => e.nome.toUpperCase().includes(trecho));
+    const sequencia: [string, string, string][] = [
+      ["ALVENARIA", "ESTRUTURA", "II+10"], ["REVESTIMENTO DE PAREDE", "ALVENARIA", "II+60"], ["ESQUADRIAS", "ALVENARIA", "II+40"],
+      ["PINTURA", "REVESTIMENTO DE PAREDE", "II+20"], ["FORRO", "INSTALAÇÕES ELÉTRICAS", "II+30"], ["MOBILIÁRIO", "REVESTIMENTO DE PISO", ""], ["LIMPEZA FINAL", "PINTURA", ""],
+    ];
+    const dependencias: Record<string, string> = {};
+    for (const [etapa, antes, tipo] of sequencia) {
+      const e = etapaPorNome(etapa), p = etapaPorNome(antes);
+      if (e && p) dependencias[e.id] = `${p.ordem}${tipo}`;
+    }
+    if (Object.keys(dependencias).length) await salvarDependenciasDasEtapas(engenheiro, orcamentoId, dependencias);
     await aprovarOrcamento(direcao, orcamentoId);
     orc = await obterOrcamento(engenheiro, orcamentoId);
     marcar("Orçamento aprovado, com cronograma físico-financeiro em 12 meses", true);
