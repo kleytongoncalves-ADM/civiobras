@@ -1,0 +1,52 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { ErroDeRegra } from "@/lib/db";
+import { comoAtor, exigirUsuario } from "@/lib/sessao";
+import { criarEstudo, gerarOrcamento, planoDeGeracao, renomearEstudo, salvarGeometria, type PlanoGeracao, type ResultadoGeracao } from "@/servicos/estudos-planta";
+import { SemPermissao } from "@/servicos/permissoes";
+
+export type Estado = { erro?: string; ok?: string };
+
+const t = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
+const n = (f: FormData, k: string) => Number(t(f, k).replace(/\./g, "").replace(",", "."));
+const ator = async () => comoAtor(await exigirUsuario());
+function falha(e: unknown): { erro: string } {
+  if (e instanceof ErroDeRegra || e instanceof SemPermissao) return { erro: e.message };
+  throw e;
+}
+
+/** Novo estudo: nome, tipo de obra, base e terreno. Abre direto no modo construção. */
+export async function acaoCriarEstudo(_: Estado, f: FormData): Promise<Estado> {
+  let id: string;
+  try {
+    id = await criarEstudo(await ator(), {
+      nome: t(f, "nome"), tipo: t(f, "tipo"), tabelaId: t(f, "tabelaId"),
+      largura: n(f, "largura"), profundidade: n(f, "profundidade"), obraId: t(f, "obraId") || null,
+    });
+  } catch (e) { return falha(e); }
+  redirect(`/estudos/${id}`);
+}
+
+export async function acaoSalvarGeometria(id: string, geometria: unknown, revisao: number): Promise<{ revisao?: number; erro?: string }> {
+  try { return { revisao: await salvarGeometria(await ator(), id, geometria, revisao) }; } catch (e) { return falha(e); }
+}
+
+export async function acaoRenomearEstudo(id: string, nome: string): Promise<{ erro?: string }> {
+  try { await renomearEstudo(await ator(), id, nome); revalidatePath("/estudos"); return {}; } catch (e) { return falha(e); }
+}
+
+export async function acaoPlanoDeGeracao(id: string): Promise<{ plano?: PlanoGeracao; erro?: string }> {
+  try { return { plano: await planoDeGeracao(await ator(), id) }; } catch (e) { return falha(e); }
+}
+
+export async function acaoGerarOrcamento(id: string, obraId: string | null): Promise<{ resultado?: ResultadoGeracao; erro?: string }> {
+  try {
+    const resultado = await gerarOrcamento(await ator(), id, { obraId });
+    revalidatePath(`/estudos/${id}`);
+    revalidatePath(`/orcamentos/${resultado.orcamentoId}`, "layout");
+    revalidatePath(`/obras/${resultado.obraId}`, "layout");
+    return { resultado };
+  } catch (e) { return falha(e); }
+}

@@ -1981,3 +1981,11 @@ main.painel:focus { outline: none; }
   .tabela-caixa > .tabela :is(input, select), .rolagem-x > .tabela :is(input, select) { width: 100%; min-width: 0; max-width: 100%; height: auto; padding: 1px 3px; font-size: 7.5pt; }
   .tabela-caixa > .tabela tr, .rolagem-x > .tabela tr { break-inside: avoid; page-break-inside: avoid; }
 }
+
+
+/* ---------- Entrada do modo construção no novo orçamento ---------- */
+.entrada-planta { display: flex; align-items: center; gap: 14px; text-decoration: none; color: var(--texto); padding: 14px 18px; }
+.entrada-planta > span:nth-child(2) { display: flex; flex-direction: column; gap: 2px; flex: 1; }
+.entrada-planta small { color: var(--texto-suave); font-size: 13px; }
+.entrada-planta > svg { width: 18px; height: 18px; color: var(--laranja-escuro); flex: none; }
+.entrada-planta:hover b { text-decoration: underline; }

@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { Suspense, useState, useRef } from "react";
 import {
   BookOpen, Building2, Gauge, Calculator, CalendarRange, ClipboardCheck, FileSignature, FolderOpen, HardHat, History,
-  LayoutDashboard, LogOut, Map as IconeMapa, Menu, MessagesSquare, Moon, Plus, Ruler, Search, Send, Sun, Tags, Truck, Users, UsersRound, Wallet, X,
+  LayoutDashboard, LogOut, Map as IconeMapa, Menu, MessagesSquare, Moon, PencilRuler, Plus, Ruler, Search, Send, Sun, Tags, Truck, Users, UsersRound, Wallet, X,
   type LucideIcon,
 } from "lucide-react";
 import { acaoSair } from "@/app/login/acoes";
@@ -79,6 +79,7 @@ export function Casca(p: Props) {
     { titulo: "Orçar", itens: [
       ...(p.podeVerOrcamento ? [
         { rotulo: "Orçamentos", icone: Calculator, href: "/orcamentos" },
+        { rotulo: "Modo construção", icone: PencilRuler, href: "/estudos" },
         { rotulo: "Cotações", icone: Send, href: "/cotacoes" },
         { rotulo: "Comunicações", icone: MessagesSquare, href: "/comunicacoes", contagem: p.conversasNaoLidas },
         { rotulo: "Base de preços", icone: Tags, href: "/precos" },

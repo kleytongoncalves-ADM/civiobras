@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import Link from "@/componentes/Ligacao";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Plus, Save, Trash2 } from "lucide-react";
+import { ArrowLeft, PencilRuler, Plus, Save, Trash2 } from "lucide-react";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
 import { dataCurta, moeda, paraCampo, quantidade, valor, unidadeMedida } from "@/lib/formato";
+import { origemDoItem } from "@/servicos/estudos-planta";
 import { insumosDoItem, ROTULO_CRITERIO, ROTULO_MODO } from "@/servicos/orcamentos";
 import { ROTULO_FONTE, ROTULO_TIPO_INSUMO } from "@/servicos/precos";
 import { acaoCotacao, acaoEditarItem, acaoRemoverItem } from "../../../acoes";
@@ -16,7 +17,7 @@ export default async function ItemOrcamento({ params }: { params: Promise<{ id: 
   const { ator, orcamento: o, editavel } = await carregarOrcamento(id);
   const item = o.etapas.flatMap((e) => e.itens).find((i) => i.id === itemId);
   if (!item) notFound();
-  const insumos = await insumosDoItem(ator, id, itemId);
+  const [insumos, origem] = await Promise.all([insumosDoItem(ator, id, itemId), origemDoItem(ator, itemId)]);
   const etapa = o.etapas.find((e) => e.id === item.etapaId)!;
   const d = (rotulo: string, v: React.ReactNode) => (<div><dt>{rotulo}</dt><dd>{v || "—"}</dd></div>);
 
@@ -26,6 +27,7 @@ export default async function ItemOrcamento({ params }: { params: Promise<{ id: 
         <Link href={`/orcamentos/${id}`} className="botao botao-texto" style={{ paddingLeft: 0 }}><ArrowLeft /> Planilha</Link>
         <h2 className="titulo" style={{ fontSize: 22, marginTop: 4 }}><span className="num" style={{ color: "var(--destaque)" }}>{item.numero}</span> {item.descricao}</h2>
         <p className="subtitulo">{etapa.nome} · {ROTULO_MODO[item.modo]} · {item.fonte === "cotacao" ? "Cotação de mercado" : `${ROTULO_FONTE[item.fonte]} ${item.codigo}`}</p>
+        {origem && <Link href={`/estudos/${origem.estudoId}?destacar=${origem.elementos.join(",")}`} className="botao botao-neutro" style={{ marginTop: 8 }}><PencilRuler /> Ver na planta</Link>}
       </div>
 
       <div className="grade duas-colunas" style={{ gridTemplateColumns: "minmax(0, 1.5fr) minmax(0, 1fr)", alignItems: "start" }}>

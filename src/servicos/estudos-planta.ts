@@ -1,0 +1,413 @@
+/**
+ * Estudo de planta (modo construção): o desenho no terreno, os preços da base e a geração do orçamento real.
+ * O estudo pode existir sem obra. Ao gerar, cria (ou usa) a obra e o orçamento, sem duplicar itens
+ * e sem passar por cima do que alguém mudou à mão no orçamento.
+ */
+import { comContexto, ErroDeRegra, type Contexto } from "../lib/db";
+import { ajustar, dec, mul, paraNumero, soma, texto, UM, div } from "../lib/decimal";
+import { bdiPadrao, calcularBdi, type Bdi, type TipoObraBdi } from "./calculo";
+import { criarObra, proximoCodigoObra, type Ator } from "./obras";
+import { adicionarComposicao, criarOrcamento, editarItem, etapaPeloNome, novaVersao, removerItem } from "./orcamentos";
+import { exigir } from "./permissoes";
+import { buscarServicos } from "./assistente";
+import { CATALOGO, codigosDoCatalogo, itemDoCatalogo, SITUACOES, TIPO_OBRA_DO_ESTUDO, TIPOS_ESTUDO, type TipoEstudo } from "./planta/catalogo";
+import { agrupar, n2, quantitativos, r2, totalDe, type Geometria, type Linha, type Preco } from "./planta/quantitativos";
+
+const ctx = (a: Ator): Contexto => ({ usuarioId: a.id, orgaoId: a.orgaoId });
+const uuid = (v: string | null | undefined) => !!v && /^[0-9a-f-]{36}$/i.test(v);
+
+export type ResumoEstudo = {
+  id: string; nome: string; tipo: TipoEstudo; obraId: string | null; obra: string | null; orcamentoId: string | null;
+  elementos: number; alteradoEm: Date; geradoEm: Date | null;
+};
+
+export type Estudo = {
+  id: string; nome: string; tipo: TipoEstudo; tabelaId: string; obraId: string | null; orcamentoId: string | null;
+  geometria: Geometria; revisao: number; geradoEm: Date | null; geradoNaRevisao: number | null;
+  obra: { codigo: string; nome: string } | null;
+  orcamento: { numero: number; versao: number; situacao: string } | null;
+  tabela: { fonte: string; uf: string; mes: string; regime: string };
+};
+
+export async function listarEstudos(a: Ator, f: { obraId?: string } = {}): Promise<ResumoEstudo[]> {
+  exigir(a, "orcamento.ver");
+  return comContexto(ctx(a), async (c) => {
+    const params: unknown[] = [];
+    let onde = "";
+    if (uuid(f.obraId)) { params.push(f.obraId); onde = "where e.obra_id = $1"; }
+    const r = await c.query(
+      `select e.id, e.nome, e.tipo, e.obra_id as "obraId", concat_ws(' · ', o.codigo, o.nome) as obra, e.orcamento_id as "orcamentoId",
+              jsonb_array_length(coalesce(e.geometria->'elementos', '[]'::jsonb))::int as elementos,
+              coalesce(e.alterado_em, e.criado_em) as "alteradoEm", e.gerado_em as "geradoEm"
+         from estudo_planta e left join obra o on o.id = e.obra_id ${onde}
+        order by coalesce(e.alterado_em, e.criado_em) desc limit 200`, params);
+    return r.rows.map((l) => ({ ...l, obra: l.obraId ? l.obra : null }));
+  });
+}
+
+export type NovoEstudo = { nome: string; tipo: string; tabelaId: string; largura: number; profundidade: number; obraId?: string | null };
+
+export async function criarEstudo(a: Ator, d: NovoEstudo): Promise<string> {
+  exigir(a, "orcamento.editar");
+  const nome = d.nome.trim();
+  if (!nome) throw new ErroDeRegra("Dê um nome ao estudo.");
+  if (!TIPOS_ESTUDO.includes(d.tipo as TipoEstudo)) throw new ErroDeRegra("Escolha o tipo de obra.");
+  if (!uuid(d.tabelaId)) throw new ErroDeRegra("Escolha a base de preços.");
+  if (!(d.largura >= 2 && d.largura <= 2000 && d.profundidade >= 2 && d.profundidade <= 2000)) throw new ErroDeRegra("O terreno deve ter de 2 m a 2.000 m em cada lado.");
+  return comContexto(ctx(a), async (c) => {
+    const t = (await c.query("select situacao from tabela_preco where id = $1", [d.tabelaId])).rows[0];
+    if (!t) throw new ErroDeRegra("Base de preços não encontrada.");
+    if (t.situacao !== "liberada") throw new ErroDeRegra("Esta base de preços ainda está em conferência.");
+    if (d.obraId) {
+      if (!uuid(d.obraId) || !(await c.query("select 1 from obra where id = $1", [d.obraId])).rowCount) throw new ErroDeRegra("Obra não encontrada.");
+    }
+    const geo: Geometria = { versao: 1, terreno: { largura: d.largura, profundidade: d.profundidade }, elementos: [], manuais: [] };
+    const r = await c.query(
+      "insert into estudo_planta (orgao_id, obra_id, nome, tipo, tabela_id, geometria) values ($1,$2,$3,$4,$5,$6) returning id",
+      [a.orgaoId, d.obraId || null, nome.slice(0, 160), d.tipo, d.tabelaId, JSON.stringify(geo)]);
+    return r.rows[0].id as string;
+  });
+}
+
+export async function obterEstudo(a: Ator, id: string): Promise<Estudo> {
+  exigir(a, "orcamento.ver");
+  if (!uuid(id)) throw new ErroDeRegra("Estudo não encontrado.");
+  return comContexto(ctx(a), async (c) => {
+    const r = (await c.query(
+      `select e.*, o.codigo as obra_codigo, o.nome as obra_nome, q.numero, q.versao, q.situacao as orc_situacao,
+              t.fonte, t.uf, to_char(t.mes, 'YYYY-MM') as mes, t.regime
+         from estudo_planta e
+         join tabela_preco t on t.id = e.tabela_id
+         left join obra o on o.id = e.obra_id
+         left join orcamento q on q.id = e.orcamento_id
+        where e.id = $1`, [id])).rows[0];
+    if (!r) throw new ErroDeRegra("Estudo não encontrado.");
+    return {
+      id: r.id, nome: r.nome, tipo: r.tipo, tabelaId: r.tabela_id, obraId: r.obra_id, orcamentoId: r.orcamento_id,
+      geometria: r.geometria, revisao: r.revisao, geradoEm: r.gerado_em, geradoNaRevisao: r.gerado_na_revisao,
+      obra: r.obra_id ? { codigo: r.obra_codigo, nome: r.obra_nome } : null,
+      orcamento: r.orcamento_id ? { numero: r.numero, versao: r.versao, situacao: r.orc_situacao } : null,
+      tabela: { fonte: r.fonte, uf: r.uf, mes: r.mes, regime: r.regime },
+    };
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Validação e gravação do desenho
+// ---------------------------------------------------------------------------
+const finito = (v: unknown) => typeof v === "number" && Number.isFinite(v) && Math.abs(v) < 1e6;
+const ponto = (p: unknown) => Array.isArray(p) && p.length === 2 && finito(p[0]) && finito(p[1]);
+
+/** Confere a estrutura do desenho vindo do navegador e devolve uma cópia limpa. */
+export function validarGeometria(g: unknown): Geometria {
+  const x = g as Geometria;
+  if (!x || typeof x !== "object" || x.versao !== 1 || !x.terreno || !Array.isArray(x.elementos)) throw new ErroDeRegra("Desenho inválido.");
+  if (!finito(x.terreno.largura) || !finito(x.terreno.profundidade)) throw new ErroDeRegra("Terreno inválido.");
+  if (x.elementos.length > 3000) throw new ErroDeRegra("O desenho passou de 3.000 elementos.");
+  const ids = new Set<string>();
+  const elementos = x.elementos.map((e) => {
+    if (!e || typeof e.id !== "string" || !/^[A-Za-z0-9_-]{1,40}$/.test(e.id) || ids.has(e.id)) throw new ErroDeRegra("Elemento com identificação inválida.");
+    ids.add(e.id);
+    if (!itemDoCatalogo(e.item)) throw new ErroDeRegra("Elemento fora do catálogo.");
+    if (!SITUACOES.includes(e.situacao)) throw new ErroDeRegra("Situação do elemento inválida.");
+    if (e.pontos && (!Array.isArray(e.pontos) || e.pontos.length > 500 || !e.pontos.every(ponto))) throw new ErroDeRegra("Pontos inválidos no desenho.");
+    if (e.flechas && (!Array.isArray(e.flechas) || !e.flechas.every(finito))) throw new ErroDeRegra("Curvas inválidas no desenho.");
+    for (const k of ["posicao", "rotacao", "recuo"] as const) if (e[k] != null && !finito(e[k])) throw new ErroDeRegra("Medida inválida no desenho.");
+    const props: Record<string, number | string> = {};
+    for (const [k, v] of Object.entries(e.props ?? {})) {
+      if (!/^[a-zA-Z]{1,30}$/.test(k)) continue;
+      if (typeof v === "number" && finito(v)) props[k] = v;
+      else if (typeof v === "string" && v.length <= 40) props[k] = v;
+    }
+    return {
+      id: e.id, item: e.item, situacao: e.situacao, nome: typeof e.nome === "string" ? e.nome.slice(0, 80) : undefined,
+      pontos: e.pontos, flechas: e.flechas, fechado: !!e.fechado || undefined, recuo: e.recuo, hospedeiro: typeof e.hospedeiro === "string" ? e.hospedeiro : undefined,
+      posicao: e.posicao, face: e.face === "B" ? "B" as const : e.face === "A" ? "A" as const : undefined,
+      intervalo: Array.isArray(e.intervalo) && e.intervalo.length === 2 && e.intervalo.every(finito) ? e.intervalo : undefined,
+      rotacao: e.rotacao, props,
+    };
+  });
+  const manuais = (x.manuais ?? []).slice(0, 200).map((m) => {
+    if (!m || typeof m.id !== "string" || typeof m.nome !== "string" || !finito(m.quantidade) || m.quantidade <= 0) throw new ErroDeRegra("Item manual inválido.");
+    return { id: m.id.slice(0, 40), codigo: String(m.codigo ?? "").slice(0, 20), nome: m.nome.slice(0, 200), unidade: String(m.unidade ?? "UN").slice(0, 6).toUpperCase(), quantidade: m.quantidade, etapa: String(m.etapa || "Serviços complementares").slice(0, 80) };
+  });
+  return { versao: 1, terreno: { largura: x.terreno.largura, profundidade: x.terreno.profundidade, nome: x.terreno.nome?.slice(0, 80), ...(finito(x.terreno.norte) ? { norte: ((Math.round(x.terreno.norte as number) % 360) + 360) % 360 } : {}) }, elementos, manuais };
+}
+
+/** Grava o desenho. A revisão evita que duas abas apaguem o trabalho uma da outra. */
+export async function salvarGeometria(a: Ator, id: string, geometria: unknown, revisao: number): Promise<number> {
+  exigir(a, "orcamento.editar");
+  if (!uuid(id)) throw new ErroDeRegra("Estudo não encontrado.");
+  const g = validarGeometria(geometria);
+  return comContexto(ctx(a), async (c) => {
+    const r = await c.query("update estudo_planta set geometria = $2, revisao = revisao + 1 where id = $1 and revisao = $3 returning revisao", [id, JSON.stringify(g), revisao]);
+    if (!r.rowCount) {
+      const existe = await c.query("select revisao from estudo_planta where id = $1", [id]);
+      if (!existe.rowCount) throw new ErroDeRegra("Estudo não encontrado.");
+      throw new ErroDeRegra("O desenho foi alterado em outra janela. Recarregue a página para continuar.");
+    }
+    return r.rows[0].revisao as number;
+  });
+}
+
+export async function renomearEstudo(a: Ator, id: string, nome: string) {
+  exigir(a, "orcamento.editar");
+  if (!nome.trim()) throw new ErroDeRegra("Dê um nome ao estudo.");
+  await comContexto(ctx(a), (c) => c.query("update estudo_planta set nome = $2 where id = $1", [id, nome.trim().slice(0, 160)]));
+}
+
+// ---------------------------------------------------------------------------
+// Preços
+// ---------------------------------------------------------------------------
+export const TIPO_BDI_DO_ESTUDO: Record<TipoEstudo, TipoObraBdi> = {
+  edificacao: "edificacoes", reforma: "edificacoes", urbanizacao: "edificacoes", drenagem: "saneamento", manutencao: "edificacoes",
+};
+
+export type PrecosDoEstudo = { precos: Record<string, Preco>; bdi: string; origemBdi: string };
+
+/**
+ * Preço unitário com BDI de cada composição do catálogo, na base do estudo.
+ * Com orçamento já gerado, vale o BDI dele; sem orçamento, o BDI padrão do tipo de obra (TCU).
+ */
+export async function precosDoEstudo(a: Ator, e: Pick<Estudo, "tabelaId" | "tipo" | "orcamentoId" | "tabela">): Promise<PrecosDoEstudo> {
+  const servicos = await buscarServicos(a, { tabelaIds: [e.tabelaId], codigos: codigosDoCatalogo(), limite: 400 });
+  let bdiObj: Bdi;
+  let origem: string;
+  let regra: "arredondar" | "truncar" = "arredondar";
+  const orc = e.orcamentoId ? await comContexto(ctx(a), async (c) => (await c.query("select bdi_obra, arredondamento from orcamento where id = $1", [e.orcamentoId])).rows[0]) : null;
+  if (orc) { bdiObj = orc.bdi_obra; regra = orc.arredondamento ?? "arredondar"; origem = "BDI do orçamento"; }
+  else {
+    const ano = Number(e.tabela.mes.slice(0, 4));
+    bdiObj = bdiPadrao(TIPO_BDI_DO_ESTUDO[e.tipo], e.tabela.regime === "desonerado", ano);
+    origem = "BDI padrão do tipo de obra (Acórdão TCU 2.622/2013)";
+  }
+  const bdi = calcularBdi(bdiObj);
+  const taxa = soma(UM, div(bdi, dec(100)));
+  const precos: Record<string, Preco> = {};
+  for (const s of servicos) {
+    if (precos[s.codigo]) continue;
+    precos[s.codigo] = {
+      codigo: s.codigo, descricao: s.descricao, unidade: s.unidade, composicaoId: s.id,
+      unitario: s.custo == null ? null : paraNumero(ajustar(mul(dec(s.custo), taxa), 2, regra)),
+    };
+  }
+  // Ofício que mais trabalha em cada serviço, para o prazo estimado (mesma conta do prazo do orçamento).
+  const ids = Object.values(precos).map((p) => p.composicaoId);
+  if (ids.length) {
+    const r = await comContexto(ctx(a), (c) => c.query(
+      `select k.id, m.descricao, m.coeficiente::float8 as coeficiente
+         from unnest($1::uuid[]) as k(id)
+         cross join lateral (
+           select i.descricao, x.coeficiente from insumos_por_auxiliar(k.id, (select mes from tabela_preco where id = $2)) x
+             join insumo i on i.id = x.insumo_id
+            where i.tipo = 'mao_de_obra' and upper(i.unidade) = 'H' order by x.coeficiente desc limit 1) m`, [ids, e.tabelaId]));
+    const porId = new Map(r.rows.map((x) => [x.id as string, x as { descricao: string; coeficiente: number }]));
+    for (const p of Object.values(precos)) {
+      const m = porId.get(p.composicaoId);
+      p.horas = m ? m.coeficiente : null;
+      p.oficio = m ? m.descricao : null;
+    }
+  }
+  return { precos, bdi: texto(bdi), origemBdi: origem };
+}
+
+// ---------------------------------------------------------------------------
+// Geração do orçamento
+// ---------------------------------------------------------------------------
+export type AcaoGeracao = {
+  tipo: "criar" | "atualizar" | "manter" | "remover" | "conflito" | "precificar";
+  chave: string; codigo: string | null; nome: string; etapa: string; unidade: string;
+  antes: number | null; depois: number | null; total: number | null; motivo?: string;
+};
+export type PlanoGeracao = {
+  acoes: AcaoGeracao[]; total: number; obra: Estudo["obra"]; orcamento: Estudo["orcamento"];
+  /** O orçamento atual está aprovado: gerar cria uma nova versão como proposta de revisão. */
+  revisaoDeAprovado: boolean;
+};
+
+type Vinculo = { chave: string; item_id: string | null; quantidade_gerada: string; codigo: string | null; item_quantidade: string | null };
+
+async function vinculos(a: Ator, estudoId: string, orcamentoId: string): Promise<Vinculo[]> {
+  return comContexto(ctx(a), async (c) => (await c.query(
+    `select v.chave, v.item_id, v.quantidade_gerada::text, v.codigo, i.quantidade::text as item_quantidade
+       from estudo_planta_item v left join orcamento_item i on i.id = v.item_id
+      where v.estudo_id = $1 and v.orcamento_id = $2`, [estudoId, orcamentoId])).rows);
+}
+
+function planejar(linhas: Linha[], vs: Vinculo[]): AcaoGeracao[] {
+  const acoes: AcaoGeracao[] = [];
+  const porChave = new Map(vs.map((v) => [v.chave, v]));
+  for (const l of linhas) {
+    const base = { chave: l.chave, codigo: l.codigo, nome: l.descricao ?? l.nome, etapa: l.etapa, unidade: l.unidade, depois: l.quantidade, total: l.total };
+    if (l.unitario == null || !l.codigo) { acoes.push({ ...base, tipo: "precificar", antes: null, motivo: l.codigo ? "Sem preço na base" : "Sem composição definida" }); continue; }
+    const v = porChave.get(l.chave);
+    if (!v || !v.item_id || v.item_quantidade == null) { acoes.push({ ...base, tipo: "criar", antes: null }); continue; }
+    const noOrc = Number(v.item_quantidade), gerada = Number(v.quantidade_gerada);
+    if (Math.abs(noOrc - gerada) > 0.00005) acoes.push({ ...base, tipo: "conflito", antes: noOrc, motivo: `Alterado no orçamento (gerado ${n2(gerada)}, está ${n2(noOrc)})` });
+    else if (Math.abs(noOrc - l.quantidade) > 0.00005) acoes.push({ ...base, tipo: "atualizar", antes: noOrc });
+    else acoes.push({ ...base, tipo: "manter", antes: noOrc });
+  }
+  const atuais = new Set(linhas.map((l) => l.chave));
+  for (const v of vs) {
+    if (atuais.has(v.chave) || !v.item_id || v.item_quantidade == null) continue;
+    const [etapa, cod] = v.chave.split("|");
+    const noOrc = Number(v.item_quantidade), gerada = Number(v.quantidade_gerada);
+    const base = { chave: v.chave, codigo: v.codigo, nome: cod, etapa, unidade: "", depois: 0, total: 0 };
+    if (Math.abs(noOrc - gerada) > 0.00005) acoes.push({ ...base, tipo: "conflito", antes: noOrc, motivo: "Saiu da planta, mas foi alterado no orçamento" });
+    else acoes.push({ ...base, tipo: "remover", antes: noOrc });
+  }
+  return acoes;
+}
+
+async function calcular(a: Ator, e: Estudo) {
+  const { precos } = await precosDoEstudo(a, e);
+  const { lancamentos, avisos } = quantitativos(e.geometria);
+  const linhas = agrupar(lancamentos, precos);
+  return { precos, lancamentos, avisos, linhas };
+}
+
+/** O que a geração vai fazer no orçamento, sem fazer: criar, atualizar, remover, conflitos e o que falta precificar. */
+export async function planoDeGeracao(a: Ator, id: string): Promise<PlanoGeracao> {
+  const e = await obterEstudo(a, id);
+  const { linhas } = await calcular(a, e);
+  const vs = e.orcamentoId ? await vinculos(a, e.id, e.orcamentoId) : [];
+  return { acoes: planejar(linhas, vs), total: totalDe(linhas), obra: e.obra, orcamento: e.orcamento, revisaoDeAprovado: !!e.orcamento && e.orcamento.situacao !== "rascunho" };
+}
+
+export type ResultadoGeracao = { orcamentoId: string; obraId: string; criados: number; atualizados: number; removidos: number; conflitos: number; precificar: number; novaVersao: boolean };
+
+/**
+ * Leva o estudo ao orçamento real. Idempotente: gerar duas vezes seguidas não duplica nada.
+ * Itens lançados à mão no orçamento ficam como estão; itens gerados e depois alterados à mão viram conflito.
+ */
+export async function gerarOrcamento(a: Ator, id: string, d: { obraId?: string | null } = {}): Promise<ResultadoGeracao> {
+  exigir(a, "orcamento.editar");
+  const e = await obterEstudo(a, id);
+  // 1. Obra: a do estudo, a escolhida ou uma nova "Em estudo".
+  let obraId = e.obraId;
+  if (!obraId) {
+    if (d.obraId && uuid(d.obraId)) obraId = d.obraId;
+    else {
+      exigir(a, "obra.criar");
+      obraId = await criarObra(a, { codigo: await proximoCodigoObra(a), nome: e.nome, tipo: TIPO_OBRA_DO_ESTUDO[e.tipo], formaExecucao: "contratada" });
+    }
+    await comContexto(ctx(a), (c) => c.query("update estudo_planta set obra_id = $2 where id = $1", [id, obraId]));
+  }
+  // 2. Orçamento: o rascunho do estudo; se aprovado, uma nova versão (proposta de revisão); senão, um novo.
+  let orcId = e.orcamentoId;
+  let nova = false;
+  let anterior: string | null = null;
+  if (orcId) {
+    const o = await comContexto(ctx(a), async (c) => (await c.query("select situacao, obra_id, numero from orcamento where id = $1", [orcId])).rows[0]);
+    if (o.situacao !== "rascunho") {
+      const aberto = await comContexto(ctx(a), async (c) => (await c.query(
+        "select id from orcamento where obra_id = $1 and numero = $2 and situacao = 'rascunho' order by versao desc limit 1", [o.obra_id, o.numero])).rows[0]?.id as string | undefined);
+      anterior = orcId;
+      if (o.situacao === "cancelado") orcId = null;
+      else { orcId = aberto ?? (o.situacao === "aprovado" ? await novaVersao(a, orcId) : null); nova = !aberto && !!orcId; }
+    }
+  }
+  if (!orcId) {
+    orcId = await criarOrcamento(a, { obraId, nome: `Planta: ${e.nome}`.slice(0, 160), tabelaId: e.tabelaId, tipoObraBdi: TIPO_BDI_DO_ESTUDO[e.tipo] });
+    anterior = null;
+  }
+  // Ao trocar de versão, os vínculos passam para os itens copiados (mesma etapa e mesma ordem).
+  if (anterior && anterior !== orcId) await moverVinculos(a, e.id, anterior, orcId);
+
+  const atualizado = await obterEstudo(a, id);
+  const { linhas, lancamentos } = await calcular(a, { ...atualizado, orcamentoId: orcId });
+  const vs = await vinculos(a, e.id, orcId);
+  const acoes = planejar(linhas, vs);
+  const porChave = new Map(vs.map((v) => [v.chave, v]));
+  const linhaDe = new Map(linhas.map((l) => [l.chave, l]));
+  const { precos } = await precosDoEstudo(a, { ...atualizado, orcamentoId: orcId });
+  const memoria = (l: Linha) => `Planta "${e.nome}": ${l.memorias.join("; ")}`.slice(0, 4000);
+  const qtd = (v: number) => r2(v).toFixed(2).replace(".", ",");
+  let criados = 0, atualizados = 0, removidos = 0;
+  for (const ac of acoes) {
+    const l = linhaDe.get(ac.chave);
+    if (ac.tipo === "criar" && l && l.codigo) {
+      const etapaId = await etapaPeloNome(a, orcId, l.etapa);
+      const itemId = await adicionarComposicao(a, orcId, precos[l.codigo].composicaoId, { etapaId, quantidade: qtd(l.quantidade), memoria: memoria(l) });
+      await comContexto(ctx(a), (c) => c.query(
+        `insert into estudo_planta_item (orgao_id, estudo_id, orcamento_id, item_id, chave, codigo, quantidade_gerada) values ($1,$2,$3,$4,$5,$6,$7)
+         on conflict (estudo_id, orcamento_id, chave) do update set item_id = excluded.item_id, quantidade_gerada = excluded.quantidade_gerada`,
+        [a.orgaoId, e.id, orcId, itemId, l.chave, l.codigo, r2(l.quantidade)]));
+      criados++;
+    } else if ((ac.tipo === "atualizar" || ac.tipo === "manter") && l) {
+      const v = porChave.get(ac.chave)!;
+      await editarItem(a, orcId, v.item_id!, { quantidade: qtd(l.quantidade), memoria: memoria(l) });
+      await comContexto(ctx(a), (c) => c.query("update estudo_planta_item set quantidade_gerada = $3 where estudo_id = $1 and orcamento_id = $2 and chave = $4", [e.id, orcId, r2(l.quantidade), l.chave]));
+      if (ac.tipo === "atualizar") atualizados++;
+    } else if (ac.tipo === "remover") {
+      const v = porChave.get(ac.chave)!;
+      await removerItem(a, orcId, v.item_id!);
+      await comContexto(ctx(a), (c) => c.query("delete from estudo_planta_item where estudo_id = $1 and orcamento_id = $2 and chave = $3", [e.id, orcId, ac.chave]));
+      removidos++;
+    }
+  }
+  // Memória por elemento e fotografia da revisão.
+  const total = totalDe(linhas);
+  await comContexto(ctx(a), async (c) => {
+    await c.query("delete from estudo_planta_lancamento where estudo_id = $1", [e.id]);
+    for (const l of lancamentos) {
+      const chave = `${l.etapa}|${l.codigo ?? `sem:${l.nome}`}`;
+      await c.query(
+        "insert into estudo_planta_lancamento (orgao_id, estudo_id, revisao, elemento_id, regra, chave, codigo, quantidade, memoria) values ($1,$2,$3,$4,$5,$6,$7,$8,$9)",
+        [a.orgaoId, e.id, atualizado.revisao, l.elementoId, l.regra, chave, l.codigo, l.quantidade, l.memoria]);
+    }
+    await c.query(
+      `insert into estudo_planta_revisao (orgao_id, estudo_id, revisao, geometria, total) values ($1,$2,$3,$4,$5)
+       on conflict (estudo_id, revisao) do update set geometria = excluded.geometria, total = excluded.total`,
+      [a.orgaoId, e.id, atualizado.revisao, JSON.stringify(atualizado.geometria), total]);
+    await c.query("update estudo_planta set orcamento_id = $2, gerado_em = now(), gerado_na_revisao = revisao where id = $1", [e.id, orcId]);
+  });
+  return {
+    orcamentoId: orcId, obraId, criados, atualizados, removidos, novaVersao: nova,
+    conflitos: acoes.filter((x) => x.tipo === "conflito").length, precificar: acoes.filter((x) => x.tipo === "precificar").length,
+  };
+}
+
+async function moverVinculos(a: Ator, estudoId: string, de: string, para: string) {
+  await comContexto(ctx(a), async (c) => {
+    await c.query(
+      `insert into estudo_planta_item (orgao_id, estudo_id, orcamento_id, item_id, chave, codigo, quantidade_gerada)
+       select v.orgao_id, v.estudo_id, $3, ni.id, v.chave, v.codigo, v.quantidade_gerada
+         from estudo_planta_item v
+         join orcamento_item oi on oi.id = v.item_id
+         join orcamento_etapa oe on oe.id = oi.etapa_id
+         join orcamento_etapa ne on ne.orcamento_id = $3 and ne.nome = oe.nome and ne.ordem = oe.ordem
+         join orcamento_item ni on ni.etapa_id = ne.id and ni.ordem = oi.ordem and ni.codigo is not distinct from oi.codigo
+        where v.estudo_id = $1 and v.orcamento_id = $2
+       on conflict (estudo_id, orcamento_id, chave) do nothing`, [estudoId, de, para]);
+  });
+}
+
+/** Revisões geradas, com o total de cada uma, para comparar. */
+export async function revisoesDoEstudo(a: Ator, id: string) {
+  exigir(a, "orcamento.ver");
+  return comContexto(ctx(a), async (c) => (await c.query(
+    "select revisao, total::text, criado_em as \"criadoEm\" from estudo_planta_revisao where estudo_id = $1 order by revisao desc limit 30", [id])).rows as { revisao: number; total: string; criadoEm: Date }[]);
+}
+
+/** Estudo de origem de um item do orçamento e os elementos que o formam (para destacar na planta). */
+export async function origemDoItem(a: Ator, itemId: string) {
+  if (!uuid(itemId)) return null;
+  return comContexto(ctx(a), async (c) => {
+    const v = (await c.query("select estudo_id, chave from estudo_planta_item where item_id = $1 limit 1", [itemId])).rows[0];
+    if (!v) return null;
+    const els = (await c.query("select distinct elemento_id from estudo_planta_lancamento where estudo_id = $1 and chave = $2", [v.estudo_id, v.chave])).rows.map((r) => r.elemento_id as string);
+    return { estudoId: v.estudo_id as string, elementos: els };
+  });
+}
+
+/** Itens do orçamento que vieram de planta (para o selo "Da planta" e o link de volta). */
+export async function itensDaPlanta(a: Ator, orcamentoId: string): Promise<Record<string, string>> {
+  if (!uuid(orcamentoId)) return {};
+  return comContexto(ctx(a), async (c) => {
+    const r = await c.query("select item_id, estudo_id from estudo_planta_item where orcamento_id = $1 and item_id is not null", [orcamentoId]);
+    return Object.fromEntries(r.rows.map((x) => [x.item_id, x.estudo_id]));
+  });
+}
+
+export { CATALOGO };

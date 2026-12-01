@@ -1,0 +1,125 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { cargaDemonstracao } from "./dados/base-de-teste";
+import { fecharPool, pool } from "../src/lib/db";
+import { gravarCargaSinapi } from "../src/servicos/importador-sinapi";
+import type { Ator } from "../src/servicos/obras";
+import { adicionarComposicao, aprovarOrcamento, editarItem, etapaPeloNome, obterOrcamento, salvarCronograma, salvarDadosGerais } from "../src/servicos/orcamentos";
+import { criarEstudo, gerarOrcamento, obterEstudo, planoDeGeracao, precosDoEstudo, salvarGeometria } from "../src/servicos/estudos-planta";
+import { buscarComposicoes } from "../src/servicos/precos";
+import type { Geometria } from "../src/servicos/planta/quantitativos";
+import { novoOrgao, novoUsuario } from "./apoio";
+
+let eng: Ator, direcao: Ator, outro: Ator, tabela: string;
+
+beforeAll(async () => {
+  // Base com os códigos que o catálogo usa (alvenaria e porta), montada com os insumos de demonstração.
+  const carga = cargaDemonstracao();
+  carga.mes = "2026-08-01";
+  carga.composicoes.set("103328", { descricao: "ALVENARIA DE VEDAÇÃO DE BLOCOS CERÂMICOS 9X19X19 CM", unidade: "M2", grupo: "Alvenaria" });
+  carga.analitico.push({ composicao: "103328", tipo: "composicao", item: "D-1104", coeficiente: "1" });
+  carga.composicoes.set("91332", { descricao: "KIT DE PORTA DE MADEIRA 80X210 CM", unidade: "UN", grupo: "Esquadrias" });
+  carga.analitico.push({ composicao: "91332", tipo: "insumo", item: "D-0201", coeficiente: "20" });
+  const c = await pool().connect();
+  try {
+    await c.query("begin");
+    const r = await gravarCargaSinapi(c, carga, "demonstracao");
+    await c.query("commit");
+    tabela = r.find((x) => x.regime === "nao_desonerado")!.tabelaId;
+  } finally { c.release(); }
+  const orgao = await novoOrgao();
+  eng = await novoUsuario(orgao, "engenheiro");
+  direcao = await novoUsuario(orgao, "direcao");
+  outro = await novoUsuario(await novoOrgao("Outro órgão"), "direcao");
+});
+afterAll(fecharPool);
+
+const desenho = (comprimento: number): Geometria => ({
+  versao: 1, terreno: { largura: 20, profundidade: 30 }, manuais: [],
+  elementos: [
+    { id: "p1", item: "parede", situacao: "executar", pontos: [[0, 0], [comprimento, 0]], props: { revestir: "0" } },
+    { id: "d1", item: "porta", situacao: "executar", hospedeiro: "p1", posicao: 2, props: {} },
+  ],
+});
+
+describe("estudo de planta levado ao orçamento", () => {
+  it("cria o estudo sem obra, gera obra e orçamento, e gerar de novo não duplica", async () => {
+    const id = await criarEstudo(eng, { nome: "Guarita", tipo: "edificacao", tabelaId: tabela, largura: 12, profundidade: 10 });
+    let e = await obterEstudo(eng, id);
+    expect(e.obraId).toBeNull();
+    await salvarGeometria(eng, id, desenho(4), e.revisao);
+    e = await obterEstudo(eng, id);
+
+    const { precos } = await precosDoEstudo(eng, e);
+    expect(precos["103328"].unitario).toBeGreaterThan(0);
+
+    const plano = await planoDeGeracao(eng, id);
+    expect(plano.acoes.filter((x) => x.tipo === "criar").map((x) => x.codigo).sort()).toEqual(["103328", "91332"]);
+
+    const r1 = await gerarOrcamento(eng, id);
+    expect(r1).toMatchObject({ criados: 2, atualizados: 0, removidos: 0 });
+    let o = await obterOrcamento(eng, r1.orcamentoId);
+    const itens = () => o.etapas.flatMap((x) => x.itens);
+    expect(itens().find((i) => i.codigo === "103328")!.quantidade).toBe("9.5200"); // 4 × 2,80 − 0,80 × 2,10
+    expect(itens().find((i) => i.codigo === "103328")!.memoria).toContain("porta");
+    // O total do orçamento é o mesmo da prévia (mesmos preços com BDI).
+    expect(Number(o.totais.total)).toBeCloseTo(plano.total, 2);
+
+    const r2 = await gerarOrcamento(eng, id);
+    expect(r2).toMatchObject({ criados: 0, atualizados: 0, removidos: 0, orcamentoId: r1.orcamentoId, obraId: r1.obraId });
+    o = await obterOrcamento(eng, r1.orcamentoId);
+    expect(itens()).toHaveLength(2);
+
+    // Estender a parede para 4,50 m atualiza só a alvenaria.
+    e = await obterEstudo(eng, id);
+    await salvarGeometria(eng, id, desenho(4.5), e.revisao);
+    const r3 = await gerarOrcamento(eng, id);
+    expect(r3).toMatchObject({ criados: 0, atualizados: 1 });
+    o = await obterOrcamento(eng, r1.orcamentoId);
+    expect(itens().find((i) => i.codigo === "103328")!.quantidade).toBe("10.9200");
+  });
+
+  it("preserva item lançado à mão e aponta conflito quando o item gerado foi alterado no orçamento", async () => {
+    const id = await criarEstudo(eng, { nome: "Sala", tipo: "reforma", tabelaId: tabela, largura: 12, profundidade: 10 });
+    await salvarGeometria(eng, id, desenho(4), 1);
+    const r1 = await gerarOrcamento(eng, id);
+    let o = await obterOrcamento(eng, r1.orcamentoId);
+    const alv = o.etapas.flatMap((x) => x.itens).find((i) => i.codigo === "103328")!;
+    await editarItem(eng, r1.orcamentoId, alv.id, { quantidade: "15" });
+    const manual = (await buscarComposicoes(eng, { tabelaId: tabela, busca: "chapisco" }))[0];
+    await adicionarComposicao(eng, r1.orcamentoId, manual.id, { etapaId: await etapaPeloNome(eng, r1.orcamentoId, "Extras"), quantidade: "3" });
+
+    const plano = await planoDeGeracao(eng, id);
+    expect(plano.acoes.find((x) => x.codigo === "103328")!.tipo).toBe("conflito");
+    const r2 = await gerarOrcamento(eng, id);
+    expect(r2.conflitos).toBe(1);
+    o = await obterOrcamento(eng, r1.orcamentoId);
+    const todos = o.etapas.flatMap((x) => x.itens);
+    expect(todos.find((i) => i.codigo === "103328")!.quantidade).toBe("15.0000");
+    expect(todos.some((i) => i.codigo === manual.codigo)).toBe(true);
+  });
+
+  it("planta de orçamento aprovado vira proposta de revisão numa nova versão, sem duplicar", async () => {
+    const id = await criarEstudo(direcao, { nome: "Recepção", tipo: "reforma", tabelaId: tabela, largura: 12, profundidade: 10 });
+    await salvarGeometria(direcao, id, desenho(4), 1);
+    const r1 = await gerarOrcamento(direcao, id);
+    const o1 = await obterOrcamento(direcao, r1.orcamentoId);
+    await salvarDadosGerais(direcao, r1.orcamentoId, { ...o1, responsavelTecnico: "Eng. Teste", registroProfissional: "CREA-RJ 1" });
+    await salvarCronograma(direcao, r1.orcamentoId, { periodos: 1, unidadePeriodo: "mes", percentuais: Object.fromEntries(o1.etapas.map((x) => [x.id, { 1: "100" }])) });
+    await aprovarOrcamento(direcao, r1.orcamentoId);
+    const e = await obterEstudo(direcao, id);
+    await salvarGeometria(direcao, id, desenho(5), e.revisao);
+    const r2 = await gerarOrcamento(direcao, id);
+    expect(r2.novaVersao).toBe(true);
+    expect(r2.orcamentoId).not.toBe(r1.orcamentoId);
+    expect(r2).toMatchObject({ criados: 0, atualizados: 1 });
+    const o2 = await obterOrcamento(direcao, r2.orcamentoId);
+    expect(o2.etapas.flatMap((x) => x.itens)).toHaveLength(2);
+  });
+
+  it("outro órgão não vê o estudo e a revisão antiga não sobrescreve a nova", async () => {
+    const id = await criarEstudo(eng, { nome: "Isolado", tipo: "edificacao", tabelaId: tabela, largura: 12, profundidade: 10 });
+    await expect(obterEstudo(outro, id)).rejects.toThrow(/não encontrado/);
+    await salvarGeometria(eng, id, desenho(3), 1);
+    await expect(salvarGeometria(eng, id, desenho(2), 1)).rejects.toThrow(/outra janela/);
+  });
+});
