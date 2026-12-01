@@ -16,7 +16,7 @@ import { ALTURA_DO_CORTE, alturaDe, espessuraDe, pontasLigadas } from "@/servico
 import { propsDe, trechosDe, vaosDe, type Elemento, type Geometria } from "@/servicos/planta/quantitativos";
 import { itemDoCatalogo } from "@/servicos/planta/catalogo";
 
-type Props = { geo: Geometria; selecionado: string | null; destacados: string[]; reforma: boolean; aoSelecionar: (id: string | null) => void };
+type Props = { geo: Geometria; selecionado: string | null; destacados: string[]; reforma: boolean; aoSelecionar: (id: string | null) => void; compacto?: boolean };
 
 // ------------------------------------------------------------------ biblioteca 3D
 /** Peça da biblioteca para cada item, com a medida nominal que o modelo representa (para escalar à medida desenhada). */
@@ -418,7 +418,7 @@ function realcar(modelo: THREE.Group | undefined, { sel, dest }: { sel: string |
 }
 
 // ------------------------------------------------------------------ componente
-export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar }: Props) {
+export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar, compacto }: Props) {
   const caixaRef = useRef<HTMLDivElement>(null);
   const motor = useRef<{
     renderer: THREE.WebGLRenderer; cena: THREE.Scene; camera: THREE.PerspectiveCamera; controles: OrbitControls; sol: THREE.DirectionalLight;
@@ -528,7 +528,9 @@ export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar }:
         const c = bb.getCenter(new THREE.Vector3());
         const tam = Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z, 6);
         m.controles.target.set(c.x, 0.8, c.z);
-        m.camera.position.set(c.x + tam * 0.75, tam * 0.95, c.z + tam * 1.15);
+        // Painel estreito (planta + 3D): afasta a câmera para a obra caber inteira.
+        const f = Math.max(1, 1.35 / Math.max(0.3, m.camera.aspect));
+        m.camera.position.set(c.x + tam * 0.75 * f, tam * 0.95 * f, c.z + tam * 1.15 * f);
         m.enquadrado = true;
       }
       const R = Math.max(L, Pz) * 0.75 + 10;
@@ -539,7 +541,7 @@ export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar }:
       sc.updateProjectionMatrix();
       realcar(novo, selRef.current);
       m.pedir();
-    }, 120);
+    }, 60);
     return () => clearTimeout(t);
   }, [geo, reforma, cortar]);
 
@@ -570,7 +572,7 @@ export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar }:
         <button type="button" onClick={vistaDeCima}>De cima</button>
         <button type="button" className={cortar ? "ativo" : ""} onClick={() => setCortar((v) => !v)} title="Mostra as paredes cortadas na altura da planta (1,50 m)">Paredes baixas</button>
       </div>
-      <p className="mc-3d-dica">Arraste para girar, botão direito ou dois dedos para mover, roda ou pinça para aproximar. Clique numa peça para ver os serviços.</p>
+      {!compacto && <p className="mc-3d-dica">Arraste para girar, botão direito ou dois dedos para mover, roda ou pinça para aproximar. Clique numa peça para ver os serviços.</p>}
     </div>
   );
 }

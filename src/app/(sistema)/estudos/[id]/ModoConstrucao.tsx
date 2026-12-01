@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import dynamic from "next/dynamic";
 import Link from "@/componentes/Ligacao";
 import {
-  ArrowLeft, Box, Check, Copy, FileSpreadsheet, Hand, Layers, LayoutGrid, Magnet, Maximize2, Minimize2, MousePointer2, Palette, PanelRight, Printer, Redo2, RotateCw, Search, SquareDashed, Trash2, TriangleAlert, Undo2, X, ZoomIn, ZoomOut,
+  ArrowLeft, Box, Check, Columns2, Copy, FileSpreadsheet, Hand, Layers, LayoutGrid, Magnet, Maximize2, Minimize2, MousePointer2, Palette, PanelRight, Printer, Redo2, RotateCw, Search, SquareDashed, Trash2, TriangleAlert, Undo2, X, ZoomIn, ZoomOut,
 } from "lucide-react";
 import { CAMADAS_PADRAO, CotaLinear, DefsPlanta, PlantaTecnica, usaConvencaoDeReforma, type Camadas } from "./PlantaTecnica";
 import { Prancha } from "./Prancha";
@@ -86,7 +86,8 @@ export function ModoConstrucao({ estudo, precos, bdi, origemBdi, base, obras, re
   const [giro, setGiro] = useState(0);
   const [busca, setBusca] = useState("");
   const [vista, setVista] = useState<Vista>({ x: 40, y: 40, k: 20 });
-  const [modoVista, setModoVista] = useState<"planta" | "3d">("planta");
+  const [modoVista, setModoVista] = useState<"planta" | "dividida" | "3d">("planta");
+  const vePlanta = modoVista !== "3d";
   const [camadas, setCamadas] = useState<Camadas>(CAMADAS_PADRAO);
   const [grade, setGrade] = useState(true);
   const [colorida, setColorida] = useState(true); // planta humanizada na tela; a técnica fica para a impressão
@@ -119,12 +120,14 @@ export function ModoConstrucao({ estudo, precos, bdi, origemBdi, base, obras, re
   }, [geo.terreno]);
   useEffect(() => {
     ajustarVista();
+    // Tela larga: planta e 3D lado a lado, o 3D acompanha cada mudança feita na planta.
+    const quadro = requestAnimationFrame(() => { if (window.innerWidth >= 1280) setModoVista("dividida"); });
     // Página de aplicativo: sem rolagem nem zoom do navegador enquanto o modo construção está aberto.
     const html = document.documentElement;
     html.classList.add("mc-aberto");
     const mudouTela = () => setTelaCheia(!!document.fullscreenElement);
     document.addEventListener("fullscreenchange", mudouTela);
-    return () => { html.classList.remove("mc-aberto"); document.removeEventListener("fullscreenchange", mudouTela); };
+    return () => { cancelAnimationFrame(quadro); html.classList.remove("mc-aberto"); document.removeEventListener("fullscreenchange", mudouTela); };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const svg = svgRef.current;
@@ -823,8 +826,8 @@ export function ModoConstrucao({ estudo, precos, bdi, origemBdi, base, obras, re
           ))}
         </aside>
 
-        <section className="mc-palco">
-          {modoVista === "planta" && itemFerramenta && (itemFerramenta.desenho === "linha" || itemFerramenta.desenho === "area" || itemFerramenta.desenho === "percurso") && (
+        <section className={`mc-palco ${modoVista === "dividida" ? "dividida" : ""}`}>
+          {vePlanta && itemFerramenta && (itemFerramenta.desenho === "linha" || itemFerramenta.desenho === "area" || itemFerramenta.desenho === "percurso") && (
             <div className="mc-modos" role="toolbar" aria-label="Forma de desenhar">
               {itemFerramenta.desenho === "linha" && (["reta", "arco", "composto"] as ModoLinha[]).map((m) => (
                 <button key={m} type="button" className={modoLinha === m ? "ativo" : ""} onClick={() => { setModoLinha(m); setGesto(null); }}>{ROTULO_MODO_LINHA[m]}</button>
@@ -839,12 +842,14 @@ export function ModoConstrucao({ estudo, precos, bdi, origemBdi, base, obras, re
           )}
           <div className="mc-vistas" role="tablist" aria-label="Vista">
             <button type="button" role="tab" aria-selected={modoVista === "planta"} className={modoVista === "planta" ? "ativo" : ""} onClick={() => setModoVista("planta")}><SquareDashed /> Planta</button>
+            <button type="button" role="tab" aria-selected={modoVista === "dividida"} className={`so-largo ${modoVista === "dividida" ? "ativo" : ""}`} onClick={() => setModoVista("dividida")} title="Editar na planta e ver o 3D ao mesmo tempo"><Columns2 /> Planta + 3D</button>
             <button type="button" role="tab" aria-selected={modoVista === "3d"} className={modoVista === "3d" ? "ativo" : ""} onClick={() => { setModoVista("3d"); setGesto(null); setFerramenta({ tipo: "selecionar" }); }}><Box /> 3D</button>
           </div>
           {modoVista === "3d" ? (
             <Vista3D geo={geoTela} selecionado={selecionado} destacados={destaque} reforma={reforma}
               aoSelecionar={(id) => { setSelecionado(id); setDestaque([]); if (id) setPainel("elemento"); }} />
           ) : (
+          <div className={`mc-linha-palco ${modoVista === "dividida" ? "dividida" : ""}`}>
           <svg ref={svgRef} className={`mc-svg ${colorida ? "mc-colorida " : ""}${sobre && sobre !== selecionado ? "sobre " : ""}${ferramenta.tipo === "mao" || gesto?.tipo === "pan" ? "mao" : ferramenta.tipo === "item" ? "lapis" : ""}`}
             onPointerDown={aoApertar} onPointerMove={aoMover} onPointerUp={aoSoltar} onPointerCancel={aoSoltar} onPointerLeave={(e) => { if (e.pointerType !== "touch") { setCursor(null); setTelaCursor(null); setSobre(null); } }}
             onWheel={aoRolar} onDoubleClick={() => { if (gesto?.tipo === "traco") finalizarTraco(gesto); }} onContextMenu={(e) => e.preventDefault()}
@@ -893,9 +898,16 @@ export function ModoConstrucao({ estudo, precos, bdi, origemBdi, base, obras, re
               )}
             </g>
           </svg>
+          {modoVista === "dividida" && (
+            <div className="mc-3d-lado">
+              <Vista3D geo={geoTela} selecionado={selecionado} destacados={destaque} reforma={reforma} compacto
+                aoSelecionar={(id) => { setSelecionado(id); setDestaque([]); if (id) setPainel("elemento"); }} />
+            </div>
+          )}
+          </div>
           )}
 
-          {modoVista === "planta" && (
+          {vePlanta && (
             <>
               <Norte graus={geo.terreno.norte ?? 0} />
               <div className="mc-zoom" role="group" aria-label="Aproximação">
@@ -914,7 +926,7 @@ export function ModoConstrucao({ estudo, precos, bdi, origemBdi, base, obras, re
             </>
           )}
 
-          {modoVista === "planta" && telaCursor && previa && principal && (
+          {vePlanta && telaCursor && previa && principal && (
             <div className="mc-dica-cursor" style={{ left: telaCursor[0] + 18, top: telaCursor[1] + 18 }} aria-hidden="true">
               <b>{principal.valor > 0 ? fmtQ(principal.valor, principal.unidade) : itemPainel?.nome}</b>
               {(itemDoCatalogo(previa.el.item)!.desenho === "linha" || itemDoCatalogo(previa.el.item)!.desenho === "percurso") && principal.unidade !== "M" && <span>{n2(comprimento(trechosDe(previa.el)))} m</span>}
@@ -923,7 +935,7 @@ export function ModoConstrucao({ estudo, precos, bdi, origemBdi, base, obras, re
             </div>
           )}
 
-          {modoVista === "planta" && telaCursor && !previa && sobre && sobre !== selecionado && (() => {
+          {vePlanta && telaCursor && !previa && sobre && sobre !== selecionado && (() => {
             const el = geo.elementos.find((x) => x.id === sobre);
             if (!el) return null;
             const item = itemDoCatalogo(el.item)!;

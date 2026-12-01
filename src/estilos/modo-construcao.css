@@ -347,3 +347,15 @@ html.mc-aberto, html.mc-aberto body { overflow: hidden; overscroll-behavior: non
 .mc-barra-etapa.ativo .mc-barra-rotulo > span:first-child { font-weight: 700; }
 :root[data-tema="escuro"] .mc-barra-trilho { background: rgba(255,255,255,0.08); }
 :root[data-tema="escuro"] .mc-barra-trilho i { background: linear-gradient(90deg, #2aa3b2, #5cc9d4); }
+
+/* Planta + 3D lado a lado: edita na planta, o 3D acompanha. */
+.mc-linha-palco { flex: 1; min-height: 0; display: flex; }
+.mc-linha-palco > .mc-svg { flex: 1; width: auto; min-width: 0; }
+.mc-3d-lado { position: relative; flex: 0 0 42%; min-width: 0; display: flex; border-left: 1px solid var(--linha); box-shadow: inset 8px 0 16px -14px rgba(0,0,0,0.35); }
+.mc-3d-lado .mc-3d { flex: 1; }
+.mc-3d-lado .mc-3d-acoes { top: auto; bottom: 10px; }
+.mc-palco.dividida .mc-norte { right: calc(42% + 10px); }
+.mc-palco.dividida .mc-zoom { right: calc(42% + 10px); }
+.mc-palco.dividida .mc-modos { left: 29%; }
+@media (max-width: 1100px) { .mc-3d-lado { flex-basis: 38%; } .mc-palco.dividida .mc-norte, .mc-palco.dividida .mc-zoom { right: calc(38% + 10px); } }
+@media (max-width: 959px) { .mc-3d-lado { display: none; } }
