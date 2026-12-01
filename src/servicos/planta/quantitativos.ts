@@ -30,7 +30,7 @@ export type Elemento = {
   props: Record<string, number | string>;
 };
 
-export type Terreno = { largura: number; profundidade: number; nome?: string };
+export type Terreno = { largura: number; profundidade: number; nome?: string; norte?: number };
 export type ItemManual = { id: string; codigo: string; nome: string; unidade: string; quantidade: number; etapa: string };
 export type Geometria = { versao: 1; terreno: Terreno; elementos: Elemento[]; manuais?: ItemManual[] };
 

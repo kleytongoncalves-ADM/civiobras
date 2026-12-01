@@ -15,7 +15,8 @@ export const metadata: Metadata = { title: "Modo construção" };
 export default async function Estudo({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ destacar?: string }> }) {
   const { id } = await params;
   const { destacar } = await searchParams;
-  const ator = comoAtor(await exigirUsuario());
+  const usuario = await exigirUsuario();
+  const ator = comoAtor(usuario);
   if (!pode(ator, "orcamento.ver")) {
     return <div className="cartao vazio"><b>Seu perfil não acessa orçamentos</b>Peça o acesso ao administrador do sistema.</div>;
   }
@@ -41,6 +42,7 @@ export default async function Estudo({ params, searchParams }: { params: Promise
       revisoes={revisoes.map((r) => ({ revisao: r.revisao, total: Number(r.total) }))}
       podeEditar={podeEditar}
       destacar={destacar ? destacar.split(",").slice(0, 200) : []}
+      orgao={usuario.orgaoNome} autor={usuario.nome}
     />
   );
 }

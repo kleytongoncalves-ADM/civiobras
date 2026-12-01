@@ -131,7 +131,7 @@ export function validarGeometria(g: unknown): Geometria {
     if (!m || typeof m.id !== "string" || typeof m.nome !== "string" || !finito(m.quantidade) || m.quantidade <= 0) throw new ErroDeRegra("Item manual inválido.");
     return { id: m.id.slice(0, 40), codigo: String(m.codigo ?? "").slice(0, 20), nome: m.nome.slice(0, 200), unidade: String(m.unidade ?? "UN").slice(0, 6).toUpperCase(), quantidade: m.quantidade, etapa: String(m.etapa || "Serviços complementares").slice(0, 80) };
   });
-  return { versao: 1, terreno: { largura: x.terreno.largura, profundidade: x.terreno.profundidade, nome: x.terreno.nome?.slice(0, 80) }, elementos, manuais };
+  return { versao: 1, terreno: { largura: x.terreno.largura, profundidade: x.terreno.profundidade, nome: x.terreno.nome?.slice(0, 80), ...(finito(x.terreno.norte) ? { norte: ((Math.round(x.terreno.norte as number) % 360) + 360) % 360 } : {}) }, elementos, manuais };
 }
 
 /** Grava o desenho. A revisão evita que duas abas apaguem o trabalho uma da outra. */

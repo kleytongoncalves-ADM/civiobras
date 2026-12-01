@@ -140,7 +140,12 @@ export const CATALOGO: ItemCatalogo[] = [
   // ----------------------------------------------------------------- vãos
   {
     id: "porta", nome: "Porta de madeira 80×210", grupo: "Portas e janelas", desenho: "encaixe", tipos: PREDIAL, cor: "#b07a3b", principal: "unidade", hospedeiros: ["parede", "muro"],
-    props: [{ chave: "largura", nome: "Largura", tipo: "numero", unidade: "m", padrao: 0.8, min: 0.6, max: 2.4, passo: 0.05 }, altura(2.1)],
+    props: [
+      { chave: "largura", nome: "Largura", tipo: "numero", unidade: "m", padrao: 0.8, min: 0.6, max: 2.4, passo: 0.05 }, altura(2.1),
+      { chave: "abertura", nome: "Abertura", tipo: "opcao", padrao: "abrir", opcoes: [{ valor: "abrir", nome: "De abrir" }, { valor: "correr", nome: "De correr" }] },
+      { chave: "lado", nome: "Dobradiça", tipo: "opcao", padrao: "esquerda", opcoes: [{ valor: "esquerda", nome: "À esquerda" }, { valor: "direita", nome: "À direita" }] },
+      { chave: "sentido", nome: "Abre para", tipo: "opcao", padrao: "A", opcoes: [{ valor: "A", nome: "Face A" }, { valor: "B", nome: "Face B" }] },
+    ],
     regras: [
       { chave: "porta", nome: "Kit de porta de madeira", unidade: "UN", medida: "unidade", codigo: "91332", etapa: "Esquadrias" },
       { chave: "remocao", nome: "Remoção de porta", unidade: "M2", medida: "areaVao", codigo: "97644", etapa: "Demolições e remoções", quando: "remover" },
@@ -151,6 +156,7 @@ export const CATALOGO: ItemCatalogo[] = [
     props: [
       { chave: "largura", nome: "Largura", tipo: "numero", unidade: "m", padrao: 1.2, min: 0.4, max: 4, passo: 0.05 }, altura(1.2),
       { chave: "peitoril", nome: "Peitoril", tipo: "numero", unidade: "m", padrao: 1.0, min: 0, max: 2.5, passo: 0.05 },
+      { chave: "abertura", nome: "Abertura", tipo: "opcao", padrao: "correr", opcoes: [{ valor: "correr", nome: "De correr" }, { valor: "basculante", nome: "Basculante" }, { valor: "maximar", nome: "Maxim-ar" }, { valor: "abrir", nome: "De abrir" }] },
     ],
     regras: [
       { chave: "janela", nome: "Janela de alumínio de correr", unidade: "M2", medida: "areaVao", codigo: "94570", etapa: "Esquadrias" },
@@ -161,7 +167,11 @@ export const CATALOGO: ItemCatalogo[] = [
   },
   {
     id: "portao", nome: "Portão", grupo: "Portas e janelas", desenho: "encaixe", tipos: TODOS, cor: "#6b5a4a", principal: "areaVao", hospedeiros: ["muro", "parede", "cerca"],
-    props: [{ chave: "largura", nome: "Largura", tipo: "numero", unidade: "m", padrao: 3, min: 0.8, max: 8, passo: 0.1 }, altura(2.0)],
+    props: [
+      { chave: "largura", nome: "Largura", tipo: "numero", unidade: "m", padrao: 3, min: 0.8, max: 8, passo: 0.1 }, altura(2.0),
+      { chave: "abertura", nome: "Abertura", tipo: "opcao", padrao: "abrir", opcoes: [{ valor: "abrir", nome: "Duas folhas de abrir" }, { valor: "correr", nome: "De correr" }] },
+      { chave: "sentido", nome: "Abre para", tipo: "opcao", padrao: "A", opcoes: [{ valor: "A", nome: "Face A" }, { valor: "B", nome: "Face B" }] },
+    ],
     regras: [{ chave: "portao", nome: "Portão", unidade: "M2", medida: "areaVao", etapa: "Esquadrias" }],
   },
   // ----------------------------------------------------------------- acabamentos por face
