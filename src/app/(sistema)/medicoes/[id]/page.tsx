@@ -41,6 +41,7 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
   const aberta = rascunho || m.situacao === "atestada";
   const aprovada = m.situacao === "aprovada";
   const editar = rascunho && pode(ator, "medicao.elaborar");
+  const verContrato = pode(ator, "contrato.ver");
   const comSugestao = editar ? m.linhas.filter((l) => l.sugerido != null && l.medivel && !l.travadaPor && Number(l.nesta) === 0) : [];
   const ajustar = aberta && pode(ator, "medicao.ajustar");
   const direta = m.regime === "direta";
@@ -145,7 +146,7 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
                 <table className="tabela tabela-compacta tabela-boletim">
                   <thead>
                     <tr>
-                      <th>Item</th><th>Descrição</th><th>Und.</th><th className="dir">Contratado</th><th className="dir">Anterior</th>
+                      <th>Item</th><th>Descrição</th><th>Und.</th><th className="dir" title="Quantidade em vigor no fim do período, com os aditivos eficazes até a data">Contratado vigente</th><th className="dir">Anterior</th>
                       <th className="dir">Nesta medição</th><th className="dir">Acumulado</th><th className="dir">Saldo</th><th className="dir">Valor</th><th>Memória de cálculo e local</th>
                     </tr>
                   </thead>
@@ -157,11 +158,13 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
                           if (!editar && !tem && !aprovada) return null;
                           return (
                             <tr key={l.itemServicoId} className={tem ? "" : "linha-apagada"}>
-                              <td className="num">{l.numero}</td>
-                              <td><span className="boletim-descricao" title={l.descricao}>{l.descricao}</span><br /><span className="fraco num fonte-item">{rotuloFonteItem(l.fonte, l.codigo)}</span>{!l.medivel && <><br /><span className="fraco">Equipe própria</span></>}
+                              <td className="num">{verContrato ? <Link href={`/contratos/${m.contratoId}/itens/${l.itemServicoId}?data=${m.periodoFim}`} title="Histórico e saldo do item" className="link-item">{l.numero}</Link> : l.numero}</td>
+                              <td><span className="boletim-descricao" title={l.descricao}>{l.descricao}</span><br /><span className="fraco num fonte-item">{rotuloFonteItem(l.fonte, l.codigo)} · PU {moeda(l.precoUnitario)}</span>{!l.medivel && <><br /><span className="fraco">Equipe própria</span></>}
                                 {l.travadaPor && <><br /><Link href={`/nao-conformidades/${l.travadaPor.id}`} className="etiqueta et-vermelha etiqueta-mini">NC {String(l.travadaPor.numero).padStart(3, "0")} impeditiva</Link></>}</td>
                               <td>{unidadeMedida(l.unidade)}</td>
-                              <td className="dir num">{quantidade(l.contratado)}</td>
+                              <td className="dir num">{quantidade(l.contratado)}
+                                {l.incluidoPorAditivo ? <small className="sugestao-medicao">Incluído por aditivo</small>
+                                  : n(l.contratadoInicial) !== n(l.contratado) && <small className="sugestao-medicao">Original {quantidade(l.contratadoInicial)}</small>}</td>
                               <td className="dir num">{quantidade(l.anterior)}</td>
                               <td className="dir num">
                                 {editar && l.medivel && !l.travadaPor ? (
@@ -172,7 +175,8 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
                                     {l.sugerido != null && <small className="sugestao-medicao" title="Avanço físico do cronograma menos o já medido">Avanço físico: {quantidade(String(l.sugerido))}</small>}
                                   </>
                                 ) : <b>{tem ? quantidade(l.nesta) : "—"}</b>}
-                                {n(l.glosada) > 0 && <small className="sugestao-medicao">Glosado {quantidade(l.glosada)} · aceito {quantidade(String(n(l.nesta) - n(l.glosada)))}</small>}
+                                {l.informado != null && n(l.informado) !== n(l.nesta) && <small className="sugestao-medicao">Informado {quantidade(l.informado)} · aferido {quantidade(l.nesta)}</small>}
+                                {n(l.glosada) > 0 && <small className="sugestao-medicao">Glosado {quantidade(l.glosada)} · aprovado {quantidade(String(n(l.nesta) - n(l.glosada)))}</small>}
                               </td>
                               <td className="dir num">{quantidade(l.acumulado)}<br /><span className="fraco">{percentual(l.pctAcumulado, 1)}</span></td>
                               <td className="dir num">{quantidade(l.saldo)}</td>

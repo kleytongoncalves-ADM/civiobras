@@ -183,7 +183,7 @@ export default async function FichaContrato({ params }: { params: Promise<{ id: 
                   <EtapaPlanilha key={e.nome} nome={e.nome} total={e.total}>
                     {e.itens.map((i) => (
                       <tr key={i.id}>
-                        <td className="num">{i.numero}{(i.incluidoPorAditivo || i.alteradoPorAditivo) && <><br /><span className="etiqueta et-azul etiqueta-mini">{i.incluidoPorAditivo ? "Incluído" : "Aditivado"}</span></>}</td>
+                        <td className="num"><Link href={`/contratos/${id}/itens/${i.id}`} title="Histórico e saldo do item" className="link-item">{i.numero}</Link>{(i.incluidoPorAditivo || i.alteradoPorAditivo) && <><br /><span className="etiqueta et-azul etiqueta-mini">{i.incluidoPorAditivo ? "Incluído" : "Aditivado"}</span></>}</td>
                         <td className="num">{i.codigo ?? "—"}<br /><span className="fraco">{ROTULO_FONTE[i.fonte]}</span></td>
                         <td>{i.descricao}</td>
                         <td>{unidadeMedida(i.unidade)}</td>

@@ -1927,3 +1927,10 @@ p.ajuda, span.ajuda, div.ajuda { font-size: 12.5px; line-height: 1.45; color: va
 .pedido-prazo-dados dt { color: var(--texto-suave); }
 .pedido-prazo-dados dd { margin: 0; }
 @media (max-width: 560px) { .pedido-prazo-dados > div, .cenario-prazo dl > div { grid-template-columns: minmax(0, 1fr); gap: 0; } }
+
+/* Histórico do item: datas inteiras e rolagem lateral no celular. */
+.tabela-caixa > .tabela.tabela-historico { min-width: 780px; }
+.tabela-historico td:first-child { white-space: nowrap !important; }
+/* Número do item que abre o histórico e o saldo do item. */
+.link-item { color: var(--destaque); text-decoration: underline dotted; text-underline-offset: 3px; }
+.link-item:hover { text-decoration-style: solid; }

@@ -213,10 +213,14 @@ export async function salvarBoletim(a: Ator, id: string, d: { periodoInicio: str
       if (!memoria) throw new ErroDeRegra(`Item ${i.numero}: informe a memória de cálculo.`);
       const q4 = ajustar(q, 4, "arredondar");
       const valor = ajustar(mul(q4, dec(i.pu)), 2, m.arredondamento);
+      // Informado: o que a engenharia lançou. Quando o fiscal muda a quantidade, ela vira a aferida e a informada fica guardada.
+      const fiscal = a.perfil === "fiscal";
       await c.query(
-        `insert into item_medido (orgao_id, medicao_id, item_servico_id, quantidade, preco_unitario, valor, memoria, local) values ($1,$2,$3,$4,$5,$6,$7,$8)
-         on conflict (medicao_id, item_servico_id) do update set quantidade = excluded.quantidade, valor = excluded.valor, memoria = excluded.memoria, local = excluded.local`,
-        [a.orgaoId, id, l.itemServicoId, texto(q4, 4), i.pu, texto(valor), memoria, limpo(l.local)]);
+        `insert into item_medido (orgao_id, medicao_id, item_servico_id, quantidade, preco_unitario, valor, memoria, local, quantidade_informada) values ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+         on conflict (medicao_id, item_servico_id) do update set quantidade = excluded.quantidade, valor = excluded.valor, memoria = excluded.memoria, local = excluded.local,
+           quantidade_informada = case when $10 then coalesce(item_medido.quantidade_informada, case when item_medido.quantidade <> excluded.quantidade then item_medido.quantidade end)
+                                       else excluded.quantidade_informada end`,
+        [a.orgaoId, id, l.itemServicoId, texto(q4, 4), i.pu, texto(valor), memoria, limpo(l.local), fiscal ? null : texto(q4, 4), fiscal]);
     }
   });
 }
@@ -476,6 +480,10 @@ export async function registrarPagamento(a: Ator, id: string, d: { data: string;
 export type LinhaMedida = {
   itemServicoId: string; etapa: string; numero: string; fonte: string; codigo: string | null; descricao: string; unidade: string; executor: string;
   contratado: string; precoUnitario: string; totalContratado: string;
+  /** Quantidade na assinatura do contrato e se o item entrou por aditivo. */
+  contratadoInicial: string; incluidoPorAditivo: boolean;
+  /** Quantidade informada por quem elaborou, quando o fiscal aferiu outra. */
+  informado: string | null;
   anterior: string; nesta: string; acumulado: string; saldo: string; valorNesta: string; valorAcumulado: string; pctAcumulado: number;
   memoria: string | null; local: string | null; medivel: boolean;
   /** Quantidade e valor glosados deste item nesta medição. */
@@ -521,7 +529,7 @@ export async function obterMedicao(a: Ator, id: string): Promise<MedicaoCompleta
                          where x.item_servico_id = i.id and y.situacao = 'aprovada' and y.id <> $2 and (y.numero < $3 or $4 <> 'aprovada')), 0)::text as anterior,
               coalesce((select sum(x.valor) from item_medido x join medicao y on y.id = x.medicao_id
                          where x.item_servico_id = i.id and y.situacao = 'aprovada' and y.id <> $2 and (y.numero < $3 or $4 <> 'aprovada')), 0)::text as "valorAnterior",
-              coalesce(n.quantidade, 0)::text as nesta, coalesce(n.valor, 0)::text as "valorNesta", n.memoria, n.local,
+              coalesce(n.quantidade, 0)::text as nesta, coalesce(n.valor, 0)::text as "valorNesta", n.memoria, n.local, n.quantidade_informada::text as informado,
               (select sum(t.parcela * coalesce((select v.percentual from avanco v where v.atividade_id = t.id and v.data <= $5::date
                                                  order by v.data desc, v.criado_em desc limit 1), 0)) / 100
                  from atividade t join cronograma g on g.id = t.cronograma_id
