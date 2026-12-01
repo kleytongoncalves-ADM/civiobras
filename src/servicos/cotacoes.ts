@@ -27,7 +27,7 @@ const soDigitos = (v: string) => v.replace(/\D/g, "");
 
 export type SituacaoSolicitacao = "rascunho" | "aberta" | "encerrada" | "apurada" | "cancelada";
 export const ROTULO_SITUACAO_COTACAO: Record<SituacaoSolicitacao, string> = {
-  rascunho: "Em elaboração", aberta: "Aberta", encerrada: "Encerrada", apurada: "Apurada", cancelada: "Cancelada",
+  rascunho: "Em elaboração", aberta: "Aberta", encerrada: "Recebimento encerrado", apurada: "Resultado homologado", cancelada: "Cancelada",
 };
 export type SituacaoConvite = "convidado" | "abriu" | "preenchendo" | "respondeu" | "declinou" | "nao_respondeu";
 export const ROTULO_CONVITE: Record<SituacaoConvite, string> = {
@@ -778,7 +778,10 @@ export async function homologar(a: Ator, id: string, d: { escolhidoConviteId?: s
   exigir(a, "cotacao.homologar");
   await encerrarVencidas(a.orgaoId);
   return comContexto(ctx(a), async (c) => {
+    if (!uuid(id)) throw new ErroDeRegra("Cotação não encontrada.");
+    await c.query("select id from solicitacao_cotacao where id = $1 and orgao_id = $2 for update", [id, a.orgaoId]);
     const s = await carregar(c, a, await base(c, a, id));
+    if (s.situacao === "apurada" && s.apuracoes[0]) return s.apuracoes[0].codigo;
     if (s.situacao !== "encerrada") throw new ErroDeRegra("Só uma solicitação encerrada pode ser homologada.");
     if (!s.mapa || !s.comparadas.length) throw new ErroDeRegra("Não há proposta para apurar.");
     const menosDeTres = s.comparadas.length < 3;

@@ -120,7 +120,7 @@ export default async function ApuracaoDaCotacao({ params }: { params: Promise<{ 
                     <label htmlFor="ho-just">Justificativa{exigeJustificativa ? "" : " (opcional)"}</label>
                     <textarea id="ho-just" name="justificativa" className="entrada-texto" rows={3} maxLength={1000} required={exigeJustificativa} minLength={exigeJustificativa ? 10 : undefined} />
                   </div>
-                  <div className="rodape-form"><BotaoEnviar enviando="Homologando…"><Stamp /> Homologar apuração</BotaoEnviar></div>
+                  <div className="rodape-form"><BotaoEnviar enviando="Homologando…"><Stamp /> Homologar resultado</BotaoEnviar></div>
                 </FormAcao>
               ) : <p className="fraco" style={{ marginTop: 12 }}>A homologação cabe à direção ou ao gestor do contrato.</p>}
             </section>
@@ -153,7 +153,7 @@ export default async function ApuracaoDaCotacao({ params }: { params: Promise<{ 
       {s.apuracoes.map((ap, i) => (
         <details key={ap.id} className="cartao surgir" open={i === 0 && s.situacao !== "encerrada"}>
           <summary style={{ cursor: "pointer", display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center" }}>
-            <b className="cartao-titulo" style={{ margin: 0 }}>Apuração nº {ap.numero}{i > 0 || s.situacao === "encerrada" ? " (substituída)" : ""}</b>
+            <b className="cartao-titulo" style={{ margin: 0 }}>Apuração nº {ap.numero}{i > 0 ? " (substituída)" : ["encerrada", "aberta"].includes(s.situacao) ? " (rodada anterior)" : ""}</b>
             <span className="fraco">{ROTULO_CRITERIO_APURACAO[ap.criterio]} · {moeda(ap.totalResultado)} · {ap.homologadaPor ?? "—"} em {dataHoraCurta(ap.homologadaEm)}</span>
           </summary>
           <div className="grade" style={{ marginTop: 16 }}>
