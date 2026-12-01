@@ -1910,4 +1910,20 @@ p.ajuda, span.ajuda, div.ajuda { font-size: 12.5px; line-height: 1.45; color: va
 #tres-cronogramas .cartao-titulo svg { width: 18px; height: 18px; display: inline-block; vertical-align: -3px; }
 .tabela tr.linha-hoje td { background: rgba(242, 140, 40, 0.08); }
 .tabela tr.linha-linear td small { font-weight: 400; }
-.tabela tr.linha-hoje td:first-child { background: rgba(242, 140, 40, 0.08); }
+:is(.tabela-caixa, .rolagem-x) > .tabela tr.linha-hoje > td:first-child { background-image: linear-gradient(rgba(242, 140, 40, 0.08), rgba(242, 140, 40, 0.08)); }
+
+/* Paralisação no diário e pedido de prazo */
+.acoes-paralisacao { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 4px; }
+.acoes-paralisacao .botao { padding-left: 0; padding-right: 0; }
+.acoes-paralisacao svg { width: 15px; height: 15px; }
+.impacto-prazo { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 12px; }
+.impacto-prazo > div { border: 1px solid var(--campo-borda); border-radius: 10px; padding: 12px 14px; display: grid; gap: 4px; font-size: 13.5px; }
+.impacto-prazo h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--texto-suave); margin: 0 0 2px; }
+.impacto-prazo p { margin: 0; }
+.impacto-prazo .impacto-atraso { border-color: var(--laranja); }
+.impacto-prazo .impacto-ok { border-color: #17834a; }
+.pedido-prazo-dados { display: grid; gap: 4px; margin: 10px 0 0; font-size: 13px; }
+.pedido-prazo-dados > div { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 8px; }
+.pedido-prazo-dados dt { color: var(--texto-suave); }
+.pedido-prazo-dados dd { margin: 0; }
+@media (max-width: 560px) { .pedido-prazo-dados > div, .cenario-prazo dl > div { grid-template-columns: minmax(0, 1fr); gap: 0; } }

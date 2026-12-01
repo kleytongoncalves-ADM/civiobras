@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "@/componentes/Ligacao";
 import { notFound } from "next/navigation";
-import { ArrowRight, ChevronLeft, ChevronRight, Copy, FileText, PenLine, Plus, ShieldCheck, Stamp, Trash2, Users } from "lucide-react";
+import { ArrowRight, CalendarClock, ChevronLeft, FilePlus2, ChevronRight, Copy, FileText, PenLine, Plus, ShieldCheck, Stamp, Trash2, Users } from "lucide-react";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
 import { LevarCampos } from "@/componentes/LevarCampos";
 import { EnviarFoto, Galeria } from "@/componentes/Fotos";
@@ -12,7 +12,7 @@ import {
   CLIMAS, CONDICOES, diariosSemVisto, FUNCOES_SUGERIDAS, MOTIVOS, obterDiario, ROTULO_CLIMA, ROTULO_CONDICAO, ROTULO_MOTIVO, ROTULO_OCORRENCIA_DIARIO,
 } from "@/servicos/campo";
 import { enviosDoDiario } from "@/servicos/diario-campo";
-import { SemPermissao } from "@/servicos/permissoes";
+import { pode, SemPermissao } from "@/servicos/permissoes";
 import {
   acaoAdicionarLinha, acaoAssinarDiario, acaoComplementar, acaoExcluirFoto, acaoRemoverLinha, acaoRepetirAnterior, acaoTrazerEquipe, acaoSalvarDiario, acaoVistoDiario,
 } from "../acoes";
@@ -42,6 +42,8 @@ export default async function DiarioDoDia({ params }: { params: Promise<{ id: st
   const envios = await enviosDoDiario(a, id);
   const proximoSemVisto = d.vistoEm ? (await diariosSemVisto(a)).find((x) => x.id !== id) ?? null : null;
   const ed = d.podeEditar;
+  const podeContrato = pode(a, "contrato.ver");
+  const podePedirPrazo = pode(a, "aditivo.elaborar");
   const caminho = `/diario/${id}`;
 
   return (
@@ -217,6 +219,14 @@ export default async function DiarioDoDia({ params }: { params: Promise<{ id: st
                     <div style={{ minWidth: 0 }}>
                       <b>{ROTULO_OCORRENCIA_DIARIO[o.tipo]}{o.motivo ? ` · ${ROTULO_MOTIVO[o.motivo]}` : ""}{o.horas ? ` · ${numero(o.horas, 1)} h` : ""}</b>
                       <span>{o.descricao}</span>
+                      {o.atividadeCodigo && <small className="fraco">Atividade atingida: {o.atividadeCodigo} · {o.atividadeNome}</small>}
+                      {o.remanejamento && <small className="fraco">Equipe remanejada: {o.remanejamento}</small>}
+                      {o.tipo === "paralisacao" && o.atividadeId && o.contratoId && podeContrato && (
+                        <span className="acoes-paralisacao">
+                          <Link href={`/contratos/${o.contratoId}/prazo?atividade=${o.atividadeId}#paradas`} className="botao botao-texto botao-pequeno"><CalendarClock /> Simular impacto no cronograma</Link>
+                          {podePedirPrazo && <Link href={`/contratos/${o.contratoId}/prazo?atividade=${o.atividadeId}&pedir=1#pedir`} className="botao botao-texto botao-pequeno"><FilePlus2 /> Solicitar prorrogação</Link>}
+                        </span>
+                      )}
                       {o.ocorrenciaSegurancaId && <Link href={`/seguranca/ocorrencias/${o.ocorrenciaSegurancaId}`} className="botao-texto" style={{ padding: 0 }}>Ver ocorrência de segurança</Link>}
                     </div>
                     <span className={`etiqueta ${o.tipo === "paralisacao" ? "et-vermelha" : o.tipo === "visita" ? "et-azul" : "et-neutra"}`}>{ROTULO_OCORRENCIA_DIARIO[o.tipo]}</span>
@@ -234,6 +244,16 @@ export default async function DiarioDoDia({ params }: { params: Promise<{ id: st
                 <div className="campo c5"><label htmlFor="oc-m">Motivo da paralisação</label>
                   <select id="oc-m" name="motivo" className="entrada-texto" defaultValue=""><option value="">—</option>{MOTIVOS.map((m) => <option key={m} value={m}>{ROTULO_MOTIVO[m]}</option>)}</select></div>
                 <div className="campo c3"><label htmlFor="oc-h">Horas paradas</label><input id="oc-h" name="horas" inputMode="decimal" className="entrada-texto num" /></div>
+                {d.atividades.length > 0 && (
+                  <div className="campo c6"><label htmlFor="oc-a">Atividade atingida (paralisação)</label>
+                    <select id="oc-a" name="atividadeId" className="entrada-texto" defaultValue="">
+                      <option value="">Nenhuma ou a obra toda</option>
+                      {d.atividades.map((x) => <option key={x.id} value={x.id}>{x.codigo} · {x.nome}</option>)}
+                    </select>
+                    <small className="ajuda">Usada para simular o impacto no cronograma e pedir prorrogação.</small></div>
+                )}
+                <div className={`campo ${d.atividades.length > 0 ? "c6" : "c12"}`}><label htmlFor="oc-r">Equipe remanejada para (paralisação)</label>
+                  <input id="oc-r" name="remanejamento" className="entrada-texto" placeholder="Ex.: pintores na pintura interna do bloco B" /></div>
                 <div className="campo c12"><label htmlFor="oc-d">Descrição</label><input id="oc-d" name="descricao" className="entrada-texto" required /></div>
                 <div className="c12 rodape-form"><BotaoEnviar className="botao botao-neutro botao-pequeno" enviando="Incluindo…"><Plus /> Incluir</BotaoEnviar></div>
               </FormAcao>

@@ -17,14 +17,19 @@ export const metadata: Metadata = { title: "Prazo do contrato" };
 const COR: Record<SituacaoPedido, string> = { em_analise: "et-azul", deferido: "et-verde", indeferido: "et-vermelha" };
 const dias = (n: number) => `${n} ${n === 1 ? "dia" : "dias"}`;
 
-export default async function Prazo({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ atividade?: string; dias?: string }> }) {
+export default async function Prazo({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ atividade?: string; dias?: string; pedir?: string }> }) {
   const { id } = await params;
   const sp = await searchParams;
   const ator = comoAtor(await exigirUsuario());
-  const diasSim = Number(sp.dias);
+  let diasSim = Number(sp.dias);
   let k, q, erroSim: string | null = null;
   try {
     k = await obterContrato(ator, id);
+    // Vindo do diário: a atividade chega sem os dias, que saem das paralisações registradas para ela.
+    if (sp.atividade && !(Number.isInteger(diasSim) && diasSim > 0)) {
+      const g0 = (await quadroDePrazo(ator, id)).grupos.find((g) => g.atividade?.id === sp.atividade);
+      if (g0) diasSim = g0.dias;
+    }
     try {
       q = await quadroDePrazo(ator, id, { atividadeId: sp.atividade, dias: Number.isInteger(diasSim) && diasSim > 0 ? diasSim : null });
     } catch (e) {
@@ -39,6 +44,18 @@ export default async function Prazo({ params, searchParams }: { params: Promise<
   const solicita = pode(ator, "aditivo.elaborar") && k.situacao === "vigente";
   const decide = pode(ator, "aditivo.assinar");
   const i = q.impacto;
+  // Paralisações da atividade simulada, usadas como evidência do pedido.
+  const grupo = i ? q.grupos.find((g) => g.atividade?.id === i.atividade.id) ?? null : null;
+  const evid = grupo ? grupo.ocorrencias.filter((o) => !o.pedido) : [];
+  const remanejos = [...new Set(evid.map((o) => o.remanejamento).filter(Boolean))];
+  const justificativaPadrao = i && i.atrasoDias > 0
+    ? [
+      `Parada de ${dias(i.dias)} na atividade ${i.atividade.codigo} ${i.atividade.nome}${evid.length ? `, registrada no diário em ${evid.map((o) => dataCurta(o.data)).join(", ")}` : ""}.`,
+      grupo ? `Motivo: ${grupo.motivos.map((m) => (ROTULO_MOTIVO[m as Motivo] ?? m).toLowerCase()).join(", ")}.` : "",
+      remanejos.length ? `Equipe remanejada: ${remanejos.join("; ")}.` : "",
+      `A etapa passa a terminar em ${dataCurta(i.fimAtividadeDepois)} (antes ${dataCurta(i.fimAtividadeAntes)}) e a entrega da obra passa de ${dataCurta(i.terminoAntes)} para ${dataCurta(i.terminoDepois)}.`,
+    ].filter(Boolean).join(" ")
+    : "";
   const desvio = q.fimContratual && q.previsaoAtual ? Math.round((Date.parse(q.previsaoAtual) - Date.parse(q.fimContratual)) / 864e5) : null;
 
   return (
@@ -68,10 +85,38 @@ export default async function Prazo({ params, searchParams }: { params: Promise<
           {q.paradas.length > 0 && <small>{q.paradas.map((p) => `${ROTULO_MOTIVO[p.motivo as Motivo] ?? p.motivo}: ${p.dias}`).join(" · ")}</small>}</div>
       </div>
 
+      {q.grupos.length > 0 && (
+        <section className="cartao" id="paradas" style={{ marginBottom: 18 }}>
+          <h2 className="cartao-titulo">Paralisações registradas no diário</h2>
+          <p className="cartao-sub">Agrupadas pela atividade atingida. Simule o impacto ou peça prorrogação com as datas como evidência.</p>
+          <div className="rolagem-x" tabIndex={0} style={{ marginTop: 10 }}><table className="tabela tabela-compacta">
+            <thead><tr><th>Atividade</th><th>Motivo</th><th>Datas no diário</th><th className="dir">Dias</th><th className="dir">Horas</th><th /></tr></thead>
+            <tbody>
+              {q.grupos.map((g) => (
+                <tr key={g.chave} className={g.atividade && g.atividade.id === sp.atividade ? "linha-hoje" : undefined}>
+                  <td>{g.atividade ? <>{g.atividade.codigo} · {g.atividade.nome}{g.atividade.critica ? <small className="fraco"> · crítica</small> : g.atividade.folga > 0 ? <small className="fraco"> · folga de {dias(g.atividade.folga)}</small> : null}</> : <span className="fraco">Sem atividade informada</span>}
+                    {[...new Set(g.ocorrencias.map((o) => o.remanejamento).filter(Boolean))].map((r) => <small key={r} className="fraco" style={{ display: "block" }}>Equipe remanejada: {r}</small>)}</td>
+                  <td>{g.motivos.map((m) => ROTULO_MOTIVO[m as Motivo] ?? m).join(", ")}</td>
+                  <td>{g.ocorrencias.map((o, n) => <span key={o.id}>{n > 0 && ", "}<Link href={`/diario/${o.diarioId}`} className="num">{dataCurta(o.data).slice(0, 5)}</Link>{o.pedido ? <small className="fraco"> (pedido {String(o.pedido).padStart(2, "0")})</small> : null}</span>)}</td>
+                  <td className="dir num">{g.dias}</td>
+                  <td className="dir num">{String(g.horas).replace(".", ",")}</td>
+                  <td className="dir" style={{ whiteSpace: "nowrap" }}>
+                    {g.atividade ? <>
+                      <Link href={`/contratos/${id}/prazo?atividade=${g.atividade.id}&dias=${g.dias}#simulacao`} className="botao botao-texto botao-pequeno">Simular impacto</Link>
+                      {solicita && <Link href={`/contratos/${id}/prazo?atividade=${g.atividade.id}&dias=${g.dias}&pedir=1#pedir`} className="botao botao-texto botao-pequeno">Solicitar prorrogação</Link>}
+                    </> : <small className="fraco">Informe a atividade no diário para simular</small>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table></div>
+        </section>
+      )}
+
       {q.atividades.length > 0 && (
-        <section className="cartao" style={{ marginBottom: 18 }}>
-          <h2 className="cartao-titulo">Simular atraso</h2>
-          <p className="cartao-sub">Recalcula o caminho crítico com a atividade parada pelos dias informados. Nada é gravado.</p>
+        <section className="cartao" id="simulacao" style={{ marginBottom: 18 }}>
+          <h2 className="cartao-titulo">Simular impacto no cronograma</h2>
+          <p className="cartao-sub">Recalcula o caminho crítico com a atividade parada pelos dias informados, considerando dependências e folgas. Nada é gravado.</p>
           <form method="get" className="obras-busca" style={{ marginTop: 12, padding: 0 }}>
             <div className="campo obras-busca-termo">
               <label htmlFor="sim-atividade">Atividade</label>
@@ -82,21 +127,27 @@ export default async function Prazo({ params, searchParams }: { params: Promise<
             </div>
             <div className="campo" style={{ flex: "0 1 150px" }}>
               <label htmlFor="sim-dias">Dias parados</label>
-              <input id="sim-dias" name="dias" type="number" min={1} max={3650} className="entrada-texto num" defaultValue={sp.dias ?? ""} required />
+              <input id="sim-dias" name="dias" type="number" min={1} max={3650} className="entrada-texto num" defaultValue={Number.isInteger(diasSim) && diasSim > 0 ? diasSim : ""} required />
             </div>
             <div className="filtros-acoes"><button className="botao botao-neutro">Simular</button></div>
           </form>
           {erroSim && <p className="aviso aviso-erro" style={{ marginTop: 12 }}>{erroSim}</p>}
           {i && (
             <div style={{ marginTop: 14 }}>
-              <div className="rolagem-x" tabIndex={0}><table className="tabela tabela-compacta tabela-cabe">
-                <tbody>
-                  <tr><td>Atividade</td><td className="dir">{i.atividade.codigo} · {i.atividade.nome}</td></tr>
-                  <tr><td>Folga da atividade</td><td className="dir num">{i.folgaAntes === 0 ? "Sem folga" : `${dias(i.folgaAntes)}, ${i.folgaConsumida === i.dias ? "suficiente para absorver a parada" : "toda consumida"}`}</td></tr>
-                  <tr><td>Entrega prevista hoje</td><td className="dir num">{dataCurta(i.terminoAntes)}</td></tr>
-                  <tr className="linha-total"><td>Entrega com a parada</td><td className="dir num">{dataCurta(i.terminoDepois)}{i.atrasoDias > 0 ? ` · atraso de ${dias(i.atrasoDias)}` : " · sem atraso"}</td></tr>
-                </tbody>
-              </table></div>
+              <div className="impacto-prazo">
+                <div>
+                  <h3>Impacto na etapa</h3>
+                  <p><b>{i.atividade.codigo} · {i.atividade.nome}</b></p>
+                  <p className="num">Termina em {dataCurta(i.fimAtividadeDepois)} <span className="fraco">(antes {dataCurta(i.fimAtividadeAntes)})</span></p>
+                  <p className="fraco">{i.folgaAntes === 0 ? `Sem folga: os ${dias(i.dias)} passam para as atividades seguintes.` : `Folga de ${dias(i.folgaAntes)}${i.folgaConsumida === i.dias ? ", suficiente para absorver a parada." : `, toda consumida; sobram ${dias(i.dias - i.folgaConsumida)}.`}`}</p>
+                </div>
+                <div className={i.atrasoDias > 0 ? "impacto-atraso" : "impacto-ok"}>
+                  <h3>Impacto na obra</h3>
+                  <p className="num">Entrega em <b>{dataCurta(i.terminoDepois)}</b> <span className="fraco">(antes {dataCurta(i.terminoAntes)})</span></p>
+                  <p className="num"><b>{i.atrasoDias > 0 ? `Atraso de ${dias(i.atrasoDias)} ${q.cronograma ? "de trabalho" : ""}, ${dias(i.atrasoCorridos)} corridos` : "Sem atraso na entrega"}</b></p>
+                  <p className="fraco">{i.dias} {i.dias === 1 ? "dia parado vira" : "dias parados viram"} {i.atrasoDias === 0 ? "nenhum dia" : dias(i.atrasoDias)} de atraso na entrega.</p>
+                </div>
+              </div>
               {i.afetadas.length > 0 && (
                 <>
                   <h3 className="cartao-titulo" style={{ fontSize: 14, margin: "14px 0 6px" }}>Atividades que mudam de data</h3>
@@ -112,17 +163,22 @@ export default async function Prazo({ params, searchParams }: { params: Promise<
       )}
 
       {solicita && (
-        <section className="cartao" style={{ marginBottom: 18 }}>
-          <h2 className="cartao-titulo">Pedir prorrogação</h2>
-          <FormAcao acao={acaoSolicitarPrazo.bind(null, id)} className="grade-form" style={{ marginTop: 12 }} limpar>
+        <section className="cartao" id="pedir" style={{ marginBottom: 18 }}>
+          <h2 className="cartao-titulo">Solicitar prorrogação</h2>
+          {i && i.atrasoDias > 0
+            ? <p className="cartao-sub">Preenchido com a simulação acima{evid.length ? ` e ${evid.length} ${evid.length === 1 ? "registro" : "registros"} do diário como evidência` : ""}. Confira antes de registrar.</p>
+            : i ? <p className="cartao-sub">A simulação não mostra atraso na entrega. Se ainda assim houver motivo para pedir prazo, descreva abaixo.</p>
+            : <p className="cartao-sub">Simule o impacto antes para preencher o pedido com as datas e o atraso calculado.</p>}
+          <FormAcao key={`${i?.atividade.id ?? ""}-${i?.dias ?? ""}`} acao={acaoSolicitarPrazo.bind(null, id)} className="grade-form" style={{ marginTop: 12 }} limpar>
             {i && i.atrasoDias > 0 && <input type="hidden" name="atividadeId" value={i.atividade.id} />}
             {i && i.atrasoDias > 0 && <input type="hidden" name="diasParados" value={i.dias} />}
+            {i && i.atrasoDias > 0 && evid.length > 0 && <input type="hidden" name="ocorrencias" value={evid.map((o) => o.id).join(",")} />}
             <div className="campo c3"><label htmlFor="pp-dias">Dias solicitados</label>
-              <input id="pp-dias" name="diasSolicitados" type="number" min={1} max={3650} className="entrada-texto num" defaultValue={i && i.atrasoDias > 0 ? i.atrasoCorridos : ""} required /></div>
+              <input id="pp-dias" name="diasSolicitados" type="number" min={1} max={3650} className="entrada-texto num" defaultValue={i && i.atrasoDias > 0 ? i.atrasoCorridos : ""} required />
+              {i && i.atrasoDias > 0 && <small className="ajuda">Atraso calculado: {dias(i.atrasoCorridos)} corridos.</small>}</div>
             <div className="campo c12"><label htmlFor="pp-just">Justificativa</label>
-              <textarea id="pp-just" name="justificativa" className="entrada-texto" rows={3} required
-                defaultValue={i && i.atrasoDias > 0 ? `Parada de ${dias(i.dias)} na atividade ${i.atividade.codigo} ${i.atividade.nome}. A entrega passa de ${dataCurta(i.terminoAntes)} para ${dataCurta(i.terminoDepois)}.` : ""} /></div>
-            <div className="c12 rodape-form"><BotaoEnviar enviando="Registrando…">Registrar pedido</BotaoEnviar></div>
+              <textarea id="pp-just" name="justificativa" className="entrada-texto" rows={4} required defaultValue={justificativaPadrao} /></div>
+            <div className="c12 rodape-form"><BotaoEnviar enviando="Registrando…"><FilePlus2 /> Registrar pedido</BotaoEnviar></div>
           </FormAcao>
         </section>
       )}
@@ -137,15 +193,23 @@ export default async function Prazo({ params, searchParams }: { params: Promise<
                 <span className={`etiqueta ${COR[p.situacao]}`}>{ROTULO_PEDIDO[p.situacao]}{p.diasConcedidos ? `: ${dias(p.diasConcedidos)}` : ""}</span>
               </div>
               <p className="cartao-sub">{p.solicitante} · {dataHora(p.criadoEm)}{p.atividadeCodigo ? ` · atividade ${p.atividadeCodigo} ${p.atividadeNome}${p.diasParados ? `, ${dias(p.diasParados)} parados` : ""}` : ""}</p>
+              <dl className="pedido-prazo-dados">
+                {p.impacto && <div><dt>Impacto na etapa</dt><dd className="num">{p.impacto.atividade.codigo} termina em {dataCurta(p.impacto.atividade.fimDepois)} (antes {dataCurta(p.impacto.atividade.fimAntes)})</dd></div>}
+                {p.impacto && <div><dt>Impacto na obra</dt><dd className="num">{p.impacto.obra.atrasoDias > 0 ? `entrega de ${dataCurta(p.impacto.obra.terminoAntes)} para ${dataCurta(p.impacto.obra.terminoDepois)}, ${dias(p.impacto.obra.atrasoCorridos)} corridos` : "sem atraso na entrega"} <span className="fraco">· cronograma versão {p.impacto.cronograma.versao}</span></dd></div>}
+                <div><dt>Prazo solicitado</dt><dd className="num">{dias(p.diasSolicitados)}</dd></div>
+                <div><dt>Prazo concedido</dt><dd className="num">{p.situacao === "em_analise" ? "em análise" : p.diasConcedidos ? dias(p.diasConcedidos) : "nenhum (indeferido)"}</dd></div>
+                {p.evidencias.length > 0 && <div><dt>Evidências</dt><dd>{p.evidencias.map((e, n) => <span key={e.id}>{n > 0 && ", "}<Link href={`/diario/${e.diarioId}`} className="num">diário de {dataCurta(e.data)}</Link></span>)}</dd></div>}
+              </dl>
               <p style={{ marginTop: 8, whiteSpace: "pre-line" }}>{p.justificativa}</p>
-              {p.parecer && <p style={{ marginTop: 8 }}><b>Parecer:</b> {p.parecer}<br /><span className="fraco">{p.decididoPor} · {p.decididoEm && dataHora(p.decididoEm)}</span></p>}
+              {p.parecer && <p style={{ marginTop: 8 }}><b>Análise e decisão:</b> {p.parecer}{p.documentoDecisao ? <> <span className="fraco">· documento:</span> {p.documentoDecisao}</> : null}<br /><span className="fraco">{p.decididoPor} · {p.decididoEm && dataHora(p.decididoEm)}</span></p>}
               {p.situacao === "em_analise" && decide && (
                 <FormAcao acao={acaoDecidirPrazo.bind(null, id, p.id)} className="grade-form" style={{ marginTop: 12 }}>
                   <div className="campo c3"><label htmlFor={`d-${p.id}`}>Decisão</label>
                     <select id={`d-${p.id}`} name="decisao" className="entrada-texto" defaultValue="deferir"><option value="deferir">Deferir</option><option value="indeferir">Indeferir</option></select></div>
                   <div className="campo c3"><label htmlFor={`c-${p.id}`}>Dias concedidos</label>
                     <input id={`c-${p.id}`} name="diasConcedidos" type="number" min={1} max={p.diasSolicitados} className="entrada-texto num" defaultValue={p.diasSolicitados} /></div>
-                  <div className="campo c6"><label htmlFor={`p-${p.id}`}>Parecer</label><input id={`p-${p.id}`} name="parecer" className="entrada-texto" required /></div>
+                  <div className="campo c6"><label htmlFor={`doc-${p.id}`}>Documento da decisão</label><input id={`doc-${p.id}`} name="documento" className="entrada-texto" placeholder="Ex.: Parecer técnico 12/2026, processo 1234/2026" /></div>
+                  <div className="campo c12"><label htmlFor={`p-${p.id}`}>Análise</label><textarea id={`p-${p.id}`} name="parecer" className="entrada-texto" rows={2} required placeholder="Conferência das evidências, do impacto calculado e do dia concedido" /></div>
                   <div className="c12 rodape-form"><BotaoEnviar className="botao botao-neutro" enviando="Gravando…">Gravar decisão</BotaoEnviar></div>
                 </FormAcao>
               )}

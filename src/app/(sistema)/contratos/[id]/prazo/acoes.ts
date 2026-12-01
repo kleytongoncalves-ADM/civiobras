@@ -25,16 +25,18 @@ async function executar(contratoId: string, fn: () => Promise<unknown>, ok: stri
 
 export async function acaoSolicitarPrazo(contratoId: string, _: Estado, f: FormData): Promise<Estado> {
   const a = comoAtor(await exigirUsuario());
+  const dias = inteiro(f, "diasSolicitados") ?? 0;
   return executar(contratoId, () => solicitarPrazo(a, contratoId, {
-    diasSolicitados: inteiro(f, "diasSolicitados") ?? 0, justificativa: t(f, "justificativa"), atividadeId: t(f, "atividadeId") || null, diasParados: inteiro(f, "diasParados"),
-  }), "Pedido registrado.");
+    diasSolicitados: dias, justificativa: t(f, "justificativa"), atividadeId: t(f, "atividadeId") || null, diasParados: inteiro(f, "diasParados"),
+    ocorrencias: t(f, "ocorrencias").split(",").filter(Boolean),
+  }), `Pedido de ${dias} ${dias === 1 ? "dia" : "dias"} registrado e encaminhado para análise de quem assina aditivos.`);
 }
 
 export async function acaoDecidirPrazo(contratoId: string, pedidoId: string, _: Estado, f: FormData): Promise<Estado> {
   const a = comoAtor(await exigirUsuario());
   const deferir = t(f, "decisao") === "deferir";
-  return executar(contratoId, () => decidirPrazo(a, pedidoId, { deferir, diasConcedidos: inteiro(f, "diasConcedidos"), parecer: t(f, "parecer") }),
-    deferir ? "Pedido deferido." : "Pedido indeferido.");
+  return executar(contratoId, () => decidirPrazo(a, pedidoId, { deferir, diasConcedidos: inteiro(f, "diasConcedidos"), parecer: t(f, "parecer"), documento: t(f, "documento") || null }),
+    deferir ? "Pedido deferido. O prazo do contrato muda quando o aditivo de prazo for assinado." : "Pedido indeferido. O prazo do contrato continua o mesmo.");
 }
 
 export async function acaoPrepararAditivo(contratoId: string, pedidoId: string): Promise<Estado> {

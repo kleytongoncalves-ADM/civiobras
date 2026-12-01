@@ -177,7 +177,11 @@ export async function painelDiarios(a: Ator) {
 export type Efetivo = { id: string; funcao: string; empresa: string | null; quantidade: number };
 export type Equipamento = { id: string; descricao: string; quantidade: number; horas: number | null };
 export type ServicoDiario = { id: string; atividadeId: string | null; atividadeCodigo: string | null; atividadeNome: string | null; descricao: string; local: string | null; avancoPct: number | null };
-export type OcorrenciaDiario = { id: string; tipo: TipoOcorrenciaDiario; motivo: Motivo | null; horas: number | null; descricao: string; ocorrenciaSegurancaId: string | null };
+export type OcorrenciaDiario = {
+  id: string; tipo: TipoOcorrenciaDiario; motivo: Motivo | null; horas: number | null; descricao: string; ocorrenciaSegurancaId: string | null;
+  /** Paralisação: atividade do cronograma atingida, contrato do cronograma e para onde a equipe foi. */
+  atividadeId: string | null; atividadeCodigo: string | null; atividadeNome: string | null; contratoId: string | null; remanejamento: string | null;
+};
 export type Complemento = { id: string; texto: string; por: string | null; em: Date };
 export type FotoResumo = { id: string; legenda: string | null; tiradaEm: Date | null; latitude: number | null; longitude: number | null; largura: number; altura: number; momento: "antes" | "depois" | null; por: string | null; criadoEm: Date };
 
@@ -211,8 +215,10 @@ export async function lerDiario(c: PoolClient, a: Ator, id: string): Promise<Dia
     `select s.id, s.atividade_id as "atividadeId", a.codigo as "atividadeCodigo", a.nome as "atividadeNome", s.descricao, s.local, s.avanco_pct::float8 as "avancoPct"
        from diario_servico s left join atividade a on a.id = s.atividade_id where s.diario_id = $1 order by a.ordem nulls last, s.descricao`, [id])).rows;
   const ocorrencias = (await c.query(
-    `select id, tipo, motivo, horas::float8 as horas, descricao, ocorrencia_seguranca_id as "ocorrenciaSegurancaId"
-       from diario_ocorrencia where diario_id = $1 order by case tipo when 'paralisacao' then 0 when 'ocorrencia' then 1 else 2 end, id`, [id])).rows;
+    `select o.id, o.tipo, o.motivo, o.horas::float8 as horas, o.descricao, o.ocorrencia_seguranca_id as "ocorrenciaSegurancaId",
+            o.atividade_id as "atividadeId", t.codigo as "atividadeCodigo", t.nome as "atividadeNome", g.contrato_id as "contratoId", o.remanejamento
+       from diario_ocorrencia o left join atividade t on t.id = o.atividade_id left join cronograma g on g.id = t.cronograma_id
+      where o.diario_id = $1 order by case o.tipo when 'paralisacao' then 0 when 'ocorrencia' then 1 else 2 end, o.id`, [id])).rows;
   const complementos = (await c.query(
     "select x.id, x.texto, u.nome as por, x.criado_em as em from diario_complemento x left join usuario u on u.id = x.criado_por where x.diario_id = $1 order by x.criado_em", [id])).rows;
   const fotos = (await c.query(`select ${COLUNAS_FOTO} from foto f left join usuario u on u.id = f.criado_por where f.diario_id = $1 order by f.tirada_em nulls last, f.criado_em`, [id])).rows;
@@ -285,7 +291,7 @@ export type LinhaDiario =
   | { tipo: "efetivo"; funcao: string; empresa?: string | null; quantidade: number }
   | { tipo: "equipamento"; descricao: string; quantidade: number; horas?: number | null }
   | { tipo: "servico"; descricao: string; local?: string | null; atividadeId?: string | null; avancoPct?: number | null }
-  | { tipo: "ocorrencia"; subtipo: TipoOcorrenciaDiario; descricao: string; motivo?: string | null; horas?: number | null };
+  | { tipo: "ocorrencia"; subtipo: TipoOcorrenciaDiario; descricao: string; motivo?: string | null; horas?: number | null; atividadeId?: string | null; remanejamento?: string | null };
 
 const TABELA_LINHA = { efetivo: "diario_efetivo", equipamento: "diario_equipamento", servico: "diario_servico", ocorrencia: "diario_ocorrencia" } as const;
 
@@ -328,8 +334,11 @@ export async function inserirLinha(c: PoolClient, a: Ator, d: Diario, l: LinhaDi
     const par = l.subtipo === "paralisacao";
     if (par && !MOTIVOS.includes(l.motivo as Motivo)) throw new ErroDeRegra("Informe o motivo da paralisação.");
     if (par && !(l.horas && l.horas > 0 && l.horas <= 24)) throw new ErroDeRegra("Informe as horas paradas (até 24).");
-    await c.query("insert into diario_ocorrencia (orgao_id, diario_id, tipo, motivo, horas, descricao) values ($1,$2,$3,$4,$5,$6)",
-      [a.orgaoId, id, l.subtipo, par ? l.motivo : null, par ? l.horas : null, limpo(l.descricao)]);
+    const atividade = par && l.atividadeId && uuid(l.atividadeId) ? d.atividades.find((x) => x.id === l.atividadeId) : null;
+    if (par && l.atividadeId && !atividade) throw new ErroDeRegra("Atividade não encontrada no cronograma da obra.");
+    if (!par && (l.atividadeId || limpo(l.remanejamento))) throw new ErroDeRegra("Atividade atingida e remanejamento da equipe valem só para paralisação.");
+    await c.query("insert into diario_ocorrencia (orgao_id, diario_id, tipo, motivo, horas, descricao, atividade_id, remanejamento) values ($1,$2,$3,$4,$5,$6,$7,$8)",
+      [a.orgaoId, id, l.subtipo, par ? l.motivo : null, par ? l.horas : null, limpo(l.descricao), atividade?.id ?? null, par ? limpo(l.remanejamento) : null]);
   }
 }
 
