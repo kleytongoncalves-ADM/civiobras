@@ -860,7 +860,7 @@ export function ModoConstrucao({ estudo, precos, bdi, origemBdi, base, obras, re
               <DefsPlanta u={1 / k} prefixo="pt" />
             </defs>
             <g transform={`translate(${vista.x} ${vista.y}) scale(${k})`}>
-              <rect x={0} y={0} width={geo.terreno.largura} height={geo.terreno.profundidade} className="mc-terreno" style={colorida ? { fill: "url(#pt-gramado)" } : undefined} />
+              <rect x={0} y={0} width={geo.terreno.largura} height={geo.terreno.profundidade} className="mc-terreno" style={colorida ? { fill: "#e9ebed" } : undefined} />
               {grade && !colorida && k > 6 && <rect x={0} y={0} width={geo.terreno.largura} height={geo.terreno.profundidade} fill="url(#mc-grade)" />}
               {grade && <rect x={0} y={0} width={geo.terreno.largura} height={geo.terreno.profundidade} fill="url(#mc-grade5)" />}
               {/* Divisa do lote: traço e dois pontos */}

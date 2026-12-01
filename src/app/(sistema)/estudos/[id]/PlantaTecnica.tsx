@@ -94,7 +94,8 @@ export function PlantaTecnica({ geo, u, camadas, reforma, selecionado, destacado
   const ligadas = pontasLigadas(geo);
   const lw = (p: number) => p * u;
   // Opacidade só quando < 1: no Chrome, um grupo com opacity que contém transform sai fora do lugar na impressão em PDF.
-  const ocupados: Caixa[] = []; // etiquetas já postas nesta renderização, para não sobrepor
+  // Etiquetas já postas nesta renderização, por elemento (idempotente: o React pode renderizar um filho duas vezes).
+  const ocupados = new Map<string, Caixa>();
   const opac = (e: Elemento) => (previas?.has(e.id) ? 0.75 : undefined);
   const paredesCortadas = els.filter((e) => cortada(e) && e.situacao !== "remover" && e.pontos?.length);
   const prolongado = (e: Elemento, extra = 0) => {
@@ -291,7 +292,7 @@ function caixaDaEdificacao(geo: Geometria): [number, number, number, number] | u
   return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
 }
 
-function RotuloArea({ geo, el, u, faixaCotas, ocupados }: { geo: Geometria; el: Elemento; u: number; faixaCotas: number; ocupados?: Caixa[] }) {
+function RotuloArea({ geo, el, u, faixaCotas, ocupados }: { geo: Geometria; el: Elemento; u: number; faixaCotas: number; ocupados?: Map<string, Caixa> }) {
   const ts = trechosDe(el);
   if (ts.length < 3) return null;
   const caixa = el.item === "piso" ? undefined : caixaDaEdificacao(geo);
@@ -329,7 +330,7 @@ function RotuloArea({ geo, el, u, faixaCotas, ocupados }: { geo: Geometria; el: 
     for (const k of [0, 0.6, -0.6, 1.2, -1.2]) {
       const yc = y0 + k * altura;
       if (k !== 0 && (!dentro(ts, [x, yc - altura / 2]) || !dentro(ts, [x, yc + altura / 2]))) continue;
-      if (!ocupados.some((o) => cruza(o, caixaEm(yc)))) { y = yc; break; }
+      if (![...ocupados.values()].some((o) => cruza(o, caixaEm(yc)))) { y = yc; break; }
     }
   }
   let yy = y - altura / 2;
@@ -344,7 +345,7 @@ function RotuloArea({ geo, el, u, faixaCotas, ocupados }: { geo: Geometria; el: 
 type Caixa = [number, number, number, number];
 const cruza = (a: Caixa, b: Caixa) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
 
-function Vao({ geo, el, u, esq, camadas, opacidade, ocupados }: { geo: Geometria; el: Elemento; u: number; esq?: Esquadria; camadas: Camadas; opacidade?: number; ocupados?: Caixa[] }) {
+function Vao({ geo, el, u, esq, camadas, opacidade, ocupados }: { geo: Geometria; el: Elemento; u: number; esq?: Esquadria; camadas: Camadas; opacidade?: number; ocupados?: Map<string, Caixa> }) {
   const host = geo.elementos.find((x) => x.id === el.hospedeiro);
   const r = host ? pontoNaPosicao(trechosDe(host), el.posicao ?? 0) : null;
   if (!host || !r) {
@@ -459,9 +460,9 @@ function Vao({ geo, el, u, esq, camadas, opacidade, ocupados }: { geo: Geometria
     const tentativas: [number, number][] = [[0, 0], [0, 16], [L, 0], [-L, 0], [L, 16], [-L, 16], [2 * L, 0], [-2 * L, 0]];
     for (const [ao, fo] of tentativas) {
       const x = tx + (dx * ao + nx * fo) * u, y = ty + (dy * ao + ny * fo) * u;
-      if (!ocupados.some((o) => cruza(o, caixa(x, y)))) { tx = x; ty = y; break; }
+      if (![...ocupados].some(([id, o]) => id !== el.id && cruza(o, caixa(x, y)))) { tx = x; ty = y; break; }
     }
-    ocupados.push(caixa(tx, ty));
+    ocupados.set(el.id, caixa(tx, ty));
   }
   return (
     <g opacity={opacidade}>
@@ -558,20 +559,27 @@ function CadeiaDeCotas({ c, u, espaco }: { c: Cadeia; u: number; espaco: [number
     <g className="pt-cota" stroke="var(--mc-cota)" fill="none">
       <line x1={a[0] - (horizontal ? 3 * u : 0)} y1={a[1] - (horizontal ? 0 : 3 * u)} x2={b[0] + (horizontal ? 3 * u : 0)} y2={b[1] + (horizontal ? 0 : 3 * u)} strokeWidth={PENA.fina * u} />
       {c.marcas.map((v) => { const [p, q] = extensao(v); return <Fragment key={v}><line x1={p[0]} y1={p[1]} x2={q[0]} y2={q[1]} strokeWidth={PENA.fina * u} />{tique(v)}</Fragment>; })}
-      {c.marcas.slice(1).map((v, i) => {
-        const v0 = c.marcas[i], L = v - v0;
-        const curto = L / u < 26;
-        const m = (v + v0) / 2;
-        // Medidas curtas seguidas: textos escalonados para não se sobreporem.
-        const vizinhoCurto = i > 0 && (c.marcas[i] - c.marcas[i - 1]) / u < 26;
-        const desloc = (curto && vizinhoCurto && i % 2 ? 9 : 0) * u;
-        const pos: Ponto = horizontal ? [m, linha - 3 * u - desloc] : [linha - 3 * u - desloc, m];
-        return (
-          <text key={`x${i}`} x={pos[0]} y={pos[1]} textAnchor="middle" transform={horizontal ? undefined : `rotate(-90 ${pos[0]} ${pos[1]})`} style={{ fontSize: (curto ? 8 : 10) * u }} fill="var(--mc-cota-texto)" stroke="var(--mc-papel)" strokeWidth={2.5 * u} paintOrder="stroke" className="pt-cota-texto">
-            {n2(L)}
-          </text>
-        );
-      })}
+      {(() => {
+        // Textos que não cabem lado a lado vão para o outro lado da linha (e, se preciso, para uma terceira faixa).
+        const faixas: [number, number][][] = [[], [], []];
+        return c.marcas.slice(1).map((v, i) => {
+          const v0 = c.marcas[i], L = v - v0;
+          const curto = L / u < 26;
+          const fs = (curto ? 8 : 10) * u;
+          const m = (v + v0) / 2;
+          const meia = (n2(L).length * 0.56 * fs) / 2 + 1.2 * u;
+          let f = faixas.findIndex((fx) => fx.every(([x0, x1]) => m + meia <= x0 || m - meia >= x1));
+          if (f < 0) f = 0;
+          faixas[f].push([m - meia, m + meia]);
+          const d = f === 0 ? -3 * u : f === 1 ? 3 * u + fs * 0.78 : -3 * u - fs * 1.05;
+          const pos: Ponto = horizontal ? [m, linha + d] : [linha + d, m];
+          return (
+            <text key={`x${i}`} x={pos[0]} y={pos[1]} textAnchor="middle" transform={horizontal ? undefined : `rotate(-90 ${pos[0]} ${pos[1]})`} style={{ fontSize: fs }} fill="var(--mc-cota-texto)" stroke="var(--mc-papel)" strokeWidth={2.5 * u} paintOrder="stroke" className="pt-cota-texto">
+              {n2(L)}
+            </text>
+          );
+        });
+      })()}
     </g>
   );
 }

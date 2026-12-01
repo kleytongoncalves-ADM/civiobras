@@ -128,31 +128,57 @@ function materialDeGrama(largura: number, profundidade: number) {
   return new THREE.MeshStandardMaterial({ map, roughness: 1, color: 0xc4cdb4 });
 }
 
-/** Céu: degradê do azul ao horizonte claro. */
-function texturaDeCeu(escuro: boolean) {
+/** Fundo de estúdio: cinza claro, mais claro no horizonte, como nas maquetes eletrônicas. */
+function texturaDeFundo(escuro: boolean) {
   const c = document.createElement("canvas");
   c.width = 4; c.height = 256;
   const g = c.getContext("2d")!;
   const d = g.createLinearGradient(0, 0, 0, 256);
-  if (escuro) { d.addColorStop(0, "#0a1d26"); d.addColorStop(0.6, "#173a46"); d.addColorStop(1, "#2a525d"); }
-  else { d.addColorStop(0, "#8fbfe0"); d.addColorStop(0.55, "#cfe3ef"); d.addColorStop(1, "#eef3f2"); }
+  if (escuro) { d.addColorStop(0, "#1b1f22"); d.addColorStop(0.65, "#2c3236"); d.addColorStop(1, "#3a4044"); }
+  else { d.addColorStop(0, "#d9dcdf"); d.addColorStop(0.6, "#eceef0"); d.addColorStop(1, "#f6f7f8"); }
   g.fillStyle = d; g.fillRect(0, 0, 4, 256);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
 
+/** Reboco pintado: grão fino e manchas leves, 1 repetição = 1,5 m. */
+let reboco: THREE.CanvasTexture | null = null;
+function texturaDeReboco() {
+  if (reboco) return reboco;
+  const c = document.createElement("canvas");
+  c.width = c.height = 256;
+  const g = c.getContext("2d")!;
+  g.fillStyle = "#f1ede6"; g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 9000; i++) {
+    const v = 225 + Math.floor(Math.random() * 30);
+    g.fillStyle = `rgba(${v},${v - 4},${v - 10},0.5)`;
+    g.fillRect(Math.random() * 256, Math.random() * 256, 1 + Math.random() * 1.5, 1 + Math.random() * 1.5);
+  }
+  reboco = new THREE.CanvasTexture(c);
+  reboco.wrapS = reboco.wrapT = THREE.RepeatWrapping;
+  reboco.colorSpace = THREE.SRGBColorSpace;
+  reboco.anisotropy = 8;
+  return reboco;
+}
+
 // ------------------------------------------------------------------ montagem
 const P = (p: Ponto, y = 0) => new THREE.Vector3(p[0], y, p[1]);
+
+/** Topo da parede cortada: mesmo preenchimento escuro da planta (NBR 6492). */
+const TOPO_CORTADO = new THREE.MeshStandardMaterial({ color: 0x3a4148, roughness: 0.9 });
+const RODAPE = new THREE.MeshStandardMaterial({ color: 0xcfc7ba, roughness: 0.55 });
 
 function materialParede(el: Elemento, reforma: boolean) {
   if (el.situacao === "remover") return new THREE.MeshStandardMaterial({ color: 0xe0b23a, transparent: true, opacity: 0.35, roughness: 0.9 });
   if (el.situacao === "existente") return new THREE.MeshStandardMaterial({ color: 0xc9c9c4, roughness: 0.95 });
   if (reforma) return new THREE.MeshStandardMaterial({ color: el.situacao === "substituir" ? 0xf1cfa5 : 0xf2dcd6, roughness: 0.9 });
-  return new THREE.MeshStandardMaterial({ color: el.item === "muro" ? 0xd9d2c5 : 0xebe5da, roughness: 0.92, normalMap: textura("concreto_normal", 0.35), normalScale: new THREE.Vector2(0.25, 0.25) });
+  const map = texturaDeReboco().clone();
+  map.repeat.set(1 / 1.5, 1 / 1.5); map.needsUpdate = true;
+  return new THREE.MeshStandardMaterial({ map, color: el.item === "muro" ? 0xe3ddd2 : 0xffffff, roughness: 0.93, normalMap: textura("concreto_normal", 0.35), normalScale: new THREE.Vector2(0.18, 0.18) });
 }
 
-function caixa(comp: number, alt: number, esp: number, mat: THREE.Material, a: THREE.Vector3, b: THREE.Vector3, base: number, id: string) {
+function caixa(comp: number, alt: number, esp: number, mat: THREE.Material | THREE.Material[], a: THREE.Vector3, b: THREE.Vector3, base: number, id: string) {
   const g = new THREE.BoxGeometry(comp, alt, esp);
   const m = new THREE.Mesh(g, mat);
   const meio = a.clone().add(b).multiplyScalar(0.5);
@@ -169,7 +195,10 @@ function parede(geo: Geometria, el: Elemento, ligadas: [boolean, boolean], refor
   const ts = trechosDe(el);
   const esp = espessuraDe(el);
   const H = cortar ? Math.min(alturaDe(el), ALTURA_DO_CORTE) : alturaDe(el);
-  const mat = materialParede(el, reforma);
+  const corpo = materialParede(el, reforma);
+  // Faces da caixa: +x, -x, topo, base, +z, -z. Com as paredes baixas, o topo mostra o corte.
+  const mat = cortar && el.situacao !== "remover" ? [corpo, corpo, TOPO_CORTADO, corpo, corpo, corpo] : corpo;
+  const comRodape = el.item === "parede" && el.situacao !== "remover";
   const vaos = el.situacao === "remover" ? [] : vaosDe(geo, el.id);
   let s = 0;
   ts.forEach((t, iT) => {
@@ -189,6 +218,8 @@ function parede(geo: Geometria, el: Elemento, ligadas: [boolean, boolean], refor
         const meio = (a + b) / 2;
         const vao = vaos.find((v) => meio > v.posicao - v.largura / 2 && meio < v.posicao + v.largura / 2);
         const comp = Math.hypot(pb.x - pa.x, pb.z - pa.z) + (arco ? 0.004 : 0);
+        const porta = vao && vao.base <= 0.001;
+        if (comRodape && !porta) grupo.add(caixa(comp, 0.07, esp + 0.02, RODAPE, pa, pb, 0, el.id));
         if (!vao) grupo.add(caixa(comp, H, esp, mat, pa, pb, 0, el.id));
         else {
           if (vao.base > 0.001) grupo.add(caixa(comp, Math.min(vao.base, H), esp, mat, pa, pb, 0, el.id));
@@ -272,16 +303,55 @@ function encaixarModelo(gltf: GLTF, alvo: { largura?: number; altura?: number; p
   return pivo;
 }
 
+const MADEIRA_BATENTE = new THREE.MeshStandardMaterial({ color: 0x9a6a42, roughness: 0.6 });
+const ALUMINIO = new THREE.MeshStandardMaterial({ color: 0xdfe2e4, roughness: 0.35, metalness: 0.4 });
+const GRANITO = new THREE.MeshStandardMaterial({ color: 0x5d5f61, roughness: 0.25 });
+
+/** Arremates do vão como na obra: batente e guarnições nas portas; contramarco e peitoril de granito nas janelas. */
+function arremates(item: string, w: number, h: number, esp: number, id: string) {
+  const g = new THREE.Group();
+  const bloco = (lx: number, ly: number, lz: number, x: number, y: number, z: number, mat: THREE.Material) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(lx, ly, lz), mat);
+    m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; m.userData.id = id;
+    g.add(m);
+  };
+  const madeira = item === "porta";
+  const mat = madeira ? MADEIRA_BATENTE : ALUMINIO;
+  const e = 0.03; // espessura do batente/contramarco
+  // Batente (forra o vão na espessura da parede)
+  bloco(e, h, esp + 0.004, -w / 2 + e / 2, h / 2, 0, mat);
+  bloco(e, h, esp + 0.004, w / 2 - e / 2, h / 2, 0, mat);
+  bloco(w, e, esp + 0.004, 0, h - e / 2, 0, mat);
+  if (madeira) {
+    // Guarnições de 5 cm nas duas faces
+    for (const lado of [1, -1]) {
+      const z = lado * (esp / 2 + 0.006);
+      bloco(0.05, h + 0.05, 0.012, -w / 2 - 0.025, (h + 0.05) / 2, z, mat);
+      bloco(0.05, h + 0.05, 0.012, w / 2 + 0.025, (h + 0.05) / 2, z, mat);
+      bloco(w + 0.1, 0.05, 0.012, 0, h + 0.025, z, mat);
+    }
+  } else if (item === "janela") {
+    bloco(w, e, esp + 0.004, 0, e / 2, 0, mat);
+    // Peitoril de granito com pingadeira para fora
+    bloco(w + 0.06, 0.02, esp + 0.05, 0, -0.01, 0.0, GRANITO);
+  }
+  return g;
+}
+
 function montar(geo: Geometria, reforma: boolean, cortar: boolean, aoCarregar: () => void) {
   const raiz = new THREE.Group();
   const { largura: TL, profundidade: TP } = geo.terreno;
-  // Terreno e entorno
-  const entorno = new THREE.Mesh(new THREE.PlaneGeometry(TL + 60, TP + 60), (() => { const m = materialDeGrama(TL + 60, TP + 60); m.color = new THREE.Color(0x9fa597); return m; })());
+  // Chão de estúdio: entorno claro, lote um tom abaixo com malha de 1 m e divisa em traço fino.
+  const entorno = new THREE.Mesh(new THREE.CircleGeometry(Math.max(TL, TP) * 0.5 + 160, 64), new THREE.MeshStandardMaterial({ color: 0xf1f2f3, roughness: 1 }));
   entorno.rotation.x = -Math.PI / 2; entorno.position.set(TL / 2, -0.02, TP / 2); entorno.receiveShadow = true;
-  const lote = new THREE.Mesh(new THREE.PlaneGeometry(TL, TP), materialDeGrama(TL, TP));
+  const lote = new THREE.Mesh(new THREE.PlaneGeometry(TL, TP), new THREE.MeshStandardMaterial({ color: 0xe7e9eb, roughness: 1 }));
   lote.rotation.x = -Math.PI / 2; lote.position.set(TL / 2, -0.005, TP / 2); lote.receiveShadow = true;
   raiz.add(entorno, lote);
-  const divisa = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints([P([0, 0], 0.01), P([TL, 0], 0.01), P([TL, TP], 0.01), P([0, TP], 0.01)]), new THREE.LineDashedMaterial({ color: 0x5b6f5a, dashSize: 0.6, gapSize: 0.25 }));
+  const malha: THREE.Vector3[] = [];
+  for (let x = 1; x < TL; x++) malha.push(P([x, 0], 0.002), P([x, TP], 0.002));
+  for (let y = 1; y < TP; y++) malha.push(P([0, y], 0.002), P([TL, y], 0.002));
+  raiz.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(malha), new THREE.LineBasicMaterial({ color: 0xd5d8db })));
+  const divisa = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints([P([0, 0], 0.01), P([TL, 0], 0.01), P([TL, TP], 0.01), P([0, TP], 0.01)]), new THREE.LineDashedMaterial({ color: 0x7d858c, dashSize: 0.6, gapSize: 0.25 }));
   divisa.computeLineDistances();
   raiz.add(divisa);
 
@@ -302,9 +372,9 @@ function montar(geo: Geometria, reforma: boolean, cortar: boolean, aoCarregar: (
       const mat = new THREE.MeshStandardMaterial({ map, roughness: porcelanato ? 0.3 : 0.65, color: el.situacao === "remover" ? 0xe8c96a : 0xffffff });
       const m = placa(el, 0, 0.03, mat); if (m) g.add(m);
     } else if (el.item === "calcada" && el.pontos?.length) {
-      const m = placa(el, 0, 0.08, new THREE.MeshStandardMaterial({ color: 0xd3d0c8, normalMap: textura("concreto_normal", 0.5), roughness: 0.95 })); if (m) g.add(m);
+      const m = placa(el, 0, 0.08, new THREE.MeshStandardMaterial({ color: 0xf4f3f0, normalMap: textura("concreto_normal", 0.5), roughness: 0.95 })); if (m) g.add(m);
     } else if (el.item === "canteiro" && el.pontos?.length) {
-      const mg = materialDeGrama(4, 4); mg.color = new THREE.Color(0xd8ecc8);
+      const mg = materialDeGrama(4, 4); mg.color = new THREE.Color(0xc9d6bd);
       const m = placa(el, 0, 0.1, mg); if (m) g.add(m);
     } else if (el.item === "laje" && el.pontos?.length) {
       const m = placa(el, 2.8, Number(p.espessura ?? 0.1), new THREE.MeshStandardMaterial({ color: 0xb8b8b2, transparent: true, opacity: 0.22, depthWrite: false })); if (m) g.add(m);
@@ -372,6 +442,7 @@ function montar(geo: Geometria, reforma: boolean, cortar: boolean, aoCarregar: (
         const prov = new THREE.Mesh(new THREE.BoxGeometry(w, h, Math.min(0.06, esp)), new THREE.MeshStandardMaterial({ color: el.item === "janela" ? 0x9cc4d8 : 0x9b6a3a, transparent: el.item === "janela", opacity: 0.6 }));
         prov.position.y = h / 2; prov.userData.id = el.id;
         g.add(prov);
+        g.add(arremates(el.item, w, h, esp, el.id));
         if (ref) carregar(ref.codigo).then((gltf) => {
           const o = encaixarModelo(gltf, { largura: w, altura: h, profundidade: esp + 0.04, escala: [ref.largura, ref.altura] });
           if (String(p.lado ?? "esquerda") === "direita") o.scale.x *= -1;
@@ -408,12 +479,18 @@ function realcar(modelo: THREE.Group | undefined, { sel, dest }: { sel: string |
     const cor = id && id === sel ? 0xf28c28 : id && dest.includes(id) ? 0x19b6c2 : null;
     if (!x.userData.original) x.userData.original = x.material;
     if (cor == null) { x.material = x.userData.original; return; }
-    const base = x.userData.original as THREE.MeshStandardMaterial;
-    if (!base.isMeshStandardMaterial) return;
-    const c = base.clone();
-    c.emissive = new THREE.Color(cor);
-    c.emissiveIntensity = 0.45;
-    x.material = c;
+    // Tinge a peça (cor + brilho próprio): em paredes brancas só o brilho quase não aparece.
+    const tingir = (m: THREE.Material) => {
+      const base = m as THREE.MeshStandardMaterial;
+      if (!base.isMeshStandardMaterial) return m;
+      const c = base.clone();
+      c.color = c.color.clone().lerp(new THREE.Color(cor), 0.6);
+      c.emissive = new THREE.Color(cor);
+      c.emissiveIntensity = 0.22;
+      return c;
+    };
+    const original = x.userData.original as THREE.Material | THREE.Material[];
+    x.material = Array.isArray(original) ? original.map(tingir) : tingir(original);
   });
 }
 
@@ -438,7 +515,7 @@ export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar, c
     try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, preserveDrawingBuffer: true }); } catch { return; }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.05;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -446,12 +523,12 @@ export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar, c
     renderer.domElement.className = "mc-3d-canvas";
     const escuro = document.documentElement.dataset.tema === "escuro";
     const cena = new THREE.Scene();
-    cena.background = texturaDeCeu(escuro);
-    cena.fog = new THREE.Fog(escuro ? 0x2a525d : 0xeef3f2, 90, 240);
+    cena.background = texturaDeFundo(escuro);
+    cena.fog = new THREE.Fog(escuro ? 0x3a4044 : 0xf3f4f5, 70, 200);
     // Reflexos suaves de ambiente: porcelanato, vidro e metais ficam com aparência de material real.
     const pmrem = new THREE.PMREMGenerator(renderer);
     cena.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    cena.environmentIntensity = 0.18;
+    cena.environmentIntensity = 0.26;
     const camera = new THREE.PerspectiveCamera(42, 1, 0.05, 600);
     const controles = new OrbitControls(camera, renderer.domElement);
     controles.enableDamping = true;
@@ -460,12 +537,13 @@ export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar, c
     controles.minDistance = 1.5;
     controles.maxDistance = 250;
     controles.screenSpacePanning = true;
-    cena.add(new THREE.HemisphereLight(0xe6f1ff, 0x7d8a63, 1.05));
-    const sol = new THREE.DirectionalLight(0xfff1dc, 2.4);
+    cena.add(new THREE.HemisphereLight(0xffffff, 0xb4b8bc, 0.85));
+    const sol = new THREE.DirectionalLight(0xfff4e6, 2.7);
     sol.castShadow = true;
     sol.shadow.mapSize.set(2048, 2048);
     sol.shadow.bias = -0.0004;
     sol.shadow.normalBias = 0.03;
+    sol.shadow.radius = 4;
     cena.add(sol, sol.target);
 
     let pedido = 0;
@@ -523,7 +601,7 @@ export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar, c
       // Enquadra a obra (ou o terreno, se vazio) na primeira montagem.
       if (!m.enquadrado) {
         const bb = new THREE.Box3();
-        novo.children.forEach((c, i) => { if (i > 2) bb.expandByObject(c); });
+        novo.children.forEach((c, i) => { if (i > 3) bb.expandByObject(c); });
         if (bb.isEmpty()) bb.set(new THREE.Vector3(0, 0, 0), new THREE.Vector3(L, 0, Pz));
         const c = bb.getCenter(new THREE.Vector3());
         const tam = Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z, 6);
@@ -544,6 +622,14 @@ export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar, c
     }, 60);
     return () => clearTimeout(t);
   }, [geo, reforma, cortar]);
+
+  // Paredes baixas: corta tudo no plano da planta (1,50 m), inclusive portas e louças altas.
+  useEffect(() => {
+    const m = motor.current;
+    if (!m) return;
+    m.renderer.clippingPlanes = cortar ? [new THREE.Plane(new THREE.Vector3(0, -1, 0), ALTURA_DO_CORTE + 0.001)] : [];
+    m.pedir();
+  }, [cortar]);
 
   useEffect(() => { selRef.current = { sel: selecionado, dest: destacados }; realcar(motor.current?.modelo, selRef.current); motor.current?.pedir(); }, [selecionado, destacados]);
 

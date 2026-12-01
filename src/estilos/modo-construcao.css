@@ -301,7 +301,7 @@ html.mc-aberto, html.mc-aberto body { overflow: hidden; overscroll-behavior: non
   .prancha-faixa { display: grid; gap: 0.6mm; margin: 0 -4mm; padding: 4mm 4mm 4.6mm; color: #e8f3f5; position: relative;
     background: linear-gradient(120deg, #06202a 0%, #0e3a47 55%, #0d4d59 100%); }
   .prancha-faixa::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1mm; background: linear-gradient(90deg, #f5a04a, #e8792b); }
-  .prancha-faixa img { width: 30mm; height: auto; margin-bottom: 1mm; }
+  .prancha-faixa img { width: 113px; height: 24px; margin-bottom: 1mm; }
   .prancha-orgao { font-size: 2.2mm; letter-spacing: 0.08em; text-transform: uppercase; color: rgba(232,243,245,0.75); }
   .prancha-tipo { margin-top: 1.6mm; font-size: 2.2mm; font-weight: 750; letter-spacing: 0.14em; text-transform: uppercase; color: #f5a04a; }
   .prancha-nome { font-size: 4.6mm; font-weight: 800; letter-spacing: -0.01em; line-height: 1.15; }

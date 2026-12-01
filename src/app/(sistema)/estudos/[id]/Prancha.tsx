@@ -72,7 +72,7 @@ export function Prancha({ geo, reforma, base, revisao, orgao, autor, estudo }: P
 
         <div className="prancha-coluna" style={{ right: `${MARGEM.dir}mm`, top: `${MARGEM.sup}mm`, width: `${COLUNA}mm`, height: `${FOLHA.a - MARGEM.sup - MARGEM.inf}mm` }}>
           <header className="prancha-faixa">
-            <Image src="/marca/logo.png" alt="CiviObras" width={120} height={26} />
+            <Image src="/marca/logo.png" alt="CiviObras" width={113} height={24} />
             <span className="prancha-orgao">{orgao}</span>
             <span className="prancha-tipo">Planta baixa · estudo</span>
             <b className="prancha-nome">{estudo.nome}</b>
