@@ -1519,6 +1519,13 @@ button.dia-abrir { font: inherit; text-align: left; cursor: pointer; } button.di
   .rel-identificacao > div, .rel-identificacao > div:nth-child(n) { grid-column: auto; }
   .rel-identificacao > div:last-child:nth-child(odd) { grid-column: 1 / -1; }
   .rel-indicadores { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* Na tela estreita a seção não cresce além do papel: tabelas e gráficos largos rolam por dentro. */
+  .rel-secao { grid-template-columns: minmax(0, 1fr); }
+  .rel-secao > *, .rel-duas > * { min-width: 0; }
+  .rel-grafico .rel-tabela, .rel-duas .rel-tabela { display: block; overflow-x: auto; }
+}
+@media screen and (max-width: 480px) {
+  .rel-indicador b { font-size: 15px; }
 }
 
 /* ---------- Relatórios: código com o banco embaixo ---------- */
@@ -1761,7 +1768,7 @@ p.ajuda, span.ajuda, div.ajuda { font-size: 12.5px; line-height: 1.45; color: va
   .gantt-caixa:has(tbody tr:nth-child(30)) { max-height: 84vh; overflow: auto; }
   .gantt-caixa:has(tbody tr:nth-child(30)) thead th { position: sticky; top: 0; z-index: 4; background-color: var(--cartao); box-shadow: 0 1px 0 var(--linha); }
 }
-.gantt-periodos span { text-transform: uppercase; }
+.gantt-periodos span { text-transform: uppercase; letter-spacing: 0; padding: 0 1px; }
 
 /* Painel padrão das fichas: próxima ação, identificação, pendências, o que corre em paralelo e histórico. */
 .ficha-painel { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 14px 22px; margin-bottom: 18px; align-items: start; }
@@ -1946,3 +1953,17 @@ p.ajuda, span.ajuda, div.ajuda { font-size: 12.5px; line-height: 1.45; color: va
 .tabela-financeira td:first-child .num { white-space: normal; }
 /* Links dentro de avisos precisam parecer links. */
 .aviso a { text-decoration: underline; text-underline-offset: 2px; font-weight: 600; }
+
+/* Impressão: subtítulo nunca sozinho no pé da página; assinaturas mais perto do texto. */
+@media print {
+  .rel-secao-titulo, .rel-sub { break-inside: avoid; page-break-inside: avoid; }
+  .rel-sub { break-after: avoid; page-break-after: avoid; }
+  .rel-sub + * { break-before: avoid; page-break-before: avoid; }
+  .rel-assinaturas { padding-top: 22px; }
+}
+
+/* Teclado: atalho para pular o menu lateral, visível só quando recebe o foco. */
+.pular-conteudo { position: fixed; left: 12px; top: -60px; z-index: 1000; padding: 10px 16px; border-radius: 10px; background: var(--laranja); color: #fff; font-weight: 700; text-decoration: none; }
+.pular-conteudo:focus { top: 12px; outline: 2px solid #fff; outline-offset: 2px; }
+main.painel:focus { outline: none; }
+@media print { .pular-conteudo { display: none; } }

@@ -112,6 +112,7 @@ export function Casca(p: Props) {
 
   return (
     <div className="casca">
+      <a href="#conteudo" className="pular-conteudo">Ir para o conteúdo</a>
       {aberta && <div className="veu" onClick={() => setAberta(false)} aria-hidden="true" />}
       <aside className="vidro lateral" data-aberta={aberta} aria-label="Módulos do sistema">
         <div className="marca">
@@ -180,7 +181,7 @@ export function Casca(p: Props) {
             </button>
           </form>
         </header>
-        <main className="painel">
+        <main className="painel" id="conteudo" tabIndex={-1}>
           <BotaoVoltar inicio="/inicio" ocultarEm={grupos.flatMap((g) => g.itens.flatMap((i) => (i.href ? [i.href] : [])))} />
           {p.children}
         </main>
