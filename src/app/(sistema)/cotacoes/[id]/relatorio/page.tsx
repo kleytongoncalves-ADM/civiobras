@@ -153,7 +153,7 @@ export default async function RelatorioDaCotacao({ params }: { params: Promise<{
                     <td className="dir num">{l.material.precoReferencia == null ? "—" : valor(l.material.precoReferencia)}</td>
                     {grupo.map((f) => {
                       const o = l.ofertas.find((x) => x.conviteId === f.conviteId);
-                      if (!o || o.preco == null) return <td key={f.conviteId} className="dir">Indisponível</td>;
+                      if (!o || o.preco == null) return <td key={f.conviteId} className="dir">Sem proposta</td>;
                       return (
                         <td key={f.conviteId} className="dir num" style={o.excluida ? { textDecoration: "line-through", opacity: 0.6 } : o.menor ? { fontWeight: 750 } : undefined}>
                           {o.menor ? "▼ " : ""}{valor(o.preco)}{o.discrepante ? " *" : ""}
@@ -257,7 +257,7 @@ export default async function RelatorioDaCotacao({ params }: { params: Promise<{
                 : `Critério: nota de 0 a 100 por fator, ponderada pelos pesos fixados no envio (${FATORES.filter((k) => s.pesos[k] > 0).map((k) => `${ROTULO_FATOR[k].toLowerCase()} ${s.pesos[k]}`).join(", ")}), entre as propostas que cotaram todos os itens. A marca não pontua.`}
               {" "}Desempate: menor prazo de entrega; persistindo, a proposta enviada primeiro.
             </li>
-            <li>Média e mediana usam só os preços informados de cada item; item indisponível ou sem valor não entra na conta. O total de cada uma é a soma de quantidade × valor do item.</li>
+            <li>Média e mediana usam só os preços informados de cada item; item sem proposta não entra na conta e não vale como preço zero. O total de cada uma é a soma de quantidade × valor do item.</li>
             {foraDaComparacao.length > 0 && <li>A equipe escolheu {s.comparadas.length} das {s.propostas.length} propostas recebidas para a comparação. As demais continuam registradas e não entram no mapa, na média, na mediana nem na apuração.</li>}
             <li>A economia considera apenas os itens com preço de referência. O resultado da cotação não altera o orçamento.</li>
             {ap && <li>Código de conferência da apuração: <span className="num">{ap.codigo.slice(0, 32).toUpperCase()}</span>.</li>}

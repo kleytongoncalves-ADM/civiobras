@@ -91,7 +91,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
         ...(dentro.has(p.conviteId) ? m : todos ?? m).linhas.map((l): Linha => {
           const o = l.ofertas.find((x) => x.conviteId === p.conviteId);
           return { valores: [p.fornecedor, l.material.semSinapi ? "" : l.material.codigo, l.material.descricao, unidade(l.material.unidade), n(l.material.quantidade), n(o?.precoSemFrete), o?.precoSemFrete == null ? null : Math.round(Number(l.material.quantidade) * Number(o.precoSemFrete) * 100) / 100, o?.marca ?? "", o?.modelo ?? "",
-            !o || o.preco == null ? "Indisponível" : o.excluida === "nao_atende" ? "Não atende à especificação" : o.excluida ? "Desconsiderado" : !dentro.has(p.conviteId) ? "Fora da comparação" : o.menor ? "Menor preço do item" : "", o?.justificativa ?? o?.observacao ?? ""] };
+            !o || o.preco == null ? "Sem proposta" : o.excluida === "nao_atende" ? "Não atende à especificação" : o.excluida ? "Desconsiderado" : !dentro.has(p.conviteId) ? "Fora da comparação" : o.menor ? "Menor preço do item" : "", o?.justificativa ?? o?.observacao ?? ""] };
         }),
       ]),
     });

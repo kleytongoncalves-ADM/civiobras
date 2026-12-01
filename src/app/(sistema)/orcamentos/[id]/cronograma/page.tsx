@@ -55,7 +55,7 @@ export default async function Cronograma({ params }: { params: Promise<{ id: str
   const contratos = o.contratos ?? [];
 
   return (
-    <div className="grade">
+    <div className="grade rel-paisagem">
       {sugestao && comparar && (
         <section className="cartao surgir" id="comparar-prazo">
           <h2 className="cartao-titulo"><CalendarClock /> Prazo do orçamento e prazo da obra</h2>

@@ -167,12 +167,12 @@ export default async function Prazo({ params, searchParams }: { params: Promise<
           <h2 className="cartao-titulo">Solicitar prorrogação</h2>
           {i && i.atrasoDias > 0
             ? <p className="cartao-sub">Preenchido com a simulação acima{evid.length ? ` e ${evid.length} ${evid.length === 1 ? "registro" : "registros"} do diário como evidência` : ""}. Confira antes de registrar.</p>
-            : i ? <p className="cartao-sub">A simulação não mostra atraso na entrega. Se ainda assim houver motivo para pedir prazo, descreva abaixo.</p>
+            : i ? <p className="cartao-sub">A simulação não mostra atraso na entrega. Se ainda assim houver motivo para pedir prazo, descreva abaixo; {evid.length ? "a simulação e os registros do diário seguem" : "a simulação segue"} junto com o pedido.</p>
             : <p className="cartao-sub">Simule o impacto antes para preencher o pedido com as datas e o atraso calculado.</p>}
           <FormAcao key={`${i?.atividade.id ?? ""}-${i?.dias ?? ""}`} acao={acaoSolicitarPrazo.bind(null, id)} className="grade-form" style={{ marginTop: 12 }} limpar>
-            {i && i.atrasoDias > 0 && <input type="hidden" name="atividadeId" value={i.atividade.id} />}
-            {i && i.atrasoDias > 0 && <input type="hidden" name="diasParados" value={i.dias} />}
-            {i && i.atrasoDias > 0 && evid.length > 0 && <input type="hidden" name="ocorrencias" value={evid.map((o) => o.id).join(",")} />}
+            {i && <input type="hidden" name="atividadeId" value={i.atividade.id} />}
+            {i && <input type="hidden" name="diasParados" value={i.dias} />}
+            {i && evid.length > 0 && <input type="hidden" name="ocorrencias" value={evid.map((o) => o.id).join(",")} />}
             <div className="campo c3"><label htmlFor="pp-dias">Dias solicitados</label>
               <input id="pp-dias" name="diasSolicitados" type="number" min={1} max={3650} className="entrada-texto num" defaultValue={i && i.atrasoDias > 0 ? i.atrasoCorridos : ""} required />
               {i && i.atrasoDias > 0 && <small className="ajuda">Atraso calculado: {dias(i.atrasoCorridos)} corridos.</small>}</div>
@@ -192,7 +192,7 @@ export default async function Prazo({ params, searchParams }: { params: Promise<
                 <h3 className="cartao-titulo">Pedido {String(p.numero).padStart(2, "0")} · {dias(p.diasSolicitados)}</h3>
                 <span className={`etiqueta ${COR[p.situacao]}`}>{ROTULO_PEDIDO[p.situacao]}{p.diasConcedidos ? `: ${dias(p.diasConcedidos)}` : ""}</span>
               </div>
-              <p className="cartao-sub">{p.solicitante} · {dataHora(p.criadoEm)}{p.atividadeCodigo ? ` · atividade ${p.atividadeCodigo} ${p.atividadeNome}${p.diasParados ? `, ${dias(p.diasParados)} parados` : ""}` : ""}</p>
+              <p className="cartao-sub">{p.solicitante} · {dataHora(p.criadoEm)}{p.atividadeCodigo ? ` · atividade ${p.atividadeCodigo} ${p.atividadeNome}${p.diasParados ? `, ${dias(p.diasParados)} ${p.diasParados === 1 ? "parado" : "parados"}` : ""}` : ""}</p>
               <dl className="pedido-prazo-dados">
                 {p.impacto && <div><dt>Impacto na etapa</dt><dd className="num">{p.impacto.atividade.codigo} termina em {dataCurta(p.impacto.atividade.fimDepois)} (antes {dataCurta(p.impacto.atividade.fimAntes)})</dd></div>}
                 {p.impacto && <div><dt>Impacto na obra</dt><dd className="num">{p.impacto.obra.atrasoDias > 0 ? `entrega de ${dataCurta(p.impacto.obra.terminoAntes)} para ${dataCurta(p.impacto.obra.terminoDepois)}, ${dias(p.impacto.obra.atrasoCorridos)} corridos` : "sem atraso na entrega"} <span className="fraco">· cronograma versão {p.impacto.cronograma.versao}</span></dd></div>}

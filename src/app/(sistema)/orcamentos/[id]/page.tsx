@@ -21,7 +21,7 @@ import { consumoDoItem, emEmbalagem } from "@/servicos/planilhas";
 
 export const metadata: Metadata = { title: "Orçamento" };
 
-type Busca = { incluir?: string; busca?: string; etapa?: string; tipo?: string; organizar?: string };
+type Busca = { incluir?: string; busca?: string; etapa?: string; tipo?: string; organizar?: string; aprovado?: string };
 
 export default async function Planilha({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Busca> }) {
   const { id } = await params;
@@ -51,6 +51,12 @@ export default async function Planilha({ params, searchParams }: { params: Promi
   return (
     <div className="assistente assistente-revisao">
     <div className="assistente-principal">
+      {q.aprovado && o.situacao === "aprovado" && (
+        <div className="aviso aviso-ok surgir" role="status">
+          <Check />
+          <span><b>{rotuloOrcamento(o)} aprovado{o.nota ? ` e nota Nº ${String(o.nota.numero).padStart(4, "0")}/${o.nota.ano} emitida` : ""}.</b> Confira o cronograma, baixe as planilhas ou siga para a cotação nas ações ao lado. <Link href={`/orcamentos/${id}/nota`} className="botao-texto">Ver nota</Link></span>
+        </div>
+      )}
       {recorte ? (
         <PainelFicha
           aqui={`/orcamentos/${id}`}

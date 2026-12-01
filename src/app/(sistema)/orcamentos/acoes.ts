@@ -184,7 +184,8 @@ export async function acaoAprovar(id: string): Promise<Estado> {
     return falha(e);
   }
   revalidatePath("/", "layout");
-  redirect(`/orcamentos/${id}/nota`);
+  // Fica na tela de resultado, com as ações de conferir, baixar e seguir; a nota abre pelo aviso.
+  redirect(`/orcamentos/${id}?aprovado=1`);
 }
 
 export async function acaoCancelar(id: string): Promise<Estado> {

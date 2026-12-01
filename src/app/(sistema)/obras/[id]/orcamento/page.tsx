@@ -37,9 +37,9 @@ export default async function OrcamentoDaObra({ params }: { params: Promise<{ id
             </div>
           ) : (
             <section id="versoes" className="grade surgir">
-              {!vigente && rascunhos.length > 1 && (
+              {rascunhos.length > 1 && (
                 <div className="aviso aviso-info">
-                  <span><b>Escolher orçamento para continuar.</b> Esta obra tem {rascunhos.length} orçamentos em elaboração. Confira a data da última alteração e abra o que vai seguir; os demais podem ser cancelados na página de versões.</span>
+                  <span><b>Escolher orçamento para continuar.</b> Esta obra tem {rascunhos.length} orçamentos em elaboração{vigente ? ` e o ${rotuloOrcamento(vigente)} em vigor` : ""}. Confira a data da última alteração e abra o que vai seguir; os demais podem ser cancelados na página de versões.</span>
                 </div>
               )}
               <div className="tabela-caixa">

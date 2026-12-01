@@ -1679,7 +1679,8 @@ button.dia-abrir { font: inherit; text-align: left; cursor: pointer; } button.di
 /* No celular a coluna fixa ocupa no máximo 42% da largura, para sobrar espaço para os números. */
 @media screen and (max-width: 640px) {
   .tabela-caixa > .tabela :is(th, td):first-child:not([colspan]),
-  .rolagem-x > .tabela :is(th, td):first-child:not([colspan]) { min-width: 0 !important; max-width: 42vw; white-space: normal; overflow-wrap: break-word; }
+  .rolagem-x > .tabela :is(th, td):first-child:not([colspan]) { min-width: 0 !important; width: 42vw; max-width: 42vw; white-space: normal; overflow-wrap: break-word; }
+  /* Com largura definida, a sobra da tabela (mínimo de 600 px) vai para as outras colunas, e não para a fixa. */
   /* O limite só vale de fato quando o conteúdo de dentro também quebra linha. Quebra entre palavras
      (break-word, não anywhere): com anywhere a coluna encolhia até uma letra por linha. */
   .tabela-caixa > .tabela :is(th, td):first-child:not([colspan]) *,
@@ -1851,7 +1852,8 @@ p.ajuda, span.ajuda, div.ajuda { font-size: 12.5px; line-height: 1.45; color: va
 .acoes-orc-grupo { display: grid; gap: 6px; }
 .acoes-orc-grupo h3 { display: flex; align-items: center; gap: 6px; margin: 4px 0 0; font-size: 11.5px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--texto-suave); }
 .acoes-orc-grupo h3 svg { width: 14px; height: 14px; }
-.acoes-orc-grupo .botao { width: 100%; justify-content: center; }
+.acoes-orc-grupo > * { min-width: 0; }
+.acoes-orc-grupo .botao { width: 100%; justify-content: center; white-space: normal; text-align: center; }
 .acoes-orc-link { display: flex; align-items: center; gap: 8px; padding: 8px 11px; border-radius: 11px; border: 1px solid var(--linha); color: var(--texto); font-size: 13px; font-weight: 650; text-decoration: none; }
 .acoes-orc-link:hover, .acoes-orc-link:focus-visible { border-color: var(--laranja); }
 .acoes-orc-link svg { width: 17px; height: 17px; flex: none; color: var(--destaque); }
@@ -1938,6 +1940,8 @@ p.ajuda, span.ajuda, div.ajuda { font-size: 12.5px; line-height: 1.45; color: va
 .pedido-prazo-dados > div { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 8px; }
 .pedido-prazo-dados dt { color: var(--texto-suave); }
 .pedido-prazo-dados dd { margin: 0; }
+/* Valores em listas de dados quebram linha no celular; números isolados continuam inteiros. */
+dd.num { white-space: normal; }
 @media (max-width: 560px) { .pedido-prazo-dados > div, .cenario-prazo dl > div { grid-template-columns: minmax(0, 1fr); gap: 0; } }
 
 /* Histórico do item: datas inteiras e rolagem lateral no celular. */
@@ -1967,3 +1971,13 @@ p.ajuda, span.ajuda, div.ajuda { font-size: 12.5px; line-height: 1.45; color: va
 .pular-conteudo:focus { top: 12px; outline: 2px solid #fff; outline-offset: 2px; }
 main.painel:focus { outline: none; }
 @media print { .pular-conteudo { display: none; } }
+
+/* Impressão de telas (Ctrl+P): tabelas largas cabem na largura do papel em vez de serem cortadas à direita.
+   Os relatórios próprios (.rel) já têm o seu modelo e não usam estas caixas. */
+@media print {
+  .tabela-caixa, .rolagem-x { overflow: visible !important; max-width: 100%; }
+  .tabela-caixa > .tabela, .rolagem-x > .tabela { min-width: 0 !important; width: 100% !important; font-size: 7.5pt; }
+  .tabela-caixa > .tabela :is(th, td), .rolagem-x > .tabela :is(th, td) { padding: 3px 4px; white-space: normal !important; position: static !important; min-width: 0 !important; width: auto; max-width: none; box-shadow: none !important; }
+  .tabela-caixa > .tabela :is(input, select), .rolagem-x > .tabela :is(input, select) { width: 100%; min-width: 0; max-width: 100%; height: auto; padding: 1px 3px; font-size: 7.5pt; }
+  .tabela-caixa > .tabela tr, .rolagem-x > .tabela tr { break-inside: avoid; page-break-inside: avoid; }
+}

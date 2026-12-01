@@ -157,6 +157,22 @@ export async function levantarTarefas(c: PoolClient, obraId: string): Promise<Ta
         href: `/orcamentos/novo?obra=${obraId}`, acao: "orcamento.editar", responsavelId: null, responsavel: "engenharia",
         aguardando: "Orçamento ainda não criado pela engenharia", competencia: null, prazo: null, ordem: 10 });
     }
+  } else if (rascunhos.length > 1) {
+    // Com a referência aprovada, revisões em elaboração ficam como tarefa da engenharia, depois das da execução.
+    t.push({
+      chave: "orcamento:escolher", area: "orcamento", registroId: obraId, registro: `${rascunhos.length} orçamentos em elaboração`,
+      titulo: "Escolher orçamento para continuar", situacao: `em vigor: ${minuscula(rotOrc(aprovado))}`, href: `/obras/${obraId}/orcamento#versoes`,
+      acao: "orcamento.editar", responsavelId: null, responsavel: "engenharia", aguardando: `${rascunhos.length} orçamentos em elaboração pela engenharia`,
+      competencia: null, prazo: null, ordem: 60,
+    });
+  } else if (rascunhos.length === 1) {
+    const r = rascunhos[0];
+    t.push({
+      chave: `orcamento:${r.id}:continuar`, area: "orcamento", registroId: r.id, registro: rotOrc(r), titulo: `Continuar ${minuscula(rotOrc(r))}`,
+      situacao: `em elaboração; em vigor: ${minuscula(rotOrc(aprovado))}`, href: r.itens ? `/orcamentos/${r.id}` : `/orcamentos/${r.id}/montar`,
+      acao: "orcamento.editar", responsavelId: null, responsavel: "engenharia", aguardando: `${rotOrc(r)} em elaboração pela engenharia`,
+      competencia: null, prazo: null, ordem: 60,
+    });
   }
 
   // Contratos da obra ---------------------------------------------------------------------------
@@ -311,7 +327,7 @@ export async function levantarTarefas(c: PoolClient, obraId: string): Promise<Ta
     const peds = (await c.query("select id, numero, dias_solicitados as dias from pedido_prazo where contrato_id = $1 and situacao = 'em_analise' order by numero", [k.id])).rows;
     for (const p of peds) {
       t.push({ chave: `prazo:${p.id}`, area: "prazo", registroId: p.id, registro: `Pedido de prazo ${dois(p.numero)}`, titulo: `Analisar pedido de prazo ${dois(p.numero)}`,
-        situacao: `${p.dias} dias solicitados`, href: `/contratos/${k.id}/prazo`, acao: "aditivo.assinar", responsavelId: k.gestorId, responsavel: doGestor,
+        situacao: `${p.dias} ${Number(p.dias) === 1 ? "dia solicitado" : "dias solicitados"}`, href: `/contratos/${k.id}/prazo`, acao: "aditivo.assinar", responsavelId: k.gestorId, responsavel: doGestor,
         aguardando: `Pedido de prazo ${dois(p.numero)} em análise pelo ${doGestor}`, competencia: null, prazo: null, ordem: 22 });
     }
     // Encerramento do contrato: recebida a obra em definitivo e sem nada a pagar ou recolher.

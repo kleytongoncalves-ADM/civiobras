@@ -149,7 +149,15 @@ function campoCitado(form: HTMLFormElement, erro: string): HTMLElement | null {
     const campo = form.querySelector<HTMLElement>(`#${CSS.escape(l.getAttribute("for")!)}`);
     if (campo && (!melhor || rotulo.length > melhor.tam)) melhor = { campo, tam: rotulo.length };
   }
-  return melhor?.campo ?? null;
+  if (melhor) return melhor.campo;
+  // Em tabelas sem rótulo visível (boletim, propostas), "Item 1.3: ..." aponta o campo cujo aria-label cita o item.
+  const item = msg.match(/\bitem (\d+(?:\.\d+)*)/)?.[1];
+  if (!item) return null;
+  const exato = new RegExp(`\\bitem ${item.replace(/\./g, "\\.")}(?![.\\d])`);
+  for (const e of form.querySelectorAll<HTMLElement>("input[aria-label]:not([type=hidden]), select[aria-label], textarea[aria-label]")) {
+    if (exato.test(normal(e.getAttribute("aria-label") ?? ""))) return e;
+  }
+  return null;
 }
 
 export function BotaoEnviar({ children, enviando, className = "botao botao-primario", name, value, title, ariaLabel, confirmar, desativado }: {
