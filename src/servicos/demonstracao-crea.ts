@@ -41,6 +41,12 @@ const ORDEM_SERVICO = "2026-10-01";
 const PRAZO_DIAS = 360;
 
 const br = (v: number, casas = 2) => v.toFixed(casas).replace(".", ",");
+/** Completa 9 dígitos com os dois verificadores do CPF (número fictício, só para a demonstração). */
+const cpfFicticio = (base: string) => {
+  const dv = (s: string) => { let t = 0; for (let i = 0; i < s.length; i++) t += Number(s[i]) * (s.length + 1 - i); const r = (t * 10) % 11; return r === 10 ? 0 : r; };
+  const com1 = base + dv(base);
+  return com1 + dv(com1);
+};
 
 export type PassoDemonstracao = { passo: string; feito: boolean };
 
@@ -381,7 +387,17 @@ export async function prepararDemonstracaoCrea(orgaoId: string): Promise<PassoDe
 
   const nome = "Pintor da recepção (simulado)";
   const pessoa = (await listarPessoas(direcao, nome)).find((p) => p.nome === nome);
-  const pessoaId = pessoa?.id ?? await salvarPessoa(direcao, null, { nome, cpf: "12345678909", funcao: "Pintor", empresaId });
+  let pessoaId = pessoa?.id;
+  if (!pessoaId) {
+    // CPF fictício com dígitos válidos que ainda não existe no órgão: o preparo nunca toca numa pessoa já cadastrada.
+    let cpf = "";
+    for (let i = 1; !cpf && i <= 50; i++) {
+      const candidato = cpfFicticio(String(158000000 + i));
+      if (!(await buscar("select id from pessoa where cpf = $1", [candidato]))) cpf = candidato;
+    }
+    if (!cpf) throw new ErroDeRegra("Não foi possível escolher um CPF fictício livre para o pintor da demonstração.");
+    pessoaId = await salvarPessoa(direcao, null, { nome, cpf, funcao: "Pintor", empresaId });
+  }
   if (!(await buscar("select id from habilitacao where pessoa_id = $1 and tipo = 'aso' and descricao = $2", [pessoaId, "Admissional (simulado)"]))) {
     await registrarHabilitacao(direcao, pessoaId, { tipo: "aso", descricao: "Admissional (simulado)", data: ORDEM_SERVICO, validade: "2027-10-01" });
   }
