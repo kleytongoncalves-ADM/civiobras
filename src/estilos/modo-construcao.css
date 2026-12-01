@@ -106,7 +106,16 @@ html.mc-aberto, html.mc-aberto body { overflow: hidden; overscroll-behavior: non
 .mc-svg { flex: 1; width: 100%; min-height: 0; touch-action: none; user-select: none; cursor: default; display: block; }
 .mc-svg.lapis { cursor: crosshair; }
 .mc-svg.mao { cursor: grab; }
+.mc-svg.sobre { cursor: pointer; }
+.mc-dica-sobre em { font-style: normal; font-size: 11px; color: rgba(255,255,255,0.65); }
 .mc-terreno { fill: var(--mc-papel); }
+/* Planta colorida (humanizada): cores de material, iguais no tema claro e no escuro. */
+.mc-svg.mc-colorida, :root[data-tema="escuro"] .mc-svg.mc-colorida {
+  --mc-tinta: #263034; --mc-tinta-suave: #5b676b; --mc-papel: #fbfaf6; --mc-fundo-vao: #ece6dc; --mc-parede-h: #3b484d;
+  --mc-piso: #f4efe6; --mc-junta: rgba(60, 50, 30, 0.18); --mc-calcada: #dcd8cf; --mc-canteiro: #cfe0b8; --mc-vidro: #bfe0ee;
+  --mc-folha: #c69c6d; --mc-existente: #9aa3a6; --mc-poche: #3b484d; --mc-cota: #2b3538; --mc-cota-texto: #1d2528;
+}
+.mc-svg.mc-colorida .mc-terreno-borda { stroke: #4f7a43; }
 .mc-terreno-borda { fill: none; stroke: #5b7a52; }
 .mc-divisa-texto { fill: #5b7a52; font-weight: 600; letter-spacing: 0.02em; }
 .pt text { font-family: inherit; font-variant-numeric: tabular-nums; }
@@ -279,22 +288,33 @@ html.mc-aberto, html.mc-aberto body { overflow: hidden; overscroll-behavior: non
   .prancha { display: block; position: relative; width: 420mm; height: 297mm; overflow: hidden; break-after: avoid; background: #fff;
     --mc-tinta: #111; --mc-tinta-suave: #555; --mc-papel: #fff; --mc-fundo-vao: #fff; --mc-poche: #e6e6e6; --mc-existente: #c8c8c8;
     --mc-piso: #fff; --mc-piso-existente: #f4f4f4; --mc-junta: rgba(0,0,0,0.25); --mc-calcada: #f1f1ee; --mc-canteiro: #e3efda; --mc-vidro: #e5f0f5; --mc-cota: #111; --mc-cota-texto: #111;
-    color: #111; font-family: Arial, Helvetica, sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    color: #111; font-family: "Inter", "DM Sans", "Segoe UI", Arial, sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .prancha-folha { position: relative; width: 420mm; height: 297mm; }
-  .prancha-folha::before { content: ""; position: absolute; left: 25mm; top: 10mm; right: 10mm; bottom: 10mm; border: 0.5mm solid #111; }
+  .prancha-folha::before { content: ""; position: absolute; left: 25mm; top: 10mm; right: 10mm; bottom: 10mm; border: 0.35mm solid #0e3a47; }
   .prancha-desenho { position: absolute; }
   .prancha-desenho > svg:first-child { display: block; }
-  .prancha-titulo-desenho { display: flex; align-items: center; gap: 4mm; margin: 2mm 0 0 6mm; font-size: 3.5mm; }
-  .prancha-titulo-desenho b { font-size: 4.5mm; letter-spacing: 0.04em; text-decoration: underline; text-underline-offset: 1mm; }
+  .prancha-titulo-desenho { display: flex; align-items: center; gap: 4mm; margin: 2mm 0 0 6mm; font-size: 3.4mm; color: #0e3a47; }
+  .prancha-titulo-desenho b { font-size: 4.6mm; font-weight: 800; letter-spacing: 0.02em; padding-bottom: 0.8mm; border-bottom: 0.9mm solid #e8792b; }
   .prancha-m { font-size: 2.4mm; margin-left: -3mm; }
   .prancha-norte { position: absolute; right: 6mm; top: 4mm; }
-  .prancha-coluna { position: absolute; display: flex; flex-direction: column; gap: 3mm; border-left: 0.35mm solid #111; padding: 4mm 4mm 0; box-sizing: border-box; font-size: 2.6mm; }
-  .prancha-coluna h3 { margin: 0 0 1.2mm; font-size: 3mm; letter-spacing: 0.06em; text-transform: uppercase; border-bottom: 0.25mm solid #111; padding-bottom: 0.8mm; }
-  .prancha-coluna table { width: 100%; border-collapse: collapse; font-size: 2.5mm; }
-  .prancha-coluna th { text-align: left; font-weight: 700; border-bottom: 0.2mm solid #111; padding: 0.6mm 0.8mm; }
-  .prancha-coluna td { border-bottom: 0.1mm solid #999; padding: 0.6mm 0.8mm; }
+  .prancha-coluna { position: absolute; display: flex; flex-direction: column; gap: 3.2mm; border-left: 0.35mm solid #0e3a47; padding: 0 4mm; box-sizing: border-box; font-size: 2.6mm; color: #16303a; }
+  .prancha-faixa { display: grid; gap: 0.6mm; margin: 0 -4mm; padding: 4mm 4mm 4.6mm; color: #e8f3f5; position: relative;
+    background: linear-gradient(120deg, #06202a 0%, #0e3a47 55%, #0d4d59 100%); }
+  .prancha-faixa::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1mm; background: linear-gradient(90deg, #f5a04a, #e8792b); }
+  .prancha-faixa img { width: 30mm; height: auto; margin-bottom: 1mm; }
+  .prancha-orgao { font-size: 2.2mm; letter-spacing: 0.08em; text-transform: uppercase; color: rgba(232,243,245,0.75); }
+  .prancha-tipo { margin-top: 1.6mm; font-size: 2.2mm; font-weight: 750; letter-spacing: 0.14em; text-transform: uppercase; color: #f5a04a; }
+  .prancha-nome { font-size: 4.6mm; font-weight: 800; letter-spacing: -0.01em; line-height: 1.15; }
+  .prancha-sub { font-size: 2.4mm; color: rgba(232,243,245,0.8); }
+  .prancha-coluna h3 { display: flex; align-items: center; gap: 2mm; margin: 0 0 1.4mm; font-size: 3mm; font-weight: 750; color: #0e3a47; border-bottom: 0.4mm solid #d5dee1; padding-bottom: 1mm; }
+  .prancha-coluna h3 i { font-style: normal; display: grid; place-items: center; min-width: 6mm; height: 4.4mm; border-radius: 1.2mm; font-size: 2.2mm; font-weight: 800; color: #fff; background: linear-gradient(135deg, #f5a04a, #e8792b); }
+  .prancha-coluna table { width: 100%; border-collapse: collapse; font-size: 2.45mm; }
+  .prancha-coluna th { text-align: left; font-size: 2mm; font-weight: 750; letter-spacing: 0.05em; text-transform: uppercase; color: #fff; background: #0e3a47; padding: 0.9mm 1mm; }
+  .prancha-coluna td { border-bottom: 0.15mm solid #d5dee1; padding: 0.7mm 1mm; }
+  .prancha-coluna tbody tr:nth-child(even) td { background: #f3f7f8; }
   .prancha-coluna .n { text-align: right; font-variant-numeric: tabular-nums; }
-  .prancha-coluna tr.total td { font-weight: 700; border-top: 0.25mm solid #111; }
+  .prancha-coluna th.n { text-align: right; }
+  .prancha-coluna tr.total td { font-weight: 750; border-top: 0.35mm solid #0e3a47; background: #fff4ea !important; }
   .prancha-convencoes { list-style: none; margin: 0; padding: 0; display: grid; gap: 1.2mm; }
   .prancha-convencoes li { display: flex; align-items: center; gap: 2mm; }
   .prancha-convencoes i { width: 9mm; height: 2.6mm; border: 0.4mm solid #111; box-sizing: border-box; }
@@ -305,9 +325,25 @@ html.mc-aberto, html.mc-aberto body { overflow: hidden; overscroll-behavior: non
   .cv-tracejado { border: 0 !important; border-top: 0.3mm dashed #111 !important; height: 0 !important; }
   .cv-oculto { border: 0 !important; border-top: 0.3mm dashed #1f5f8b !important; height: 0 !important; }
   .prancha-notas ol { margin: 0; padding-left: 4mm; display: grid; gap: 0.6mm; }
-  .prancha-carimbo { margin-top: auto; margin-left: -4mm; width: calc(100% + 4mm) !important; border-top: 0.5mm solid #111 !important; }
-  .prancha-carimbo td { border: 0.2mm solid #111 !important; padding: 1mm 1.4mm !important; vertical-align: top; font-size: 2.8mm; }
-  .prancha-carimbo small { display: block; font-size: 1.9mm; color: #444; text-transform: uppercase; letter-spacing: 0.05em; }
-  .prancha-carimbo .cb-empresa b { font-size: 3.6mm; display: block; }
-  .prancha-carimbo .cb-fina { font-size: 2.3mm; color: #333; }
+  .prancha-carimbo { margin: auto -4mm 0; display: grid; grid-template-columns: 1fr 1fr; background: #f3f7f8; border-top: 0.6mm solid #0e3a47; }
+  .prancha-carimbo > div { padding: 1.2mm 2mm; border-right: 0.15mm solid #d5dee1; border-bottom: 0.15mm solid #d5dee1; min-width: 0; }
+  .prancha-carimbo > div:nth-child(2n) { border-right: 0; }
+  .prancha-carimbo .cb-largo { grid-column: 1 / -1; border-right: 0; }
+  .prancha-carimbo dt { font-size: 1.9mm; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #5b7178; }
+  .prancha-carimbo dd { margin: 0.4mm 0 0; font-size: 2.8mm; }
 }
+
+/* Gráfico de custo por etapa no painel do orçamento */
+.mc-grafico { display: grid; gap: 6px; padding: 12px; margin-bottom: 10px; border-radius: 14px; background: var(--chip); border: 1px solid var(--linha); }
+.mc-grafico-topo { display: flex; justify-content: space-between; align-items: baseline; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--texto-suave); margin-bottom: 2px; }
+.mc-grafico-topo b { font-size: 15px; letter-spacing: 0; text-transform: none; color: var(--texto); }
+.mc-barra-etapa { display: grid; gap: 3px; padding: 4px 6px; margin: 0 -6px; border: 0; border-radius: 8px; background: none; color: var(--texto); font: inherit; text-align: left; cursor: pointer; }
+.mc-barra-etapa:hover { background: rgba(14, 58, 71, 0.06); }
+.mc-barra-rotulo { display: flex; justify-content: space-between; gap: 8px; font-size: 12.5px; }
+.mc-barra-rotulo .num { color: var(--texto-suave); font-size: 12px; white-space: nowrap; }
+.mc-barra-trilho { display: block; height: 8px; border-radius: 99px; background: rgba(14, 58, 71, 0.08); overflow: hidden; }
+.mc-barra-trilho i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, #0e3a47, #19818f); transition: width 0.35s ease; }
+.mc-barra-etapa.ativo .mc-barra-trilho i, .mc-barra-etapa:hover .mc-barra-trilho i { background: linear-gradient(90deg, var(--laranja-claro), var(--laranja-escuro)); }
+.mc-barra-etapa.ativo .mc-barra-rotulo > span:first-child { font-weight: 700; }
+:root[data-tema="escuro"] .mc-barra-trilho { background: rgba(255,255,255,0.08); }
+:root[data-tema="escuro"] .mc-barra-trilho i { background: linear-gradient(90deg, #2aa3b2, #5cc9d4); }

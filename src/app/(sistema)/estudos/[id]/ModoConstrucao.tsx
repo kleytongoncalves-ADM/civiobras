@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import dynamic from "next/dynamic";
 import Link from "@/componentes/Ligacao";
 import {
-  ArrowLeft, Box, Check, Copy, FileSpreadsheet, Hand, Layers, LayoutGrid, Magnet, Maximize2, Minimize2, MousePointer2, PanelRight, Printer, Redo2, RotateCw, Search, SquareDashed, Trash2, TriangleAlert, Undo2, X, ZoomIn, ZoomOut,
+  ArrowLeft, Box, Check, Copy, FileSpreadsheet, Hand, Layers, LayoutGrid, Magnet, Maximize2, Minimize2, MousePointer2, Palette, PanelRight, Printer, Redo2, RotateCw, Search, SquareDashed, Trash2, TriangleAlert, Undo2, X, ZoomIn, ZoomOut,
 } from "lucide-react";
 import { CAMADAS_PADRAO, CotaLinear, DefsPlanta, PlantaTecnica, usaConvencaoDeReforma, type Camadas } from "./PlantaTecnica";
 import { Prancha } from "./Prancha";
@@ -22,7 +22,7 @@ import {
   maisProximo, naGrade, pontoNaPosicao, trechos, type Ponto, type Trecho,
 } from "@/servicos/planta/geometria";
 import {
-  agrupar, medidaPrincipal, n2, propsDe, quantitativos, r2, totalDe, trechosDe,
+  agrupar, medidaPrincipal, n2, propsDe, quantitativos, r2, totalDe, trechosDe, valorDoElemento,
   type Elemento, type Geometria, type Linha, type Preco,
 } from "@/servicos/planta/quantitativos";
 import type { PlanoGeracao, ResultadoGeracao } from "@/servicos/estudos-planta";
@@ -75,6 +75,7 @@ export function ModoConstrucao({ estudo, precos, bdi, origemBdi, base, obras, re
   const [gesto, setGesto] = useState<Gesto | null>(null);
   const [cursor, setCursor] = useState<Snap | null>(null);
   const [telaCursor, setTelaCursor] = useState<[number, number] | null>(null);
+  const [sobre, setSobre] = useState<string | null>(null); // elemento sob o mouse, com a seta
   const [selecionado, setSelecionado] = useState<string | null>(null);
   const [pendente, setPendente] = useState<Pendente | null>(null);
   const [destaque, setDestaque] = useState<string[]>(destacarInicial);
@@ -88,6 +89,7 @@ export function ModoConstrucao({ estudo, precos, bdi, origemBdi, base, obras, re
   const [modoVista, setModoVista] = useState<"planta" | "3d">("planta");
   const [camadas, setCamadas] = useState<Camadas>(CAMADAS_PADRAO);
   const [grade, setGrade] = useState(true);
+  const [colorida, setColorida] = useState(true); // planta humanizada na tela; a técnica fica para a impressão
   const [menuCamadas, setMenuCamadas] = useState(false);
   const [gaveta, setGaveta] = useState<null | "catalogo" | "painel">(null);
   const [telaCheia, setTelaCheia] = useState(false);
@@ -539,6 +541,10 @@ export function ModoConstrucao({ estudo, precos, bdi, origemBdi, base, obras, re
     if (gesto?.tipo === "traco" && gesto.fase === "curvatura") { setCursor({ p: mundo, tipo: "livre" }); return; }
     if (gesto?.tipo === "alca" && gesto.alca.tipo === "curva") { setCursor({ p: mundo, tipo: "livre" }); return; }
     setCursor(ancorar(mundo, anterior, ev.altKey));
+    if (ev.pointerType !== "touch") {
+      const id = ferramenta.tipo === "selecionar" && !gesto ? elementoSob(mundo) : null;
+      if (id !== sobre) setSobre(id);
+    }
   };
 
   const aoSoltar = (ev: React.PointerEvent<SVGSVGElement>) => {
@@ -839,8 +845,8 @@ export function ModoConstrucao({ estudo, precos, bdi, origemBdi, base, obras, re
             <Vista3D geo={geoTela} selecionado={selecionado} destacados={destaque} reforma={reforma}
               aoSelecionar={(id) => { setSelecionado(id); setDestaque([]); if (id) setPainel("elemento"); }} />
           ) : (
-          <svg ref={svgRef} className={`mc-svg ${ferramenta.tipo === "mao" || gesto?.tipo === "pan" ? "mao" : ferramenta.tipo === "item" ? "lapis" : ""}`}
-            onPointerDown={aoApertar} onPointerMove={aoMover} onPointerUp={aoSoltar} onPointerCancel={aoSoltar} onPointerLeave={(e) => { if (e.pointerType !== "touch") { setCursor(null); setTelaCursor(null); } }}
+          <svg ref={svgRef} className={`mc-svg ${colorida ? "mc-colorida " : ""}${sobre && sobre !== selecionado ? "sobre " : ""}${ferramenta.tipo === "mao" || gesto?.tipo === "pan" ? "mao" : ferramenta.tipo === "item" ? "lapis" : ""}`}
+            onPointerDown={aoApertar} onPointerMove={aoMover} onPointerUp={aoSoltar} onPointerCancel={aoSoltar} onPointerLeave={(e) => { if (e.pointerType !== "touch") { setCursor(null); setTelaCursor(null); setSobre(null); } }}
             onWheel={aoRolar} onDoubleClick={() => { if (gesto?.tipo === "traco") finalizarTraco(gesto); }} onContextMenu={(e) => e.preventDefault()}
             role="application" aria-label="Terreno: área de desenho">
             <defs>
@@ -849,15 +855,15 @@ export function ModoConstrucao({ estudo, precos, bdi, origemBdi, base, obras, re
               <DefsPlanta u={1 / k} prefixo="pt" />
             </defs>
             <g transform={`translate(${vista.x} ${vista.y}) scale(${k})`}>
-              <rect x={0} y={0} width={geo.terreno.largura} height={geo.terreno.profundidade} className="mc-terreno" />
-              {grade && k > 6 && <rect x={0} y={0} width={geo.terreno.largura} height={geo.terreno.profundidade} fill="url(#mc-grade)" />}
+              <rect x={0} y={0} width={geo.terreno.largura} height={geo.terreno.profundidade} className="mc-terreno" style={colorida ? { fill: "url(#pt-gramado)" } : undefined} />
+              {grade && !colorida && k > 6 && <rect x={0} y={0} width={geo.terreno.largura} height={geo.terreno.profundidade} fill="url(#mc-grade)" />}
               {grade && <rect x={0} y={0} width={geo.terreno.largura} height={geo.terreno.profundidade} fill="url(#mc-grade5)" />}
               {/* Divisa do lote: traço e dois pontos */}
               <rect x={0} y={0} width={geo.terreno.largura} height={geo.terreno.profundidade} className="mc-terreno-borda" strokeWidth={1.2 / k} strokeDasharray={`${14 / k} ${3 / k} ${2 / k} ${3 / k} ${2 / k} ${3 / k}`} />
               <text x={geo.terreno.largura / 2} y={-7 / k} className="mc-divisa-texto" style={{ fontSize: 10 / k }} textAnchor="middle">Divisa {n2(geo.terreno.largura)} m</text>
               <text x={-7 / k} y={geo.terreno.profundidade / 2} className="mc-divisa-texto" style={{ fontSize: 10 / k }} textAnchor="middle" transform={`rotate(-90 ${-7 / k} ${geo.terreno.profundidade / 2})`}>Divisa {n2(geo.terreno.profundidade)} m</text>
 
-              <PlantaTecnica geo={geoTela} u={1 / k} camadas={camadas} reforma={reforma} selecionado={selecionado} destacados={destacados}
+              <PlantaTecnica geo={geoTela} u={1 / k} camadas={camadas} reforma={reforma} humanizada={colorida} sobre={sobre} selecionado={selecionado} destacados={destacados}
                 previas={new Set(["previa", ...(pendente?.ids ?? []), ...(gesto?.tipo === "alca" ? [gesto.id] : [])])} />
 
               {selecionado && !gesto && (() => {
@@ -917,6 +923,22 @@ export function ModoConstrucao({ estudo, precos, bdi, origemBdi, base, obras, re
             </div>
           )}
 
+          {modoVista === "planta" && telaCursor && !previa && sobre && sobre !== selecionado && (() => {
+            const el = geo.elementos.find((x) => x.id === sobre);
+            if (!el) return null;
+            const item = itemDoCatalogo(el.item)!;
+            const m = medidaPrincipal(geo, el);
+            const valor = valorDoElemento(atual.lancamentos, precos, el.id);
+            return (
+              <div className="mc-dica-cursor mc-dica-sobre" style={{ left: telaCursor[0] + 16, top: telaCursor[1] + 16 }} aria-hidden="true">
+                <b>{el.nome ?? item.nome}</b>
+                {m.valor > 0 && <span>{fmtQ(m.valor, m.unidade)}</span>}
+                {valor > 0 && <span>{moeda(valor)}</span>}
+                <em>Clique para editar</em>
+              </div>
+            );
+          })()}
+
           <footer className="mc-rodape">
             <span>{textoDica}</span>
             <span className={`mc-rodape-dir ${modoVista === "3d" ? "oculto" : ""}`}>
@@ -939,6 +961,7 @@ export function ModoConstrucao({ estudo, precos, bdi, origemBdi, base, obras, re
                   </div>
                 )}
               </span>
+              <button type="button" className={`mc-icone pequeno ${colorida ? "ativo" : ""}`} onClick={() => setColorida((v) => !v)} title={colorida ? "Ver planta técnica (preto e branco)" : "Ver planta colorida"} aria-pressed={colorida}><Palette /></button>
               <button type="button" className={`mc-icone pequeno ${imanLigado ? "ativo" : ""}`} onClick={() => setImanLigado((v) => !v)} title="Ímã (segure Alt para desligar no gesto)"><Magnet /></button>
               <select value={passo} onChange={(e) => setPasso(Number(e.target.value))} aria-label="Passo da grade">
                 {PASSOS.map((p) => <option key={p} value={p}>Grade {n2(p)} m</option>)}
@@ -1066,7 +1089,30 @@ export function ModoConstrucao({ estudo, precos, bdi, origemBdi, base, obras, re
 
           {painel === "orcamento" && (
             <div className="mc-secao">
-              <p className="mc-nota">Preços com BDI de {n2(Number(bdi))}% ({origemBdi}). Clique numa linha para ver de onde ela vem na planta.</p>
+              {linhasOrcamento.length > 0 && (() => {
+                const porEtapa = etapas.map((et) => {
+                  const ls = linhasOrcamento.filter((l) => l.etapa === et);
+                  return { et, total: totalDe(ls), elementos: [...new Set(ls.flatMap((l) => l.elementos))] };
+                }).filter((x) => x.total > 0).sort((a, b) => b.total - a.total);
+                const soma = porEtapa.reduce((t, x) => t + x.total, 0) || 1;
+                const maior = porEtapa[0]?.total || 1;
+                return (
+                  <div className="mc-grafico" role="list" aria-label="Custo por etapa">
+                    <div className="mc-grafico-topo"><span>Custo por etapa</span><b className="num">{moeda(soma)}</b></div>
+                    {porEtapa.map((x) => {
+                      const ativo = x.elementos.length > 0 && x.elementos.every((id) => destacados.has(id));
+                      return (
+                        <button key={x.et} type="button" role="listitem" className={`mc-barra-etapa ${ativo ? "ativo" : ""}`}
+                          onClick={() => { setDestaque(ativo ? [] : x.elementos); setSelecionado(null); }} title="Mostrar na planta">
+                          <span className="mc-barra-rotulo"><span>{x.et}</span><span className="num">{moeda(x.total)} · {Math.round((x.total / soma) * 100)}%</span></span>
+                          <span className="mc-barra-trilho"><i style={{ width: `${Math.max(2, (x.total / maior) * 100)}%` }} /></span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                );
+              })()}
+              <p className="mc-nota">Preços com BDI de {n2(Number(bdi))}% ({origemBdi}). Clique numa etapa ou linha para ver de onde ela vem na planta.</p>
               {linhasOrcamento.length === 0 ? <p className="mc-vazio">Nada desenhado ainda.</p> : etapas.map((et) => (
                 <div key={et} className="mc-etapa">
                   <h4>{et}</h4>

@@ -10,6 +10,7 @@ import * as THREE from "three";
 import { GLTFLoader, type GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { amostrarPercurso, arcoDoTrecho, comprimentoTrecho, pontoNaPosicao, type Ponto, type Trecho } from "@/servicos/planta/geometria";
 import { ALTURA_DO_CORTE, alturaDe, espessuraDe, pontasLigadas } from "@/servicos/planta/desenho";
 import { propsDe, trechosDe, vaosDe, type Elemento, type Geometria } from "@/servicos/planta/quantitativos";
@@ -94,6 +95,53 @@ function texturaDePiso(tipo: "ceramico" | "porcelanato" | "azulejo") {
   return t;
 }
 
+/** Gramado desenhado na hora: tufos em vários tons, 1 repetição = 2 m. */
+let gramado: THREE.CanvasTexture | null = null;
+function texturaDeGrama() {
+  if (gramado) return gramado;
+  const c = document.createElement("canvas");
+  c.width = c.height = 512;
+  const g = c.getContext("2d")!;
+  g.fillStyle = "#7fa45f";
+  g.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 260; i++) {
+    const tom = [[110, 152, 78], [134, 170, 96], [96, 138, 66], [148, 180, 110]][i % 4];
+    g.fillStyle = `rgba(${tom.join(",")},0.35)`;
+    g.beginPath(); g.arc(Math.random() * 512, Math.random() * 512, 12 + Math.random() * 40, 0, Math.PI * 2); g.fill();
+  }
+  for (let i = 0; i < 9000; i++) {
+    const x = Math.random() * 512, y = Math.random() * 512, v = Math.random();
+    g.strokeStyle = v > 0.5 ? "rgba(160,196,118,0.55)" : "rgba(70,110,50,0.45)";
+    g.lineWidth = 1;
+    g.beginPath(); g.moveTo(x, y); g.lineTo(x + (Math.random() - 0.5) * 3, y - 3 - Math.random() * 4); g.stroke();
+  }
+  gramado = new THREE.CanvasTexture(c);
+  gramado.wrapS = gramado.wrapT = THREE.RepeatWrapping;
+  gramado.colorSpace = THREE.SRGBColorSpace;
+  gramado.anisotropy = 8;
+  return gramado;
+}
+function materialDeGrama(largura: number, profundidade: number) {
+  const map = texturaDeGrama().clone();
+  map.repeat.set(largura / 2, profundidade / 2);
+  map.needsUpdate = true;
+  return new THREE.MeshStandardMaterial({ map, roughness: 1, color: 0xc4cdb4 });
+}
+
+/** Céu: degradê do azul ao horizonte claro. */
+function texturaDeCeu(escuro: boolean) {
+  const c = document.createElement("canvas");
+  c.width = 4; c.height = 256;
+  const g = c.getContext("2d")!;
+  const d = g.createLinearGradient(0, 0, 0, 256);
+  if (escuro) { d.addColorStop(0, "#0a1d26"); d.addColorStop(0.6, "#173a46"); d.addColorStop(1, "#2a525d"); }
+  else { d.addColorStop(0, "#8fbfe0"); d.addColorStop(0.55, "#cfe3ef"); d.addColorStop(1, "#eef3f2"); }
+  g.fillStyle = d; g.fillRect(0, 0, 4, 256);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
 // ------------------------------------------------------------------ montagem
 const P = (p: Ponto, y = 0) => new THREE.Vector3(p[0], y, p[1]);
 
@@ -101,7 +149,7 @@ function materialParede(el: Elemento, reforma: boolean) {
   if (el.situacao === "remover") return new THREE.MeshStandardMaterial({ color: 0xe0b23a, transparent: true, opacity: 0.35, roughness: 0.9 });
   if (el.situacao === "existente") return new THREE.MeshStandardMaterial({ color: 0xc9c9c4, roughness: 0.95 });
   if (reforma) return new THREE.MeshStandardMaterial({ color: el.situacao === "substituir" ? 0xf1cfa5 : 0xf2dcd6, roughness: 0.9 });
-  return new THREE.MeshStandardMaterial({ color: el.item === "muro" ? 0xd9d2c5 : 0xf1ede6, roughness: 0.92 });
+  return new THREE.MeshStandardMaterial({ color: el.item === "muro" ? 0xd9d2c5 : 0xebe5da, roughness: 0.92, normalMap: textura("concreto_normal", 0.35), normalScale: new THREE.Vector2(0.25, 0.25) });
 }
 
 function caixa(comp: number, alt: number, esp: number, mat: THREE.Material, a: THREE.Vector3, b: THREE.Vector3, base: number, id: string) {
@@ -228,9 +276,9 @@ function montar(geo: Geometria, reforma: boolean, cortar: boolean, aoCarregar: (
   const raiz = new THREE.Group();
   const { largura: TL, profundidade: TP } = geo.terreno;
   // Terreno e entorno
-  const entorno = new THREE.Mesh(new THREE.PlaneGeometry(TL + 60, TP + 60), new THREE.MeshStandardMaterial({ color: 0xd9ddd4, roughness: 1 }));
+  const entorno = new THREE.Mesh(new THREE.PlaneGeometry(TL + 60, TP + 60), (() => { const m = materialDeGrama(TL + 60, TP + 60); m.color = new THREE.Color(0x9fa597); return m; })());
   entorno.rotation.x = -Math.PI / 2; entorno.position.set(TL / 2, -0.02, TP / 2); entorno.receiveShadow = true;
-  const lote = new THREE.Mesh(new THREE.PlaneGeometry(TL, TP), new THREE.MeshStandardMaterial({ color: 0xa9c49a, roughness: 1 }));
+  const lote = new THREE.Mesh(new THREE.PlaneGeometry(TL, TP), materialDeGrama(TL, TP));
   lote.rotation.x = -Math.PI / 2; lote.position.set(TL / 2, -0.005, TP / 2); lote.receiveShadow = true;
   raiz.add(entorno, lote);
   const divisa = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints([P([0, 0], 0.01), P([TL, 0], 0.01), P([TL, TP], 0.01), P([0, TP], 0.01)]), new THREE.LineDashedMaterial({ color: 0x5b6f5a, dashSize: 0.6, gapSize: 0.25 }));
@@ -256,7 +304,8 @@ function montar(geo: Geometria, reforma: boolean, cortar: boolean, aoCarregar: (
     } else if (el.item === "calcada" && el.pontos?.length) {
       const m = placa(el, 0, 0.08, new THREE.MeshStandardMaterial({ color: 0xd3d0c8, normalMap: textura("concreto_normal", 0.5), roughness: 0.95 })); if (m) g.add(m);
     } else if (el.item === "canteiro" && el.pontos?.length) {
-      const m = placa(el, 0, 0.1, new THREE.MeshStandardMaterial({ color: 0x6f9e55, roughness: 1 })); if (m) g.add(m);
+      const mg = materialDeGrama(4, 4); mg.color = new THREE.Color(0xd8ecc8);
+      const m = placa(el, 0, 0.1, mg); if (m) g.add(m);
     } else if (el.item === "laje" && el.pontos?.length) {
       const m = placa(el, 2.8, Number(p.espessura ?? 0.1), new THREE.MeshStandardMaterial({ color: 0xb8b8b2, transparent: true, opacity: 0.22, depthWrite: false })); if (m) g.add(m);
     } else if ((el.item === "escavacao" || el.item === "aterro" || el.item === "base") && el.pontos?.length) {
@@ -397,8 +446,12 @@ export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar }:
     renderer.domElement.className = "mc-3d-canvas";
     const escuro = document.documentElement.dataset.tema === "escuro";
     const cena = new THREE.Scene();
-    cena.background = new THREE.Color(escuro ? 0x0f2a32 : 0xe4ecef);
-    cena.fog = new THREE.Fog(cena.background.getHex(), 80, 220);
+    cena.background = texturaDeCeu(escuro);
+    cena.fog = new THREE.Fog(escuro ? 0x2a525d : 0xeef3f2, 90, 240);
+    // Reflexos suaves de ambiente: porcelanato, vidro e metais ficam com aparência de material real.
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    cena.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    cena.environmentIntensity = 0.18;
     const camera = new THREE.PerspectiveCamera(42, 1, 0.05, 600);
     const controles = new OrbitControls(camera, renderer.domElement);
     controles.enableDamping = true;
@@ -407,7 +460,7 @@ export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar }:
     controles.minDistance = 1.5;
     controles.maxDistance = 250;
     controles.screenSpacePanning = true;
-    cena.add(new THREE.HemisphereLight(0xf3f7ff, 0x8b8577, 1.25));
+    cena.add(new THREE.HemisphereLight(0xe6f1ff, 0x7d8a63, 1.05));
     const sol = new THREE.DirectionalLight(0xfff1dc, 2.4);
     sol.castShadow = true;
     sol.shadow.mapSize.set(2048, 2048);

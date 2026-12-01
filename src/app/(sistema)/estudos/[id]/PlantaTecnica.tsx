@@ -26,6 +26,10 @@ type Props = {
   selecionado?: string | null; destacados?: Set<string>; previas?: Set<string>; prefixo?: string;
   /** Afastamento das linhas de cota externas, em pontos: primeira linha e entre linhas. */
   espacoCotas?: [number, number];
+  /** Planta colorida (pisos, gramado, sombras) para a tela; a técnica fica para a impressão. */
+  humanizada?: boolean;
+  /** Elemento sob o mouse: realce leve antes do clique. */
+  sobre?: string | null;
 };
 
 const caminho = (pts: Ponto[], fechado = false) => (pts.length ? `M ${pts.map((p) => `${r3(p[0])} ${r3(p[1])}`).join(" L ")}${fechado ? " Z" : ""}` : "");
@@ -55,6 +59,27 @@ export function DefsPlanta({ u, prefixo = "pt" }: { u: number; prefixo?: string 
       <pattern id={`${prefixo}-grama`} width={s * 2.4} height={s * 2.4} patternUnits="userSpaceOnUse">
         <path d={`M ${s * 0.6} ${s * 1.4} l ${s * 0.25} ${-s * 0.6} M ${s * 0.95} ${s * 1.4} l 0 ${-s * 0.7} M ${s * 1.3} ${s * 1.4} l ${-s * 0.25} ${-s * 0.6}`} stroke="#4f8a3a" strokeWidth={PENA.fina * u} fill="none" />
       </pattern>
+      {/* Planta colorida: peças em tamanho real (metros), gramado e sombra projetada */}
+      <pattern id={`${prefixo}-porcelanato`} width={0.6} height={0.6} patternUnits="userSpaceOnUse">
+        <rect width={0.6} height={0.6} fill="#ece6dc" /><rect x={0.3} y={0} width={0.3} height={0.3} fill="#e7e0d4" opacity={0.35} />
+        <path d="M 0.6 0 L 0 0 0 0.6" fill="none" stroke="#cfc6b6" strokeWidth={Math.min(0.012, 0.8 * u)} />
+      </pattern>
+      <pattern id={`${prefixo}-ceramico`} width={0.45} height={0.45} patternUnits="userSpaceOnUse">
+        <rect width={0.45} height={0.45} fill="#e9dcc6" /><rect width={0.225} height={0.225} fill="#e4d5bc" opacity={0.3} />
+        <path d="M 0.45 0 L 0 0 0 0.45" fill="none" stroke="#cbb898" strokeWidth={Math.min(0.012, 0.8 * u)} />
+      </pattern>
+      <pattern id={`${prefixo}-molhado`} width={0.3} height={0.3} patternUnits="userSpaceOnUse">
+        <rect width={0.3} height={0.3} fill="#e3ecef" />
+        <path d="M 0.3 0 L 0 0 0 0.3" fill="none" stroke="#b9c9cf" strokeWidth={Math.min(0.01, 0.8 * u)} />
+      </pattern>
+      <pattern id={`${prefixo}-gramado`} width={0.9} height={0.9} patternUnits="userSpaceOnUse">
+        <rect width={0.9} height={0.9} fill="#cfe0b8" />
+        <circle cx={0.2} cy={0.25} r={0.16} fill="#cadcb1" /><circle cx={0.65} cy={0.62} r={0.2} fill="#d3e3bd" /><circle cx={0.7} cy={0.15} r={0.1} fill="#c8dbae" />
+        <path d="M 0.15 0.7 l 0.03 -0.08 M 0.2 0.7 l 0 -0.09 M 0.25 0.7 l -0.03 -0.08 M 0.55 0.32 l 0.03 -0.08 M 0.6 0.32 l 0 -0.09" stroke="#b3cd96" strokeWidth={Math.min(0.012, 0.7 * u)} fill="none" />
+      </pattern>
+      <filter id={`${prefixo}-sombra`} x="-5%" y="-5%" width="110%" height="110%">
+        <feDropShadow dx={Math.max(0.05, 3 * u)} dy={Math.max(0.07, 4 * u)} stdDeviation={Math.max(0.05, 3 * u)} floodColor="#1d2b2f" floodOpacity={0.28} />
+      </filter>
       <pattern id={`${prefixo}-concreto`} width={s * 3} height={s * 3} patternUnits="userSpaceOnUse">
         <circle cx={s * 0.6} cy={s * 0.8} r={0.5 * u} fill="var(--mc-tinta-suave)" />
         <circle cx={s * 2.1} cy={s * 1.7} r={0.4 * u} fill="var(--mc-tinta-suave)" />
@@ -64,7 +89,7 @@ export function DefsPlanta({ u, prefixo = "pt" }: { u: number; prefixo?: string 
   );
 }
 
-export function PlantaTecnica({ geo, u, camadas, reforma, selecionado, destacados, previas, prefixo = "pt", espacoCotas = [26, 17] }: Props) {
+export function PlantaTecnica({ geo, u, camadas, reforma, selecionado, destacados, previas, prefixo = "pt", espacoCotas = [26, 17], humanizada = false, sobre }: Props) {
   const els = geo.elementos;
   const ligadas = pontasLigadas(geo);
   const lw = (p: number) => p * u;
@@ -79,7 +104,7 @@ export function PlantaTecnica({ geo, u, camadas, reforma, selecionado, destacado
     return percursoProlongado(trechosDe(e), (a ? esp / 2 : 0) + extra, (b ? esp / 2 : 0) + extra);
   };
   const preenchimento = (e: Elemento) => {
-    if (!reforma) return `url(#${prefixo}-alvenaria)`;
+    if (!reforma) return humanizada ? "var(--mc-parede-h)" : `url(#${prefixo}-alvenaria)`;
     if (e.situacao === "existente") return "var(--mc-existente)";
     if (e.situacao === "substituir") return `url(#${prefixo}-substituir)`;
     return `url(#${prefixo}-construir)`;
@@ -91,7 +116,7 @@ export function PlantaTecnica({ geo, u, camadas, reforma, selecionado, destacado
   return (
     <g className="pt" strokeLinejoin="miter">
       {/* 1. Áreas: pisos, calçadas, canteiros, terra */}
-      {pisos.map((e) => <Area key={e.id} el={e} u={u} prefixo={prefixo} reforma={reforma} opacidade={opac(e)} />)}
+      {pisos.map((e) => <Area key={e.id} el={e} u={u} prefixo={prefixo} reforma={reforma} opacidade={opac(e)} humanizada={humanizada} />)}
 
       {/* 2. Redes enterradas (tracejado de elemento oculto) */}
       {els.filter((e) => e.item === "tubo").map((e) => {
@@ -158,7 +183,7 @@ export function PlantaTecnica({ geo, u, camadas, reforma, selecionado, destacado
       })}
 
       {/* 5. Paredes cortadas: contorno grosso de todas e depois o miolo, para os encontros se fundirem */}
-      <g fill="none" strokeLinecap="butt">
+      <g fill="none" strokeLinecap="butt" filter={humanizada ? `url(#${prefixo}-sombra)` : undefined}>
         {paredesCortadas.map((e) => (
           <path key={`c${e.id}`} d={caminho(prolongado(e, lw(PENA.corte)), e.fechado)} stroke="var(--mc-tinta)" strokeWidth={espessuraDe(e) + 2 * lw(PENA.corte)} opacity={opac(e)} />
         ))}
@@ -196,6 +221,7 @@ export function PlantaTecnica({ geo, u, camadas, reforma, selecionado, destacado
       })()}
 
       {/* 11. Seleção e destaque */}
+      {sobre && sobre !== selecionado && els.filter((e) => e.id === sobre).map((e) => <Halo key={`s${e.id}`} geo={geo} el={e} u={u} destaque sobre />)}
       {els.filter((e) => e.id === selecionado || destacados?.has(e.id)).map((e) => <Halo key={`h${e.id}`} geo={geo} el={e} u={u} destaque={e.id !== selecionado} />)}
     </g>
   );
@@ -210,7 +236,7 @@ function deslocarPts(pts: Ponto[], d: number): Ponto[] {
 }
 
 // ------------------------------------------------------------------ áreas
-function Area({ el, u, prefixo, reforma, opacidade }: { el: Elemento; u: number; prefixo: string; reforma: boolean; opacidade?: number }) {
+function Area({ el, u, prefixo, reforma, opacidade, humanizada }: { el: Elemento; u: number; prefixo: string; reforma: boolean; opacidade?: number; humanizada?: boolean }) {
   const ts = trechosDe(el);
   const pts = amostrarPercurso(ts);
   if (pts.length < 3) return null;
@@ -221,6 +247,16 @@ function Area({ el, u, prefixo, reforma, opacidade }: { el: Elemento; u: number;
     const lado = p.acabamento === "porcelanato" ? 0.6 : 0.45;
     // Reticulado só nas áreas molhadas (banheiro, cozinha, serviço, varanda), como em prancha.
     const molhada = /banh|wc|lavab|cozinha|copa|servi|lavand|varanda|sacada|vesti/i.test(el.nome ?? "");
+    if (humanizada && !remover) {
+      const textura = /banh|wc|lavab/i.test(el.nome ?? "") ? "molhado" : p.acabamento === "porcelanato" ? "porcelanato" : "ceramico";
+      return (
+        <g opacity={opacidade}>
+          <path d={d} fill={`url(#${prefixo}-${textura})`} />
+          {el.situacao === "existente" && <path d={d} fill="#ffffff" opacity={0.35} />}
+          {reforma && el.situacao === "executar" && <path d={d} fill="none" stroke="#c0392b" strokeOpacity={0.5} strokeWidth={PENA.fina * u} />}
+        </g>
+      );
+    }
     const mostraJunta = molhada && lado / u >= 6;
     const id = `${prefixo}-junta-${el.id}`;
     const xs = pts.map((q) => q[0]), ys = pts.map((q) => q[1]);
@@ -241,6 +277,7 @@ function Area({ el, u, prefixo, reforma, opacidade }: { el: Elemento; u: number;
     );
   }
   if (el.item === "calcada") return <g opacity={opacidade}><path d={d} fill="var(--mc-calcada)" /><path d={d} fill={`url(#${prefixo}-concreto)`} /><path d={d} fill="none" stroke="var(--mc-tinta)" strokeWidth={PENA.vista * u} /></g>;
+  if (el.item === "canteiro" && humanizada) return <g opacity={opacidade}><path d={d} fill={`url(#${prefixo}-gramado)`} /><path d={d} fill="#6f9a52" opacity={0.18} /><path d={d} fill="none" stroke="#5f8a45" strokeWidth={PENA.vista * u} /></g>;
   if (el.item === "canteiro") return <g opacity={opacidade}><path d={d} fill="var(--mc-canteiro)" /><path d={d} fill={`url(#${prefixo}-grama)`} /><path d={d} fill="none" stroke="var(--mc-tinta)" strokeWidth={PENA.vista * u} /></g>;
   if (el.item === "laje") return <path d={d} fill="none" stroke="var(--mc-tinta)" strokeWidth={PENA.fina * u} strokeDasharray={`${8 * u} ${4 * u}`} opacity={opacidade} />;
   // Escavação, aterro, base: hachura de terra, contorno tracejado.
@@ -339,14 +376,14 @@ function Vao({ geo, el, u, esq, camadas, opacidade, ocupados }: { geo: Geometria
     const a0 = Math.atan2(s, 0), a1 = Math.atan2(0, ox - hx);
     simbolo = (
       <>
-        <rect x={Math.min(hx, hx - Math.sign(hx) * folha)} y={s > 0 ? borda : -borda - w} width={folha} height={w} fill="var(--mc-papel)" stroke={tinta} strokeWidth={PENA.vista * u} strokeDasharray={tracejado} />
+        <rect x={Math.min(hx, hx - Math.sign(hx) * folha)} y={s > 0 ? borda : -borda - w} width={folha} height={w} fill="var(--mc-folha, var(--mc-papel))" stroke={tinta} strokeWidth={PENA.vista * u} strokeDasharray={tracejado} />
         <path d={arco(hx, s * borda, w, a0, a1)} fill="none" stroke={tinta} strokeWidth={PENA.fina * u} strokeDasharray={tracejado} />
       </>
     );
   } else if (el.item === "porta") {
     simbolo = (
       <>
-        <rect x={-w / 2} y={s > 0 ? borda : -borda - folha} width={w} height={folha} fill="var(--mc-papel)" stroke={tinta} strokeWidth={PENA.vista * u} />
+        <rect x={-w / 2} y={s > 0 ? borda : -borda - folha} width={w} height={folha} fill="var(--mc-folha, var(--mc-papel))" stroke={tinta} strokeWidth={PENA.vista * u} />
         <rect x={w / 2} y={s > 0 ? borda : -borda - folha} width={w} height={folha} fill="none" stroke={tinta} strokeWidth={PENA.fina * u} strokeDasharray={`${4 * u} ${2 * u}`} />
         <path d={`M ${-w / 4} ${s * (borda + folha + 5 * u)} L ${w / 4} ${s * (borda + folha + 5 * u)} m ${-4 * u} ${-2.5 * u} l ${4 * u} ${2.5 * u} l ${-4 * u} ${2.5 * u}`} fill="none" stroke={tinta} strokeWidth={PENA.fina * u} />
       </>
@@ -559,8 +596,8 @@ function CotaArco({ t, u, esp }: { t: Trecho; u: number; esp: number }) {
 }
 
 // ------------------------------------------------------------------ seleção
-function Halo({ geo, el, u, destaque }: { geo: Geometria; el: Elemento; u: number; destaque: boolean }) {
-  const cor = destaque ? "rgba(25,182,194,0.45)" : "rgba(242,140,40,0.42)";
+function Halo({ geo, el, u, destaque, sobre }: { geo: Geometria; el: Elemento; u: number; destaque: boolean; sobre?: boolean }) {
+  const cor = sobre ? "rgba(25,182,194,0.26)" : destaque ? "rgba(25,182,194,0.45)" : "rgba(242,140,40,0.42)";
   const d = itemDoCatalogo(el.item)?.desenho;
   if (d === "linha" || d === "percurso") {
     const pts = amostrarPercurso(trechosDe(el));

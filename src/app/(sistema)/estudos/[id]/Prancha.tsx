@@ -4,6 +4,7 @@
  * quadro de esquadrias e carimbo no canto inferior direito.
  * Só aparece na impressão (Ctrl+P ou botão Imprimir do modo construção).
  */
+import Image from "next/image";
 import { amostrarPercurso } from "@/servicos/planta/geometria";
 import { ambientes, descricaoAbertura, escalaQueCabe, esquadrias, quadroDeEsquadrias } from "@/servicos/planta/desenho";
 import { medidasDoContorno, n2, trechosDe, type Geometria } from "@/servicos/planta/quantitativos";
@@ -70,8 +71,16 @@ export function Prancha({ geo, reforma, base, revisao, orgao, autor, estudo }: P
         </div>
 
         <div className="prancha-coluna" style={{ right: `${MARGEM.dir}mm`, top: `${MARGEM.sup}mm`, width: `${COLUNA}mm`, height: `${FOLHA.a - MARGEM.sup - MARGEM.inf}mm` }}>
+          <header className="prancha-faixa">
+            <Image src="/marca/logo.png" alt="CiviObras" width={120} height={26} />
+            <span className="prancha-orgao">{orgao}</span>
+            <span className="prancha-tipo">Planta baixa · estudo</span>
+            <b className="prancha-nome">{estudo.nome}</b>
+            <span className="prancha-sub">{ROTULO_TIPO_ESTUDO[estudo.tipo]} · {base}</span>
+          </header>
+
           <section>
-            <h3>Convenções</h3>
+            <h3><i>01</i>Convenções</h3>
             <ul className="prancha-convencoes">
               {reforma ? (
                 <>
@@ -87,9 +96,9 @@ export function Prancha({ geo, reforma, base, revisao, orgao, autor, estudo }: P
 
           {salas.length > 0 && (
             <section>
-              <h3>Quadro de áreas</h3>
+              <h3><i>02</i>Quadro de áreas</h3>
               <table>
-                <thead><tr><th>Ambiente</th><th>Área (m²)</th><th>Perímetro (m)</th></tr></thead>
+                <thead><tr><th>Ambiente</th><th className="n">Área (m²)</th><th className="n">Perímetro (m)</th></tr></thead>
                 <tbody>
                   {salas.map((a) => <tr key={a.el.id}><td>{a.nome}</td><td className="n">{n2(a.m.area)}</td><td className="n">{n2(a.m.perimetro)}</td></tr>)}
                   <tr className="total"><td>Total de piso</td><td className="n">{n2(totalArea)}</td><td /></tr>
@@ -100,9 +109,9 @@ export function Prancha({ geo, reforma, base, revisao, orgao, autor, estudo }: P
 
           {lista.length > 0 && (
             <section>
-              <h3>Quadro de esquadrias</h3>
+              <h3><i>{salas.length > 0 ? "03" : "02"}</i>Quadro de esquadrias</h3>
               <table>
-                <thead><tr><th>Código</th><th>Tipo</th><th>L × A (m)</th><th>Peitoril</th><th>Qtd.</th></tr></thead>
+                <thead><tr><th>Código</th><th>Tipo</th><th className="n">L × A (m)</th><th className="n">Peitoril</th><th className="n">Qtd.</th></tr></thead>
                 <tbody>
                   {lista.map((e) => (
                     <tr key={e.codigo}>
@@ -119,7 +128,7 @@ export function Prancha({ geo, reforma, base, revisao, orgao, autor, estudo }: P
           )}
 
           <section className="prancha-notas">
-            <h3>Notas</h3>
+            <h3><i>{String(2 + (salas.length > 0 ? 1 : 0) + (lista.length > 0 ? 1 : 0)).padStart(2, "0")}</i>Notas</h3>
             <ol>
               <li>Medidas em metros; áreas em metros quadrados.</li>
               <li>Plano de corte da planta a 1,50 m do piso.</li>
@@ -128,16 +137,16 @@ export function Prancha({ geo, reforma, base, revisao, orgao, autor, estudo }: P
             </ol>
           </section>
 
-          <table className="prancha-carimbo">
-            <tbody>
-              <tr><td colSpan={2} className="cb-empresa"><b>{orgao}</b><small>CiviObras · gestão de obras</small></td></tr>
-              <tr><td colSpan={2}><small>Empreendimento</small>{estudo.obra ? `${estudo.obra.codigo} · ${estudo.obra.nome}` : estudo.nome}</td></tr>
-              <tr><td colSpan={2}><small>Título do desenho</small><b>Planta baixa · {estudo.nome}</b><br /><span className="cb-fina">{ROTULO_TIPO_ESTUDO[estudo.tipo]} · {base}</span></td></tr>
-              <tr><td><small>Escala</small>1:{E}</td><td><small>Folha</small>01/01 · A3</td></tr>
-              <tr><td><small>Local e data</small>{hoje}</td><td><small>Revisão</small>R{String(revisao).padStart(2, "0")}</td></tr>
-              <tr><td><small>Autoria</small>{autor}</td><td><small>Responsável técnico</small>&nbsp;</td></tr>
-            </tbody>
-          </table>
+          <dl className="prancha-carimbo">
+            <div className="cb-largo"><dt>Empreendimento</dt><dd>{estudo.obra ? `${estudo.obra.codigo} · ${estudo.obra.nome}` : estudo.nome}</dd></div>
+            <div className="cb-largo"><dt>Título do desenho</dt><dd><b>Planta baixa · {estudo.nome}</b></dd></div>
+            <div><dt>Escala</dt><dd>1:{E}</dd></div>
+            <div><dt>Folha</dt><dd>01/01 · A3</dd></div>
+            <div><dt>Data</dt><dd>{hoje}</dd></div>
+            <div><dt>Revisão</dt><dd>R{String(revisao).padStart(2, "0")}</dd></div>
+            <div><dt>Autoria</dt><dd>{autor}</dd></div>
+            <div><dt>Responsável técnico</dt><dd>&nbsp;</dd></div>
+          </dl>
         </div>
       </div>
     </div>
