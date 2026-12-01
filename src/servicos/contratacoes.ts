@@ -28,7 +28,7 @@ export const RESUMO_CAMINHO: Record<Caminho, string> = {
   direta: "Registre a hipótese, o fundamento, a justificativa do preço e a razão da escolha.",
   externo: "Vincule o resultado de um procedimento feito fora do CiviObras.",
 };
-export const ROTULO_CRITERIO: Record<Criterio, string> = { menor_preco: "Menor preço global", maior_desconto: "Maior desconto sobre o orçamento" };
+export const ROTULO_CRITERIO: Record<Criterio, string> = { menor_preco: "Menor preço", maior_desconto: "Maior desconto sobre o orçamento" };
 export const ROTULO_SITUACAO_CONTRATACAO: Record<SituacaoContratacao, string> = {
   em_analise: "Em análise", autorizada: "Autorizada", cancelada: "Cancelada",
 };

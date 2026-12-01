@@ -176,3 +176,7 @@
   .cot-mapa td.cot-menor, .cot-legenda span::before { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .tabela-caixa:has(> .cot-mapa) { overflow: visible !important; box-shadow: none; }
 }
+@media print {
+  .cot-mapa td, .cot-mapa td .num, .cot-mapa td .fraco, .cot-mapa .cot-dif, .cot-mapa .etiqueta { font-size: 8.5px !important; }
+  .cot-mapa td .fraco.num { font-size: 8px !important; }
+}

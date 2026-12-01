@@ -162,7 +162,7 @@ export default async function CronogramaDaObra({ params, searchParams }: { param
             <section className="cartao surgir">
               <h2 className="cartao-titulo">Avanço por atividade</h2>
               <div className="tabela-caixa tabela-rolavel" tabIndex={0} style={{ marginTop: 12 }}>
-                <table className="tabela tabela-compacta">
+                <table className="tabela tabela-compacta tabela-avanco">
                   <thead><tr><th>Atividade</th><th className="dir" title="Participação da atividade no valor total do cronograma">Peso</th><th className="dir">Previsto hoje</th><th className="dir">Executado</th></tr></thead>
                   <tbody>
                     {c.atividades.filter((a) => a.duracao > 0).map((a) => (

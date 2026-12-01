@@ -265,3 +265,10 @@
 .conversa-item { grid-template-columns: minmax(0, 1fr); }
 .conversa-topo b, .conversa-trecho > span { min-width: 0; }
 .conversa-assunto { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Com seis itens no menu, em telas de notebook o menu aperta em vez de cortar o último. */
+@media (min-width: 981px) and (max-width: 1500px) {
+  .menu-fornecedor { gap: 2px; margin-left: 4px; }
+  .menu-fornecedor a { padding: 0 10px; gap: 6px; font-size: 13px; }
+  .casca-fornecedor .selo-fornecedor { display: none; }
+  .casca-fornecedor .pessoa-perfil { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
