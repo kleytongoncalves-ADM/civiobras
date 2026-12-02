@@ -39,6 +39,7 @@ export type Geometria = { versao: 1; terreno: Terreno; elementos: Elemento[]; ma
 export const GEOMETRIA_VAZIA = (terreno: Terreno = { largura: 20, profundidade: 30 }): Geometria => ({ versao: 1, terreno, elementos: [], manuais: [] });
 
 export type Lancamento = {
+  codigoPadrao?: string | null;
   elementoId: string;
   item: string;
   regra: string;
@@ -315,8 +316,10 @@ export function quantitativos(geo: Geometria): { lancamentos: Lancamento[]; avis
       if (m.aviso && !avisou) { avisos.push({ elementoId: el.id, texto: m.aviso }); avisou = true; }
       if (m.q <= 1e-9) continue;
       const remocao = (r.quando ?? "executar") === "remover";
+      const padrao = codigoDaRegra(r, props);
+      const escolhido = el.props[`composicao:${r.chave}:${padrao ?? ""}`];
       lancamentos.push({
-        elementoId: el.id, item: el.item, regra: r.chave, nome: r.nome, codigo: codigoDaRegra(r, props), unidade: r.unidade, etapa: r.etapa,
+        elementoId: el.id, item: el.item, regra: r.chave, nome: r.nome, codigoPadrao: padrao, codigo: typeof escolhido === "string" ? escolhido : padrao, unidade: r.unidade, etapa: r.etapa,
         situacao: remocao ? "remover" : "executar", quantidade: r4(m.q), memoria: `${el.nome ?? item.nome}: ${m.memoria}`,
       });
     }
