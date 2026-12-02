@@ -183,8 +183,14 @@ export type PrecosDoEstudo = { precos: Record<string, Preco>; bdi: string; orige
  * Preço unitário com BDI de cada composição do catálogo, na base do estudo.
  * Com orçamento já gerado, vale o BDI dele; sem orçamento, o BDI padrão do tipo de obra (TCU).
  */
-export async function precosDoEstudo(a: Ator, e: Pick<Estudo, "tabelaId" | "tipo" | "orcamentoId" | "tabela">): Promise<PrecosDoEstudo> {
-  const servicos = await buscarServicos(a, { tabelaIds: [e.tabelaId], codigos: codigosDoCatalogo(), limite: 400 });
+export async function precosDoEstudo(a: Ator, e: Pick<Estudo, "tabelaId" | "tipo" | "orcamentoId" | "tabela"> & { geometria?: Geometria }, extras: string[] = []): Promise<PrecosDoEstudo> {
+  const codigos = new Set([...codigosDoCatalogo(), ...extras]);
+  for (const l of e.geometria ? quantitativos(e.geometria).lancamentos : []) if (l.codigo) codigos.add(l.codigo);
+  const lista = [...codigos];
+  const servicos: Awaited<ReturnType<typeof buscarServicos>> = [];
+  for (let i = 0; i < lista.length; i += 100) {
+    servicos.push(...await buscarServicos(a, { tabelaIds: [e.tabelaId], codigos: lista.slice(i, i + 100), limite: 100 }));
+  }
   let bdiObj: Bdi;
   let origem: string;
   let regra: "arredondar" | "truncar" = "arredondar";
@@ -253,7 +259,7 @@ function planejar(linhas: Linha[], vs: Vinculo[]): AcaoGeracao[] {
   const porChave = new Map(vs.map((v) => [v.chave, v]));
   for (const l of linhas) {
     const base = { chave: l.chave, codigo: l.codigo, nome: l.descricao ?? l.nome, etapa: l.etapa, unidade: l.unidade, depois: l.quantidade, total: l.total };
-    if (l.unitario == null || !l.codigo) { acoes.push({ ...base, tipo: "precificar", antes: null, motivo: l.codigo ? "Sem preço na base" : "Sem composição definida" }); continue; }
+    if (l.unitario == null || l.unitario <= 0 || l.unidadeDiferente || !l.codigo) { acoes.push({ ...base, tipo: "precificar", antes: null, motivo: l.codigo ? "Sem preço na base" : "Sem composição definida" }); continue; }
     const v = porChave.get(l.chave);
     if (!v || !v.item_id || v.item_quantidade == null) { acoes.push({ ...base, tipo: "criar", antes: null }); continue; }
     const noOrc = Number(v.item_quantidade), gerada = Number(v.quantidade_gerada);
@@ -298,6 +304,10 @@ export async function gerarOrcamento(a: Ator, id: string, d: { obraId?: string |
   exigir(a, "orcamento.editar");
   const e = await obterEstudo(a, id);
   if (d.revisao != null && e.revisao !== d.revisao) throw new Error("A planta foi atualizada. Reabra o estudo e confira o orçamento.");
+  const conferido = await calcular(a, e);
+  if (conferido.linhas.some((l) => l.unitario == null || l.unitario <= 0 || l.unidadeDiferente)) {
+    throw new ErroDeRegra("Vincule uma composição com preço e unidade compatível a cada serviço antes de gerar o orçamento.");
+  }
   // 1. Obra: a do estudo, a escolhida ou uma nova "Em estudo".
   let obraId = e.obraId;
   if (!obraId) {
@@ -329,13 +339,11 @@ export async function gerarOrcamento(a: Ator, id: string, d: { obraId?: string |
   // Ao trocar de versão, os vínculos passam para os itens copiados (mesma etapa e mesma ordem).
   if (anterior && anterior !== orcId) await moverVinculos(a, e.id, anterior, orcId);
 
-  const atualizado = await obterEstudo(a, id);
-  const { linhas, lancamentos } = await calcular(a, { ...atualizado, orcamentoId: orcId });
+  const { linhas, lancamentos, precos } = await calcular(a, { ...e, orcamentoId: orcId });
   const vs = await vinculos(a, e.id, orcId);
   const acoes = planejar(linhas, vs);
   const porChave = new Map(vs.map((v) => [v.chave, v]));
   const linhaDe = new Map(linhas.map((l) => [l.chave, l]));
-  const { precos } = await precosDoEstudo(a, { ...atualizado, orcamentoId: orcId });
   const memoria = (l: Linha) => `Planta "${e.nome}": ${l.memorias.join("; ")}`.slice(0, 4000);
   const qtd = (v: number) => r2(v).toFixed(2).replace(".", ",");
   let criados = 0, atualizados = 0, removidos = 0;
@@ -369,13 +377,13 @@ export async function gerarOrcamento(a: Ator, id: string, d: { obraId?: string |
       const chave = `${l.etapa}|${l.codigo ?? `sem:${l.nome}`}`;
       await c.query(
         "insert into estudo_planta_lancamento (orgao_id, estudo_id, revisao, elemento_id, regra, chave, codigo, quantidade, memoria) values ($1,$2,$3,$4,$5,$6,$7,$8,$9)",
-        [a.orgaoId, e.id, atualizado.revisao, l.elementoId, l.regra, chave, l.codigo, l.quantidade, l.memoria]);
+        [a.orgaoId, e.id, e.revisao, l.elementoId, l.regra, chave, l.codigo, l.quantidade, l.memoria]);
     }
     await c.query(
       `insert into estudo_planta_revisao (orgao_id, estudo_id, revisao, geometria, total) values ($1,$2,$3,$4,$5)
        on conflict (estudo_id, revisao) do update set geometria = excluded.geometria, total = excluded.total`,
-      [a.orgaoId, e.id, atualizado.revisao, JSON.stringify(atualizado.geometria), total]);
-    await c.query("update estudo_planta set orcamento_id = $2, gerado_em = now(), gerado_na_revisao = revisao where id = $1", [e.id, orcId]);
+      [a.orgaoId, e.id, e.revisao, JSON.stringify(e.geometria), total]);
+    await c.query("update estudo_planta set orcamento_id = $2, gerado_em = now(), gerado_na_revisao = $3 where id = $1", [e.id, orcId, e.revisao]);
   });
   return {
     orcamentoId: orcId, obraId, criados, atualizados, removidos, novaVersao: nova,

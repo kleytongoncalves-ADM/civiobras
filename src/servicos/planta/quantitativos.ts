@@ -39,6 +39,7 @@ export type Geometria = { versao: 1; terreno: Terreno; elementos: Elemento[]; ma
 export const GEOMETRIA_VAZIA = (terreno: Terreno = { largura: 20, profundidade: 30 }): Geometria => ({ versao: 1, terreno, elementos: [], manuais: [] });
 
 export type Lancamento = {
+  codigoPadrao?: string | null;
   elementoId: string;
   item: string;
   regra: string;
@@ -315,8 +316,10 @@ export function quantitativos(geo: Geometria): { lancamentos: Lancamento[]; avis
       if (m.aviso && !avisou) { avisos.push({ elementoId: el.id, texto: m.aviso }); avisou = true; }
       if (m.q <= 1e-9) continue;
       const remocao = (r.quando ?? "executar") === "remover";
+      const padrao = codigoDaRegra(r, props);
+      const escolhido = el.props[`composicao:${r.chave}:${padrao ?? ""}`];
       lancamentos.push({
-        elementoId: el.id, item: el.item, regra: r.chave, nome: r.nome, codigo: codigoDaRegra(r, props), unidade: r.unidade, etapa: r.etapa,
+        elementoId: el.id, item: el.item, regra: r.chave, nome: r.nome, codigoPadrao: padrao, codigo: typeof escolhido === "string" ? escolhido : padrao, unidade: r.unidade, etapa: r.etapa,
         situacao: remocao ? "remover" : "executar", quantidade: r4(m.q), memoria: `${el.nome ?? item.nome}: ${m.memoria}`,
       });
     }
@@ -345,13 +348,14 @@ export type Linha = {
 export function agrupar(lancamentos: Lancamento[], precos: Record<string, Preco>): Linha[] {
   const mapa = new Map<string, Linha>();
   for (const l of lancamentos) {
-    const chave = `${l.etapa}|${l.codigo ?? `sem:${l.nome}`}`;
     const p = l.codigo ? precos[l.codigo] : undefined;
+    const unidadeDiferente = !!p && p.unidade.toUpperCase() !== l.unidade;
+    const chave = `${l.etapa}|${l.codigo ?? `sem:${l.nome}`}${unidadeDiferente ? `|${l.unidade}` : ""}`;
     let linha = mapa.get(chave);
     if (!linha) {
       linha = {
-        chave, codigo: l.codigo, nome: l.nome, descricao: p?.descricao ?? null, unidade: p?.unidade ?? l.unidade, etapa: l.etapa,
-        quantidade: 0, unitario: p?.unitario ?? null, total: null, elementos: [], memorias: [], unidadeDiferente: !!p && p.unidade.toUpperCase() !== l.unidade,
+        chave, codigo: l.codigo, nome: l.nome, descricao: p?.descricao ?? null, unidade: l.unidade, etapa: l.etapa,
+        quantidade: 0, unitario: unidadeDiferente || p?.unitario == null || p.unitario <= 0 ? null : p.unitario, total: null, elementos: [], memorias: [], unidadeDiferente,
       };
       mapa.set(chave, linha);
     }

@@ -366,6 +366,54 @@ function tuboAoLongo(pts: Ponto[], raio: number, y: number, mat: THREE.Material,
 }
 
 /** Coloca a peça da biblioteca: centrada, apoiada na base e escalada para a medida desenhada. */
+function esquadriaPorMaterial(item: string, material: unknown, abertura: string, largura: number, altura: number, esp: number, id: string) {
+  const madeira = item === "janela" && material === "madeira";
+  const metal = (item === "porta" || item === "portao") && material === "aluminio";
+  if (!madeira && !metal) return null;
+
+  const grupo = new THREE.Group();
+  const perfil = new THREE.MeshStandardMaterial(madeira
+    ? { color: 0x80543a, roughness: 0.69 }
+    : { color: 0xc7ccce, metalness: 0.78, roughness: 0.34 });
+  const secao = madeira ? 0.065 : 0.045;
+  const prof = Math.min(esp, madeira ? 0.09 : 0.065);
+  function peca(w: number, h: number, d: number, x: number, y: number, z: number, mat = perfil) {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    mesh.position.set(x, y, z);
+    mesh.userData.id = id;
+    mesh.castShadow = !mat.transparent;
+    mesh.receiveShadow = true;
+    grupo.add(mesh);
+  }
+  const meio = altura / 2;
+  for (const lado of [-1, 1]) peca(secao, altura, prof, lado * (largura - secao) / 2, meio, 0);
+  peca(largura, secao, prof, 0, altura - secao / 2, 0);
+  if (item !== "porta") peca(largura, secao, prof, 0, secao / 2, 0);
+  if (madeira) {
+    const vidro = new THREE.MeshPhysicalMaterial({ color: 0xb8d8dc, transparent: true, opacity: 0.40, roughness: 0.13, metalness: 0.18 });
+    const n = abertura === "correr" ? 2 : 1;
+    const vao = (largura - 2 * secao) / n;
+    for (let i = 0; i < n; i++) {
+      const x = (i - (n - 1) / 2) * vao;
+      const z = n === 2 ? (i - 0.5) * prof / 2 : 0;
+      peca(vao, altura - 2 * secao, 0.007, x, meio, z, vidro);
+      peca(secao * 0.6, altura - secao, prof / 2, x + vao / 2 - secao * 0.3, meio, z);
+      peca(vao, secao * 0.6, prof / 2, x, meio, z);
+    }
+  } else {
+    const vao = Math.max(0.02, largura - 2 * secao);
+    const n = Math.max(1, Math.ceil(vao / (item === "portao" ? 0.12 : 0.075)));
+    for (let i = 0; i < n; i++) {
+      const x = ((i + 0.5) / n - 0.5) * vao;
+      const fechada = item === "porta";
+      peca(vao / n - (fechada ? 0.002 : 0.025), altura - 2 * secao, prof / 2, x, meio, 0);
+    }
+    peca(vao, secao, prof, 0, item === "portao" ? meio : secao / 2, 0);
+    peca(0.024, 0.16, 0.035, largura / 2 - 2 * secao, meio, prof / 2);
+  }
+  return grupo;
+}
+
 function acabamentoDoModelo(o: THREE.Object3D, item: string, escolha: unknown) {
   const metal = escolha === "aluminio" && (item === "porta" || item === "portao") || escolha === "inox" && item === "lavatorio";
   const madeira = escolha === "madeira" && item === "janela";
@@ -903,9 +951,11 @@ function montar(geo: Geometria, reforma: boolean, cortar: boolean, aoCarregar: (
         // Provisório até a peça carregar: caixilho simples.
         const prov = new THREE.Mesh(new THREE.BoxGeometry(w, h, Math.min(0.06, esp)), new THREE.MeshStandardMaterial({ color: el.item === "janela" ? 0x9cc4d8 : 0x9b6a3a, transparent: el.item === "janela", opacity: 0.6 }));
         prov.position.y = h / 2; prov.userData.id = el.id;
-        g.add(prov);
+        const variante = esquadriaPorMaterial(el.item, p.material, abertura, w + 2 * lat, h + topo, esp, el.id);
+        g.add(variante ?? prov);
+        if (variante) { prov.geometry.dispose(); prov.material.dispose(); }
         if (el.item === "janela") g.add(peitoril(w, esp, el.id));
-        if (ref) carregar(ref.codigo).then((gltf) => {
+        if (ref && !variante) carregar(ref.codigo).then((gltf) => {
           // Escala pelo marco: marco externo = vão bruto aberto na parede.
           const o = encaixarModelo(gltf, { largura: w + 2 * lat, altura: h + topo, escala: [ref.largura + 2 * lat, ref.altura + topo], prof: ref.prof ? esp / ref.prof : undefined, profundidade: ref.prof ? undefined : esp + 0.04 });
           if (String(p.lado ?? "esquerda") === "direita") o.scale.x *= -1;

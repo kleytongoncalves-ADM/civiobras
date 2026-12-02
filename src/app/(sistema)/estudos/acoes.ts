@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { ErroDeRegra } from "@/lib/db";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
-import { criarEstudo, excluirEstudo, gerarOrcamento, planoDeGeracao, renomearEstudo, salvarGeometria, type PlanoGeracao, type ResultadoGeracao } from "@/servicos/estudos-planta";
+import { criarEstudo, excluirEstudo, gerarOrcamento, obterEstudo, planoDeGeracao, precosDoEstudo, renomearEstudo, salvarGeometria, type PlanoGeracao, type ResultadoGeracao } from "@/servicos/estudos-planta";
 import { SemPermissao } from "@/servicos/permissoes";
 
 export type Estado = { erro?: string; ok?: string };
@@ -54,5 +54,18 @@ export async function acaoGerarOrcamento(id: string, obraId: string | null, revi
     revalidatePath(`/orcamentos/${resultado.orcamentoId}`, "layout");
     revalidatePath(`/obras/${resultado.obraId}`, "layout");
     return { resultado };
+  } catch (e) { return falha(e); }
+}
+
+export async function acaoConsultarPreco(id: string, codigo: string, unidade: string) {
+  try {
+    const a = await ator();
+    if (!/^[A-Za-z0-9][A-Za-z0-9.\/-]{0,19}$/.test(codigo)) throw new ErroDeRegra("Informe um código de composição válido.");
+    const estudo = await obterEstudo(a, id);
+    const { precos } = await precosDoEstudo(a, estudo, [codigo]);
+    const p = precos[codigo];
+    if (p?.unitario == null || p.unitario <= 0) throw new ErroDeRegra("Esse código não tem preço na base deste estudo.");
+    if (p.unidade.toUpperCase() !== unidade.toUpperCase()) throw new ErroDeRegra("A unidade da composição difere da unidade do serviço.");
+    return { preco: p };
   } catch (e) { return falha(e); }
 }

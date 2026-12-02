@@ -120,8 +120,8 @@ export const CATALOGO: ItemCatalogo[] = [
     props: [{ chave: "material", nome: "Material do muro", tipo: "opcao", padrao: "ceramico", opcoes: [{ valor: "ceramico", nome: "Bloco cerâmico" }, { valor: "tijolo", nome: "Tijolo maciço" }, { valor: "concreto", nome: "Bloco de concreto" }] }, altura(2.0), espessura(0.15), { chave: "revestir", nome: "Chapisco e massa", tipo: "opcao", padrao: "2", opcoes: [{ valor: "2", nome: "Nas duas faces" }, { valor: "1", nome: "Só na face A" }, { valor: "0", nome: "Sem revestimento" }] }],
     regras: [
       { chave: "alvenaria", nome: "Alvenaria do muro", unidade: "M2", medida: "areaParede", codigo: "103328", etapa: "Muros e fechamentos", se: { prop: "material", valores: ["ceramico"] } },
-      { chave: "tijolo", nome: "Muro de tijolo maciço", unidade: "M2", medida: "areaParede", etapa: "Muros e fechamentos", se: { prop: "material", valores: ["tijolo"] } },
-      { chave: "concreto", nome: "Muro de bloco de concreto", unidade: "M2", medida: "areaParede", etapa: "Muros e fechamentos", se: { prop: "material", valores: ["concreto"] } },
+      { chave: "tijolo", nome: "Muro de tijolo maciço", unidade: "M2", medida: "areaParede", porOpcao: { prop: "espessura", codigos: { "0.1": "101159" } }, etapa: "Muros e fechamentos", se: { prop: "material", valores: ["tijolo"] } },
+      { chave: "concreto", nome: "Muro de bloco de concreto", unidade: "M2", medida: "areaParede", porOpcao: { prop: "espessura", codigos: { "0.14": "103318" } }, etapa: "Muros e fechamentos", se: { prop: "material", valores: ["concreto"] } },
       { chave: "chapisco", nome: "Chapisco", unidade: "M2", medida: "areaFaces", codigo: "87878", etapa: "Muros e fechamentos" },
       { chave: "massa", nome: "Massa única", unidade: "M2", medida: "areaFaces", codigo: "104959", etapa: "Muros e fechamentos" },
       { chave: "demolicao", nome: "Demolição do muro", unidade: "M3", medida: "volumeParede", codigo: "97622", etapa: "Demolições e remoções", quando: "remover" },

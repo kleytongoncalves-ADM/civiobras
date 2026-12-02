@@ -24,13 +24,13 @@ import {
 } from "@/servicos/planta/geometria";
 import {
   agrupar, medidaPrincipal, n2, propsDe, quantitativos, r2, totalDe, trechosDe, valorDoElemento,
-  type Elemento, type Geometria, type Linha, type Preco,
+  type Elemento, type Geometria, type Lancamento, type Linha, type Preco,
 } from "@/servicos/planta/quantitativos";
 import { cronogramaDoEstudo } from "@/servicos/planta/cronograma";
 import { cortesAutomaticos } from "@/servicos/planta/elevacoes";
 import { MarcaDeCorte, PainelCortes } from "./Elevacoes";
 import type { PlanoGeracao, ResultadoGeracao } from "@/servicos/estudos-planta";
-import { acaoGerarOrcamento, acaoPlanoDeGeracao, acaoSalvarGeometria } from "../acoes";
+import { acaoConsultarPreco, acaoGerarOrcamento, acaoPlanoDeGeracao, acaoSalvarGeometria } from "../acoes";
 
 type Props = {
   estudo: {
@@ -67,7 +67,7 @@ const novoId = () => `e${Date.now().toString(36)}${(contador++).toString(36)}`;
 const fmtQ = (q: number, u: string) => `${n2(q)} ${unidadeMedida(u)}`;
 const sinal = (v: number) => (v > 0.004 ? `+ ${moeda(v)}` : v < -0.004 ? `− ${moeda(-v)}` : moeda(0));
 
-export function ModoConstrucao({ estudo, precos, bdi, origemBdi, base, obras, revisoes, podeEditar, destacar: destacarInicial, orgao, autor }: Props) {
+export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi, base, obras, revisoes, podeEditar, destacar: destacarInicial, orgao, autor }: Props) {
   const [geo, setGeo] = useState<Geometria>(() => ajustarTelhados({ ...estudo.geometria, manuais: estudo.geometria.manuais ?? [] }));
   const [historico, setHistorico] = useState<{ antes: Geometria[]; depois: Geometria[] }>({ antes: [], depois: [] });
   const [ferramenta, setFerramenta] = useState<Ferramenta>({ tipo: "selecionar" });
@@ -88,6 +88,8 @@ export function ModoConstrucao({ estudo, precos, bdi, origemBdi, base, obras, re
   const [imanLigado, setImanLigado] = useState(true);
   const [entrada, setEntrada] = useState("");
   const [giro, setGiro] = useState(0);
+  const [precosExtras, setPrecosExtras] = useState<Record<string, Preco>>({});
+  const precos = useMemo(() => ({ ...precosIniciais, ...precosExtras }), [precosIniciais, precosExtras]);
   const [busca, setBusca] = useState("");
   const [vista, setVista] = useState<Vista>({ x: 40, y: 40, k: 20 });
   const [modoVista, setModoVista] = useState<"planta" | "dividida" | "3d" | "cortes">("planta");
@@ -1038,234 +1040,245 @@ export function ModoConstrucao({ estudo, precos, bdi, origemBdi, base, obras, re
 
         <aside className="mc-painel" aria-label="Medidas e custos">
           <div className="mc-gaveta-cabeca"><b>Medidas e custos</b><button type="button" className="mc-icone pequeno" onClick={() => setGaveta(null)} aria-label="Fechar"><X /></button></div>
-          <div className="mc-totais">
-            <div><small>Custo desta ação</small><b className={custoAcao > 0 ? "mais" : custoAcao < 0 ? "menos" : ""}>{geoComparada ? sinal(custoAcao) : moeda(0)}</b></div>
-            <div><small>Total confirmado</small><b>{moeda(totalConfirmado)}</b></div>
-            <div><small>Total previsto</small><b>{moeda(totalPrevisto)}</b></div>
-          </div>
-
-          {pendente && (
-            <div className="mc-pendente">
-              <b>{pendente.descricao}</b>
-              <Diferenca antes={atual.linhas} depois={comparada?.linhas ?? []} />
-              <div className="mc-pendente-acoes">
-                <button type="button" className="botao botao-neutro mc-botao" onClick={() => setPendente(null)}><X /> Cancelar</button>
-                <button type="button" className="botao botao-primario mc-botao" onClick={() => { registrar(pendente.geo); setPendente(null); }}><Check /> Confirmar</button>
-              </div>
+          <div className="mc-painel-rolagem" tabIndex={0} role="region" aria-label="Conteúdo de medidas e custos">
+            <div className="mc-totais">
+              <div><small>Custo desta ação</small><b className={custoAcao > 0 ? "mais" : custoAcao < 0 ? "menos" : ""}>{geoComparada ? sinal(custoAcao) : moeda(0)}</b></div>
+              <div><small>{atual.linhas.some((l) => l.unitario == null || l.unitario <= 0 || l.unidadeDiferente) ? "Subtotal com preço" : "Total confirmado"}</small><b>{moeda(totalConfirmado)}</b></div>
+              <div><small>Total previsto</small><b>{moeda(totalPrevisto)}</b></div>
             </div>
-          )}
-
-          <div className="mc-abas" role="tablist">
-            <button type="button" role="tab" aria-selected={painel === "elemento"} className={painel === "elemento" ? "ativo" : ""} onClick={() => setPainel("elemento")}>Elemento</button>
-            <button type="button" role="tab" aria-selected={painel === "orcamento"} className={painel === "orcamento" ? "ativo" : ""} onClick={() => setPainel("orcamento")}>Orçamento</button>
-            <button type="button" role="tab" aria-selected={painel === "avisos"} className={painel === "avisos" ? "ativo" : ""} onClick={() => setPainel("avisos")}>
-              Avisos{atual.avisos.length + atual.linhas.filter((l) => l.unitario == null).length > 0 && <span className="mc-contagem">{atual.avisos.length + atual.linhas.filter((l) => l.unitario == null).length}</span>}
-            </button>
-          </div>
-
-          {painel === "elemento" && (
-            <div className="mc-secao">
-              {!itemPainel ? (
-                <p className="mc-vazio">Escolha um item no catálogo para construir, ou clique num elemento da planta.</p>
-              ) : (
-                <>
-                  <div className="mc-item-cabeca">
-                    <span className="mc-amostra grande" style={{ background: itemPainel.cor }} />
-                    <div><b>{elementoPainel?.nome ?? itemPainel.nome}</b><small>{itemPainel.grupo}</small></div>
-                    {selecionado && !somenteLeitura && (
-                      <span className="mc-item-acoes">
-                        {itemPainel.desenho === "ponto" && <button type="button" className="mc-icone pequeno" onClick={() => girar(selecionado)} title="Girar 90° (R)"><RotateCw /></button>}
-                        <button type="button" className="mc-icone pequeno" onClick={() => duplicar(selecionado)} title="Duplicar (Ctrl+D)"><Copy /></button>
-                        <button type="button" className="mc-icone pequeno perigo" onClick={() => excluir(selecionado)} title="Excluir (Delete)"><Trash2 /></button>
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="mc-props">
-                    {selecionado && elementoPainel && <label>
-                      <span>Origem da medida</span>
-                      <select disabled={somenteLeitura} value={elementoPainel.origemMedida ?? ""} onChange={(evento) => {
-                        const origemMedida = evento.target.value as Elemento["origemMedida"];
-                        alterarElemento(selecionado, (x) => ({ ...x, origemMedida: origemMedida || undefined }), "Origem da medida");
-                      }}>
-                        <option value="">Não informada</option><option value="campo">Medida em campo</option>
-                        <option value="projeto">Conforme projeto</option><option value="estimativa">Estimativa</option>
-                      </select>
-                    </label>}
-                    <label>
-                      <span>Situação</span>
-                      <select disabled={somenteLeitura} value={selecionado && elementoPainel ? elementoPainel.situacao : situacao}
-                        onChange={(e) => { const s = e.target.value as Situacao; if (selecionado) alterarElemento(selecionado, (x) => ({ ...x, situacao: s }), `Situação: ${ROTULO_SITUACAO[s]}`); else setSituacao(s); }}>
-                        {SITUACOES.map((s) => <option key={s} value={s}>{ROTULO_SITUACAO[s]}</option>)}
-                      </select>
-                    </label>
-                    {itemPainel.desenho === "face" && selecionado && elementoPainel && (
-                      <label><span>Face</span>
-                        <select disabled={somenteLeitura} value={elementoPainel.face ?? "A"} onChange={(e) => alterarElemento(selecionado, (x) => ({ ...x, face: e.target.value as "A" | "B" }), "Face trocada")}>
-                          <option value="A">Face A</option><option value="B">Face B</option>
+  
+            {pendente && (
+              <div className="mc-pendente">
+                <b>{pendente.descricao}</b>
+                <Diferenca antes={atual.linhas} depois={comparada?.linhas ?? []} />
+                <div className="mc-pendente-acoes">
+                  <button type="button" className="botao botao-neutro mc-botao" onClick={() => setPendente(null)}><X /> Cancelar</button>
+                  <button type="button" className="botao botao-primario mc-botao" onClick={() => { registrar(pendente.geo); setPendente(null); }}><Check /> Confirmar</button>
+                </div>
+              </div>
+            )}
+  
+            <div className="mc-abas" role="tablist">
+              <button type="button" role="tab" aria-selected={painel === "elemento"} className={painel === "elemento" ? "ativo" : ""} onClick={() => setPainel("elemento")}>Elemento</button>
+              <button type="button" role="tab" aria-selected={painel === "orcamento"} className={painel === "orcamento" ? "ativo" : ""} onClick={() => setPainel("orcamento")}>Orçamento</button>
+              <button type="button" role="tab" aria-selected={painel === "avisos"} className={painel === "avisos" ? "ativo" : ""} onClick={() => setPainel("avisos")}>
+                Avisos{atual.avisos.length + atual.linhas.filter((l) => l.unitario == null || l.unitario <= 0 || l.unidadeDiferente).length > 0 && <span className="mc-contagem">{atual.avisos.length + atual.linhas.filter((l) => l.unitario == null).length}</span>}
+              </button>
+            </div>
+  
+            {painel === "elemento" && (
+              <div className="mc-secao">
+                {!itemPainel ? (
+                  <p className="mc-vazio">Escolha um item no catálogo para construir, ou clique num elemento da planta.</p>
+                ) : (
+                  <>
+                    <div className="mc-item-cabeca">
+                      <span className="mc-amostra grande" style={{ background: itemPainel.cor }} />
+                      <div><b>{elementoPainel?.nome ?? itemPainel.nome}</b><small>{itemPainel.grupo}</small></div>
+                      {selecionado && !somenteLeitura && (
+                        <span className="mc-item-acoes">
+                          {itemPainel.desenho === "ponto" && <button type="button" className="mc-icone pequeno" onClick={() => girar(selecionado)} title="Girar 90° (R)"><RotateCw /></button>}
+                          <button type="button" className="mc-icone pequeno" onClick={() => duplicar(selecionado)} title="Duplicar (Ctrl+D)"><Copy /></button>
+                          <button type="button" className="mc-icone pequeno perigo" onClick={() => excluir(selecionado)} title="Excluir (Delete)"><Trash2 /></button>
+                        </span>
+                      )}
+                    </div>
+  
+                    <div className="mc-props">
+                      {selecionado && elementoPainel && <label>
+                        <span>Origem da medida</span>
+                        <select disabled={somenteLeitura} value={elementoPainel.origemMedida ?? ""} onChange={(evento) => {
+                          const origemMedida = evento.target.value as Elemento["origemMedida"];
+                          alterarElemento(selecionado, (x) => ({ ...x, origemMedida: origemMedida || undefined }), "Origem da medida");
+                        }}>
+                          <option value="">Não informada</option><option value="campo">Medida em campo</option>
+                          <option value="projeto">Conforme projeto</option><option value="estimativa">Estimativa</option>
+                        </select>
+                      </label>}
+                      <label>
+                        <span>Situação</span>
+                        <select disabled={somenteLeitura} value={selecionado && elementoPainel ? elementoPainel.situacao : situacao}
+                          onChange={(e) => { const s = e.target.value as Situacao; if (selecionado) alterarElemento(selecionado, (x) => ({ ...x, situacao: s }), `Situação: ${ROTULO_SITUACAO[s]}`); else setSituacao(s); }}>
+                          {SITUACOES.map((s) => <option key={s} value={s}>{ROTULO_SITUACAO[s]}</option>)}
                         </select>
                       </label>
-                    )}
-                    {itemPainel.props.map((p) => {
-                      const valor = selecionado && elementoPainel ? propsDe(elementoPainel)[p.chave] : propsDaFerramenta(itemPainel)[p.chave];
-                      const mudar = (v: number | string) => {
-                        if (selecionado) alterarElemento(selecionado, (x) => ({ ...x, props: { ...x.props, [p.chave]: v } }), `${p.nome}: ${p.opcoes?.find((o) => o.valor === v)?.nome ?? `${String(v).replace(".", ",")} ${p.unidade ?? ""}`}`);
-                        else setPropsFerramenta((s) => ({ ...s, [itemPainel.id]: { ...(s[itemPainel.id] ?? {}), [p.chave]: v } }));
-                      };
-                      return (
-                        <label key={p.chave}>
-                          <span>{p.nome}{p.unidade ? ` (${p.unidade})` : ""}</span>
-                          {p.tipo === "opcao" ? (
-                            <select disabled={somenteLeitura} value={String(valor)} onChange={(e) => mudar(e.target.value)}>
-                              {p.opcoes!.map((o) => <option key={o.valor} value={o.valor}>{o.nome}</option>)}
-                            </select>
-                          ) : (
-                            <CampoNumero key={`${selecionado ?? itemPainel.id}-${p.chave}-${String(valor)}`} disabled={somenteLeitura} valor={Number(valor)} min={p.min} max={p.max} aoMudar={mudar} />
-                          )}
+                      {itemPainel.desenho === "face" && selecionado && elementoPainel && (
+                        <label><span>Face</span>
+                          <select disabled={somenteLeitura} value={elementoPainel.face ?? "A"} onChange={(e) => alterarElemento(selecionado, (x) => ({ ...x, face: e.target.value as "A" | "B" }), "Face trocada")}>
+                            <option value="A">Face A</option><option value="B">Face B</option>
+                          </select>
                         </label>
-                      );
-                    })}
-                    {selecionado && elementoPainel && (
-                      <label><span>Nome no desenho</span>
-                        <CampoTexto key={`${selecionado}-${elementoPainel.nome ?? ""}`} disabled={somenteLeitura} valor={elementoPainel.nome ?? ""} aoMudar={(v) => registrar({ ...geo, elementos: geo.elementos.map((x) => (x.id === selecionado ? { ...x, nome: v || undefined } : x)) })} />
-                      </label>
-                    )}
-                  </div>
-
-                  {elementoPainel && (
-                    <>
-                      <h4 className="mc-sub">Serviços gerados {lancamentosDoPainel.length > 0 && <span className="num">{moeda(valorDoPainel)}</span>}</h4>
-                      {lancamentosDoPainel.length === 0 ? <p className="mc-vazio">{elementoPainel.situacao === "existente" ? "Existente a manter: não entra no orçamento." : "Sem serviços ainda."}</p> : (
-                        <ul className="mc-servicos">
-                          {lancamentosDoPainel.map((l) => {
-                            const p = l.codigo ? precos[l.codigo] : undefined;
-                            return (
-                              <li key={l.regra}>
-                                <div><b>{l.nome}</b>{l.codigo && <small className="codigo">SINAPI {l.codigo}</small>}</div>
-                                <div className="num">{fmtQ(l.quantidade, l.unidade)} {p?.unitario != null ? <>× {moeda(p.unitario)} = <b>{moeda(r2(r2(l.quantidade) * p.unitario))}</b></> : <span className="mc-precificar">A precificar</span>}</div>
-                                <small className="mc-memoria">{l.memoria}</small>
-                              </li>
-                            );
-                          })}
-                        </ul>
                       )}
-                    </>
-                  )}
-                  {!elementoPainel && itemFerramenta && (
-                    <ul className="mc-servicos">
-                      {itemFerramenta.regras.filter((r) => (r.quando ?? "executar") === "executar").map((r) => (
-                        <li key={r.chave}><div><b>{r.nome}</b><small>{unidadeMedida(r.unidade)}</small></div></li>
-                      ))}
-                    </ul>
-                  )}
-                </>
-              )}
-            </div>
-          )}
-
-          {painel === "orcamento" && (
-            <div className="mc-secao">
-              {linhasOrcamento.length > 0 && (() => {
-                const porEtapa = etapas.map((et) => {
-                  const ls = linhasOrcamento.filter((l) => l.etapa === et);
-                  return { et, total: totalDe(ls), elementos: [...new Set(ls.flatMap((l) => l.elementos))] };
-                }).filter((x) => x.total > 0).sort((a, b) => b.total - a.total);
-                const soma = porEtapa.reduce((t, x) => t + x.total, 0) || 1;
-                const maior = porEtapa[0]?.total || 1;
-                return (
-                  <div className="mc-grafico" role="list" aria-label="Custo por etapa">
-                    <div className="mc-grafico-topo"><span>Custo por etapa</span><b className="num">{moeda(soma)}</b></div>
-                    {porEtapa.map((x) => {
-                      const ativo = x.elementos.length > 0 && x.elementos.every((id) => destacados.has(id));
-                      return (
-                        <button key={x.et} type="button" role="listitem" className={`mc-barra-etapa ${ativo ? "ativo" : ""}`}
-                          onClick={() => { setDestaque(ativo ? [] : x.elementos); setSelecionado(null); }} title="Mostrar na planta">
-                          <span className="mc-barra-rotulo"><span>{x.et}</span><span className="num">{moeda(x.total)} · {Math.round((x.total / soma) * 100)}%</span></span>
-                          <span className="mc-barra-trilho"><i style={{ width: `${Math.max(2, (x.total / maior) * 100)}%` }} /></span>
-                        </button>
-                      );
-                    })}
+                      {itemPainel.props.map((p) => {
+                        const valor = selecionado && elementoPainel ? propsDe(elementoPainel)[p.chave] : propsDaFerramenta(itemPainel)[p.chave];
+                        const mudar = (v: number | string) => {
+                          if (selecionado) alterarElemento(selecionado, (x) => ({ ...x, props: { ...x.props, [p.chave]: v } }), `${p.nome}: ${p.opcoes?.find((o) => o.valor === v)?.nome ?? `${String(v).replace(".", ",")} ${p.unidade ?? ""}`}`);
+                          else setPropsFerramenta((s) => ({ ...s, [itemPainel.id]: { ...(s[itemPainel.id] ?? {}), [p.chave]: v } }));
+                        };
+                        return (
+                          <label key={p.chave}>
+                            <span>{p.nome}{p.unidade ? ` (${p.unidade})` : ""}</span>
+                            {p.tipo === "opcao" ? (
+                              <select disabled={somenteLeitura} value={String(valor)} onChange={(e) => mudar(e.target.value)}>
+                                {p.opcoes!.map((o) => <option key={o.valor} value={o.valor}>{o.nome}</option>)}
+                              </select>
+                            ) : (
+                              <CampoNumero key={`${selecionado ?? itemPainel.id}-${p.chave}-${String(valor)}`} disabled={somenteLeitura} valor={Number(valor)} min={p.min} max={p.max} aoMudar={mudar} />
+                            )}
+                          </label>
+                        );
+                      })}
+                      {selecionado && elementoPainel && (
+                        <label><span>Nome no desenho</span>
+                          <CampoTexto key={`${selecionado}-${elementoPainel.nome ?? ""}`} disabled={somenteLeitura} valor={elementoPainel.nome ?? ""} aoMudar={(v) => registrar({ ...geo, elementos: geo.elementos.map((x) => (x.id === selecionado ? { ...x, nome: v || undefined } : x)) })} />
+                        </label>
+                      )}
+                    </div>
+  
+                    {elementoPainel && (
+                      <>
+                        <h4 className="mc-sub">Serviços gerados {lancamentosDoPainel.length > 0 && <span className="num">{moeda(valorDoPainel)}</span>}</h4>
+                        {lancamentosDoPainel.length === 0 ? <p className="mc-vazio">{elementoPainel.situacao === "existente" ? "Existente a manter: não entra no orçamento." : "Sem serviços ainda."}</p> : (
+                          <ul className="mc-servicos">
+                            {lancamentosDoPainel.map((l) => {
+                              const p = l.codigo ? precos[l.codigo] : undefined;
+                              const temPreco = p?.unitario != null && p.unitario > 0 && p.unidade.toUpperCase() === l.unidade;
+                              return (
+                                <li key={l.regra}>
+                                  <div><b>{l.nome}</b>{l.codigo && <small className="codigo">SINAPI {l.codigo}</small>}</div>
+                                  <div className="num">{fmtQ(l.quantidade, l.unidade)} {temPreco && p?.unitario != null ? <>× {moeda(p.unitario)} = <b>{moeda(r2(r2(l.quantidade) * p.unitario))}</b></> : <span className="mc-precificar">Vincular composição</span>}</div>
+                                  <small className="mc-memoria">{l.memoria}</small>
+                                {!somenteLeitura && selecionado && !pendente && !temPreco && (
+                                  <VincularPreco key={l.elementoId + l.regra + (l.codigoPadrao ?? "")} estudoId={estudo.id} servico={l} aoVincular={(preco) => {
+                                    setPrecosExtras((anteriores) => ({ ...anteriores, [preco.codigo]: preco }));
+                                    alterarElemento(selecionado, (x) => ({
+                                      ...x, props: { ...x.props, [`composicao:${l.regra}:${l.codigoPadrao ?? ""}`]: preco.codigo },
+                                    }), "Composição do serviço");
+                                  }} />
+                                )}
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        )}
+                      </>
+                    )}
+                    {!elementoPainel && itemFerramenta && (
+                      <ul className="mc-servicos">
+                        {itemFerramenta.regras.filter((r) => (r.quando ?? "executar") === "executar").map((r) => (
+                          <li key={r.chave}><div><b>{r.nome}</b><small>{unidadeMedida(r.unidade)}</small></div></li>
+                        ))}
+                      </ul>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
+  
+            {painel === "orcamento" && (
+              <div className="mc-secao">
+                {linhasOrcamento.length > 0 && (() => {
+                  const porEtapa = etapas.map((et) => {
+                    const ls = linhasOrcamento.filter((l) => l.etapa === et);
+                    return { et, total: totalDe(ls), elementos: [...new Set(ls.flatMap((l) => l.elementos))] };
+                  }).filter((x) => x.total > 0).sort((a, b) => b.total - a.total);
+                  const soma = porEtapa.reduce((t, x) => t + x.total, 0) || 1;
+                  const maior = porEtapa[0]?.total || 1;
+                  return (
+                    <div className="mc-grafico" role="list" aria-label="Custo por etapa">
+                      <div className="mc-grafico-topo"><span>Custo por etapa</span><b className="num">{moeda(soma)}</b></div>
+                      {porEtapa.map((x) => {
+                        const ativo = x.elementos.length > 0 && x.elementos.every((id) => destacados.has(id));
+                        return (
+                          <button key={x.et} type="button" role="listitem" className={`mc-barra-etapa ${ativo ? "ativo" : ""}`}
+                            onClick={() => { setDestaque(ativo ? [] : x.elementos); setSelecionado(null); }} title="Mostrar na planta">
+                            <span className="mc-barra-rotulo"><span>{x.et}</span><span className="num">{moeda(x.total)} · {Math.round((x.total / soma) * 100)}%</span></span>
+                            <span className="mc-barra-trilho"><i style={{ width: `${Math.max(2, (x.total / maior) * 100)}%` }} /></span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  );
+                })()}
+                {linhasOrcamento.length > 0 && (() => {
+                  const cr = cronogramaDoEstudo(linhasOrcamento, precos);
+                  if (!cr.etapas.length) return null;
+                  const total = Math.max(1, cr.prazo);
+                  return (
+                    <div className="mc-grafico mc-gantt" role="list" aria-label="Prazo estimado">
+                      <div className="mc-grafico-topo"><span>{cr.semMaoDeObra ? "Prazo estimado parcial" : "Prazo estimado"}</span><b className="num">{cr.prazo} {cr.prazo === 1 ? "dia útil" : "dias úteis"}</b></div>
+                      <p>Jornada de {cr.jornada} h. O cálculo considera os serviços da mesma etapa em paralelo.</p>
+                      {cr.semMaoDeObra > 0 && <p>{cr.semMaoDeObra} serviço(s) sem duração calculada. Revise a mão de obra antes de assumir um prazo.</p>}
+                      {cr.etapas.map((e) => {
+                        const els = [...new Set(linhasOrcamento.filter((l) => l.etapa === e.etapa).flatMap((l) => l.elementos))];
+                        const ativo = els.length > 0 && els.every((id) => destacados.has(id));
+                        const dica = [
+                          `${e.etapa}: dia ${e.inicio} ao ${e.termino}${e.critica ? " (caminho crítico)" : e.folga > 0 ? ` (folga de ${e.folga} dias)` : ""}`,
+                          e.depende.length ? `Depois de: ${e.depende.join(", ")}` : "",
+                          ...e.servicos.map((x) => x.dias == null ? `${x.nome}: sem mão de obra na composição` : `${x.nome}: ${n2(x.horas)} h de ${x.oficio?.toLowerCase() ?? "mão de obra"}, ${x.equipe} ${x.equipe === 1 ? "pessoa" : "pessoas"}, ${x.dias} ${x.dias === 1 ? "dia" : "dias"}`),
+                        ].filter(Boolean).join("\n");
+                        return (
+                          <button key={e.etapa} type="button" role="listitem" className={`mc-barra-etapa ${ativo ? "ativo" : ""} ${e.critica ? "critica" : ""}`}
+                            onClick={() => { setDestaque(ativo ? [] : els); setSelecionado(null); }} title={dica}>
+                            <span className="mc-barra-rotulo"><span>{e.etapa}</span><span className="num">{e.dias ? `${e.dias} ${e.dias === 1 ? "dia" : "dias"} · dia ${e.inicio} a ${e.termino}` : "sem mão de obra"}</span></span>
+                            <span className="mc-barra-trilho"><i style={{ marginLeft: `${((e.inicio - 1) / total) * 100}%`, width: `${Math.max(1.5, (e.dias / total) * 100)}%` }} /></span>
+                          </button>
+                        );
+                      })}
+                      <small className="mc-gantt-nota">Equipe sugerida por serviço e jornada de {cr.jornada} h. Em laranja escuro, o caminho crítico. Passe o mouse para ver a conta.</small>
+                    </div>
+                  );
+                })()}
+                <p className="mc-nota">Preços com BDI de {n2(Number(bdi))}% ({origemBdi}). Clique numa etapa ou linha para ver de onde ela vem na planta.</p>
+                {linhasOrcamento.length === 0 ? <p className="mc-vazio">Nada desenhado ainda.</p> : etapas.map((et) => (
+                  <div key={et} className="mc-etapa">
+                    <h4>{et}</h4>
+                    {linhasOrcamento.filter((l) => l.etapa === et).map((l) => (
+                      <button key={l.chave} type="button" className={`mc-linha ${l.elementos.some((x) => destacados.has(x)) ? "ativo" : ""}`}
+                        onClick={() => { setDestaque(l.elementos); setSelecionado(null); }} title={l.memorias.join("\n")}>
+                        <span className="mc-linha-nome">{l.descricao ? l.nome : l.nome}{l.codigo && <small className="codigo"> {l.codigo}</small>}</span>
+                        <span className="num">{fmtQ(l.quantidade, l.unidade)}</span>
+                        <span className="num">{l.total != null ? moeda(l.total) : <span className="mc-precificar">Vincular composição</span>}</span>
+                      </button>
+                    ))}
                   </div>
-                );
-              })()}
-              {linhasOrcamento.length > 0 && (() => {
-                const cr = cronogramaDoEstudo(linhasOrcamento, precos);
-                if (!cr.etapas.length) return null;
-                const total = Math.max(1, cr.prazo);
-                return (
-                  <div className="mc-grafico mc-gantt" role="list" aria-label="Prazo estimado">
-                    <div className="mc-grafico-topo"><span>{cr.semMaoDeObra ? "Prazo estimado parcial" : "Prazo estimado"}</span><b className="num">{cr.prazo} {cr.prazo === 1 ? "dia útil" : "dias úteis"}</b></div>
-                    <p>Jornada de {cr.jornada} h. O cálculo considera os serviços da mesma etapa em paralelo.</p>
-                    {cr.semMaoDeObra > 0 && <p>{cr.semMaoDeObra} serviço(s) sem duração calculada. Revise a mão de obra antes de assumir um prazo.</p>}
-                    {cr.etapas.map((e) => {
-                      const els = [...new Set(linhasOrcamento.filter((l) => l.etapa === e.etapa).flatMap((l) => l.elementos))];
-                      const ativo = els.length > 0 && els.every((id) => destacados.has(id));
-                      const dica = [
-                        `${e.etapa}: dia ${e.inicio} ao ${e.termino}${e.critica ? " (caminho crítico)" : e.folga > 0 ? ` (folga de ${e.folga} dias)` : ""}`,
-                        e.depende.length ? `Depois de: ${e.depende.join(", ")}` : "",
-                        ...e.servicos.map((x) => x.dias == null ? `${x.nome}: sem mão de obra na composição` : `${x.nome}: ${n2(x.horas)} h de ${x.oficio?.toLowerCase() ?? "mão de obra"}, ${x.equipe} ${x.equipe === 1 ? "pessoa" : "pessoas"}, ${x.dias} ${x.dias === 1 ? "dia" : "dias"}`),
-                      ].filter(Boolean).join("\n");
-                      return (
-                        <button key={e.etapa} type="button" role="listitem" className={`mc-barra-etapa ${ativo ? "ativo" : ""} ${e.critica ? "critica" : ""}`}
-                          onClick={() => { setDestaque(ativo ? [] : els); setSelecionado(null); }} title={dica}>
-                          <span className="mc-barra-rotulo"><span>{e.etapa}</span><span className="num">{e.dias ? `${e.dias} ${e.dias === 1 ? "dia" : "dias"} · dia ${e.inicio} a ${e.termino}` : "sem mão de obra"}</span></span>
-                          <span className="mc-barra-trilho"><i style={{ marginLeft: `${((e.inicio - 1) / total) * 100}%`, width: `${Math.max(1.5, (e.dias / total) * 100)}%` }} /></span>
-                        </button>
-                      );
-                    })}
-                    <small className="mc-gantt-nota">Equipe sugerida por serviço e jornada de {cr.jornada} h. Em laranja escuro, o caminho crítico. Passe o mouse para ver a conta.</small>
+                ))}
+                <div className="mc-total-linha"><span>Total</span><b className="num">{moeda(totalDe(linhasOrcamento))}</b></div>
+                {estudo.orcamentoId && (
+                  <p className="mc-nota">
+                    Orçamento gerado: <Link href={`/orcamentos/${estudo.orcamentoId}`}>{String(estudo.orcamento?.numero ?? 0).padStart(3, "0")} v{estudo.orcamento?.versao}</Link>
+                    {precisaGerar ? ". A planta mudou desde a última geração." : "."}
+                  </p>
+                )}
+                {revisoes.length > 0 && (
+                  <div className="mc-revisoes">
+                    <h4>Revisões geradas</h4>
+                    {revisoes.slice(0, 6).map((r) => (
+                      <div key={r.revisao}><span>Revisão {r.revisao}</span><span className="num">{moeda(r.total)}</span><span className="num">{sinal(r2(totalConfirmado - r.total))}</span></div>
+                    ))}
                   </div>
-                );
-              })()}
-              <p className="mc-nota">Preços com BDI de {n2(Number(bdi))}% ({origemBdi}). Clique numa etapa ou linha para ver de onde ela vem na planta.</p>
-              {linhasOrcamento.length === 0 ? <p className="mc-vazio">Nada desenhado ainda.</p> : etapas.map((et) => (
-                <div key={et} className="mc-etapa">
-                  <h4>{et}</h4>
-                  {linhasOrcamento.filter((l) => l.etapa === et).map((l) => (
-                    <button key={l.chave} type="button" className={`mc-linha ${l.elementos.some((x) => destacados.has(x)) ? "ativo" : ""}`}
-                      onClick={() => { setDestaque(l.elementos); setSelecionado(null); }} title={l.memorias.join("\n")}>
-                      <span className="mc-linha-nome">{l.descricao ? l.nome : l.nome}{l.codigo && <small className="codigo"> {l.codigo}</small>}</span>
-                      <span className="num">{fmtQ(l.quantidade, l.unidade)}</span>
-                      <span className="num">{l.total != null ? moeda(l.total) : <span className="mc-precificar">A precificar</span>}</span>
-                    </button>
-                  ))}
-                </div>
-              ))}
-              <div className="mc-total-linha"><span>Total</span><b className="num">{moeda(totalDe(linhasOrcamento))}</b></div>
-              {estudo.orcamentoId && (
-                <p className="mc-nota">
-                  Orçamento gerado: <Link href={`/orcamentos/${estudo.orcamentoId}`}>{String(estudo.orcamento?.numero ?? 0).padStart(3, "0")} v{estudo.orcamento?.versao}</Link>
-                  {precisaGerar ? ". A planta mudou desde a última geração." : "."}
-                </p>
-              )}
-              {revisoes.length > 0 && (
-                <div className="mc-revisoes">
-                  <h4>Revisões geradas</h4>
-                  {revisoes.slice(0, 6).map((r) => (
-                    <div key={r.revisao}><span>Revisão {r.revisao}</span><span className="num">{moeda(r.total)}</span><span className="num">{sinal(r2(totalConfirmado - r.total))}</span></div>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-
-          {painel === "avisos" && (
-            <div className="mc-secao">
-              {atual.avisos.length === 0 && atual.linhas.every((l) => l.unitario != null) ? <p className="mc-vazio">Nenhum aviso.</p> : (
-                <ul className="mc-avisos">
-                  {atual.avisos.map((a, i) => (
-                    <li key={i}><button type="button" onClick={() => { if (a.elementoId) { setSelecionado(a.elementoId); setPainel("elemento"); } }}><TriangleAlert /> {a.texto}</button></li>
-                  ))}
-                  {atual.linhas.filter((l) => l.unitario == null).map((l) => (
-                    <li key={l.chave}><button type="button" onClick={() => setDestaque(l.elementos)}><TriangleAlert /> {l.nome}: a precificar ({fmtQ(l.quantidade, l.unidade)})</button></li>
-                  ))}
-                  {atual.linhas.filter((l) => l.unidadeDiferente).map((l) => (
-                    <li key={`u${l.chave}`}><TriangleAlert /> {l.nome}: a unidade da composição é {unidadeMedida(l.unidade)}</li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          )}
+                )}
+              </div>
+            )}
+  
+            {painel === "avisos" && (
+              <div className="mc-secao">
+                {atual.avisos.length === 0 && atual.linhas.every((l) => l.unitario != null) ? <p className="mc-vazio">Nenhum aviso.</p> : (
+                  <ul className="mc-avisos">
+                    {atual.avisos.map((a, i) => (
+                      <li key={i}><button type="button" onClick={() => { if (a.elementoId) { setSelecionado(a.elementoId); setPainel("elemento"); } }}><TriangleAlert /> {a.texto}</button></li>
+                    ))}
+                    {atual.linhas.filter((l) => l.unitario == null).map((l) => (
+                      <li key={l.chave}><button type="button" onClick={() => { setDestaque(l.elementos); setSelecionado(l.elementos[0]); setPainel("elemento"); }}><TriangleAlert /> {l.nome}: selecione o elemento para vincular uma composição ({fmtQ(l.quantidade, l.unidade)})</button></li>
+                    ))}
+                    {atual.linhas.filter((l) => l.unidadeDiferente).map((l) => (
+                      <li key={`u${l.chave}`}><TriangleAlert /> {l.nome}: a unidade da composição é {unidadeMedida(l.unidade)}</li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+          </div>
         </aside>
       </div>
 
@@ -1292,7 +1305,7 @@ export function ModoConstrucao({ estudo, precos, bdi, origemBdi, base, obras, re
                 <p><b>Orçamento atualizado.</b> {gerando.resultado.criados} itens incluídos, {gerando.resultado.atualizados} atualizados, {gerando.resultado.removidos} retirados.
                   {gerando.resultado.novaVersao && " Como o orçamento estava aprovado, as mudanças entraram numa nova versão para revisão."}
                   {gerando.resultado.conflitos > 0 && ` ${gerando.resultado.conflitos} itens alterados no orçamento foram mantidos como estavam.`}
-                  {gerando.resultado.precificar > 0 && ` ${gerando.resultado.precificar} serviços ficaram para precificar.`}</p>
+                  </p>
                 <div className="mc-pendente-acoes">
                   <button type="button" className="botao botao-neutro mc-botao" onClick={() => { setGerando(null); location.reload(); }}>Voltar à planta</button>
                   <Link href={`/orcamentos/${gerando.resultado.orcamentoId}`} className="botao botao-primario mc-botao">Abrir orçamento</Link>
@@ -1330,10 +1343,11 @@ export function ModoConstrucao({ estudo, precos, bdi, origemBdi, base, obras, re
                     </tbody>
                   </table>
                 </div>
-                <div className="mc-total-linha"><span>Total da planta</span><b className="num">{moeda(gerando.plano.total)}</b></div>
+                {gerando.plano.acoes.some((a) => a.tipo === "precificar") && <p role="status">Abra Avisos e vincule as composições pendentes para liberar a geração.</p>}
+                <div className="mc-total-linha"><span>{gerando.plano.acoes.some((a) => a.tipo === "precificar") ? "Subtotal com preço" : "Total da planta"}</span><b className="num">{moeda(gerando.plano.total)}</b></div>
                 <div className="mc-pendente-acoes">
                   <button type="button" className="botao botao-neutro mc-botao" onClick={() => setGerando(null)}>Voltar</button>
-                  <button type="button" className="botao botao-primario mc-botao" disabled={gerando.carregando || !gerando.plano.acoes.some((a) => ["criar", "atualizar", "remover"].includes(a.tipo))} onClick={gerar}>
+                  <button type="button" className="botao botao-primario mc-botao" disabled={gerando.carregando || gerando.plano.acoes.some((a) => a.tipo === "precificar") || !gerando.plano.acoes.some((a) => ["criar", "atualizar", "remover"].includes(a.tipo))} onClick={gerar}>
                     {gerando.carregando ? "Gerando…" : gerando.plano.orcamento ? "Atualizar orçamento" : "Gerar orçamento"}
                   </button>
                 </div>
@@ -1350,7 +1364,7 @@ export function ModoConstrucao({ estudo, precos, bdi, origemBdi, base, obras, re
 
 const nada = () => () => {};
 const ROTULO_ACAO: Record<PlanoGeracao["acoes"][number]["tipo"], string> = {
-  criar: "Incluir", atualizar: "Atualizar", manter: "Sem mudança", remover: "Retirar", conflito: "Mantido (alterado à mão)", precificar: "A precificar",
+  criar: "Incluir", atualizar: "Atualizar", manter: "Sem mudança", remover: "Retirar", conflito: "Mantido (alterado à mão)", precificar: "Vincular composição",
 };
 
 // ------------------------------------------------------------------ peças do desenho
@@ -1448,3 +1462,35 @@ function CampoTexto({ valor, aoMudar, disabled }: { valor: string; aoMudar: (v: 
   return <input disabled={disabled} value={texto} maxLength={80} onChange={(e) => setTexto(e.target.value)} onBlur={() => { if (texto.trim() !== valor) aoMudar(texto.trim()); }} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} />;
 }
 
+
+function VincularPreco({ estudoId, servico, aoVincular }: { estudoId: string; servico: Lancamento; aoVincular: (p: Preco) => void }) {
+  const [codigo, setCodigo] = useState("");
+  const [erro, setErro] = useState("");
+  const [ocupado, setOcupado] = useState(false);
+  const [preco, setPreco] = useState<Preco | null>(null);
+  const consultar = async () => {
+    setOcupado(true);
+    setErro("");
+    setPreco(null);
+    try {
+      const r = await acaoConsultarPreco(estudoId, codigo.trim(), servico.unidade);
+      if ("preco" in r && r.preco) setPreco(r.preco);
+      else if ("erro" in r) setErro(r.erro ?? "Composição indisponível.");
+    } catch {
+      setErro("Falha ao consultar a base. Tente novamente.");
+    } finally {
+      setOcupado(false);
+    }
+  };
+  return (
+    <div className="mc-vincular-preco">
+      <label>Código da composição
+        <input value={codigo} maxLength={20} disabled={ocupado} onChange={(evento) => { setCodigo(evento.target.value); setPreco(null); }} />
+      </label>
+      <button type="button" className="botao botao-neutro" onClick={consultar} disabled={ocupado || !codigo.trim()}>{ocupado ? "Consultando…" : "Consultar"}</button>
+      {erro && <small role="alert">{erro}</small>}
+      {preco && <><small>{preco.descricao} · {moeda(preco.unitario ?? 0)} / {preco.unidade}</small>
+        <button type="button" className="botao botao-neutro" onClick={() => aoVincular(preco)}>Usar composição</button></>}
+    </div>
+  );
+}
