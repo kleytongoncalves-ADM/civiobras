@@ -68,7 +68,8 @@ export function avaliarObra(o: Omit<ObraGerencial, "nivel" | "motivos">, h: stri
   return { nivel: m.some((x) => x.nivel === "vermelho") ? "vermelho" : m.length ? "amarelo" : "verde", motivos: m };
 }
 
-export async function painelGerencial(a: Ator, filtros: FiltrosGerencial = {}): Promise<PainelGerencial> {
+/** `resumo`: só as obras com o semáforo (usado no mapa); pula a série mensal, a agenda de vencimentos e o "a pagar". */
+export async function painelGerencial(a: Ator, filtros: FiltrosGerencial = {}, opcoes: { resumo?: boolean } = {}): Promise<PainelGerencial> {
   exigirVer(a, "gerencial.ver");
   const h = hoje();
   const [contratos, cronos, docs] = await Promise.all([
@@ -121,6 +122,10 @@ export async function painelGerencial(a: Ator, filtros: FiltrosGerencial = {}): 
       };
       return { ...base, ...avaliarObra(base, h), ultimaMedicao: l.ultimaMedicao };
     });
+    if (opcoes.resumo) {
+      const vazio = { contratado: 0, medido: 0, pago: 0, aPagar: 0, saldo: 0 };
+      return { obras, totais: vazio, porNivel: { verde: 0, amarelo: 0, vermelho: 0 }, porSituacao: {}, mensal: [], vencimentos: [], unidades: [], filtros };
+    }
 
     // A pagar: líquido aprovado ainda não pago.
     if (pode(a, "medicao.ver") && obras.length) {
