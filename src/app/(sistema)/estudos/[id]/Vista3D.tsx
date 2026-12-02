@@ -861,6 +861,8 @@ export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar, c
     renderer: THREE.WebGLRenderer; cena: THREE.Scene; camera: THREE.PerspectiveCamera; controles: OrbitControls; sol: THREE.DirectionalLight;
     modelo?: THREE.Group; pedir: () => void; enquadrado: boolean;
   } | null>(null);
+  const [apresentacao, setApresentacao] = useState(false);
+  const [luzInterior, setLuzInterior] = useState(false);
   const [cortar, setCortar] = useState(false);
   const [semTelhado, setSemTelhado] = useState(false);
   const semTelhadoRef = useRef(false);
@@ -891,7 +893,11 @@ export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar, c
     cena.fog = new THREE.Fog(escuro ? 0x3a4044 : 0xf3f4f5, 70, 200);
     // Reflexos suaves de ambiente: porcelanato, vidro e metais ficam com aparência de material real.
     const pmrem = new THREE.PMREMGenerator(renderer);
-    cena.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    const sala = new RoomEnvironment();
+    const ambiente = pmrem.fromScene(sala, 0.04);
+    cena.environment = ambiente.texture;
+    sala.dispose();
+    pmrem.dispose();
     cena.environmentIntensity = 0.26;
     const camera = new THREE.PerspectiveCamera(42, 1, 0.05, 600);
     const controles = new OrbitControls(camera, renderer.domElement);
@@ -951,6 +957,8 @@ export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar, c
       renderer.domElement.removeEventListener("pointerdown", apertar);
       renderer.domElement.removeEventListener("mousedown", semAutoRolagem);
       renderer.domElement.removeEventListener("pointerup", soltar);
+      ambiente.dispose();
+      sol.shadow.map?.dispose();
       renderer.dispose();
       renderer.domElement.remove();
       motor.current = null;
@@ -963,7 +971,8 @@ export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar, c
     if (!m) return;
     const t = setTimeout(() => {
       if (m.modelo) { m.cena.remove(m.modelo); m.modelo.traverse((n) => { const x = n as THREE.Mesh; if (x.isMesh && !x.userData.biblioteca) { x.geometry?.dispose(); } }); }
-      const novo = montar(geo, reforma, cortar, () => { realcar(m.modelo, selRef.current); m.pedir(); });
+      const visivel = apresentacao ? { ...geo, elementos: geo.elementos.filter((e) => e.situacao !== "remover").map((e) => ({ ...e, situacao: "executar" as const })) } : geo;
+      const novo = montar(visivel, reforma && !apresentacao, cortar, () => { realcar(m.modelo, selRef.current); m.pedir(); });
       m.modelo = novo;
       m.cena.add(novo);
       novo.traverse((n) => { if (n.userData.telhado) n.visible = !semTelhadoRef.current; });
@@ -991,7 +1000,15 @@ export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar, c
       m.pedir();
     }, 60);
     return () => clearTimeout(t);
-  }, [geo, reforma, cortar]);
+  }, [geo, reforma, cortar, apresentacao]);
+
+  useEffect(() => {
+    const m = motor.current;
+    if (!m) return;
+    m.cena.environmentIntensity = luzInterior ? 0.75 : 0.26;
+    m.renderer.toneMappingExposure = luzInterior ? 1.22 : 1.05;
+    m.pedir();
+  }, [luzInterior]);
 
   // Telhado oculto: mostra o interior sem remontar a cena.
   useEffect(() => {
@@ -1035,6 +1052,8 @@ export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar, c
         <button type="button" onClick={perspectiva}>Perspectiva</button>
         <button type="button" onClick={vistaDeCima}>De cima</button>
         {temTelhado && <button type="button" className={semTelhado ? "ativo" : ""} onClick={() => setSemTelhado((v) => !v)} title="Esconde o telhado para ver o interior">Sem telhado</button>}
+        {reforma && <button type="button" aria-pressed={apresentacao} className={apresentacao ? "ativo" : ""} onClick={() => setApresentacao((v) => !v)}>Vista final da reforma</button>}
+        <button type="button" aria-pressed={luzInterior} className={luzInterior ? "ativo" : ""} onClick={() => setLuzInterior((v) => !v)}>Luz de interior</button>
         <button type="button" className={cortar ? "ativo" : ""} onClick={() => setCortar((v) => !v)} title="Mostra as paredes cortadas na altura da planta (1,50 m)">Paredes baixas</button>
       </div>
       {!compacto && <p className="mc-3d-dica">Arraste para girar. Rodinha pressionada move a vista; girar a rodinha aproxima. Clique numa peça para ver os serviços.</p>}

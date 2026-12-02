@@ -15,6 +15,7 @@ export type Elemento = {
   item: string;
   situacao: Situacao;
   nome?: string;
+  origemMedida?: "campo" | "projeto" | "estimativa";
   /** Traçado, contorno ou percurso. */
   pontos?: Ponto[];
   flechas?: number[];
