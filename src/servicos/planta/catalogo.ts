@@ -117,9 +117,9 @@ export const CATALOGO: ItemCatalogo[] = [
   },
   {
     id: "muro", nome: "Muro", grupo: "Paredes e vedações", desenho: "linha", tipos: TODOS, cor: "#7d4a33", principal: "areaParede",
-    props: [altura(2.0), espessura(0.15), { chave: "revestir", nome: "Chapisco e massa", tipo: "opcao", padrao: "2", opcoes: [{ valor: "2", nome: "Nas duas faces" }, { valor: "1", nome: "Só na face A" }, { valor: "0", nome: "Sem revestimento" }] }],
+    props: [{ chave: "material", nome: "Material do muro", tipo: "opcao", padrao: "ceramico", opcoes: [{ valor: "ceramico", nome: "Bloco cerâmico" }, { valor: "tijolo", nome: "Tijolo maciço" }, { valor: "concreto", nome: "Bloco de concreto" }] }, altura(2.0), espessura(0.15), { chave: "revestir", nome: "Chapisco e massa", tipo: "opcao", padrao: "2", opcoes: [{ valor: "2", nome: "Nas duas faces" }, { valor: "1", nome: "Só na face A" }, { valor: "0", nome: "Sem revestimento" }] }],
     regras: [
-      { chave: "alvenaria", nome: "Alvenaria do muro", unidade: "M2", medida: "areaParede", codigo: "103328", etapa: "Muros e fechamentos" },
+      { chave: "alvenaria", nome: "Alvenaria do muro", unidade: "M2", medida: "areaParede", porOpcao: { prop: "material", codigos: { ceramico: "103328" } }, etapa: "Muros e fechamentos" },
       { chave: "chapisco", nome: "Chapisco", unidade: "M2", medida: "areaFaces", codigo: "87878", etapa: "Muros e fechamentos" },
       { chave: "massa", nome: "Massa única", unidade: "M2", medida: "areaFaces", codigo: "104959", etapa: "Muros e fechamentos" },
       { chave: "demolicao", nome: "Demolição do muro", unidade: "M3", medida: "volumeParede", codigo: "97622", etapa: "Demolições e remoções", quando: "remover" },
