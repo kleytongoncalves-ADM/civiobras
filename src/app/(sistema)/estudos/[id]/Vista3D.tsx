@@ -848,15 +848,31 @@ function montar(geo: Geometria, reforma: boolean, cortar: boolean, aoCarregar: (
   avisarTextura = aoCarregar;
   const raiz = new THREE.Group();
   const { largura: TL, profundidade: TP } = geo.terreno;
+  const piscinas = geo.elementos.filter((el) => el.item === "piscina" && el.situacao !== "remover");
   // Chão de estúdio: entorno claro, lote um tom abaixo com malha de 1 m e divisa em traço fino.
-  const entorno = new THREE.Mesh(new THREE.CircleGeometry(Math.max(TL, TP) * 0.5 + 160, 64), new THREE.MeshStandardMaterial({ color: 0xf1f2f3, roughness: 1 }));
-  entorno.rotation.x = -Math.PI / 2; entorno.position.set(TL / 2, -0.02, TP / 2); entorno.receiveShadow = true;
-  const lote = new THREE.Mesh(new THREE.PlaneGeometry(TL, TP), new THREE.MeshStandardMaterial({ color: 0xe7e9eb, roughness: 1 }));
-  lote.rotation.x = -Math.PI / 2; lote.position.set(TL / 2, -0.005, TP / 2); lote.receiveShadow = true;
+  const contorno = (x: number, y: number, w: number, h: number) => [
+    new THREE.Vector2(x, y), new THREE.Vector2(x + w, y), new THREE.Vector2(x + w, y + h), new THREE.Vector2(x, y + h),
+  ];
+  const solo = (forma: THREE.Shape, cor: number, altura: number) => {
+    const mesh = new THREE.Mesh(new THREE.ShapeGeometry(forma), new THREE.MeshStandardMaterial({ color: cor, roughness: 1, side: THREE.DoubleSide }));
+    mesh.rotation.x = Math.PI / 2;
+    mesh.position.y = altura;
+    mesh.receiveShadow = true;
+    return mesh;
+  };
+  const externo = new THREE.Shape(contorno(-160, -160, TL + 320, TP + 320));
+  externo.holes.push(new THREE.Path(contorno(0, 0, TL, TP).reverse()));
+  const areaLote = new THREE.Shape(contorno(0, 0, TL, TP));
+  for (const el of piscinas) {
+    const f = forma(el);
+    if (f && f.getPoints().every((p) => p.x > 0 && p.y > 0 && p.x < TL && p.y < TP)) areaLote.holes.push(new THREE.Path(f.getPoints()));
+  }
+  const entorno = solo(externo, 0xf1f2f3, -0.02);
+  const lote = solo(areaLote, 0xe7e9eb, -0.005);
   raiz.add(entorno, lote);
   const malha: THREE.Vector3[] = [];
-  for (let x = 1; x < TL; x++) malha.push(P([x, 0], 0.002), P([x, TP], 0.002));
-  for (let y = 1; y < TP; y++) malha.push(P([0, y], 0.002), P([TL, y], 0.002));
+  for (let x = 1; !piscinas.length && x < TL; x++) malha.push(P([x, 0], 0.002), P([x, TP], 0.002));
+  for (let y = 1; !piscinas.length && y < TP; y++) malha.push(P([0, y], 0.002), P([TL, y], 0.002));
   raiz.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(malha), new THREE.LineBasicMaterial({ color: 0xd5d8db })));
   const divisa = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints([P([0, 0], 0.01), P([TL, 0], 0.01), P([TL, TP], 0.01), P([0, TP], 0.01)]), new THREE.LineDashedMaterial({ color: 0x7d858c, dashSize: 0.6, gapSize: 0.25 }));
   divisa.computeLineDistances();
@@ -878,6 +894,28 @@ function montar(geo: Geometria, reforma: boolean, cortar: boolean, aoCarregar: (
       if (contra) { const c = placa(el, 0, 0.03, superficie("mat-cimentado", { cor: 0xd8d4cc })); if (c) g.add(c); }
       const nome = p.acabamento === "porcelanato" ? "porcelanato-60" : "piso-ceramico-45";
       const m = placa(el, contra ? 0.03 : 0, 0.01, superficie(nome, el.situacao === "remover" ? { cor: 0xe8c96a } : {})); if (m) g.add(m);
+    } else if (el.item === "piscina" && el.pontos?.length) {
+      const profundidade = Number(p.profundidade ?? 1.4);
+      const espessura = Number(p.espessura ?? 0.2);
+      const fibra = p.sistema === "fibra";
+      const acabamento = new THREE.MeshStandardMaterial({ color: fibra ? 0x75bdcf : 0x66a6ba, roughness: fibra ? 0.33 : 0.5, side: THREE.DoubleSide });
+      const agua = new THREE.MeshPhysicalMaterial({ color: 0x087e99, roughness: 0.19, metalness: 0.1, clearcoat: 1, transparent: true, opacity: 0.66, side: THREE.DoubleSide, depthWrite: false });
+      const fundo = placa(el, -profundidade - espessura, espessura, acabamento);
+      const superficie = placa(el, -0.08, 0, agua);
+      if (fundo) g.add(fundo);
+      if (superficie) { superficie.renderOrder = 1; g.add(superficie); }
+      const pontos = amostrarPercurso(trechosDe(el));
+      const borda = new THREE.MeshStandardMaterial({ color: fibra ? 0xf1f5ef : 0xd9cbb3, roughness: 0.82 });
+      for (let i = 0; i < pontos.length; i++) {
+        const a = P(pontos[i]), b = P(pontos[(i + 1) % pontos.length]), comp = a.distanceTo(b);
+        if (comp < 0.001) continue;
+        g.add(caixa(comp, profundidade, fibra ? 0.035 : espessura, acabamento, a, b, -profundidade, el.id));
+        g.add(caixa(comp + 0.025, 0.045, 0.24, borda, a, b, 0, el.id));
+      }
+    } else if (el.item === "deck" && el.pontos?.length) {
+      const mat = superficie("mat-madeira-de-lei", { cor: p.material === "wpc" ? 0xa18979 : 0xb38058 });
+      const m = placa(el, 0, 0.055, mat);
+      if (m) g.add(m);
     } else if (el.item === "calcada" && el.pontos?.length) {
       const inter = p.material === "intertravado";
       const m = placa(el, 0, inter ? 0.08 : 0.06, superficie(inter ? "intertravado" : "calcada-concreto")); if (m) g.add(m);

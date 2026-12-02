@@ -226,6 +226,23 @@ export function medir(geo: Geometria, el: Elemento, medida: Medida): Resultado {
   const p = propsDe(el, item);
   const ts = trechosDe(el);
 
+  if (el.item === "piscina") {
+    const A = area(ts), P = comprimento(ts);
+    const D = num(p.profundidade, 1.4), E = num(p.espessura, 0.2);
+    const margem = E + num(p.folga, 0.5);
+    const escavacao = (A + P * margem + Math.PI * margem ** 2) * (D + E);
+    const superficie = A + P * D;
+    switch (medida) {
+      case "area": return { q: A, memoria: `Espelho d’água ${n2(A)} m² · volume útil geométrico ${n2(A * D)} m³` };
+      case "unidade": return { q: A > 0 ? 1 : 0, memoria: "1 conjunto conforme especificação da piscina" };
+      case "perimetro": return { q: P, memoria: `Perímetro do contorno: ${n2(P)} m` };
+      case "piscinaEscavacao": return { q: A > 0 ? escavacao : 0, memoria: `Estimativa com ${n2(margem)} m de acréscimo lateral e ${n2(D + E)} m de profundidade. Conferir terreno, taludes e folgas.` };
+      case "piscinaSuperficie": return { q: superficie, memoria: `Fundo ${n2(A)} m² + laterais ${n2(P)} m × ${n2(D)} m` };
+      case "piscinaConcreto": return { q: superficie * E, memoria: `Área interna ${n2(superficie)} m² × espessura ${n2(E)} m. Estimativa a conferir no projeto estrutural.` };
+      case "piscinaTubos": return { q: num(p.rede, 10), memoria: "Comprimento preliminar informado. Conferir o traçado da rede." };
+    }
+  }
+
   if (item?.desenho === "linha") {
     const L = comprimento(ts), h = num(p.altura, 2.8), e = num(p.espessura, 0.15);
     const sob = sobreposicao(geo, el);

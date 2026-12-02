@@ -73,6 +73,12 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
   const pavimentos = useMemo(() => [...pavimentosDe(projeto)].sort((a, b) => a.cota - b.cota), [projeto]);
   const piso = pavimentos.find((p) => p.id === pisoId) ?? TERREO;
   const geo = useMemo(() => ajustarTelhados(geometriaDoPavimento(projeto, piso.id)), [projeto, piso.id]);
+  const inferior = pavimentos.filter((p) => p.cota < piso.cota).at(-1);
+  const [mostrarInferior, setMostrarInferior] = useState(false);
+  const referenciaInferior = useMemo(() => !mostrarInferior || !inferior ? [] :
+    projeto.elementos.filter((el) => pavimentoDo(el) === inferior.id && (el.item === "parede" || el.item === "muro") && el.situacao !== "remover")
+      .map((el) => ({ id: el.id, pontos: amostrarPercurso(trechosDe(el)).map((p) => p.join(",")).join(" ") })),
+    [projeto.elementos, inferior, mostrarInferior]);
   const [historico, setHistorico] = useState<{ antes: Geometria[]; depois: Geometria[] }>({ antes: [], depois: [] });
   const [ferramenta, setFerramenta] = useState<Ferramenta>({ tipo: "selecionar" });
   const [modoLinha, setModoLinha] = useState<ModoLinha>("reta");
@@ -939,6 +945,8 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
             {pavimentos.map((p) => <option key={p.id} value={p.id}>{p.nome} · {n2(p.cota)} m</option>)}
           </select>
         </label>
+        {inferior && vePlanta && <label><input type="checkbox" checked={mostrarInferior} onChange={(e) => setMostrarInferior(e.target.checked)} />
+          Ver paredes de {inferior.nome}</label>}
         {!somenteLeitura && <>
           <label>Nome <CampoTexto key={piso.id + piso.nome} valor={piso.nome} disabled={!!pendente || !!gesto}
             aoMudar={(nome) => { if (nome.trim() && nome.trim() !== piso.nome) editarPavimento({ nome: nome.trim().slice(0, 60) }); }} /></label>
@@ -1023,6 +1031,9 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
               <text x={geo.terreno.largura / 2} y={-7 / k} className="mc-divisa-texto" style={{ fontSize: 10 / k }} textAnchor="middle">Divisa {n2(geo.terreno.largura)} m</text>
               <text x={-7 / k} y={geo.terreno.profundidade / 2} className="mc-divisa-texto" style={{ fontSize: 10 / k }} textAnchor="middle" transform={`rotate(-90 ${-7 / k} ${geo.terreno.profundidade / 2})`}>Divisa {n2(geo.terreno.profundidade)} m</text>
 
+              <g pointerEvents="none" aria-hidden="true" fill="none" stroke="#547582" opacity="0.65" strokeWidth={1.5 / k} strokeDasharray={`${5/k} ${4/k}`}>
+                {referenciaInferior.map((el) => <polyline key={el.id} points={el.pontos} />)}
+              </g>
               <PlantaTecnica geo={geoTela} u={1 / k} camadas={camadas} reforma={reforma} humanizada={colorida} sobre={sobre} selecionado={selecionado} destacados={destacados}
                 previas={new Set(["previa", ...(pendente?.ids ?? []), ...(gesto?.tipo === "alca" ? [gesto.id] : [])])} />
               {!colorida && camadas.cotas && cortesDaPlanta.map((c) => <MarcaDeCorte key={c.letra} c={c} u={1 / k} />)}
