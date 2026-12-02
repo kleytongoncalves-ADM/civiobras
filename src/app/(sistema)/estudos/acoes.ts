@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { ErroDeRegra } from "@/lib/db";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
-import { criarEstudo, gerarOrcamento, planoDeGeracao, renomearEstudo, salvarGeometria, type PlanoGeracao, type ResultadoGeracao } from "@/servicos/estudos-planta";
+import { criarEstudo, excluirEstudo, gerarOrcamento, planoDeGeracao, renomearEstudo, salvarGeometria, type PlanoGeracao, type ResultadoGeracao } from "@/servicos/estudos-planta";
 import { SemPermissao } from "@/servicos/permissoes";
 
 export type Estado = { erro?: string; ok?: string };
@@ -35,6 +35,12 @@ export async function acaoSalvarGeometria(id: string, geometria: unknown, revisa
 
 export async function acaoRenomearEstudo(id: string, nome: string): Promise<{ erro?: string }> {
   try { await renomearEstudo(await ator(), id, nome); revalidatePath("/estudos"); return {}; } catch (e) { return falha(e); }
+}
+
+export async function acaoExcluirEstudo(_: Estado, f: FormData): Promise<Estado> {
+  try { await excluirEstudo(await ator(), t(f, "id")); } catch (e) { return falha(e); }
+  revalidatePath("/estudos");
+  return { ok: "Estudo excluído." };
 }
 
 export async function acaoPlanoDeGeracao(id: string): Promise<{ plano?: PlanoGeracao; erro?: string }> {

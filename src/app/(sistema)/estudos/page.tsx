@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "@/componentes/Ligacao";
-import { ArrowRight, PencilRuler } from "lucide-react";
+import { ArrowRight, PencilRuler, Trash2 } from "lucide-react";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
 import { dataHora, mesAno } from "@/lib/formato";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
@@ -9,7 +9,7 @@ import { listarObras } from "@/servicos/obras";
 import { pode } from "@/servicos/permissoes";
 import { listarTabelas, ROTULO_FONTE, ROTULO_REGIME } from "@/servicos/precos";
 import { ROTULO_TIPO_ESTUDO, TIPOS_ESTUDO } from "@/servicos/planta/catalogo";
-import { acaoCriarEstudo } from "./acoes";
+import { acaoCriarEstudo, acaoExcluirEstudo } from "./acoes";
 
 export const metadata: Metadata = { title: "Modo construção" };
 
@@ -85,7 +85,7 @@ export default async function Estudos({ searchParams }: { searchParams: Promise<
         ) : (
           <div className="tabela-caixa" style={{ boxShadow: "none" }}>
             <table className="tabela">
-              <thead><tr><th>Estudo</th><th>Tipo</th><th>Obra</th><th className="num">Elementos</th><th>Alterado</th><th>Orçamento</th></tr></thead>
+              <thead><tr><th>Estudo</th><th>Tipo</th><th>Obra</th><th className="num">Elementos</th><th>Alterado</th><th>Orçamento</th>{podeEditar && <th aria-label="Excluir" />}</tr></thead>
               <tbody>
                 {estudos.map((e) => (
                   <tr key={e.id}>
@@ -95,6 +95,15 @@ export default async function Estudos({ searchParams }: { searchParams: Promise<
                     <td className="num">{e.elementos}</td>
                     <td>{dataHora(e.alteradoEm)}</td>
                     <td>{e.orcamentoId ? <Link href={`/orcamentos/${e.orcamentoId}`}>Abrir</Link> : "Ainda não gerado"}</td>
+                    {podeEditar && (
+                      <td className="num">
+                        <FormAcao acao={acaoExcluirEstudo} mostrarOk={false}
+                          confirmar={`Excluir o estudo "${e.nome}"? O desenho e as revisões serão apagados.${e.orcamentoId ? " O orçamento gerado continua." : ""}`}>
+                          <input type="hidden" name="id" value={e.id} />
+                          <BotaoEnviar className="botao botao-texto" title="Excluir estudo" ariaLabel={`Excluir ${e.nome}`}><Trash2 /></BotaoEnviar>
+                        </FormAcao>
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>

@@ -156,6 +156,19 @@ export async function renomearEstudo(a: Ator, id: string, nome: string) {
   await comContexto(ctx(a), (c) => c.query("update estudo_planta set nome = $2 where id = $1", [id, nome.trim().slice(0, 160)]));
 }
 
+/**
+ * Exclui o estudo, com as revisões guardadas e a memória de cálculo. O orçamento gerado a partir dele
+ * continua como está: os itens ficam no orçamento, só deixam de apontar para o desenho.
+ */
+export async function excluirEstudo(a: Ator, id: string) {
+  exigir(a, "orcamento.editar");
+  if (!uuid(id)) throw new ErroDeRegra("Estudo não encontrado.");
+  await comContexto(ctx(a), async (c) => {
+    const r = await c.query("delete from estudo_planta where id = $1", [id]);
+    if (!r.rowCount) throw new ErroDeRegra("Estudo não encontrado.");
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Preços
 // ---------------------------------------------------------------------------
