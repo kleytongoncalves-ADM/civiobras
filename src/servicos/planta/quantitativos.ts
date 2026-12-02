@@ -348,13 +348,14 @@ export type Linha = {
 export function agrupar(lancamentos: Lancamento[], precos: Record<string, Preco>): Linha[] {
   const mapa = new Map<string, Linha>();
   for (const l of lancamentos) {
-    const chave = `${l.etapa}|${l.codigo ?? `sem:${l.nome}`}`;
     const p = l.codigo ? precos[l.codigo] : undefined;
+    const unidadeDiferente = !!p && p.unidade.toUpperCase() !== l.unidade;
+    const chave = `${l.etapa}|${l.codigo ?? `sem:${l.nome}`}${unidadeDiferente ? `|${l.unidade}` : ""}`;
     let linha = mapa.get(chave);
     if (!linha) {
       linha = {
-        chave, codigo: l.codigo, nome: l.nome, descricao: p?.descricao ?? null, unidade: p?.unidade ?? l.unidade, etapa: l.etapa,
-        quantidade: 0, unitario: p?.unitario ?? null, total: null, elementos: [], memorias: [], unidadeDiferente: !!p && p.unidade.toUpperCase() !== l.unidade,
+        chave, codigo: l.codigo, nome: l.nome, descricao: p?.descricao ?? null, unidade: l.unidade, etapa: l.etapa,
+        quantidade: 0, unitario: unidadeDiferente || p?.unitario == null || p.unitario <= 0 ? null : p.unitario, total: null, elementos: [], memorias: [], unidadeDiferente,
       };
       mapa.set(chave, linha);
     }

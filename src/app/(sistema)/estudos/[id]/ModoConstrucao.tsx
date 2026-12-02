@@ -1145,9 +1145,9 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
                               return (
                                 <li key={l.regra}>
                                   <div><b>{l.nome}</b>{l.codigo && <small className="codigo">SINAPI {l.codigo}</small>}</div>
-                                  <div className="num">{fmtQ(l.quantidade, l.unidade)} {p?.unitario != null ? <>× {moeda(p.unitario)} = <b>{moeda(r2(r2(l.quantidade) * p.unitario))}</b></> : <span className="mc-precificar">Vincular composição</span>}</div>
+                                  <div className="num">{fmtQ(l.quantidade, l.unidade)} {temPreco && p?.unitario != null ? <>× {moeda(p.unitario)} = <b>{moeda(r2(r2(l.quantidade) * p.unitario))}</b></> : <span className="mc-precificar">Vincular composição</span>}</div>
                                   <small className="mc-memoria">{l.memoria}</small>
-                                {!somenteLeitura && selecionado && (p?.unitario == null || p.unitario <= 0 || p.unidade.toUpperCase() !== l.unidade) && (
+                                {!somenteLeitura && selecionado && !pendente && !temPreco && (
                                   <VincularPreco key={l.elementoId + l.regra + (l.codigoPadrao ?? "")} estudoId={estudo.id} servico={l} aoVincular={(preco) => {
                                     setPrecosExtras((anteriores) => ({ ...anteriores, [preco.codigo]: preco }));
                                     alterarElemento(selecionado, (x) => ({

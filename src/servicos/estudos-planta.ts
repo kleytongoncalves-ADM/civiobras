@@ -383,7 +383,7 @@ export async function gerarOrcamento(a: Ator, id: string, d: { obraId?: string |
       `insert into estudo_planta_revisao (orgao_id, estudo_id, revisao, geometria, total) values ($1,$2,$3,$4,$5)
        on conflict (estudo_id, revisao) do update set geometria = excluded.geometria, total = excluded.total`,
       [a.orgaoId, e.id, e.revisao, JSON.stringify(e.geometria), total]);
-    await c.query("update estudo_planta set orcamento_id = $2, gerado_em = now(), gerado_na_revisao = revisao where id = $1", [e.id, orcId]);
+    await c.query("update estudo_planta set orcamento_id = $2, gerado_em = now(), gerado_na_revisao = $3 where id = $1", [e.id, orcId, e.revisao]);
   });
   return {
     orcamentoId: orcId, obraId, criados, atualizados, removidos, novaVersao: nova,
