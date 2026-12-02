@@ -22,6 +22,8 @@ describe("catálogo ligado ao SINAPI", () => {
       if (r.porOpcao) {
         const op = item.props.find((p) => p.chave === r.porOpcao!.prop)!;
         for (const o of op.opcoes ?? []) expect(r.porOpcao.codigos[o.valor], `${item.id}.${r.chave}.${o.valor}`).toBeTruthy();
+      } else if (r.porFaixa) {
+        for (const f of r.porFaixa.faixas) expect(f.codigo, `${item.id}.${r.chave}.${f.ate}`).toBeTruthy();
       } else expect(r.codigo, `${item.id}.${r.chave}`).toBeTruthy();
     }
   });
@@ -34,6 +36,13 @@ describe("catálogo ligado ao SINAPI", () => {
     expect(codigoDaRegra(rr, propsDe(rev))).toBe("87265");
     const imp = { id: "i", item: "impermeabilizacao", situacao: "executar", props: {} } as Elemento;
     expect(codigoDaRegra(regrasAplicaveis(itemDoCatalogo("impermeabilizacao")!, imp)[0], propsDe(imp))).toBe("98555");
+  });
+  it("muro de bloco de concreto escolhe o código pela espessura", () => {
+    const muro = (espessura: number) => ({ id: "m", item: "muro", situacao: "executar", props: { material: "concreto", espessura } } as Elemento);
+    const cod = (e: number) => codigoDaRegra(regrasAplicaveis(itemDoCatalogo("muro")!, muro(e))[0], propsDe(muro(e)));
+    expect(cod(0.09)).toBe("103316");
+    expect(cod(0.15)).toBe("103318");
+    expect(cod(0.2)).toBe("103320");
   });
 });
 

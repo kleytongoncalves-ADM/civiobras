@@ -27,22 +27,41 @@ type Props = { geo: Geometria; selecionado: string | null; destacados: string[];
  * prof: profundidade do batente no modelo; é esticado até a espessura da parede (guarnições assentam nas faces).
  */
 const MODELOS: Record<string, { codigo: string; largura: number; altura: number; folga?: [number, number]; prof?: number }> = {
-  "porta:abrir": { codigo: "ESQ-PMD-002", largura: 0.8, altura: 2.1, folga: [0.035, 0.035], prof: 0.14 },
-  "porta:correr": { codigo: "ESQ-PAL-002", largura: 1.6, altura: 2.1, folga: [0.04, 0.04] },
-  "janela:correr": { codigo: "ESQ-JAN-001", largura: 1.2, altura: 1.0 },
-  "janela:maximar": { codigo: "ESQ-JAN-002", largura: 0.6, altura: 0.6 },
-  "janela:basculante": { codigo: "ESQ-JAN-003", largura: 0.6, altura: 0.4 },
-  "janela:abrir": { codigo: "ESQ-JAN-004", largura: 1.0, altura: 1.0 },
-  "portao:abrir": { codigo: "ESQ-PFE-002", largura: 3.0, altura: 1.97 },
-  "portao:correr": { codigo: "ESQ-PFE-004", largura: 2.5, altura: 2.2 },
-  bacia: { codigo: "HID-LOU-001", largura: 0, altura: 0 },
-  lavatorio: { codigo: "HID-LOU-003", largura: 0, altura: 0 },
-  caixa: { codigo: "HID-CXS-005", largura: 0, altura: 0 },
+  "porta:madeira:abrir": { codigo: "ESQ-PMD-002", largura: 0.8, altura: 2.1, folga: [0.035, 0.035], prof: 0.14 },
+  "porta:madeira:correr": { codigo: "ESQ-PMD-005", largura: 1.6, altura: 2.1, folga: [0.04, 0.04] },
+  "porta:aluminio:abrir": { codigo: "ESQ-PAL-001", largura: 0.8, altura: 2.1, folga: [0.04, 0.04] },
+  "porta:aluminio:correr": { codigo: "ESQ-PAL-002", largura: 1.6, altura: 2.1, folga: [0.04, 0.04] },
+  "janela:aluminio:correr": { codigo: "ESQ-JAN-001", largura: 1.2, altura: 1.0 },
+  "janela:aluminio:maximar": { codigo: "ESQ-JAN-002", largura: 0.6, altura: 0.6 },
+  "janela:aluminio:basculante": { codigo: "ESQ-JAN-003", largura: 0.6, altura: 0.4 },
+  "janela:aluminio:abrir": { codigo: "ESQ-JAN-010", largura: 1.0, altura: 1.0 },
+  "janela:madeira:correr": { codigo: "ESQ-JAN-006", largura: 1.2, altura: 1.0 },
+  "janela:madeira:abrir": { codigo: "ESQ-JAN-007", largura: 1.0, altura: 1.0 },
+  "janela:madeira:basculante": { codigo: "ESQ-JAN-008", largura: 0.6, altura: 0.4 },
+  "janela:madeira:maximar": { codigo: "ESQ-JAN-009", largura: 0.6, altura: 0.6 },
+  "portao:ferro:abrir": { codigo: "ESQ-PFE-002", largura: 3.0, altura: 1.97 },
+  "portao:ferro:correr": { codigo: "ESQ-PFE-005", largura: 3.0, altura: 2.0 },
+  "portao:aluminio:abrir": { codigo: "ESQ-PAL-004", largura: 3.0, altura: 2.0 },
+  "portao:aluminio:correr": { codigo: "ESQ-PAL-005", largura: 3.0, altura: 2.0 },
+  "bacia": { codigo: "HID-LOU-001", largura: 0, altura: 0 },
+  "lavatorio:louca": { codigo: "HID-LOU-003", largura: 0, altura: 0 },
+  "lavatorio:inox": { codigo: "HID-LOU-007", largura: 0, altura: 0 },
+  "caixa": { codigo: "HID-CXS-005", largura: 0, altura: 0 },
 };
+const MATERIAL_PADRAO: Record<string, string> = { porta: "madeira", janela: "aluminio", portao: "ferro", lavatorio: "louca" };
 
-function modeloDoVao(el: Elemento) {
+/** Peça da biblioteca para o item com o material e a abertura escolhidos. */
+function modeloDe(el: Elemento) {
   const p = propsDe(el);
-  return MODELOS[`${el.item}:${String(p.abertura ?? (el.item === "janela" ? "correr" : "abrir"))}`];
+  const material = String(p.material ?? MATERIAL_PADRAO[el.item] ?? "");
+  if (el.item === "porta" || el.item === "janela" || el.item === "portao") {
+    const abertura = String(p.abertura ?? (el.item === "janela" ? "correr" : "abrir"));
+    return MODELOS[`${el.item}:${material}:${abertura}`] ?? MODELOS[`${el.item}:${MATERIAL_PADRAO[el.item]}:${abertura}`];
+  }
+  return MODELOS[`${el.item}:${material}`] ?? MODELOS[el.item];
+}
+function modeloDoVao(el: Elemento) {
+  return modeloDe(el);
 }
 
 /** Vãos da parede como abertos na obra (vão bruto = folha + batente). */
@@ -71,80 +90,90 @@ function carregar(codigo: string): Promise<GLTF> {
   return p;
 }
 
-const texturas = new Map<string, THREE.Texture>();
-function textura(nome: string, repetir = 1) {
-  const chave = `${nome}:${repetir}`;
-  let t = texturas.get(chave);
+// ------------------------------------------------------------------ superfícies em escala real
+/**
+ * Mapas cor/normal/rugosidade em public/biblioteca-3d/materiais. Alvenarias, placas, pisos e calçadas
+ * foram montados no Blender com as peças da biblioteca (tijolo, blocos, bloquete, placas) e fotografados
+ * de frente; os "mat-" são os materiais escaneados da biblioteca. Toda geometria usa UV em metros, então
+ * cada textura repete na medida real que representa (largura × altura, em metros).
+ */
+const SUPERFICIES: Record<string, [number, number]> = {
+  "tijolo-meia-vez": [1.26, 0.6], "tijolo-uma-vez": [1.26, 0.6],
+  "bloco-ceramico-9": [1.2, 1.2], "bloco-ceramico-14": [1.2, 1.2], "bloco-concreto": [1.2, 1.2], drywall: [2.4, 1.2],
+  "azulejo-20x20": [1.212, 1.212], "azulejo-25x35": [1.008, 1.056], "azulejo-33x45": [0.996, 0.904], "azulejo-60x60": [1.204, 1.204],
+  "piso-ceramico-45": [1.362, 1.362], "porcelanato-60": [1.204, 1.204], "calcada-concreto": [3.012, 3.012], intertravado: [0.9, 0.888],
+  "mat-argamassa": [0.5, 0.5], "mat-reboco": [0.5, 0.5], "mat-concreto": [1, 1], "mat-granito": [0.6, 0.6], "mat-grama": [1.2, 1.2], "mat-terra-vegetal": [0.8, 0.8],
+  "mat-solo-compactado": [2, 2], "mat-brita-graduada": [0.5, 0.5], "mat-manta-asfaltica": [0.5, 0.5], "mat-asfalto-liquido": [1, 1],
+  "mat-cimentado": [1, 1], "mat-madeira-de-lei": [1, 1], "mat-aco-galvanizado": [0.5, 0.5], "mat-textura-acrilica": [0.4, 0.4],
+};
+/** Avisa a vista quando uma textura termina de carregar (a cena só redesenha quando pedida). */
+let avisarTextura: (() => void) | null = null;
+const mapas = new Map<string, THREE.Texture>();
+function mapa(nome: string, tipo: "cor" | "normal" | "rug") {
+  const chave = `${nome}_${tipo}`;
+  let t = mapas.get(chave);
   if (!t) {
-    t = new THREE.TextureLoader().load(`/biblioteca-3d/terreno/${nome}.webp`);
+    const [w, h] = SUPERFICIES[nome] ?? [1, 1];
+    t = new THREE.TextureLoader().load(`/biblioteca-3d/materiais/${chave}.webp`, () => avisarTextura?.());
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.repeat.set(repetir, repetir);
-    if (nome.endsWith("_cor")) t.colorSpace = THREE.SRGBColorSpace;
+    t.repeat.set(1 / w, 1 / h);
+    if (tipo === "cor") t.colorSpace = THREE.SRGBColorSpace;
     t.anisotropy = 8;
-    texturas.set(chave, t);
+    mapas.set(chave, t);
   }
   return t;
 }
-
-/** Piso cerâmico desenhado na hora: placas com rejunte, na medida real (1 repetição = 1 placa). */
-const pisos = new Map<string, THREE.CanvasTexture>();
-function texturaDePiso(tipo: "ceramico" | "porcelanato" | "azulejo") {
-  let t = pisos.get(tipo);
-  if (t) return t;
-  const c = document.createElement("canvas");
-  c.width = c.height = 256;
-  const g = c.getContext("2d")!;
-  const base = tipo === "porcelanato" ? [226, 222, 214] : tipo === "azulejo" ? [232, 240, 238] : [214, 196, 168];
-  g.fillStyle = `rgb(${base.join(",")})`;
-  g.fillRect(0, 0, 256, 256);
-  // Leve variação de tom, como peças de lotes diferentes.
-  for (let i = 0; i < 900; i++) {
-    const v = (Math.random() - 0.5) * 14;
-    g.fillStyle = `rgba(${base.map((x) => Math.round(x + v)).join(",")},0.35)`;
-    g.fillRect(Math.random() * 256, Math.random() * 256, 3 + Math.random() * 10, 3 + Math.random() * 10);
+type OpcoesSuperficie = { cor?: number; rug?: number; relevo?: number; metal?: number; opacidade?: number };
+const superficies = new Map<string, THREE.MeshStandardMaterial>();
+function superficie(nome: string, o: OpcoesSuperficie = {}) {
+  const chave = `${nome}|${o.cor ?? ""}|${o.rug ?? ""}|${o.relevo ?? ""}|${o.metal ?? ""}|${o.opacidade ?? ""}`;
+  let m = superficies.get(chave);
+  if (!m) {
+    m = new THREE.MeshStandardMaterial({ map: mapa(nome, "cor"), normalMap: mapa(nome, "normal"), roughnessMap: mapa(nome, "rug"), roughness: o.rug ?? 1, metalness: o.metal ?? 0, color: o.cor ?? 0xffffff });
+    m.normalScale.set(o.relevo ?? 1, o.relevo ?? 1);
+    if (o.opacidade != null) { m.transparent = true; m.opacity = o.opacidade; m.depthWrite = false; }
+    superficies.set(chave, m);
   }
-  g.strokeStyle = tipo === "porcelanato" ? "rgba(150,146,138,0.9)" : "rgba(140,128,110,0.9)";
-  g.lineWidth = tipo === "porcelanato" ? 2 : 4;
-  g.strokeRect(0, 0, 256, 256);
-  t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 8;
-  pisos.set(tipo, t);
-  return t;
+  return m;
 }
-
-/** Gramado desenhado na hora: tufos em vários tons, 1 repetição = 2 m. */
-let gramado: THREE.CanvasTexture | null = null;
-function texturaDeGrama() {
-  if (gramado) return gramado;
-  const c = document.createElement("canvas");
-  c.width = c.height = 512;
-  const g = c.getContext("2d")!;
-  g.fillStyle = "#7fa45f";
-  g.fillRect(0, 0, 512, 512);
-  for (let i = 0; i < 260; i++) {
-    const tom = [[110, 152, 78], [134, 170, 96], [96, 138, 66], [148, 180, 110]][i % 4];
-    g.fillStyle = `rgba(${tom.join(",")},0.35)`;
-    g.beginPath(); g.arc(Math.random() * 512, Math.random() * 512, 12 + Math.random() * 40, 0, Math.PI * 2); g.fill();
+/** Tinta sobre a superfície de baixo: a cor é a da tinta; o relevo é o do reboco ou o da alvenaria pintada direto. */
+function tinta(relevoDe: string, acetinado: boolean) {
+  const chave = `tinta|${relevoDe}|${acetinado}`;
+  let m = superficies.get(chave);
+  if (!m) {
+    m = new THREE.MeshStandardMaterial({ color: 0xf4efe6, roughness: acetinado ? 0.42 : 0.9, normalMap: mapa(relevoDe, "normal") });
+    const r = relevoDe === "mat-reboco" ? 0.55 : 0.9;
+    m.normalScale.set(r, r);
+    superficies.set(chave, m);
   }
-  for (let i = 0; i < 9000; i++) {
-    const x = Math.random() * 512, y = Math.random() * 512, v = Math.random();
-    g.strokeStyle = v > 0.5 ? "rgba(160,196,118,0.55)" : "rgba(70,110,50,0.45)";
-    g.lineWidth = 1;
-    g.beginPath(); g.moveTo(x, y); g.lineTo(x + (Math.random() - 0.5) * 3, y - 3 - Math.random() * 4); g.stroke();
-  }
-  gramado = new THREE.CanvasTexture(c);
-  gramado.wrapS = gramado.wrapT = THREE.RepeatWrapping;
-  gramado.colorSpace = THREE.SRGBColorSpace;
-  gramado.anisotropy = 8;
-  return gramado;
+  return m;
 }
-function materialDeGrama(largura: number, profundidade: number) {
-  const map = texturaDeGrama().clone();
-  map.repeat.set(largura / 2, profundidade / 2);
-  map.needsUpdate = true;
-  return new THREE.MeshStandardMaterial({ map, roughness: 1, color: 0xc4cdb4 });
+/** Massa única (chapisco e massa) sem pintura: argamassa desempenada, cinza claro. */
+const reboco = () => superficie("mat-reboco", { relevo: 0.8 });
+
+/** Alvenaria aparente de cada material e espessura escolhidos. */
+function alvenariaDe(el: Elemento) {
+  const p = propsDe(el);
+  const esp = espessuraDe(el);
+  if (el.item === "parede") return p.material === "drywall" ? "drywall" : "bloco-ceramico-9";
+  if (p.material === "tijolo") return esp >= 0.19 ? "tijolo-uma-vez" : "tijolo-meia-vez";
+  if (p.material === "concreto") return "bloco-concreto";
+  return esp >= 0.14 ? "bloco-ceramico-14" : "bloco-ceramico-9";
+}
+/** Faces com chapisco e massa [face A, face B]. Drywall não leva massa única. */
+function facesRebocadas(el: Elemento): [boolean, boolean] {
+  const p = propsDe(el);
+  if (el.item === "parede" && p.material === "drywall") return [false, false];
+  const r = String(p.revestir ?? "2");
+  return [r !== "0", r === "2"];
+}
+function dentro(q: Ponto, poli: Ponto[]) {
+  let d = false;
+  for (let i = 0, j = poli.length - 1; i < poli.length; j = i++) {
+    const [xi, yi] = poli[i], [xj, yj] = poli[j];
+    if ((yi > q[1]) !== (yj > q[1]) && q[0] < ((xj - xi) * (q[1] - yi)) / (yj - yi) + xi) d = !d;
+  }
+  return d;
 }
 
 /** Fundo de estúdio: cinza claro, mais claro no horizonte, como nas maquetes eletrônicas. */
@@ -161,90 +190,17 @@ function texturaDeFundo(escuro: boolean) {
   return t;
 }
 
-/** Reboco pintado: grão fino e manchas leves, 1 repetição = 1,5 m. */
-let reboco: THREE.CanvasTexture | null = null;
-function texturaDeReboco() {
-  if (reboco) return reboco;
-  const c = document.createElement("canvas");
-  c.width = c.height = 256;
-  const g = c.getContext("2d")!;
-  g.fillStyle = "#f1ede6"; g.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 9000; i++) {
-    const v = 225 + Math.floor(Math.random() * 30);
-    g.fillStyle = `rgba(${v},${v - 4},${v - 10},0.5)`;
-    g.fillRect(Math.random() * 256, Math.random() * 256, 1 + Math.random() * 1.5, 1 + Math.random() * 1.5);
-  }
-  reboco = new THREE.CanvasTexture(c);
-  reboco.wrapS = reboco.wrapT = THREE.RepeatWrapping;
-  reboco.colorSpace = THREE.SRGBColorSpace;
-  reboco.anisotropy = 8;
-  return reboco;
-}
-
 // ------------------------------------------------------------------ montagem
 const P = (p: Ponto, y = 0) => new THREE.Vector3(p[0], y, p[1]);
 
 /** Topo da parede cortada: mesmo preenchimento escuro da planta (NBR 6492). */
 const TOPO_CORTADO = new THREE.MeshStandardMaterial({ color: 0x3a4148, roughness: 0.9 });
-const RODAPE = new THREE.MeshStandardMaterial({ color: 0xcfc7ba, roughness: 0.55 });
-
-// Texturas repetíveis em escala métrica. A altura das fiadas é independente do comprimento da parede.
-function superficieMineral(tipo: string) {
-  const largura = 512;
-  const tela = document.createElement("canvas");
-  const relevo = document.createElement("canvas");
-  tela.width = tela.height = relevo.width = relevo.height = largura;
-  const cor = tela.getContext("2d")!;
-  const altura = relevo.getContext("2d")!;
-  const pixels = cor.createImageData(largura, largura);
-  const alturas = altura.createImageData(largura, largura);
-  const junta = !["cimento", "granito"].includes(tipo);
-  const fiadas = tipo === "tijolo" ? 12 : 5;
-  const colunas = tipo === "concreto" ? 2 : 4;
-  const paleta = tipo === "granito" ? [144, 140, 135] : tipo === "intertravado" ? [155, 138, 122] : tipo === "tijolo" ? [163, 84, 55] : tipo === "ceramico" ? [188, 102, 62] : [158, 155, 146];
-  let estado = 94273;
-  for (let y = 0; y < largura; y++) {
-    const fy = y / largura * fiadas, linha = Math.floor(fy);
-    for (let x = 0; x < largura; x++) {
-      estado = (Math.imul(estado, 1664525) + 1013904223) >>> 0;
-      const ruido = estado / 4294967296;
-      const fx = x / largura * colunas + (linha % 2) / 2;
-      const bx = fx % 1, by = fy % 1;
-      const borda = Math.min(Math.min(bx, 1 - bx) / colunas, Math.min(by, 1 - by) / fiadas);
-      const face = junta ? Math.min(1, Math.max(0, (borda - 0.003 + ruido * 0.0015) * 330)) : 1;
-      const tom = junta ? 10 * Math.sin(linha * 31 + (Math.floor(fx) % colunas) * 13) : 0;
-      const i = (y * largura + x) * 4;
-      for (let canal = 0; canal < 3; canal++) {
-        pixels.data[i + canal] = (paleta[canal] + tom) * face + [153, 147, 133][canal] * (1 - face) + (ruido - 0.5) * (tipo === "granito" ? 105 : 31);
-        alturas.data[i + canal] = 60 + face * 140 + (ruido - 0.5) * 38;
-      }
-      pixels.data[i + 3] = alturas.data[i + 3] = 255;
-    }
-  }
-  cor.putImageData(pixels, 0, 0);
-  altura.putImageData(alturas, 0, 0);
-  const map = new THREE.CanvasTexture(tela), bumpMap = new THREE.CanvasTexture(relevo);
-  map.colorSpace = THREE.SRGBColorSpace;
-  for (const t of [map, bumpMap]) {
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.anisotropy = 4;
-  }
-  return { map, bumpMap };
-}
-const minerais = new Map<string, ReturnType<typeof superficieMineral>>();
-function materialMineral(tipo: string) {
-  let mapas = minerais.get(tipo);
-  if (!mapas) { mapas = superficieMineral(tipo); minerais.set(tipo, mapas); }
-  return new THREE.MeshStandardMaterial({ ...mapas, roughness: 0.92, bumpScale: tipo === "cimento" ? 0.0015 : 0.006 });
-}
 
 function materialParede(el: Elemento, reforma: boolean) {
   if (el.situacao === "remover") return new THREE.MeshStandardMaterial({ color: 0xe0b23a, transparent: true, opacity: 0.35, roughness: 0.9 });
   if (el.situacao === "existente") return new THREE.MeshStandardMaterial({ color: 0xc9c9c4, roughness: 0.95 });
   if (reforma) return new THREE.MeshStandardMaterial({ color: el.situacao === "substituir" ? 0xf1cfa5 : 0xf2dcd6, roughness: 0.9 });
-  const map = texturaDeReboco().clone();
-  map.repeat.set(1 / 1.5, 1 / 1.5); map.needsUpdate = true;
-  return new THREE.MeshStandardMaterial({ map, color: el.item === "muro" ? 0xe3ddd2 : 0xffffff, roughness: 0.93, normalMap: textura("concreto_normal", 0.35), normalScale: new THREE.Vector2(0.18, 0.18) });
+  return reboco();
 }
 
 function caixa(comp: number, alt: number, esp: number, mat: THREE.Material | THREE.Material[], a: THREE.Vector3, b: THREE.Vector3, base: number, id: string, inicio = 0) {
@@ -252,7 +208,9 @@ function caixa(comp: number, alt: number, esp: number, mat: THREE.Material | THR
   const uv = g.attributes.uv;
   for (let i = 0; i < uv.count; i++) {
     const face = Math.floor(i / 4);
-    uv.setXY(i, uv.getX(i) * (face < 2 ? esp : comp) + (face < 2 ? 0 : inicio),
+    // Face de trás (-z): u invertido para a textura seguir contínua ao longo da parede, de um pedaço ao outro.
+    const u = face === 5 ? 1 - uv.getX(i) : uv.getX(i);
+    uv.setXY(i, u * (face < 2 ? esp : comp) + (face < 2 ? 0 : inicio),
       uv.getY(i) * (face === 2 || face === 3 ? esp : alt) + (face === 2 || face === 3 ? 0 : base));
   }
   const m = new THREE.Mesh(g, mat);
@@ -271,13 +229,31 @@ function parede(geo: Geometria, el: Elemento, ligadas: [boolean, boolean], refor
   const esp = espessuraDe(el);
   const H = cortar ? Math.min(alturaDe(el), ALTURA_DO_CORTE) : alturaDe(el);
   const corpo = materialParede(el, reforma);
-  // Faces da caixa: +x, -x, topo, base, +z, -z. Com as paredes baixas, o topo mostra o corte.
-  const p = propsDe(el);
-  const mineral = !reforma && el.situacao !== "remover" && (el.item === "muro" || (el.item === "parede" && p.material === "bloco"));
-  const nucleo = mineral ? materialMineral(el.item === "parede" ? "ceramico" : String(p.material ?? "ceramico")) : corpo;
-  const faces = String(p.revestir ?? "2");
-  const mat = [nucleo, nucleo, cortar ? TOPO_CORTADO : nucleo, nucleo, faces === "0" ? nucleo : corpo, faces === "2" ? corpo : nucleo];
-  const comRodape = el.item === "parede" && el.situacao !== "remover";
+  // Faces da caixa: +x, -x, topo, base, +z (face A), -z (face B). Com as paredes baixas, o topo mostra o corte.
+  // Cada face mostra exatamente o que foi escolhido: massa única onde tem chapisco e massa, e a alvenaria
+  // do material e da espessura escolhidos (tijolo, bloco cerâmico, bloco de concreto, drywall) onde não tem.
+  const especial = reforma || el.situacao === "remover" || el.situacao === "existente";
+  const bruto = especial ? corpo : superficie(alvenariaDe(el));
+  const [fa, fb] = facesRebocadas(el);
+  const ponta = fa || fb ? corpo : bruto;
+  const mat = [ponta, ponta, cortar ? TOPO_CORTADO : ponta, bruto, fa ? corpo : bruto, fb ? corpo : bruto];
+  // Rodapé só onde há piso com rodapé encostado na face, no material do piso.
+  const pisos = el.situacao === "remover" ? [] : geo.elementos.filter((x) => x.item === "piso" && x.situacao !== "remover" && propsDe(x).rodape !== "nao" && (x.pontos?.length ?? 0) > 2)
+    .map((x) => ({ poli: amostrarPercurso(trechosDe(x)), p: propsDe(x) }));
+  const rodape = (pa: THREE.Vector3, pb: THREE.Vector3, comp: number, inicio: number) => {
+    const L = Math.hypot(pb.x - pa.x, pb.z - pa.z);
+    if (L < 1e-4) return;
+    const nx = -(pb.z - pa.z) / L, nz = (pb.x - pa.x) / L;
+    for (const lado of [1, -1]) {
+      const q: Ponto = [(pa.x + pb.x) / 2 + nx * lado * (esp / 2 + 0.12), (pa.z + pb.z) / 2 + nz * lado * (esp / 2 + 0.12)];
+      const piso = pisos.find((x) => dentro(q, x.poli));
+      if (!piso) continue;
+      const d = lado * (esp / 2 + 0.006);
+      const base = piso.p.contrapiso === "nao" ? 0.01 : 0.04;
+      const m = superficie(piso.p.acabamento === "porcelanato" ? "porcelanato-60" : "piso-ceramico-45");
+      grupo.add(caixa(comp, 0.07, 0.012, m, pa.clone().add(new THREE.Vector3(nx * d, 0, nz * d)), pb.clone().add(new THREE.Vector3(nx * d, 0, nz * d)), base, el.id, inicio));
+    }
+  };
   const vaos = el.situacao === "remover" ? [] : vaos3D(geo, el.id);
   let s = 0;
   ts.forEach((t, iT) => {
@@ -298,7 +274,7 @@ function parede(geo: Geometria, el: Elemento, ligadas: [boolean, boolean], refor
         const vao = vaos.find((v) => meio > v.posicao - v.largura / 2 && meio < v.posicao + v.largura / 2);
         const comp = Math.hypot(pb.x - pa.x, pb.z - pa.z) + (arco ? 0.004 : 0);
         const porta = vao && vao.base <= 0.001;
-        if (comRodape && !porta) grupo.add(caixa(comp, 0.07, esp + 0.02, RODAPE, pa, pb, 0, el.id));
+        if (pisos.length && !porta) rodape(pa, pb, comp, a);
         if (!vao) grupo.add(caixa(comp, H, esp, mat, pa, pb, 0, el.id, a));
         else {
           if (vao.base > 0.001) grupo.add(caixa(comp, Math.min(vao.base, H), esp, mat, pa, pb, 0, el.id, a));
@@ -345,7 +321,10 @@ function faixaAoLongo(pts: Ponto[], largura: number, y: number, mat: THREE.Mater
     const a = P(pts[i]), b = P(pts[i + 1]);
     const L = a.distanceTo(b);
     if (L < 1e-4) continue;
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(L + 0.02, largura), mat);
+    const pg = new THREE.PlaneGeometry(L + 0.02, largura);
+    const uv = pg.attributes.uv;
+    for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getX(k) * (L + 0.02), uv.getY(k) * largura);
+    const m = new THREE.Mesh(pg, mat);
     m.rotation.x = -Math.PI / 2;
     m.rotation.z = Math.atan2(-(b.z - a.z), b.x - a.x);
     m.position.set((a.x + b.x) / 2, y, (a.z + b.z) / 2);
@@ -366,72 +345,6 @@ function tuboAoLongo(pts: Ponto[], raio: number, y: number, mat: THREE.Material,
 }
 
 /** Coloca a peça da biblioteca: centrada, apoiada na base e escalada para a medida desenhada. */
-function esquadriaPorMaterial(item: string, material: unknown, abertura: string, largura: number, altura: number, esp: number, id: string) {
-  const madeira = item === "janela" && material === "madeira";
-  const metal = (item === "porta" || item === "portao") && material === "aluminio";
-  if (!madeira && !metal) return null;
-
-  const grupo = new THREE.Group();
-  const perfil = new THREE.MeshStandardMaterial(madeira
-    ? { color: 0x80543a, roughness: 0.69 }
-    : { color: 0xc7ccce, metalness: 0.78, roughness: 0.34 });
-  const secao = madeira ? 0.065 : 0.045;
-  const prof = Math.min(esp, madeira ? 0.09 : 0.065);
-  function peca(w: number, h: number, d: number, x: number, y: number, z: number, mat = perfil) {
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
-    mesh.position.set(x, y, z);
-    mesh.userData.id = id;
-    mesh.castShadow = !mat.transparent;
-    mesh.receiveShadow = true;
-    grupo.add(mesh);
-  }
-  const meio = altura / 2;
-  for (const lado of [-1, 1]) peca(secao, altura, prof, lado * (largura - secao) / 2, meio, 0);
-  peca(largura, secao, prof, 0, altura - secao / 2, 0);
-  if (item !== "porta") peca(largura, secao, prof, 0, secao / 2, 0);
-  if (madeira) {
-    const vidro = new THREE.MeshPhysicalMaterial({ color: 0xb8d8dc, transparent: true, opacity: 0.40, roughness: 0.13, metalness: 0.18 });
-    const n = abertura === "correr" ? 2 : 1;
-    const vao = (largura - 2 * secao) / n;
-    for (let i = 0; i < n; i++) {
-      const x = (i - (n - 1) / 2) * vao;
-      const z = n === 2 ? (i - 0.5) * prof / 2 : 0;
-      peca(vao, altura - 2 * secao, 0.007, x, meio, z, vidro);
-      peca(secao * 0.6, altura - secao, prof / 2, x + vao / 2 - secao * 0.3, meio, z);
-      peca(vao, secao * 0.6, prof / 2, x, meio, z);
-    }
-  } else {
-    const vao = Math.max(0.02, largura - 2 * secao);
-    const n = Math.max(1, Math.ceil(vao / (item === "portao" ? 0.12 : 0.075)));
-    for (let i = 0; i < n; i++) {
-      const x = ((i + 0.5) / n - 0.5) * vao;
-      const fechada = item === "porta";
-      peca(vao / n - (fechada ? 0.002 : 0.025), altura - 2 * secao, prof / 2, x, meio, 0);
-    }
-    peca(vao, secao, prof, 0, item === "portao" ? meio : secao / 2, 0);
-    peca(0.024, 0.16, 0.035, largura / 2 - 2 * secao, meio, prof / 2);
-  }
-  return grupo;
-}
-
-function acabamentoDoModelo(o: THREE.Object3D, item: string, escolha: unknown) {
-  const metal = escolha === "aluminio" && (item === "porta" || item === "portao") || escolha === "inox" && item === "lavatorio";
-  const madeira = escolha === "madeira" && item === "janela";
-  if (!metal && !madeira) return;
-  const acabamento = new THREE.MeshStandardMaterial(madeira
-    ? { color: 0x855738, roughness: 0.62 }
-    : { color: escolha === "inox" ? 0xbfc4c7 : 0xc1c4c4, metalness: 0.88, roughness: escolha === "inox" ? 0.25 : 0.38 });
-  o.traverse((no) => {
-    if (!(no instanceof THREE.Mesh)) return;
-    const trocar = (mat: THREE.Material) => {
-      const nome = (no.name + " " + mat.name).toLowerCase();
-      if (mat.transparent || /vidro|glass|torneira|faucet|dobradi|handle|puxador|borracha|rubber|chrome/.test(nome)) return mat;
-      return acabamento;
-    };
-    no.material = Array.isArray(no.material) ? no.material.map(trocar) : trocar(no.material);
-  });
-}
-
 function encaixarModelo(gltf: GLTF, alvo: { largura?: number; altura?: number; profundidade?: number; escala?: [number, number]; prof?: number }) {
   const o = gltf.scene.clone(true);
   o.traverse((n) => { const m = n as THREE.Mesh; if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; m.userData.biblioteca = true; } });
@@ -448,11 +361,11 @@ function encaixarModelo(gltf: GLTF, alvo: { largura?: number; altura?: number; p
   return pivo;
 }
 
-const GRANITO = new THREE.MeshStandardMaterial({ color: 0x5d5f61, roughness: 0.25 });
+const GRANITO = () => superficie("mat-granito", { rug: 0.4 });
 
 /** Peitoril de granito sob a janela, 3 cm além do vão nas laterais e 2,5 cm além das faces da parede. */
 function peitoril(w: number, esp: number, id: string) {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w + 0.06, 0.02, esp + 0.05), GRANITO);
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w + 0.06, 0.02, esp + 0.05), GRANITO());
   m.position.set(0, -0.01, 0); m.castShadow = true; m.receiveShadow = true; m.userData.id = id;
   return m;
 }
@@ -565,31 +478,40 @@ const COBERTURA: Record<string, { telha: string; galga: number; util: number; cu
 const LIMITE_DE_PECAS = 9000;
 
 /** Peça da biblioteca normalizada: comprimento em x, largura em z, apoiada em y = 0 e centrada. */
-type Peca = { geometria: THREE.BufferGeometry; material: THREE.Material; c: number; l: number; h: number };
+type Parte = { geometria: THREE.BufferGeometry; material: THREE.Material };
+type Peca = Parte & { partes: Parte[]; c: number; l: number; h: number };
 const pecas = new Map<string, Promise<Peca>>();
 function peca(codigo: string): Promise<Peca> {
   let p = pecas.get(codigo);
   if (!p) {
     p = carregar(codigo).then((gltf) => {
       gltf.scene.updateMatrixWorld(true);
-      let malha: THREE.Mesh | null = null;
-      gltf.scene.traverse((n) => { if (!malha && (n as THREE.Mesh).isMesh) malha = n as THREE.Mesh; });
-      if (!malha) throw new Error(codigo);
-      const m = malha as THREE.Mesh;
-      const geometria = m.geometry.clone().applyMatrix4(m.matrixWorld);
-      geometria.computeBoundingBox();
-      let t = geometria.boundingBox!.getSize(new THREE.Vector3());
-      if (t.z > t.x) { geometria.rotateY(Math.PI / 2); geometria.computeBoundingBox(); t = geometria.boundingBox!.getSize(new THREE.Vector3()); }
-      const bb = geometria.boundingBox!;
-      geometria.translate(-(bb.min.x + bb.max.x) / 2, -bb.min.y, -(bb.min.z + bb.max.z) / 2);
-      geometria.computeBoundingBox();
-      geometria.computeBoundingSphere();
-      return { geometria, material: Array.isArray(m.material) ? m.material[0] : m.material, c: t.x, l: t.z, h: t.y };
+      const partes: Parte[] = [];
+      gltf.scene.traverse((n) => {
+        const m = n as THREE.Mesh;
+        if (!m.isMesh) return;
+        partes.push({ geometria: m.geometry.clone().applyMatrix4(m.matrixWorld), material: Array.isArray(m.material) ? m.material[0] : m.material });
+      });
+      if (!partes.length) throw new Error(codigo);
+      const caixaDe = () => { const bb = new THREE.Box3(); for (const q of partes) { q.geometria.computeBoundingBox(); bb.union(q.geometria.boundingBox!); } return bb; };
+      let bb = caixaDe();
+      let t = bb.getSize(new THREE.Vector3());
+      if (t.z > t.x) { for (const q of partes) q.geometria.rotateY(Math.PI / 2); bb = caixaDe(); t = bb.getSize(new THREE.Vector3()); }
+      const dx = -(bb.min.x + bb.max.x) / 2, dy = -bb.min.y, dz = -(bb.min.z + bb.max.z) / 2;
+      for (const q of partes) { q.geometria.translate(dx, dy, dz); q.geometria.computeBoundingBox(); q.geometria.computeBoundingSphere(); }
+      return { ...partes[0], partes, c: t.x, l: t.z, h: t.y };
     });
     p.catch(() => pecas.delete(codigo));
     pecas.set(codigo, p);
   }
   return p;
+}
+
+/** Todas as partes da peça instanciadas nas mesmas posições (tubo e bolsa, banzos e sinusoides da vigota...). */
+function instanciasDaPeca(pc: Peca, matrizes: THREE.Matrix4[], id: string) {
+  const g = new THREE.Group();
+  for (const q of pc.partes) g.add(instancias({ ...pc, ...q }, matrizes, id, undefined, undefined, false));
+  return g;
 }
 
 /** Base ortonormal (x ao longo da peça, y "para cima" da peça) já posicionada. */
@@ -600,7 +522,7 @@ function matrizDaPeca(origem: THREE.Vector3, eixoX: THREE.Vector3, cima: THREE.V
   return new THREE.Matrix4().makeBasis(x.multiplyScalar(escalaX), y, z).setPosition(origem);
 }
 
-function instancias(pc: Peca, matrizes: THREE.Matrix4[], id: string, planos?: THREE.Plane[], cor?: number) {
+function instancias(pc: Peca, matrizes: THREE.Matrix4[], id: string, planos?: THREE.Plane[], cor?: number, telhado = true) {
   let material = pc.material;
   if (cor != null) { const m = pc.material.clone() as THREE.MeshStandardMaterial; m.map = null; m.color = new THREE.Color(cor); material = m; }
   if (planos?.length) { material = material.clone(); material.clippingPlanes = planos; material.clipShadows = true; }
@@ -609,7 +531,7 @@ function instancias(pc: Peca, matrizes: THREE.Matrix4[], id: string, planos?: TH
   im.instanceMatrix.needsUpdate = true;
   im.computeBoundingSphere();
   im.castShadow = true; im.receiveShadow = true;
-  im.userData = { id, telhado: true, biblioteca: true };
+  im.userData = telhado ? { id, telhado: true, biblioteca: true } : { id, biblioteca: true };
   return im;
 }
 
@@ -815,7 +737,118 @@ function telhado(el: Elemento, aoCarregar: () => void) {
   return g;
 }
 
+/** Tela de alambrado: arame galvanizado em losango de 5 cm (recorte por transparência). */
+let tela: THREE.MeshStandardMaterial | null = null;
+function TELA() {
+  if (tela) return tela;
+  const c = document.createElement("canvas");
+  c.width = c.height = 128;
+  const g = c.getContext("2d")!;
+  g.fillStyle = "#000"; g.fillRect(0, 0, 128, 128);
+  g.strokeStyle = "#fff"; g.lineWidth = 5; g.lineCap = "round";
+  // Dois losangos por repetição (repetição = 10 cm): fios nas duas diagonais, com a dobra do arame.
+  for (let k = -2; k <= 2; k++) {
+    g.beginPath(); g.moveTo(k * 64, 0); g.lineTo(k * 64 + 128, 128); g.stroke();
+    g.beginPath(); g.moveTo(k * 64 + 128, 0); g.lineTo(k * 64, 128); g.stroke();
+  }
+  const alpha = new THREE.CanvasTexture(c);
+  alpha.wrapS = alpha.wrapT = THREE.RepeatWrapping;
+  alpha.repeat.set(10, 10);
+  alpha.anisotropy = 8;
+  tela = new THREE.MeshStandardMaterial({ color: 0xaab2b6, metalness: 0.7, roughness: 0.45, alphaMap: alpha, alphaTest: 0.35, side: THREE.DoubleSide });
+  return tela;
+}
+
+/** Impermeabilização de cada sistema, com a cor e o acabamento do produto aplicado. */
+function IMPERMEABILIZACAO(sistema: string) {
+  switch (sistema) {
+    case "manta": return superficie("mat-manta-asfaltica", { relevo: 1.2 });
+    case "emulsao": return superficie("mat-asfalto-liquido", { rug: 0.7 });
+    case "poliuretano": return superficie("mat-textura-acrilica", { cor: 0x8c918e, rug: 0.55, relevo: 0.4 });
+    case "aditivo": return superficie("mat-cimentado", { cor: 0xbdb8ae });
+    default: return superficie("mat-argamassa", { cor: 0xa9a9a3, relevo: 0.6 });
+  }
+}
+
+/** Matriz com escala nos três eixos da peça (x ao longo, y para cima, z de lado). */
+function matrizEscalada(origem: THREE.Vector3, eixoX: THREE.Vector3, sx: number, sy: number, sz: number) {
+  return matrizDaPeca(origem, eixoX, new THREE.Vector3(0, 1, 0)).multiply(new THREE.Matrix4().makeScale(sx, sy, sz));
+}
+
+/** Trechos de uma reta (origem o, direção u) dentro do polígono, em distâncias ao longo de u. */
+function trechosDentro(poli: Ponto[], o: Ponto, u: Ponto): [number, number][] {
+  const w: Ponto = [-u[1], u[0]];
+  const loc = poli.map((q) => [(q[0] - o[0]) * u[0] + (q[1] - o[1]) * u[1], (q[0] - o[0]) * w[0] + (q[1] - o[1]) * w[1]] as Ponto);
+  const xs: number[] = [];
+  for (let k = 0; k < loc.length; k++) {
+    const p = loc[k], q = loc[(k + 1) % loc.length];
+    if ((p[1] > 0) !== (q[1] > 0)) xs.push(p[0] + ((0 - p[1]) / (q[1] - p[1])) * (q[0] - p[0]));
+  }
+  xs.sort((a, b) => a - b);
+  const out: [number, number][] = [];
+  for (let k = 0; k + 1 < xs.length; k += 2) if (xs[k + 1] - xs[k] > 0.05) out.push([xs[k], xs[k + 1]]);
+  return out;
+}
+
+/**
+ * Laje treliçada como na obra: vigotas da biblioteca no sentido do menor vão a cada 42 cm, enchimento
+ * escolhido (lajota cerâmica ou EPS) entre elas, e a capa de concreto por cima, translúcida para mostrar a estrutura.
+ */
+function laje(el: Elemento, aoCarregar: () => void) {
+  const g = new THREE.Group();
+  const p = propsDe(el);
+  const nivel = Number(p.nivel ?? 2.8), lt = Number(p.lt ?? 12) / 100;
+  const capa = lt >= 0.25 ? 0.05 : 0.04, he = lt - capa;
+  const m = placa(el, nivel + he, capa, superficie("mat-concreto", { opacidade: 0.6 }));
+  if (m) g.add(m);
+  const poli = amostrarPercurso(trechosDe(el));
+  if (poli.length < 3) return g;
+  const xs = poli.map((q) => q[0]), ys = poli.map((q) => q[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const aoLongoDeX = x1 - x0 <= y1 - y0;
+  const u: Ponto = aoLongoDeX ? [1, 0] : [0, 1];
+  const linha = (t: number): Ponto => (aoLongoDeX ? [x0 - 1, t] : [t, y0 - 1]);
+  const [t0, t1] = aoLongoDeX ? [y0, y1] : [x0, x1];
+  const eps = p.enchimento === "eps";
+  Promise.all([peca("EST-LAJ-001"), peca(eps ? "EST-LAJ-003" : "EST-LAJ-004")]).then(([vig, ench]) => {
+    const mv: THREE.Matrix4[] = [], me: THREE.Matrix4[] = [];
+    const dir = new THREE.Vector3(u[0], 0, u[1]);
+    const lado = new THREE.Vector3(-u[1], 0, u[0]);
+    for (let t = t0 + 0.06; t < t1 - 0.03; t += 0.42) {
+      const o = linha(t);
+      for (const [a, b] of trechosDentro(poli, o, u)) {
+        const n = Math.max(1, Math.ceil((b - a) / vig.c));
+        const c = (b - a) / n;
+        for (let i = 0; i < n; i++) {
+          const s0 = a + (i + 0.5) * c;
+          mv.push(matrizEscalada(new THREE.Vector3(o[0] + u[0] * s0, nivel, o[1] + u[1] * s0), dir, c / vig.c, he / vig.h, 1));
+        }
+      }
+      const te = t + 0.21;
+      if (te > t1 - 0.06) continue;
+      const oe = linha(te);
+      for (const [a, b] of trechosDentro(poli, oe, u)) {
+        // Lajota: 30 cm de um lado ao outro entre as vigotas, 20 cm ao longo. EPS: 1 m ao longo.
+        const passo = eps ? ench.c : ench.l;
+        const n = Math.max(1, Math.round((b - a) / passo));
+        const c = (b - a) / n;
+        for (let i = 0; i < n; i++) {
+          const s0 = a + (i + 0.5) * c;
+          const pos = new THREE.Vector3(oe[0] + u[0] * s0, nivel, oe[1] + u[1] * s0);
+          me.push(eps ? matrizEscalada(pos, dir, (c - 0.004) / ench.c, he / ench.h, 1) : matrizEscalada(pos, lado, 1, he / ench.h, (c - 0.004) / ench.l));
+        }
+        if (me.length > LIMITE_DE_PECAS) break;
+      }
+    }
+    if (mv.length) g.add(instanciasDaPeca(vig, mv, el.id));
+    if (me.length) g.add(instanciasDaPeca(ench, me, el.id));
+    aoCarregar();
+  }).catch(() => {});
+  return g;
+}
+
 function montar(geo: Geometria, reforma: boolean, cortar: boolean, aoCarregar: () => void) {
+  avisarTextura = aoCarregar;
   const raiz = new THREE.Group();
   const { largura: TL, profundidade: TP } = geo.terreno;
   // Chão de estúdio: entorno claro, lote um tom abaixo com malha de 1 m e divisa em traço fino.
@@ -843,68 +876,82 @@ function montar(geo: Geometria, reforma: boolean, cortar: boolean, aoCarregar: (
     if (el.item === "telhado" && el.pontos?.length) g.add(telhado(el, aoCarregar));
     else if ((el.item === "parede" || el.item === "muro") && el.pontos?.length) g.add(parede(geo, el, ligadas.get(el.id) ?? [false, false], reforma, cortar));
     else if (el.item === "piso" && el.pontos?.length) {
-      const porcelanato = p.acabamento === "porcelanato";
-      const map = texturaDePiso(porcelanato ? "porcelanato" : "ceramico").clone();
-      map.repeat.set(1 / (porcelanato ? 0.6 : 0.45), 1 / (porcelanato ? 0.6 : 0.45));
-      map.needsUpdate = true;
-      const mat = new THREE.MeshStandardMaterial({ map, roughness: porcelanato ? 0.3 : 0.65, color: el.situacao === "remover" ? 0xe8c96a : 0xffffff });
-      const m = placa(el, 0, 0.03, mat); if (m) g.add(m);
+      // Contrapiso (3 cm) quando escolhido e a placa por cima, na medida real da peça.
+      const contra = p.contrapiso !== "nao";
+      if (contra) { const c = placa(el, 0, 0.03, superficie("mat-cimentado", { cor: 0xd8d4cc })); if (c) g.add(c); }
+      const nome = p.acabamento === "porcelanato" ? "porcelanato-60" : "piso-ceramico-45";
+      const m = placa(el, contra ? 0.03 : 0, 0.01, superficie(nome, el.situacao === "remover" ? { cor: 0xe8c96a } : {})); if (m) g.add(m);
     } else if (el.item === "calcada" && el.pontos?.length) {
-      const m = placa(el, 0, p.material === "intertravado" ? 0.08 : 0.06, materialMineral(String(p.material ?? "cimento"))); if (m) g.add(m);
+      const inter = p.material === "intertravado";
+      const m = placa(el, 0, inter ? 0.08 : 0.06, superficie(inter ? "intertravado" : "calcada-concreto")); if (m) g.add(m);
     } else if (el.item === "canteiro" && el.pontos?.length) {
-      const mg = materialDeGrama(4, 4); mg.color = new THREE.Color(0xc9d6bd);
-      const m = placa(el, 0, 0.1, mg); if (m) g.add(m);
+      const m = placa(el, 0, 0.1, superficie("mat-grama", { relevo: 1.5 })); if (m) g.add(m);
     } else if (el.item === "laje" && el.pontos?.length) {
-      const m = placa(el, Number(p.nivel ?? 2.8), Number(p.lt ?? 12) / 100, new THREE.MeshStandardMaterial({ color: 0xb8b8b2, transparent: true, opacity: 0.22, depthWrite: false })); if (m) g.add(m);
+      g.add(laje(el, aoCarregar));
     } else if ((el.item === "escavacao" || el.item === "aterro" || el.item === "base") && el.pontos?.length) {
       const prof = Number(p.profundidade ?? 0.3);
-      const cor = el.item === "base" ? 0x9e9e94 : el.item === "aterro" ? 0xc4a26e : 0x7a5a36;
-      const m = placa(el, el.item === "escavacao" ? -prof : 0, el.item === "escavacao" ? prof - 0.004 : Math.min(prof, 0.4), new THREE.MeshStandardMaterial({ color: cor, transparent: el.item === "escavacao", opacity: 0.55, roughness: 1 }));
+      const nome = el.item === "base" ? "mat-brita-graduada" : el.item === "aterro" ? "mat-solo-compactado" : "mat-terra-vegetal";
+      const m = placa(el, el.item === "escavacao" ? -prof : 0, el.item === "escavacao" ? prof - 0.004 : Math.min(prof, 0.4), superficie(nome, el.item === "escavacao" ? { opacidade: 0.7 } : {}));
       if (m) g.add(m);
     } else if (el.item === "guia" && el.pontos?.length) {
-      const material = materialMineral(String(p.material ?? "cimento"));
-      // Perfil transversal com face inclinada, quinas chanfradas e juntas entre peças.
-      const perfil = new THREE.Shape();
-      perfil.moveTo(-0.075, 0); perfil.lineTo(0.075, 0);
-      perfil.lineTo(0.075, 0.045); perfil.lineTo(0.050, 0.143);
-      perfil.lineTo(0.043, 0.15); perfil.lineTo(-0.068, 0.15);
-      perfil.lineTo(-0.075, 0.143); perfil.closePath();
-      for (const trecho of trechosDe(el)) {
-        const L = comprimentoTrecho(trecho);
-        if (L < 0.006) continue;
-        const pecas = Math.ceil(L);
-        for (let i = 0; i < pecas; i++) {
-          const inicio = L * i / pecas + 0.002, fim = L * (i + 1) / pecas - 0.002;
-          const curva = !!arcoDoTrecho(trecho);
-          const forma = new THREE.ExtrudeGeometry(perfil, { depth: fim - inicio, steps: curva ? 6 : 1, bevelEnabled: false });
-          const pos = forma.attributes.position;
-          for (let j = 0; j < pos.count; j++) {
-            const r = pontoNaPosicao([trecho], inicio + pos.getZ(j))!;
-            const lateral = pos.getX(j);
-            pos.setXYZ(j, r.ponto[0] + lateral * r.tangente[1], pos.getY(j), r.ponto[1] - lateral * r.tangente[0]);
+      // Peças da biblioteca de 1 m (concreto) ou 0,80 m (granito), enterradas até a metade.
+      const codigo = p.material === "granito" ? "PAV-GUI-002" : "PAV-GUI-001";
+      const ts = trechosDe(el);
+      peca(codigo).then((pc) => {
+        const matrizes: THREE.Matrix4[] = [];
+        for (const t of ts) {
+          const L = comprimentoTrecho(t);
+          if (L < 0.01) continue;
+          const n = Math.max(1, Math.round(L / pc.c));
+          for (let i = 0; i < n; i++) {
+            const a = pontoNaPosicao([t], (L * i) / n)!, b = pontoNaPosicao([t], (L * (i + 1)) / n)!;
+            const A = P(a.ponto), B = P(b.ponto);
+            const meio = A.clone().add(B).multiplyScalar(0.5).setY(0.15 - pc.h);
+            matrizes.push(matrizDaPeca(meio, B.clone().sub(A), new THREE.Vector3(0, 1, 0), Math.max(0.01, A.distanceTo(B) - 0.004) / pc.c));
           }
-          forma.computeVertexNormals();
-          const guia = new THREE.Mesh(forma, material);
-          guia.castShadow = guia.receiveShadow = true;
-          guia.userData.id = el.id;
-          g.add(guia);
         }
-      }
+        if (matrizes.length) { g.add(instanciasDaPeca(pc, matrizes, el.id)); aoCarregar(); }
+      }).catch(() => {});
     } else if (el.item === "cerca" && el.pontos?.length) {
+      // Alambrado: tela de arame em losango, tubo no topo e mourões da biblioteca a cada 2,5 m.
       const pts = amostrarPercurso(trechosDe(el));
       const h = Number(p.altura ?? 2);
-      const tela = new THREE.MeshStandardMaterial({ color: 0x6d7a80, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false });
-      const poste = p.material === "aco" ? new THREE.MeshStandardMaterial({ color: 0xbac1c4, metalness: 0.82, roughness: 0.4 }) : materialMineral("cimento");
-      for (let i = 0; i < pts.length - 1; i++) g.add(caixa(Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]), h, 0.01, tela, P(pts[i]), P(pts[i + 1]), 0, el.id));
+      for (let i = 0; i < pts.length - 1; i++) g.add(caixa(Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]), h - 0.05, 0.004, TELA(), P(pts[i]), P(pts[i + 1]), 0.03, el.id));
+      g.add(tuboAoLongo(pts, 0.021, h - 0.03, superficie("mat-aco-galvanizado", { metal: 0.85, rug: 0.5 }), el.id));
       const ts = trechosDe(el);
       const L = ts.reduce((a, t) => a + comprimentoTrecho(t), 0);
       const n = Math.max(1, Math.round(L / 2.5));
-      for (let i = 0; i <= n; i++) { const r = pontoNaPosicao(ts, (L * i) / n); if (!r) continue; const c = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, h, 10), poste); c.position.set(r.ponto[0], h / 2, r.ponto[1]); c.castShadow = true; c.userData.id = el.id; g.add(c); }
+      peca(p.material === "aco" ? "ESQ-SER-007" : "ESQ-SER-006").then((pc) => {
+        const matrizes: THREE.Matrix4[] = [];
+        for (let i = 0; i <= n; i++) {
+          const r = pontoNaPosicao(ts, (L * i) / n); if (!r) continue;
+          const m = matrizDaPeca(new THREE.Vector3(r.ponto[0], 0, r.ponto[1]), new THREE.Vector3(r.tangente[0], 0, r.tangente[1]), new THREE.Vector3(0, 1, 0));
+          matrizes.push(m.multiply(new THREE.Matrix4().makeScale(1, (h + 0.02) / pc.h, 1)));
+        }
+        g.add(instanciasDaPeca(pc, matrizes, el.id)); aoCarregar();
+      }).catch(() => {});
     } else if (el.item === "tubo" && el.pontos?.length) {
-      const pts = amostrarPercurso(trechosDe(el));
+      // Tubos da biblioteca peça a peça (concreto ponta e bolsa DN 400/600, PEAD corrugado), sobre a vala aberta.
+      const ts = trechosDe(el);
+      const pts = amostrarPercurso(ts);
       const d = Number(p.diametro ?? 400) / 1000;
-      g.add(faixaAoLongo(pts, Number(p.largura ?? 1), 0.004, new THREE.MeshStandardMaterial({ color: 0x6b4f2e, roughness: 1 }), el.id));
-      g.add(tuboAoLongo(pts, d / 2 + 0.05, d * 0.15, p.material === "pead" ? new THREE.MeshStandardMaterial({ color: 0x292a2b, roughness: 0.48 }) : materialMineral("cimento"), el.id));
+      g.add(faixaAoLongo(pts, Number(p.largura ?? 1), 0.004, superficie("mat-terra-vegetal"), el.id));
+      const pead = p.material === "pead";
+      const codigo = pead ? "HID-DRN-004" : d >= 0.6 ? "HID-DRN-002" : "HID-DRN-001";
+      const raio = pead && d >= 0.6 ? 1.5 : 1;
+      const L = ts.reduce((a, t) => a + comprimentoTrecho(t), 0);
+      peca(codigo).then((pc) => {
+        const n = Math.max(1, Math.round(L / pc.c));
+        const matrizes: THREE.Matrix4[] = [];
+        for (let i = 0; i < n; i++) {
+          const a = pontoNaPosicao(ts, (L * i) / n)!, b = pontoNaPosicao(ts, (L * (i + 1)) / n)!;
+          const A = P(a.ponto), B = P(b.ponto);
+          const meio = A.clone().add(B).multiplyScalar(0.5).setY(d * 0.15 - (pc.h * raio) / 2);
+          const m = matrizDaPeca(meio, B.clone().sub(A), new THREE.Vector3(0, 1, 0), Math.max(0.01, A.distanceTo(B)) / pc.c);
+          matrizes.push(m.multiply(new THREE.Matrix4().makeScale(1, raio, raio)));
+        }
+        g.add(instanciasDaPeca(pc, matrizes, el.id)); aoCarregar();
+      }).catch(() => {});
     } else if (item.desenho === "face") {
       const host = els.find((x) => x.id === el.hospedeiro);
       if (host) {
@@ -915,12 +962,17 @@ function montar(geo: Geometria, reforma: boolean, cortar: boolean, aoCarregar: (
         const lado = (el.face ?? "A") === "A" ? 1 : -1;
         const L = ts.reduce((a, t) => a + comprimentoTrecho(t), 0);
         const [i0, i1] = el.intervalo ?? [0, L];
+        const [fa, fb] = facesRebocadas(host);
+        const rebocada = lado === 1 ? fa : fb;
         const mat = el.item === "revestimento"
-          ? (() => { const map = texturaDePiso("azulejo").clone(); const [largura, altura] = String(p.placa ?? "20x20").split("x").map(Number); map.repeat.set(100 / largura, 100 / altura); map.needsUpdate = true; return new THREE.MeshStandardMaterial({ map, roughness: 0.3 }); })()
-          : el.item === "impermeabilizacao" ? new THREE.MeshStandardMaterial({ color: ({ polimerica: 0x989792, aditivo: 0xaba79f, emulsao: 0x343230, poliuretano: 0x777c78, manta: 0x494745 } as Record<string, number>)[String(p.sistema)] ?? 0x494745, roughness: p.sistema === "poliuretano" ? 0.48 : 0.85 }) : new THREE.MeshStandardMaterial({ color: 0xf6efe2, roughness: p.material === "acetinado" ? 0.4 : 0.88 });
+          ? superficie(`azulejo-${String(p.placa ?? "33x45")}` in SUPERFICIES ? `azulejo-${String(p.placa ?? "33x45")}` : "azulejo-33x45")
+          : el.item === "impermeabilizacao" ? IMPERMEABILIZACAO(String(p.sistema ?? "polimerica"))
+          : tinta(rebocada ? "mat-reboco" : alvenariaDe(host), p.material === "acetinado");
         const vaos = vaos3D(geo, host.id);
         // Mesma linha da planta: cantos em esquadria e pontas até a face da parede vizinha.
-        const linha = linhaDaFace(geo, host, lado * (esp / 2 + 0.004), [i0, i1]);
+        // Camadas na ordem da obra: impermeabilização, pintura e, por cima, a cerâmica.
+        const camada = el.item === "impermeabilizacao" ? 0.003 : el.item === "pintura" ? 0.005 : 0.008;
+        const linha = linhaDaFace(geo, host, lado * (esp / 2 + camada), [i0, i1]);
         for (let k = 0; k < linha.length - 1; k++) {
           const A = linha[k], B = linha[k + 1];
           const lk = Math.hypot(B[0] - A[0], B[1] - A[1]);
@@ -942,8 +994,7 @@ function montar(geo: Geometria, reforma: boolean, cortar: boolean, aoCarregar: (
       if (host && r) {
         const w = Number(p.largura ?? 0.8), h = Number(p.altura ?? 2.1);
         const base = el.item === "janela" ? Number(p.peitoril ?? 1) : 0;
-        const abertura = String(p.abertura ?? (el.item === "janela" ? "correr" : "abrir"));
-        const ref = MODELOS[`${el.item}:${abertura}`];
+        const ref = modeloDe(el);
         const [lat, topo] = ref?.folga ?? [0, 0];
         const esp = espessuraDe(host);
         g.position.set(r.ponto[0], base, r.ponto[1]);
@@ -951,31 +1002,29 @@ function montar(geo: Geometria, reforma: boolean, cortar: boolean, aoCarregar: (
         // Provisório até a peça carregar: caixilho simples.
         const prov = new THREE.Mesh(new THREE.BoxGeometry(w, h, Math.min(0.06, esp)), new THREE.MeshStandardMaterial({ color: el.item === "janela" ? 0x9cc4d8 : 0x9b6a3a, transparent: el.item === "janela", opacity: 0.6 }));
         prov.position.y = h / 2; prov.userData.id = el.id;
-        const variante = esquadriaPorMaterial(el.item, p.material, abertura, w + 2 * lat, h + topo, esp, el.id);
-        g.add(variante ?? prov);
-        if (variante) { prov.geometry.dispose(); prov.material.dispose(); }
+        g.add(prov);
         if (el.item === "janela") g.add(peitoril(w, esp, el.id));
-        if (ref && !variante) carregar(ref.codigo).then((gltf) => {
+        if (ref) carregar(ref.codigo).then((gltf) => {
           // Escala pelo marco: marco externo = vão bruto aberto na parede.
           const o = encaixarModelo(gltf, { largura: w + 2 * lat, altura: h + topo, escala: [ref.largura + 2 * lat, ref.altura + topo], prof: ref.prof ? esp / ref.prof : undefined, profundidade: ref.prof ? undefined : esp + 0.04 });
           if (String(p.lado ?? "esquerda") === "direita") o.scale.x *= -1;
           o.traverse((n) => { n.userData = { ...n.userData, id: el.id }; });
-          acabamentoDoModelo(o, el.item, p.material);
-        g.remove(prov); g.add(o); aoCarregar();
+          g.remove(prov); g.add(o); aoCarregar();
         }).catch(() => {});
       }
     } else if (item.desenho === "ponto" && el.pontos?.[0]) {
       const [x, y] = el.pontos[0];
       g.position.set(x, el.item === "caixa" ? -0.6 : 0.03, y);
       g.rotation.y = -((el.rotacao ?? 0) * Math.PI) / 180 + Math.PI;
-      const ref = MODELOS[el.item];
+      const ref = modeloDe(el);
       const prov = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.4, 0.5), new THREE.MeshStandardMaterial({ color: 0xf2f4f5 }));
       prov.position.y = 0.2; prov.userData.id = el.id; g.add(prov);
       if (ref) carregar(ref.codigo).then((gltf) => {
         const o = encaixarModelo(gltf, {});
         if (el.item === "caixa") o.position.y = 0.6 - new THREE.Box3().setFromObject(o).getSize(new THREE.Vector3()).y + 0.62;
+        // Lavatório de inox fica na parede: o sifão começa a 43 cm do piso e a borda fica a 85 cm.
+        if (el.item === "lavatorio" && p.material === "inox") o.position.y += 0.43;
         o.traverse((n) => { n.userData = { ...n.userData, id: el.id }; });
-        acabamentoDoModelo(o, el.item, p.material);
         g.remove(prov); g.add(o); aoCarregar();
       }).catch(() => {});
     }
