@@ -213,6 +213,23 @@ export function medir(geo: Geometria, el: Elemento, medida: Medida): Resultado {
   const p = propsDe(el, item);
   const ts = trechosDe(el);
 
+  if (el.item === "piscina") {
+    const A = area(ts), P = comprimento(ts);
+    const D = num(p.profundidade, 1.4), E = num(p.espessura, 0.2);
+    const margem = E + num(p.folga, 0.5);
+    const escavacao = (A + P * margem + Math.PI * margem ** 2) * (D + E);
+    const superficie = A + P * D;
+    switch (medida) {
+      case "area": return { q: A, memoria: `Espelho d’água ${n2(A)} m² · volume útil geométrico ${n2(A * D)} m³` };
+      case "unidade": return { q: A > 0 ? 1 : 0, memoria: "1 conjunto conforme especificação da piscina" };
+      case "perimetro": return { q: P, memoria: `Perímetro do contorno: ${n2(P)} m` };
+      case "piscinaEscavacao": return { q: A > 0 ? escavacao : 0, memoria: `Estimativa com ${n2(margem)} m de acréscimo lateral e ${n2(D + E)} m de profundidade. Conferir terreno, taludes e folgas.` };
+      case "piscinaSuperficie": return { q: superficie, memoria: `Fundo ${n2(A)} m² + laterais ${n2(P)} m × ${n2(D)} m` };
+      case "piscinaConcreto": return { q: superficie * E, memoria: `Área interna ${n2(superficie)} m² × espessura ${n2(E)} m. Estimativa a conferir no projeto estrutural.` };
+      case "piscinaTubos": return { q: num(p.rede, 10), memoria: "Comprimento preliminar informado. Conferir o traçado da rede." };
+    }
+  }
+
   if (item?.desenho === "linha") {
     const L = comprimento(ts), h = num(p.altura, 2.8), e = num(p.espessura, 0.15);
     const sob = sobreposicao(geo, el);
@@ -361,13 +378,15 @@ export function quantitativos(geo: Geometria): { lancamentos: Lancamento[]; avis
     for (const r of aplicaveis) {
       const m = medir(geo, el, r.medida);
       if (m.aviso && !avisou) { avisos.push({ elementoId: el.id, texto: m.aviso }); avisou = true; }
-      if (m.q <= 1e-9) continue;
+      const ajuste = el.props[`quantidade:${r.chave}`];
+      const quantidade = typeof ajuste === "number" && ajuste > 0 ? ajuste : m.q;
+      if (quantidade <= 1e-9) continue;
       const remocao = (r.quando ?? "executar") === "remover";
       const padrao = codigoDaRegra(r, props);
       const escolhido = el.props[`composicao:${r.chave}:${padrao ?? ""}`];
       lancamentos.push({
         elementoId: el.id, item: el.item, regra: r.chave, nome: r.nome, codigoPadrao: padrao, codigo: typeof escolhido === "string" ? escolhido : padrao, unidade: r.unidade, etapa: r.etapa,
-        situacao: remocao ? "remover" : "executar", quantidade: r4(m.q), memoria: `${el.nome ?? item.nome}: ${m.memoria}`,
+        situacao: remocao ? "remover" : "executar", quantidade: r4(quantidade), memoria: `${el.nome ?? item.nome}: ${m.memoria}${quantidade !== m.q ? ` · calculado ${n2(m.q)}, ajustado ${n2(quantidade)}` : ""}`,
       });
     }
     if (el.situacao !== "existente" && aplicaveis.length && !lancamentos.some((l) => l.elementoId === el.id) && !avisou) {

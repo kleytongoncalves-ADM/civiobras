@@ -133,6 +133,10 @@ export function validarGeometria(g: unknown): Geometria {
         if (typeof v === "string" && /^[A-Za-z0-9][A-Za-z0-9./-]{0,19}$/.test(v)) props[k] = v;
         continue;
       }
+      if (/^quantidade:[A-Za-z0-9_-]{1,35}$/.test(k)) {
+        if (typeof v === "number" && finito(v) && v > 0) props[k] = v;
+        continue;
+      }
       if (!/^[a-zA-Z]{1,30}$/.test(k)) continue;
       if (typeof v === "number" && finito(v)) props[k] = v;
       else if (typeof v === "string" && v.length <= 40) props[k] = v;

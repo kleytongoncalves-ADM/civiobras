@@ -69,6 +69,7 @@ const sinal = (v: number) => (v > 0.004 ? `+ ${moeda(v)}` : v < -0.004 ? `− ${
 
 export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi, base, obras, revisoes, podeEditar, destacar: destacarInicial, orgao, autor }: Props) {
   const [projeto, setProjeto] = useState<Geometria>(() => ({ ...estudo.geometria, manuais: estudo.geometria.manuais ?? [] }));
+  const [predio3D, setPredio3D] = useState(false);
   const [pisoId, setPisoId] = useState(TERREO.id);
   const pavimentos = useMemo(() => [...pavimentosDe(projeto)].sort((a, b) => a.cota - b.cota), [projeto]);
   const piso = pavimentos.find((p) => p.id === pisoId) ?? TERREO;
@@ -958,11 +959,13 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
             <button type="button" role="tab" aria-selected={modoVista === "3d"} className={modoVista === "3d" ? "ativo" : ""} onClick={() => { setModoVista("3d"); setGesto(null); setFerramenta({ tipo: "selecionar" }); }}><Box /> 3D</button>
             <button type="button" role="tab" aria-selected={modoVista === "cortes"} className={modoVista === "cortes" ? "ativo" : ""} onClick={() => { setModoVista("cortes"); setGesto(null); setFerramenta({ tipo: "selecionar" }); }} title="Cortes AA e BB e as quatro fachadas"><Building2 /> Cortes e fachadas</button>
           </div>
+          {modoVista === "3d" && pavimentos.length > 1 && <button type="button" className="mc-predio-3d botao botao-neutro"
+            aria-pressed={predio3D} onClick={() => setPredio3D((ligado) => !ligado)}>{predio3D ? "Ver só este pavimento" : "Ver edifício inteiro"}</button>}
           {modoVista === "cortes" ? (
             <PainelCortes geo={geoTela} />
           ) : modoVista === "3d" ? (
-            <Vista3D geo={geoTela} selecionado={selecionado} destacados={destaque} reforma={reforma}
-              aoSelecionar={(id) => { setSelecionado(id); setDestaque([]); if (id) setPainel("elemento"); }} />
+            <Vista3D geo={predio3D ? projeto : geoTela} selecionado={selecionado} destacados={destaque} reforma={reforma}
+              aoSelecionar={(id) => { if (id && predio3D) localizarElemento(id); else { setSelecionado(id); setDestaque([]); if (id) setPainel("elemento"); } }} />
           ) : (
           <div className={`mc-linha-palco ${modoVista === "dividida" ? "dividida" : ""}`}>
           <svg ref={svgRef} className={`mc-svg ${colorida ? "mc-colorida " : ""}${sobre && sobre !== selecionado ? "sobre " : ""}${ferramenta.tipo === "mao" || gesto?.tipo === "pan" ? "mao" : ferramenta.tipo === "item" ? "lapis" : ""}`}
@@ -1208,6 +1211,19 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
                                   <div><b>{l.nome}</b>{l.codigo && <small className="codigo">SINAPI {l.codigo}</small>}</div>
                                   <div className="num">{fmtQ(l.quantidade, l.unidade)} {temPreco && p?.unitario != null ? <>× {moeda(p.unitario)} = <b>{moeda(r2(r2(l.quantidade) * p.unitario))}</b></> : <span className="mc-precificar">Vincular composição</span>}</div>
                                   <small className="mc-memoria">{l.memoria}</small>
+                                  {!somenteLeitura && selecionado && !pendente && (l.item === "piscina" || l.item === "deck") && (
+                                    <label className="mc-ajuste-quantidade">
+                                      Quantidade ajustada ({unidadeMedida(l.unidade)}, zero para automático)
+                                      <CampoNumero key={`${selecionado}-${l.regra}-${elementoPainel.props[`quantidade:${l.regra}`] ?? 0}`}
+                                        valor={Number(elementoPainel.props[`quantidade:${l.regra}`] ?? 0)} min={0} max={999999}
+                                        aoMudar={(valor) => alterarElemento(selecionado, (el) => {
+                                          const props = { ...el.props };
+                                          if (valor > 0) props[`quantidade:${l.regra}`] = valor;
+                                          else delete props[`quantidade:${l.regra}`];
+                                          return { ...el, props };
+                                        }, "Ajuste do quantitativo")} />
+                                    </label>
+                                  )}
                                 {!somenteLeitura && selecionado && !pendente && !temPreco && (
                                   <VincularPreco key={l.elementoId + l.regra + (l.codigoPadrao ?? "")} estudoId={estudo.id} servico={l} aoVincular={(preco) => {
                                     setPrecosExtras((anteriores) => ({ ...anteriores, [preco.codigo]: preco }));
