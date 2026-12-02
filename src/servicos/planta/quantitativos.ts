@@ -5,6 +5,8 @@
  */
 import { comprimentoDeBeiral, comprimentoDeCumeeira, geometriaDoTelhado, INCLINACAO_MINIMA, ROTULO_TELHA, type TelhaTipo } from "./telhado";
 import { CATALOGO, itemDoCatalogo, type ItemCatalogo, type Medida, type Regra, type Situacao } from "./catalogo";
+import { automaticosDo, comAutomaticos, type ConfigProjeto } from "./automaticos";
+import { geometriaDaEscada } from "./escada";
 import {
   area, comprimento, comprimentoCurvo, comprimentoFace, comprimentoReto, centro, dentro, distancia, maisProximo, trechos,
   arcoDoTrecho, faixasLivres, type Ponto, type Trecho,
@@ -30,6 +32,8 @@ export type Elemento = {
   intervalo?: [number, number];
   /** Peças: posição e giro em graus. */
   rotacao?: number;
+  /** Aberturas dentro da área (vão da escada na laje gerada). */
+  furos?: Ponto[][];
   props: Record<string, number | string>;
 };
 
@@ -37,7 +41,7 @@ export type Terreno = { largura: number; profundidade: number; nome?: string; no
 export type ItemManual = { id: string; codigo: string; nome: string; unidade: string; quantidade: number; etapa: string };
 export type Pavimento = { id: string; nome: string; cota: number };
 export const TERREO: Pavimento = { id: "terreo", nome: "Térreo", cota: 0 };
-export type Geometria = { versao: 1; pavimentos?: Pavimento[]; terreno: Terreno; elementos: Elemento[]; manuais?: ItemManual[] };
+export type Geometria = { versao: 1; pavimentos?: Pavimento[]; terreno: Terreno; elementos: Elemento[]; manuais?: ItemManual[]; config?: ConfigProjeto };
 
 export const GEOMETRIA_VAZIA = (terreno: Terreno = { largura: 20, profundidade: 30 }): Geometria => ({ versao: 1, terreno, elementos: [], manuais: [] });
 
@@ -90,7 +94,7 @@ export const r2 = (v: number) => Math.round((v + Number.EPSILON) * 100) / 100;
 export const r4 = (v: number) => Math.round((v + Number.EPSILON) * 10000) / 10000;
 const fmt = (v: number, casas = 2) => v.toLocaleString("pt-BR", { minimumFractionDigits: casas, maximumFractionDigits: casas });
 export const n2 = (v: number) => fmt(v, 2);
-const UN: Record<string, string> = { M: "m", M2: "m²", M3: "m³", UN: "un" };
+const UN: Record<string, string> = { M: "m", M2: "m²", M3: "m³", UN: "un", KG: "kg" };
 export const un = (u: string) => UN[u] ?? u.toLowerCase();
 
 // ------------------------------------------------------------------ propriedades e regras
@@ -226,6 +230,48 @@ export function medir(geo: Geometria, el: Elemento, medida: Medida): Resultado {
   const p = propsDe(el, item);
   const ts = trechosDe(el);
 
+  // Peças geradas pelo sistema já trazem a quantidade e a memória calculadas.
+  if (typeof p[`q:${medida}`] === "number") return { q: Number(p[`q:${medida}`]), memoria: String(p[`m:${medida}`] ?? "") };
+
+  if (el.item === "escada") {
+    const g = geometriaDaEscada(el.pontos?.[0] ?? [0, 0], el.rotacao ?? 0, p);
+    const aviso = g.avisos[0];
+    const cm = (v: number) => (v * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 });
+    const resumo = `${g.espelhos} espelhos de ${cm(g.espelho)} cm, pisos de ${cm(g.piso)} cm`;
+    const lados = String(p.lados) === "2" ? 2 : 1;
+    switch (medida) {
+      case "unidade": return { q: 1, memoria: `1 un (${resumo})`, aviso };
+      case "volumeEscada": return { q: g.volume, memoria: `${resumo}; laje de 12 cm × ${n2(g.comprimentoInclinado)} m inclinados × ${n2(g.largura)} m + degraus${g.forma !== "reta" ? " + patamar" : ""} = ${n2(g.volume)} m³`, aviso };
+      case "alturaEscada": return { q: g.altura, memoria: `Altura vencida: ${n2(g.altura)} m (${g.espelhos} degraus)`, aviso };
+      case "areaDegraus": return { q: g.areaRevestimento, memoria: `Pisos e espelhos × ${n2(g.largura)} m de largura${g.forma !== "reta" ? " + patamar" : ""} = ${n2(g.areaRevestimento)} m²`, aviso };
+      case "corrimaoEscada": return { q: g.corrimao * lados, memoria: `${lados > 1 ? "2 lados × " : ""}${n2(g.corrimao)} m ao longo dos lances${g.forma !== "reta" ? " e do patamar" : ""} = ${n2(g.corrimao * lados)} m`, aviso };
+    }
+  }
+
+  if (el.item === "rampa") {
+    const xs = (el.pontos ?? []).map((q) => q[0]), ys = (el.pontos ?? []).map((q) => q[1]);
+    const L = xs.length ? Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) : 0;
+    const h = num(p.desnivel, 0.4);
+    const i = L > 0 ? h / L : 0;
+    const A = medidasDoContorno(el).area;
+    const fator = Math.sqrt(1 + i * i);
+    const aviso = i > 0.0833 + 1e-6 ? `Rampa com ${n2(i * 100)}% de inclinação: a NBR 9050 pede no máximo 8,33%. Aumente o comprimento para ${n2(h / 0.0833)} m.` : undefined;
+    if (medida === "areaRampa") return { q: A * fator, memoria: `${n2(A)} m² × √(1 + ${n2(i)}²) (desnível ${n2(h)} m em ${n2(L)} m, ${n2(i * 100)}%) = ${n2(A * fator)} m²`, aviso };
+    if (medida === "corrimaoRampa") return { q: 2 * L * fator, memoria: `2 lados × ${n2(L * fator)} m inclinados = ${n2(2 * L * fator)} m`, aviso };
+  }
+
+  if (el.item === "janela" && medida === "peitorilJanela") {
+    const w = num(p.largura, 1.2);
+    return { q: w + 0.05, memoria: `vão ${n2(w)} m + 2,5 cm de cada lado = ${n2(w + 0.05)} m` };
+  }
+  if (el.item === "laje" && medida === "areaExposta") {
+    if (typeof p.areaExposta === "number") return { q: p.areaExposta, memoria: String(p["m:areaExposta"] ?? `${n2(p.areaExposta)} m²`) };
+    if (p.impermeabilizar !== "sim") return { q: 0, memoria: "" };
+  }
+  if (el.item === "telhado" && medida === "rincao") {
+    return { q: num(p.rincao, 0), memoria: String(p["m:rincao"] ?? "") };
+  }
+
   if (item?.desenho === "linha") {
     const L = comprimento(ts), h = num(p.altura, 2.8), e = num(p.espessura, 0.15);
     const sob = sobreposicao(geo, el);
@@ -318,20 +364,25 @@ export function medir(geo: Geometria, el: Elemento, medida: Medida): Resultado {
     const tel = String(p.telha) as TelhaTipo;
     const minimo = INCLINACAO_MINIMA[tel] ?? 0;
     const aviso = g.i * 100 < minimo - 1e-6 ? `${ROTULO_TELHA[tel]} pede inclinação mínima de ${minimo}% (está com ${n2(g.i * 100)}%)` : undefined;
+    if (medida === "cumeeira" && typeof p.cumeeiraReal === "number") return { q: p.cumeeiraReal, memoria: String(p["m:cumeeira"] ?? `${n2(p.cumeeiraReal)} m`), aviso };
     if (medida === "cumeeira") return { ...comprimentoDeCumeeira(g), aviso };
     if (medida === "beiral") return { ...comprimentoDeBeiral(g), aviso };
-    const A = medidasDoContorno(el).area;
+    const projetada = typeof p.areaProjetada === "number" ? p.areaProjetada : null;
+    const A = projetada ?? medidasDoContorno(el).area;
     const q = A * g.fator;
-    return { q, memoria: `Projeção ${n2(A)} m² × √(1 + ${n2(g.i)}²) = ${n2(A)} × ${g.fator.toFixed(3).replace(".", ",")} = ${n2(q)} m²`, aviso };
+    return { q, memoria: `Projeção ${n2(A)} m²${projetada != null ? " (sem a parte que encontra outro telhado)" : ""} × √(1 + ${n2(g.i)}²) = ${n2(A)} × ${g.fator.toFixed(3).replace(".", ",")} = ${n2(q)} m²`, aviso };
   }
 
   if (item?.desenho === "area") {
     const m = medidasDoContorno(el);
     const cants = canteirosDentro(geo, el);
     const descA = cants.reduce((s, c) => s + medidasDoContorno(c).area, 0);
-    const A = Math.max(0, m.area - descA);
+    const descF = (el.furos ?? []).reduce((s, f) => s + Math.abs(areaPoligono(f)), 0);
+    const A = Math.max(0, m.area - descA - descF);
     const txtRecuo = el.recuo ? " pela face interna das paredes" : "";
-    const txtA = cants.length ? `${n2(m.area)} m² − canteiros ${n2(descA)} m² = ${n2(A)} m²` : `Área${txtRecuo} = ${n2(A)} m²`;
+    const txtA = cants.length || descF
+      ? `${n2(m.area)} m²${cants.length ? ` − canteiros ${n2(descA)} m²` : ""}${descF ? ` − abertura da escada ${n2(descF)} m²` : ""} = ${n2(A)} m²`
+      : `Área${txtRecuo} = ${n2(A)} m²`;
     switch (medida) {
       case "area": return { q: A, memoria: txtA };
       case "perimetro": return { q: m.perimetro, memoria: `Perímetro${txtRecuo} = ${n2(m.perimetro)} m` };
@@ -363,14 +414,30 @@ export function medir(geo: Geometria, el: Elemento, medida: Medida): Resultado {
   return { q: 0, memoria: "", aviso: "Medida não disponível para este elemento" };
 }
 
+function areaPoligono(p: Ponto[]) {
+  let a = 0;
+  for (let i = 0; i < p.length; i++) { const q = p[(i + 1) % p.length]; a += p[i][0] * q[1] - q[0] * p[i][1]; }
+  return a / 2;
+}
+
 // ------------------------------------------------------------------ quantitativos de tudo
+/**
+ * Quantitativos do projeto inteiro, com a laje, a cobertura e a estrutura que o sistema gera das paredes
+ * e os avisos técnicos (pé-direito, escada, laje).
+ */
 export function quantitativos(geo: Geometria): { lancamentos: Lancamento[]; avisos: Aviso[] } {
+  const r = quantitativosDe(comAutomaticos(geo));
+  return { lancamentos: r.lancamentos, avisos: [...automaticosDo(geo).avisos, ...r.avisos] };
+}
+
+/** Quantitativos dos elementos como estão (sem gerar nada). */
+export function quantitativosDe(geo: Geometria): { lancamentos: Lancamento[]; avisos: Aviso[] } {
   const pisos = pavimentosDe(geo);
   if (geo.pavimentos?.length) {
     const resultado = { lancamentos: [] as Lancamento[], avisos: [] as Aviso[] };
     for (const piso of pisos) {
       const desenho = geometriaDoPavimento(geo, piso.id);
-      const parcial = quantitativos({ ...desenho, manuais: piso.id === TERREO.id ? desenho.manuais : [] });
+      const parcial = quantitativosDe({ ...desenho, manuais: piso.id === TERREO.id ? desenho.manuais : [] });
       resultado.lancamentos.push(...parcial.lancamentos.map((l) => l.item === "manual" ? l : { ...l, memoria: `${piso.nome}: ${l.memoria}` }));
       resultado.avisos.push(...parcial.avisos);
     }
@@ -459,7 +526,7 @@ export function valorDoElemento(lancamentos: Lancamento[], precos: Record<string
 }
 
 function ordemDasEtapas(): string[] {
-  const base = ["Demolições e remoções", "Movimento de terra", "Estrutura", "Paredes e vedações", "Muros e fechamentos", "Cobertura", "Esquadrias", "Revestimentos", "Impermeabilização", "Pisos", "Pintura", "Louças e metais", "Pavimentação", "Drenagem"];
+  const base = ["Demolições e remoções", "Movimento de terra", "Fundações", "Estrutura", "Paredes e vedações", "Muros e fechamentos", "Cobertura", "Esquadrias", "Revestimentos", "Impermeabilização", "Pisos", "Pintura", "Louças e metais", "Pavimentação", "Drenagem"];
   for (const i of CATALOGO) for (const r of i.regras) if (!base.includes(r.etapa)) base.push(r.etapa);
   return base;
 }
@@ -469,7 +536,7 @@ export function medidaPrincipal(geo: Geometria, el: Elemento): { valor: number; 
   const item = itemDoCatalogo(el.item);
   if (!item) return { valor: 0, unidade: "" };
   const m = medir(geo, el, item.principal);
-  const u: Record<string, string> = { areaTelhado: "M2", areaParede: "M2", areaFaces: "M2", areaFace: "M2", area: "M2", areaVao: "M2", volume: "M3", volumeParede: "M3", valaVolume: "M3", reaterroVolume: "M3", unidade: "UN" };
+  const u: Record<string, string> = { volumeConcreto: "M3", areaRampa: "M2", areaTelhado: "M2", areaParede: "M2", areaFaces: "M2", areaFace: "M2", area: "M2", areaVao: "M2", volume: "M3", volumeParede: "M3", valaVolume: "M3", reaterroVolume: "M3", unidade: "UN" };
   return { valor: m.q, unidade: u[item.principal] ?? "M" };
 }
 

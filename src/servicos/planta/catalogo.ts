@@ -44,12 +44,16 @@ export type Medida =
   | "vaos" | "areaVao" | "larguraVao" | "areaFace"
   | "area" | "perimetro" | "volume" | "perimetroReto" | "perimetroCurvo"
   | "valaVolume" | "reaterroVolume" | "unidade"
-  | "areaTelhado" | "cumeeira" | "beiral";
+  | "areaTelhado" | "cumeeira" | "beiral" | "rincao"
+  | "peitorilJanela" | "areaExposta"
+  | "volumeEscada" | "alturaEscada" | "areaDegraus" | "corrimaoEscada"
+  | "areaRampa" | "corrimaoRampa"
+  | "volumeConcreto" | "areaForma" | "acoLongitudinal" | "acoEstribo" | "escavacaoVolume";
 
 export type Regra = {
   chave: string;
   nome: string;
-  unidade: "M" | "M2" | "M3" | "UN";
+  unidade: "M" | "M2" | "M3" | "UN" | "KG";
   medida: Medida;
   /** Código da composição; quando depende de uma propriedade, usa `porOpcao`. */
   codigo?: string;
@@ -86,6 +90,8 @@ export type ItemCatalogo = {
   hospedeiros?: string[];
   /** Medida principal mostrada no cursor. */
   principal: Medida;
+  /** Gerado pelo sistema a partir do desenho (estrutura, laje e cobertura automáticas): não aparece na paleta. */
+  automatico?: boolean;
 };
 
 const TODOS: TipoEstudo[] = [...TIPOS_ESTUDO];
@@ -165,6 +171,7 @@ export const CATALOGO: ItemCatalogo[] = [
       { chave: "largura", nome: "Largura", tipo: "numero", unidade: "m", padrao: 1.2, min: 0.4, max: 4, passo: 0.05 }, altura(1.2),
       { chave: "peitoril", nome: "Peitoril", tipo: "numero", unidade: "m", padrao: 1.0, min: 0, max: 2.5, passo: 0.05 },
       { chave: "abertura", nome: "Abertura", tipo: "opcao", padrao: "correr", opcoes: [{ valor: "correr", nome: "De correr" }, { valor: "basculante", nome: "Basculante" }, { valor: "maximar", nome: "Maxim-ar" }, { valor: "abrir", nome: "De abrir" }] },
+      { chave: "acabamentoPeitoril", nome: "Peitoril (pedra)", tipo: "opcao", padrao: "granito", opcoes: [{ valor: "granito", nome: "Granito 15 cm" }, { valor: "concreto", nome: "Concreto pré-moldado" }, { valor: "nenhum", nome: "Sem peitoril" }] },
     ],
     regras: [
       { chave: "janela", nome: "Janela de alumínio de correr", unidade: "M2", medida: "areaVao", codigo: "94570", etapa: "Esquadrias", se: { prop: "material", valores: ["aluminio"] } },
@@ -172,6 +179,9 @@ export const CATALOGO: ItemCatalogo[] = [
         porOpcao: { prop: "abertura", codigos: { correr: "100672", basculante: "100669", maximar: "100668", abrir: "100666" } } },
       { chave: "verga", nome: "Verga", unidade: "M", medida: "larguraVao", codigo: "105024", etapa: "Paredes e vedações" },
       { chave: "contraverga", nome: "Contraverga", unidade: "M", medida: "larguraVao", codigo: "105028", etapa: "Paredes e vedações" },
+      { chave: "peitoril", nome: "Peitoril de granito", unidade: "M", medida: "peitorilJanela", codigo: "101965", etapa: "Esquadrias", se: { prop: "acabamentoPeitoril", valores: ["granito"] } },
+      { chave: "peitorilConcreto", nome: "Peitoril de concreto pré-moldado", unidade: "M", medida: "peitorilJanela", etapa: "Esquadrias", se: { prop: "acabamentoPeitoril", valores: ["concreto"] },
+        porFaixa: { prop: "largura", faixas: [{ ate: 1.95, codigo: "101967" }, { ate: 99, codigo: "101968" }] } },
       { chave: "remocao", nome: "Remoção de janela", unidade: "M2", medida: "areaVao", codigo: "97645", etapa: "Demolições e remoções", quando: "remover" },
     ],
   },
@@ -252,12 +262,14 @@ export const CATALOGO: ItemCatalogo[] = [
       { chave: "lt", nome: "Altura total", tipo: "opcao", padrao: "12", opcoes: [{ valor: "12", nome: "12 cm (8+4)" }, { valor: "16", nome: "16 cm (12+4)" }, { valor: "20", nome: "20 cm (16+4)" }, { valor: "25", nome: "25 cm (20+5)" }] },
       { chave: "enchimento", nome: "Enchimento", tipo: "opcao", padrao: "ceramica", opcoes: [{ valor: "ceramica", nome: "Lajota cerâmica" }, { valor: "eps", nome: "EPS" }] },
       { chave: "nivel", nome: "Nível da laje", tipo: "numero", unidade: "m", padrao: 2.8, min: 0, max: 30, passo: 0.05 },
+      { chave: "impermeabilizar", nome: "Impermeabilização por cima", tipo: "opcao", padrao: "nao", opcoes: [{ valor: "nao", nome: "Não (fica coberta)" }, { valor: "sim", nome: "Manta asfáltica 4 mm" }] },
     ],
     regras: [
       { chave: "laje", nome: "Laje pré-moldada treliçada, enchimento cerâmico", unidade: "M2", medida: "area", etapa: "Estrutura", se: { prop: "enchimento", valores: ["ceramica"] },
         porOpcao: { prop: "lt", codigos: { "12": "101947", "16": "101948", "20": "101949", "25": "101950" } } },
       { chave: "lajeEps", nome: "Laje pré-moldada treliçada, enchimento em EPS", unidade: "M2", medida: "area", etapa: "Estrutura", se: { prop: "enchimento", valores: ["eps"] },
         porOpcao: { prop: "lt", codigos: { "12": "101951", "16": "101952", "20": "101953", "25": "101954" } } },
+      { chave: "manta", nome: "Impermeabilização da laje com manta asfáltica", unidade: "M2", medida: "areaExposta", codigo: "98546", etapa: "Impermeabilização" },
     ],
   },
   {
@@ -290,6 +302,7 @@ export const CATALOGO: ItemCatalogo[] = [
       { chave: "cumeeira4", nome: "Cumeeira e espigões", unidade: "M", medida: "cumeeira", etapa: "Cobertura", se: { prop: "forma", valores: ["quatro"] },
         porOpcao: { prop: "telha", codigos: { ceramica: "94219", colonial: "94219", concreto: "94220", fibrocimento: "94223", metalica: "100326" } } },
       { chave: "calha", nome: "Calha em chapa galvanizada, 50 cm", unidade: "M", medida: "beiral", codigo: "94228", etapa: "Cobertura", se: { prop: "calha", valores: ["sim"] } },
+      { chave: "rincao", nome: "Calha de rincão em chapa galvanizada", unidade: "M", medida: "rincao", codigo: "94228", etapa: "Cobertura" },
     ],
   },
   {
@@ -345,6 +358,105 @@ export const CATALOGO: ItemCatalogo[] = [
     props: [],
     regras: [{ chave: "caixa", nome: "Caixa de passagem 0,60×0,60×0,60 m", unidade: "UN", medida: "unidade", codigo: "97902", etapa: "Drenagem" }],
   },
+  // ----------------------------------------------------------------- forro, escada e rampa
+  {
+    id: "forro", nome: "Forro", grupo: "Pisos e cômodos", desenho: "area", tipos: PREDIAL, cor: "#d9cbb3", principal: "area",
+    props: [
+      { chave: "material", nome: "Material", tipo: "opcao", padrao: "gesso", opcoes: [{ valor: "gesso", nome: "Placas de gesso" }, { valor: "pvc", nome: "Réguas de PVC" }, { valor: "drywall", nome: "Drywall" }, { valor: "madeira", nome: "Madeira pinus" }] },
+      { chave: "altura", nome: "Altura do forro", tipo: "numero", unidade: "m", padrao: 2.6, min: 2, max: 8, passo: 0.05 },
+      { chave: "acabamento", nome: "Acabamento na borda", tipo: "opcao", padrao: "sim", opcoes: [{ valor: "sim", nome: "Com moldura ou roda-forro" }, { valor: "nao", nome: "Sem acabamento" }] },
+    ],
+    regras: [
+      { chave: "forro", nome: "Forro", unidade: "M2", medida: "area", etapa: "Revestimentos", porOpcao: { prop: "material", codigos: { gesso: "96109", pvc: "96485", drywall: "96110", madeira: "96112" } } },
+      { chave: "rodaforro", nome: "Acabamento do forro", unidade: "M", medida: "perimetro", etapa: "Revestimentos", se: { prop: "acabamento", valores: ["sim"] },
+        porOpcao: { prop: "material", codigos: { gesso: "96120", pvc: "96121", drywall: "96121", madeira: "96121" } } },
+    ],
+  },
+  {
+    id: "escada", nome: "Escada", grupo: "Escadas e rampas", desenho: "ponto", tipos: PREDIAL, cor: "#8d8378", principal: "unidade",
+    props: [
+      { chave: "forma", nome: "Forma", tipo: "opcao", padrao: "reta", opcoes: [{ valor: "reta", nome: "Reta" }, { valor: "L", nome: "Em L, com patamar" }, { valor: "U", nome: "Em U, com patamar" }, { valor: "helicoidal", nome: "Helicoidal metálica" }] },
+      { chave: "largura", nome: "Largura", tipo: "numero", unidade: "m", padrao: 0.9, min: 0.6, max: 2.4, passo: 0.05 },
+      { chave: "altura", nome: "Altura a vencer (0 = até o próximo pavimento)", tipo: "numero", unidade: "m", padrao: 0, min: 0, max: 8, passo: 0.01 },
+      { chave: "acabamento", nome: "Revestimento dos degraus", tipo: "opcao", padrao: "granito", opcoes: [{ valor: "granito", nome: "Granito" }, { valor: "nenhum", nome: "Concreto aparente" }] },
+      { chave: "protecao", nome: "Proteção lateral", tipo: "opcao", padrao: "corrimao", opcoes: [{ valor: "corrimao", nome: "Corrimão de aço galvanizado" }, { valor: "guardacorpo", nome: "Guarda-corpo de aço galvanizado" }, { valor: "vidro", nome: "Guarda-corpo de vidro" }, { valor: "nenhum", nome: "Sem proteção" }] },
+      { chave: "lados", nome: "Lados com proteção", tipo: "opcao", padrao: "1", opcoes: [{ valor: "1", nome: "Um lado" }, { valor: "2", nome: "Os dois lados" }] },
+    ],
+    regras: [
+      { chave: "escada", nome: "Escada em concreto armado", unidade: "M3", medida: "volumeEscada", etapa: "Estrutura", se: { prop: "forma", valores: ["reta", "L", "U"] },
+        porOpcao: { prop: "forma", codigos: { reta: "102073", L: "102075", U: "102074" } } },
+      { chave: "helicoidal", nome: "Escada helicoidal em aço galvanizado", unidade: "M", medida: "alturaEscada", codigo: "102084", etapa: "Estrutura", se: { prop: "forma", valores: ["helicoidal"] } },
+      { chave: "granito", nome: "Revestimento dos degraus em granito", unidade: "M2", medida: "areaDegraus", codigo: "106791", etapa: "Pisos", se: [{ prop: "acabamento", valores: ["granito"] }, { prop: "forma", valores: ["reta", "L", "U"] }] },
+      { chave: "protecao", nome: "Proteção da escada", unidade: "M", medida: "corrimaoEscada", etapa: "Esquadrias", se: [{ prop: "protecao", valores: ["corrimao", "guardacorpo", "vidro"] }, { prop: "forma", valores: ["reta", "L", "U"] }],
+        porOpcao: { prop: "protecao", codigos: { corrimao: "106210", guardacorpo: "106213", vidro: "106218" } } },
+    ],
+  },
+  {
+    id: "rampa", nome: "Rampa", grupo: "Escadas e rampas", desenho: "area", tipos: TODOS, cor: "#a7a69c", principal: "area",
+    props: [
+      { chave: "desnivel", nome: "Desnível a vencer", tipo: "numero", unidade: "m", padrao: 0.4, min: 0.02, max: 3, passo: 0.01 },
+      { chave: "corrimao", nome: "Corrimão", tipo: "opcao", padrao: "sim", opcoes: [{ valor: "sim", nome: "Duplo, nos dois lados" }, { valor: "nao", nome: "Sem corrimão" }] },
+    ],
+    regras: [
+      { chave: "piso", nome: "Rampa em concreto moldado in loco", unidade: "M2", medida: "areaRampa", codigo: "94992", etapa: "Pavimentação" },
+      { chave: "corrimao", nome: "Corrimão duplo de aço galvanizado", unidade: "M", medida: "corrimaoRampa", codigo: "106211", etapa: "Esquadrias", se: { prop: "corrimao", valores: ["sim"] } },
+    ],
+  },
+  // ----------------------------------------------------------------- gerados pelo sistema (estrutura e cobertura)
+  {
+    id: "pilar", nome: "Pilares", grupo: "Estrutura", desenho: "ponto", tipos: [], cor: "#6d7378", principal: "volumeConcreto", automatico: true, props: [],
+    regras: [
+      { chave: "concreto", nome: "Concretagem de pilares, fck 25 MPa", unidade: "M3", medida: "volumeConcreto", codigo: "103669", etapa: "Estrutura" },
+      { chave: "formaFab", nome: "Fabricação de fôrma para pilares", unidade: "M2", medida: "areaForma", codigo: "92269", etapa: "Estrutura" },
+      { chave: "formaMont", nome: "Montagem e desmontagem de fôrma de pilares", unidade: "M2", medida: "areaForma", codigo: "92411", etapa: "Estrutura" },
+      { chave: "aco10", nome: "Armação de pilares, aço CA-50 10 mm", unidade: "KG", medida: "acoLongitudinal", codigo: "92762", etapa: "Estrutura" },
+      { chave: "aco5", nome: "Estribos de pilares, aço CA-60 5 mm", unidade: "KG", medida: "acoEstribo", codigo: "92759", etapa: "Estrutura" },
+    ],
+  },
+  {
+    id: "viga", nome: "Vigas e cintas", grupo: "Estrutura", desenho: "linha", tipos: [], cor: "#6d7378", principal: "volumeConcreto", automatico: true,
+    props: [{ chave: "andares", nome: "Edificação", tipo: "opcao", padrao: "um", opcoes: [{ valor: "um", nome: "Térrea" }, { valor: "varios", nome: "Com mais de um pavimento" }] }],
+    regras: [
+      { chave: "concreto", nome: "Concretagem de vigas, fck 25 MPa", unidade: "M3", medida: "volumeConcreto", etapa: "Estrutura", porOpcao: { prop: "andares", codigos: { um: "103682", varios: "103683" } } },
+      { chave: "formaFab", nome: "Fabricação de fôrma para vigas", unidade: "M2", medida: "areaForma", codigo: "92270", etapa: "Estrutura" },
+      { chave: "formaMont", nome: "Montagem e desmontagem de fôrma de vigas", unidade: "M2", medida: "areaForma", codigo: "92447", etapa: "Estrutura" },
+      { chave: "aco10", nome: "Armação de vigas, aço CA-50 10 mm", unidade: "KG", medida: "acoLongitudinal", codigo: "92762", etapa: "Estrutura" },
+      { chave: "aco5", nome: "Estribos de vigas, aço CA-60 5 mm", unidade: "KG", medida: "acoEstribo", codigo: "92759", etapa: "Estrutura" },
+    ],
+  },
+  {
+    id: "baldrame", nome: "Viga baldrame", grupo: "Fundações", desenho: "linha", tipos: [], cor: "#6d7378", principal: "volumeConcreto", automatico: true, props: [],
+    regras: [
+      { chave: "escavacao", nome: "Escavação manual para viga baldrame", unidade: "M3", medida: "escavacaoVolume", codigo: "96527", etapa: "Fundações" },
+      { chave: "forma", nome: "Fôrma para viga baldrame", unidade: "M2", medida: "areaForma", codigo: "96533", etapa: "Fundações" },
+      { chave: "concreto", nome: "Concretagem de viga baldrame", unidade: "M3", medida: "volumeConcreto", codigo: "96555", etapa: "Fundações" },
+      { chave: "aco10", nome: "Armação de viga baldrame, aço CA-50 10 mm", unidade: "KG", medida: "acoLongitudinal", codigo: "104919", etapa: "Fundações" },
+      { chave: "aco5", nome: "Estribos de viga baldrame, aço CA-60 5 mm", unidade: "KG", medida: "acoEstribo", codigo: "104916", etapa: "Fundações" },
+    ],
+  },
+  {
+    id: "estaca", nome: "Estacas", grupo: "Fundações", desenho: "ponto", tipos: [], cor: "#6d7378", principal: "comprimento", automatico: true, props: [],
+    regras: [{ chave: "broca", nome: "Estaca broca de concreto, Ø 25 cm", unidade: "M", medida: "comprimento", codigo: "101174", etapa: "Fundações" }],
+  },
+  {
+    id: "sapata", nome: "Sapata corrida", grupo: "Fundações", desenho: "linha", tipos: [], cor: "#6d7378", principal: "volumeConcreto", automatico: true, props: [],
+    regras: [
+      { chave: "escavacao", nome: "Escavação manual para sapata corrida", unidade: "M3", medida: "escavacaoVolume", codigo: "96527", etapa: "Fundações" },
+      { chave: "forma", nome: "Fôrma para sapata corrida", unidade: "M2", medida: "areaForma", codigo: "104925", etapa: "Fundações" },
+      { chave: "concreto", nome: "Concretagem de sapata corrida", unidade: "M3", medida: "volumeConcreto", codigo: "104923", etapa: "Fundações" },
+      { chave: "aco8", nome: "Armação de sapata corrida, aço CA-50 8 mm", unidade: "KG", medida: "acoLongitudinal", codigo: "104918", etapa: "Fundações" },
+    ],
+  },
+  {
+    id: "platibanda", nome: "Platibanda", grupo: "Cobertura", desenho: "linha", tipos: [], cor: "#9a5b3c", principal: "areaParede", automatico: true, props: [],
+    regras: [
+      { chave: "alvenaria", nome: "Alvenaria da platibanda", unidade: "M2", medida: "areaParede", codigo: "103328", etapa: "Paredes e vedações" },
+      { chave: "chapisco", nome: "Chapisco da platibanda", unidade: "M2", medida: "areaFaces", codigo: "87878", etapa: "Revestimentos" },
+      { chave: "massa", nome: "Massa única da platibanda", unidade: "M2", medida: "areaFaces", codigo: "104959", etapa: "Revestimentos" },
+      { chave: "chapim", nome: "Chapim de concreto pré-moldado", unidade: "M", medida: "comprimento", codigo: "101970", etapa: "Cobertura" },
+      { chave: "rufo", nome: "Rufo em chapa galvanizada", unidade: "M", medida: "comprimentoReto", codigo: "100327", etapa: "Cobertura" },
+    ],
+  },
   // ----------------------------------------------------------------- peças
   {
     id: "bacia", nome: "Bacia sanitária", grupo: "Louças e equipamentos", desenho: "ponto", tipos: PREDIAL, cor: "#e9eef2", principal: "unidade",
@@ -373,7 +485,7 @@ export function codigosDoCatalogo(): string[] {
   return [...s];
 }
 
-export const catalogoDoTipo = (t: TipoEstudo) => CATALOGO.filter((i) => i.tipos.includes(t));
+export const catalogoDoTipo = (t: TipoEstudo) => CATALOGO.filter((i) => i.tipos.includes(t) && !i.automatico);
 
 export const COR_PADRAO_PINTURA = "#f4efe6";
 export const corValida = (valor: unknown): valor is string => typeof valor === "string" && /^#[\da-f]{6}$/i.test(valor);

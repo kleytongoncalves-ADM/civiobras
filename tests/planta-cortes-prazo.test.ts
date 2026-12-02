@@ -21,7 +21,12 @@ describe("catálogo ligado ao SINAPI", () => {
     for (const item of CATALOGO) for (const r of item.regras) {
       if (r.porOpcao) {
         const op = item.props.find((p) => p.chave === r.porOpcao!.prop)!;
-        for (const o of op.opcoes ?? []) expect(r.porOpcao.codigos[o.valor], `${item.id}.${r.chave}.${o.valor}`).toBeTruthy();
+        // Opções que a condição da regra exclui não precisam de código.
+        const conds = r.se ? (Array.isArray(r.se) ? r.se : [r.se]) : [];
+        for (const o of op.opcoes ?? []) {
+          if (conds.some((c) => c.prop === op.chave && !c.valores.includes(o.valor))) continue;
+          expect(r.porOpcao.codigos[o.valor], `${item.id}.${r.chave}.${o.valor}`).toBeTruthy();
+        }
       } else if (r.porFaixa) {
         for (const f of r.porFaixa.faixas) expect(f.codigo, `${item.id}.${r.chave}.${f.ate}`).toBeTruthy();
       } else expect(r.codigo, `${item.id}.${r.chave}`).toBeTruthy();
