@@ -23,8 +23,8 @@ import {
   amostrarPercurso,
 } from "@/servicos/planta/geometria";
 import {
-  agrupar, medidaPrincipal, n2, propsDe, quantitativos, r2, totalDe, trechosDe, valorDoElemento,
-  type Elemento, type Geometria, type Lancamento, type Linha, type Preco,
+  agrupar, atualizarPavimento, copiarElementosDoPavimento, geometriaDoPavimento, pavimentoDo, pavimentosDe, TERREO, medidaPrincipal, n2, propsDe, quantitativos, r2, totalDe, trechosDe, valorDoElemento,
+  type Elemento, type Geometria, type Lancamento, type Linha, type Pavimento, type Preco,
 } from "@/servicos/planta/quantitativos";
 import { cronogramaDoEstudo } from "@/servicos/planta/cronograma";
 import { cortesAutomaticos } from "@/servicos/planta/elevacoes";
@@ -68,7 +68,11 @@ const fmtQ = (q: number, u: string) => `${n2(q)} ${unidadeMedida(u)}`;
 const sinal = (v: number) => (v > 0.004 ? `+ ${moeda(v)}` : v < -0.004 ? `− ${moeda(-v)}` : moeda(0));
 
 export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi, base, obras, revisoes, podeEditar, destacar: destacarInicial, orgao, autor }: Props) {
-  const [geo, setGeo] = useState<Geometria>(() => ajustarTelhados({ ...estudo.geometria, manuais: estudo.geometria.manuais ?? [] }));
+  const [projeto, setProjeto] = useState<Geometria>(() => ({ ...estudo.geometria, manuais: estudo.geometria.manuais ?? [] }));
+  const [pisoId, setPisoId] = useState(TERREO.id);
+  const pavimentos = useMemo(() => [...pavimentosDe(projeto)].sort((a, b) => a.cota - b.cota), [projeto]);
+  const piso = pavimentos.find((p) => p.id === pisoId) ?? TERREO;
+  const geo = useMemo(() => ajustarTelhados(geometriaDoPavimento(projeto, piso.id)), [projeto, piso.id]);
   const [historico, setHistorico] = useState<{ antes: Geometria[]; depois: Geometria[] }>({ antes: [], depois: [] });
   const [ferramenta, setFerramenta] = useState<Ferramenta>({ tipo: "selecionar" });
   const [modoLinha, setModoLinha] = useState<ModoLinha>("reta");
@@ -108,7 +112,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
   const svgRef = useRef<SVGSVGElement>(null);
   const revisaoRef = useRef(estudo.revisao);
   const fila = useRef(Promise.resolve());
-  const confirmada = useRef(geo);
+  const confirmada = useRef(projeto);
   const timerGravacao = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const catalogo = useMemo(() => catalogoDoTipo(estudo.tipo), [estudo.tipo]);
@@ -187,43 +191,83 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
     });
   }, [estudo.id, somenteLeitura]);
   useEffect(() => {
-    if (somenteLeitura || confirmada.current === geo) return;
+    if (somenteLeitura || confirmada.current === projeto) return;
     setSalvo("pendente");
-    timerGravacao.current = setTimeout(() => { void salvarAgora(geo); }, 700);
+    timerGravacao.current = setTimeout(() => { void salvarAgora(projeto); }, 700);
     const avisar = (evento: BeforeUnloadEvent) => {
-      if (confirmada.current !== geo) { evento.preventDefault(); evento.returnValue = ""; }
+      if (confirmada.current !== projeto) { evento.preventDefault(); evento.returnValue = ""; }
     };
     window.addEventListener("beforeunload", avisar);
     return () => {
       clearTimeout(timerGravacao.current);
       window.removeEventListener("beforeunload", avisar);
     };
-  }, [geo, salvarAgora, somenteLeitura]);
+  }, [projeto, salvarAgora, somenteLeitura]);
   const descarregar = useCallback(() => {
     clearTimeout(timerGravacao.current);
-    return salvarAgora(geo);
-  }, [geo, salvarAgora]);
+    return salvarAgora(projeto);
+  }, [projeto, salvarAgora]);
 
+  const registrarProjeto = useCallback((nova: Geometria) => {
+    setHistorico((h) => ({ antes: [...h.antes.slice(-80), projeto], depois: [] }));
+    setProjeto(nova);
+  }, [projeto]);
   const registrar = useCallback((nova: Geometria) => {
-    setHistorico((h) => ({ antes: [...h.antes.slice(-80), geo], depois: [] }));
-    setGeo(ajustarTelhados(nova));
-  }, [geo]);
-  const desfazer = useCallback(() => {
-    setHistorico((h) => {
-      if (!h.antes.length) return h;
-      const anterior = h.antes[h.antes.length - 1];
-      setGeo(anterior);
-      return { antes: h.antes.slice(0, -1), depois: [geo, ...h.depois] };
-    });
+    registrarProjeto(atualizarPavimento(projeto, piso.id, ajustarTelhados(nova)));
+  }, [registrarProjeto, projeto, piso.id]);
+  const trocarPavimento = (id: string) => {
+    setPisoId(id);
     setPendente(null);
-  }, [geo]);
+    setGesto(null);
+    setEntrada("");
+    setSelecionado(null);
+    setSobre(null);
+    setDestaque([]);
+  };
+  const desfazer = useCallback(() => {
+    const anterior = historico.antes.at(-1);
+    if (!anterior) return;
+    setHistorico({ antes: historico.antes.slice(0, -1), depois: [projeto, ...historico.depois] });
+    setProjeto(anterior);
+    setPendente(null);
+    setGesto(null);
+    setSelecionado(null);
+  }, [historico, projeto]);
   const refazer = useCallback(() => {
-    setHistorico((h) => {
-      if (!h.depois.length) return h;
-      setGeo(h.depois[0]);
-      return { antes: [...h.antes, geo], depois: h.depois.slice(1) };
-    });
-  }, [geo]);
+    const proxima = historico.depois[0];
+    if (!proxima) return;
+    setHistorico({ antes: [...historico.antes, projeto], depois: historico.depois.slice(1) });
+    setProjeto(proxima);
+    setPendente(null);
+    setGesto(null);
+    setSelecionado(null);
+  }, [historico, projeto]);
+  const criarPavimento = (copiar: boolean) => {
+    const ultimo = pavimentos[pavimentos.length - 1];
+    if (somenteLeitura || pendente || gesto || pavimentos.length >= 50 || ultimo.cota > 997) return;
+    const novosElementos = copiar ? geo.elementos.length : 0;
+    if (projeto.elementos.length + novosElementos > 3000) {
+      setSalvo("A cópia ultrapassa o limite de 3.000 elementos.");
+      return;
+    }
+    const novo = { id: novoId(), nome: `Pavimento ${pavimentos.length}`, cota: ultimo.cota + 3 };
+    registrarProjeto({ ...projeto, pavimentos: [...pavimentos, novo], elementos: [
+      ...projeto.elementos, ...(copiar ? copiarElementosDoPavimento(projeto, piso.id, novo.id, novoId) : []),
+    ] });
+    trocarPavimento(novo.id);
+  };
+  const editarPavimento = (alteracao: Partial<Omit<Pavimento, "id">>) => {
+    if (somenteLeitura || pendente || gesto) return;
+    registrarProjeto({ ...projeto, pavimentos: pavimentos.map((p) => p.id === piso.id ? { ...p, ...alteracao } : p) });
+  };
+  const localizarElemento = (id: string) => {
+    const elemento = projeto.elementos.find((e) => e.id === id);
+    if (!elemento) return;
+    trocarPavimento(pavimentoDo(elemento));
+    setDestaque([id]);
+    setSelecionado(id);
+    setPainel("elemento");
+  };
 
   // ------------------------------------------------------------------ ímã
   const propsDaFerramenta = (item: ItemCatalogo) => ({ ...Object.fromEntries(item.props.map((p) => [p.chave, p.padrao])), ...(propsFerramenta[item.id] ?? {}) });
@@ -375,14 +419,14 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
   const previaAlca = useMemo(() => calcularAlca(gesto, cursor), [cursor, gesto, geo, passo]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ------------------------------------------------------------------ cálculo
-  const atual = useMemo(() => { const q = quantitativos(geo); return { ...q, linhas: agrupar(q.lancamentos, precos) }; }, [geo, precos]);
+  const atual = useMemo(() => { const q = quantitativos(projeto); return { ...q, linhas: agrupar(q.lancamentos, precos) }; }, [projeto, precos]);
   const totalConfirmado = totalDe(atual.linhas);
   const geoComparada = pendente?.geo ?? previaAlca ?? previa?.geo ?? null;
   const comparada = useMemo(() => {
     if (!geoComparada) return null;
-    const q = quantitativos(geoComparada);
+    const q = quantitativos(atualizarPavimento(projeto, piso.id, geoComparada));
     return { ...q, linhas: agrupar(q.lancamentos, precos) };
-  }, [geoComparada, precos]);
+  }, [geoComparada, piso.id, precos, projeto]);
   const totalPrevisto = comparada ? totalDe(comparada.linhas) : totalConfirmado;
   const custoAcao = r2(totalPrevisto - totalConfirmado);
   const geoTela = geoComparada ?? geo;
@@ -856,6 +900,22 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
         </div>
       </header>
 
+      <div className="mc-pavimentos" aria-label="Pavimentos do projeto">
+        <label>Pavimento
+          <select value={piso.id} disabled={!!pendente || !!gesto} onChange={(evento) => trocarPavimento(evento.target.value)}>
+            {pavimentos.map((p) => <option key={p.id} value={p.id}>{p.nome} · {n2(p.cota)} m</option>)}
+          </select>
+        </label>
+        {!somenteLeitura && <>
+          <label>Nome <CampoTexto key={piso.id + piso.nome} valor={piso.nome} disabled={!!pendente || !!gesto}
+            aoMudar={(nome) => { if (nome.trim() && nome.trim() !== piso.nome) editarPavimento({ nome: nome.trim().slice(0, 60) }); }} /></label>
+          <label>Cota (m) <CampoNumero key={piso.id + piso.cota} valor={piso.cota} min={-1000} max={1000} disabled={!!pendente || !!gesto}
+            aoMudar={(cota) => { if (cota !== piso.cota) editarPavimento({ cota }); }} /></label>
+          <button type="button" className="botao botao-neutro" disabled={!!pendente || !!gesto || pavimentos.length >= 50} onClick={() => criarPavimento(false)}>Novo pavimento</button>
+          <button type="button" className="botao botao-neutro" disabled={!!pendente || !!gesto || pavimentos.length >= 50 || !geo.elementos.length} onClick={() => criarPavimento(true)}>Duplicar pavimento</button>
+        </>}
+      </div>
+
       <div className="mc-corpo">
         <aside className="mc-catalogo" aria-label="Catálogo">
           <div className="mc-gaveta-cabeca"><b>Catálogo</b><button type="button" className="mc-icone pequeno" onClick={() => setGaveta(null)} aria-label="Fechar"><X /></button></div>
@@ -1269,7 +1329,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
                       <li key={i}><button type="button" onClick={() => { if (a.elementoId) { setSelecionado(a.elementoId); setPainel("elemento"); } }}><TriangleAlert /> {a.texto}</button></li>
                     ))}
                     {atual.linhas.filter((l) => l.unitario == null).map((l) => (
-                      <li key={l.chave}><button type="button" onClick={() => { setDestaque(l.elementos); setSelecionado(l.elementos[0]); setPainel("elemento"); }}><TriangleAlert /> {l.nome}: selecione o elemento para vincular uma composição ({fmtQ(l.quantidade, l.unidade)})</button></li>
+                      <li key={l.chave}><button type="button" onClick={() => { localizarElemento(l.elementos[0]); }}><TriangleAlert /> {l.nome}: selecione o elemento para vincular uma composição ({fmtQ(l.quantidade, l.unidade)})</button></li>
                     ))}
                     {atual.linhas.filter((l) => l.unidadeDiferente).map((l) => (
                       <li key={`u${l.chave}`}><TriangleAlert /> {l.nome}: a unidade da composição é {unidadeMedida(l.unidade)}</li>
@@ -1289,7 +1349,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
         <button type="button" className={gaveta === "painel" ? "ativo" : ""} onClick={() => setGaveta((g) => (g === "painel" ? null : "painel"))}><PanelRight /><span>{moeda(totalPrevisto)}</span></button>
       </nav>
 
-      <Prancha geo={geo} estudo={estudo} reforma={reforma} base={base} revisao={revisao} orgao={orgao} autor={autor} />
+      <Prancha geo={geo} estudo={pavimentos.length > 1 ? { ...estudo, nome: `${estudo.nome} · ${piso.nome}` } : estudo} reforma={reforma} base={base} revisao={revisao} orgao={orgao} autor={autor} />
 
       {gerando && (
         <div className="mc-modal" role="dialog" aria-modal="true" aria-label="Conferir e gerar orçamento">

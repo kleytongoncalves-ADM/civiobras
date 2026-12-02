@@ -382,3 +382,10 @@ html.mc-aberto, html.mc-aberto body { overflow: hidden; overscroll-behavior: non
 .mc-vincular-preco { display: grid; gap: 6px; margin-top: 8px; }
 .mc-vincular-preco label { display: grid; gap: 4px; }
 .mc-vincular-preco input { min-width: 0; padding: 6px; border: 1px solid var(--linha); border-radius: 6px; color: inherit; background: var(--campo); }
+
+.mc-pavimentos { flex-shrink: 0; display: flex; align-items: center; gap: 8px; padding: 5px 12px; overflow-x: auto; border-bottom: 1px solid var(--linha); }
+.mc-pavimentos label { display: inline-flex; align-items: center; flex: none; gap: 5px; font-size: 12px; }
+.mc-pavimentos input, .mc-pavimentos select { padding: 4px 6px; border: 1px solid var(--linha); border-radius: 6px; color: inherit; background: var(--campo); }
+.mc-pavimentos input { width: 90px; }
+.mc-pavimentos .botao { flex: none; min-height: 32px; white-space: nowrap; }
+@media print { .mc-pavimentos { display: none !important; } }
