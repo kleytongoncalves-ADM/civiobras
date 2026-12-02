@@ -6,7 +6,7 @@ import { obterDiario } from "../src/servicos/campo";
 import { assinarContrato, criarContrato, obterContrato, salvarEmpresa } from "../src/servicos/contratos";
 import { criarCronograma, gravarLinhaBase, obterCronograma } from "../src/servicos/cronogramas";
 import { dadosParaCampo, enviosDoDiario, juntarRelato, lerPacote, receberPacote, textoComplemento, type PacoteCampo } from "../src/servicos/diario-campo";
-import { definirLocal, fichaDaObra, localValido, mapaObras } from "../src/servicos/mapa";
+import { definirLocal, fichaDaObra, localValido, mapaObras, semaforoDoMapa } from "../src/servicos/mapa";
 import { criarObra, mudarSituacao, vincular, type Ator } from "../src/servicos/obras";
 import { adicionarComposicao, adicionarEtapa, aprovarOrcamento, criarOrcamento, obterOrcamento, salvarCronograma, salvarDadosGerais } from "../src/servicos/orcamentos";
 import { SemPermissao } from "../src/servicos/permissoes";
@@ -203,7 +203,8 @@ describe("mapa das obras", () => {
     let o = m.obras.find((x) => x.id === obraId)!;
     expect(o).toMatchObject({ situacao: "em_execucao", latitude: null });
     expect(m.comSemaforo).toBe(true);
-    expect(o.nivel).not.toBeNull();
+    expect(o.nivel).toBeNull(); // o semáforo chega à parte
+    expect((await semaforoDoMapa(direcao))[obraId]?.nivel).toBeTruthy();
     expect(localValido(-22.9, -43.2)).toBe(true);
     expect(localValido(48.85, 2.35)).toBe(false);
     await expect(definirLocal(eng, obraId, 48.85, 2.35)).rejects.toThrow(/fora do Brasil/);
@@ -216,6 +217,7 @@ describe("mapa das obras", () => {
     const deCampo = await mapaObras(campo);
     expect(deCampo.comSemaforo).toBe(false);
     expect(deCampo.obras.find((x) => x.id === obraId)?.nivel).toBeNull();
+    expect(await semaforoDoMapa(campo)).toEqual({});
   });
 
   it("abre a ficha completa da obra conforme o perfil", async () => {

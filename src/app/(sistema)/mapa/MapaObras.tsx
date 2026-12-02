@@ -7,7 +7,7 @@ import Link from "@/componentes/Ligacao";
 import { Copy, Crosshair, ExternalLink, LocateFixed, MapPin, Navigation, ScanEye, X } from "lucide-react";
 import type { Circle, LayerGroup, Map as MapaLeaflet, Marker, TileLayer } from "leaflet";
 import { EtiquetaSituacao } from "@/componentes/Situacao";
-import type { FichaObra, ObraNoMapa } from "@/servicos/mapa";
+import type { FichaObra, ObraNoMapa, SemaforoObra } from "@/servicos/mapa";
 import { ROTULO_SITUACAO, type Situacao } from "@/servicos/rotulos";
 import { acaoDefinirLocal } from "./acoes";
 
@@ -19,6 +19,19 @@ const RUAS = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_
 const ATRIB_SATELITE = "Imagens &copy; Esri, Maxar, Earthstar Geographics";
 const ATRIB_RUAS = "Mapa &copy; Esri, HERE, Garmin, OpenStreetMap";
 const CENTRO_RJ: [number, number] = [-22.6, -43.0];
+/** Mapa de disponibilidade das imagens: diz em que aproximação a Esri tem foto de verdade para cada trecho. */
+const SATELITE_DISPONIVEL = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tilemap";
+/** Aproximação com imagem em quase todo o território; acima disso a cobertura varia por região. */
+const SATELITE_GARANTIDO = 17;
+const SATELITE_MAXIMO = 19;
+const ZOOM_MAXIMO = 20;
+/** Opções comuns das camadas: não pede imagens a cada passo da animação de zoom, só quando para. */
+const OPCOES_CAMADA = { maxZoom: ZOOM_MAXIMO, updateWhenZooming: false, keepBuffer: 3 } as const;
+
+// O Leaflet começa a baixar assim que esta tela é carregada no navegador, sem esperar a montagem.
+let leafletCarregando: Promise<typeof import("leaflet")> | null = null;
+const carregarLeaflet = () => (leafletCarregando ??= import("leaflet"));
+if (typeof window !== "undefined") void carregarLeaflet();
 
 const COR_SITUACAO: Record<Situacao, string> = {
   em_estudo: "#7b8c93", orcada: "#0b7d8a", licitada: "#7a5cc2", contratada: "#7a5cc2", em_execucao: "#f28c28",
@@ -35,10 +48,15 @@ const moeda = (v: number) => v.toLocaleString("pt-BR", { style: "currency", curr
 const num = (v: number, casas = 0) => v.toLocaleString("pt-BR", { maximumFractionDigits: casas });
 const coord = (v: number) => v.toFixed(6).replace(".", ",");
 
-type Props = { obras: ObraNoMapa[]; comSemaforo: boolean; podeEditar: boolean; camadas: string | null };
+type Props = {
+  obras: ObraNoMapa[];
+  /** Semáforo de cada obra; chega depois da página, sem atrasar o mapa. */
+  semaforo: Promise<Record<string, SemaforoObra> | null> | null;
+  comSemaforo: boolean; podeEditar: boolean; camadas: string | null;
+};
 type Fundo = "satelite" | "ruas";
 
-export function MapaObras({ obras, comSemaforo, podeEditar, camadas }: Props) {
+export function MapaObras({ obras: obrasBase, semaforo, comSemaforo, podeEditar, camadas }: Props) {
   const router = useRouter();
   const caixa = useRef<HTMLDivElement>(null);
   const mapa = useRef<MapaLeaflet | null>(null);
@@ -60,34 +78,59 @@ export function MapaObras({ obras, comSemaforo, podeEditar, camadas }: Props) {
   const [ponto, setPonto] = useState<{ lat: number; lng: number } | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [salvando, iniciar] = useTransition();
+  const [sinais, setSinais] = useState<Record<string, SemaforoObra> | null>(null);
+  const fichaPedida = useRef<string | null>(null);
+  const enquadrado = useRef<string | null>(null);
+
+  useEffect(() => {
+    let vivo = true;
+    semaforo?.then((r) => { if (vivo) setSinais(r ?? {}); }, () => { if (vivo) setSinais({}); });
+    return () => { vivo = false; };
+  }, [semaforo]);
+
+  const obras = useMemo(() => (sinais ? obrasBase.map((o) => (sinais[o.id] ? { ...o, ...sinais[o.id] } : o)) : obrasBase), [obrasBase, sinais]);
+  const semaforoPronto = comSemaforo && sinais != null;
 
   const situacoes = useMemo(() => [...new Set(obras.map((o) => o.situacao))], [obras]);
   const filtradas = useMemo(() => obras.filter((o) => (!situacao || o.situacao === situacao) && (!nivel || o.nivel === nivel)), [obras, situacao, nivel]);
-  const localizadas = filtradas.filter((o) => o.latitude != null && o.longitude != null);
+  const localizadas = useMemo(() => filtradas.filter((o) => o.latitude != null && o.longitude != null), [filtradas]);
   const semLocal = obras.filter((o) => o.latitude == null || o.longitude == null);
-  const cor = (o: ObraNoMapa) => (corPor === "semaforo" ? (o.nivel ? COR_NIVEL[o.nivel] : SEM_SEMAFORO) : COR_SITUACAO[o.situacao]);
+  const cor = (o: ObraNoMapa) => (corPor === "semaforo" && semaforoPronto ? (o.nivel ? COR_NIVEL[o.nivel] : SEM_SEMAFORO) : COR_SITUACAO[o.situacao]);
   const obraSel = obras.find((o) => o.id === selecionada) ?? null;
 
   // Monta o mapa uma vez.
   useEffect(() => {
     let vivo = true;
-    import("leaflet").then((mod) => {
+    carregarLeaflet().then((mod) => {
       if (!vivo || !caixa.current || mapa.current) return;
       L.current = mod;
-      const m = mod.map(caixa.current, { zoomControl: true, attributionControl: true, maxZoom: 20 }).setView(CENTRO_RJ, 8);
+      const m = mod.map(caixa.current, { zoomControl: true, attributionControl: true, maxZoom: ZOOM_MAXIMO, zoomSnap: 1 }).setView(CENTRO_RJ, 8);
       m.attributionControl.setPrefix('<a href="https://leafletjs.com" target="_blank" rel="noreferrer">Leaflet</a>');
       fundos.current.satelite = [
-        mod.tileLayer(SATELITE, { maxZoom: 20, maxNativeZoom: 19, attribution: ATRIB_SATELITE }),
-        mod.tileLayer(RUAS_SOBRE, { maxZoom: 20, maxNativeZoom: 19, opacity: 0.85 }),
-        mod.tileLayer(NOMES_SOBRE, { maxZoom: 20, maxNativeZoom: 19 }),
+        mod.tileLayer(SATELITE, { ...OPCOES_CAMADA, maxNativeZoom: SATELITE_GARANTIDO, attribution: ATRIB_SATELITE }),
+        mod.tileLayer(RUAS_SOBRE, { ...OPCOES_CAMADA, maxNativeZoom: SATELITE_MAXIMO, opacity: 0.85 }),
+        mod.tileLayer(NOMES_SOBRE, { ...OPCOES_CAMADA, maxNativeZoom: SATELITE_MAXIMO }),
       ];
-      fundos.current.ruas = [mod.tileLayer(camadas || RUAS, { maxZoom: 20, maxNativeZoom: 19, attribution: ATRIB_RUAS })];
+      fundos.current.ruas = [mod.tileLayer(camadas || RUAS, { ...OPCOES_CAMADA, maxNativeZoom: SATELITE_MAXIMO, attribution: ATRIB_RUAS })];
       fundos.current.satelite.forEach((t) => t.addTo(m));
       grupo.current = mod.layerGroup().addTo(m);
       destaque.current = mod.layerGroup().addTo(m);
+      // Onde a Esri não tem foto na aproximação pedida, ela devolve o quadro "Map data not yet available".
+      // Antes de pedir imagens acima do nível garantido, confere se existem ali; se não, amplia a melhor que houver.
+      const imagem = fundos.current.satelite[0];
+      const ajustar = () => {
+        if (!m.hasLayer(imagem)) return;
+        nivelDeImagem(mod, m).then((nivel) => {
+          if (!vivo || imagem.options.maxNativeZoom === nivel) return;
+          imagem.options.maxNativeZoom = nivel;
+          imagem.redraw();
+        });
+      };
+      m.on("moveend", ajustar);
+      ajustar();
       mapa.current = m;
       setPronto(true);
-    });
+    }).catch(() => { if (vivo) setErro("Não foi possível carregar o mapa. Recarregue a página."); });
     return () => { vivo = false; mapa.current?.remove(); mapa.current = null; };
   }, [camadas]);
 
@@ -102,7 +145,7 @@ export function MapaObras({ obras, comSemaforo, podeEditar, camadas }: Props) {
     m.getContainer().dataset.fundo = fundo;
   }, [fundo, pronto]);
 
-  // Marcadores das obras filtradas.
+  // Marcadores das obras filtradas. A escolha de uma obra só troca o destaque, sem refazer os marcadores.
   useEffect(() => {
     const mod = L.current, m = mapa.current, g = grupo.current;
     if (!pronto || !mod || !m || !g) return;
@@ -119,12 +162,19 @@ export function MapaObras({ obras, comSemaforo, podeEditar, camadas }: Props) {
       mk.addTo(g);
       marcadores.current.set(o.id, mk);
     }
-    if (localizadas.length && !selecionada) {
-      const b = mod.latLngBounds(localizadas.map((o) => [o.latitude!, o.longitude!] as [number, number]));
-      m.fitBounds(b.pad(0.25), { maxZoom: 16 });
+    // Enquadra as obras na primeira vez e quando o filtro muda; a chegada do semáforo não mexe na vista.
+    const chave = `${situacao}|${nivel}`;
+    if (localizadas.length && !selecionada && enquadrado.current !== chave) {
+      enquadrado.current = chave;
+      m.fitBounds(limites(mod, localizadas), { maxZoom: 16, animate: false });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pronto, filtradas, corPor, selecionada]);
+  }, [pronto, localizadas, corPor, semaforoPronto]);
+
+  // Destaque do marcador da obra escolhida.
+  useEffect(() => {
+    for (const [id, mk] of marcadores.current) mk.getElement()?.classList.toggle("marcador-ativo", id === selecionada);
+  }, [selecionada, localizadas, pronto]);
 
   // Destaque da obra escolhida: área aproximada e pontos das fotos com GPS.
   useEffect(() => {
@@ -172,33 +222,36 @@ export function MapaObras({ obras, comSemaforo, podeEditar, camadas }: Props) {
     if (marcando) return;
     setSelecionada(o.id);
     setErro(null);
-    if (o.latitude != null && o.longitude != null) mapa.current?.flyTo([o.latitude, o.longitude], 18, { duration: 1.1 });
+    if (o.latitude != null && o.longitude != null) mapa.current?.flyTo([o.latitude, o.longitude], 18, { duration: 0.8 });
     if (ficha?.id === o.id) return;
+    fichaPedida.current = o.id;
     setFicha(null);
     setCarregandoFicha(true);
     try {
       const r = await fetch(`/mapa/obra/${o.id}`, { cache: "no-store" });
-      const j = await r.json();
+      const j = await r.json().catch(() => ({}));
+      if (fichaPedida.current !== o.id) return; // outra obra foi escolhida enquanto esta carregava
       if (!r.ok) setErro(j.erro ?? "Não foi possível abrir a ficha da obra.");
       else setFicha(j as FichaObra);
     } catch {
-      setErro("Sem conexão para abrir a ficha da obra.");
+      if (fichaPedida.current === o.id) setErro("Sem conexão para abrir a ficha da obra.");
     } finally {
-      setCarregandoFicha(false);
+      if (fichaPedida.current === o.id) setCarregandoFicha(false);
     }
   }
 
   function fechar() {
+    fichaPedida.current = null;
     setSelecionada(null);
     setFicha(null);
+    setCarregandoFicha(false);
     const mod = L.current;
-    if (mod && mapa.current && localizadas.length)
-      mapa.current.flyToBounds(mod.latLngBounds(localizadas.map((o) => [o.latitude!, o.longitude!] as [number, number])).pad(0.25), { maxZoom: 16, duration: 0.9 });
+    if (mod && mapa.current && localizadas.length) mapa.current.flyToBounds(limites(mod, localizadas), { maxZoom: 16, duration: 0.7 });
   }
 
   function comecarMarcacao(o: ObraNoMapa) {
     setErro(null); setPonto(null); setMarcando(o);
-    if (o.latitude != null && o.longitude != null) mapa.current?.flyTo([o.latitude, o.longitude], 18, { duration: 0.8 });
+    if (o.latitude != null && o.longitude != null) mapa.current?.flyTo([o.latitude, o.longitude], 18, { duration: 0.7 });
     caixa.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }
 
@@ -232,7 +285,7 @@ export function MapaObras({ obras, comSemaforo, podeEditar, camadas }: Props) {
             </button>
           ))}
         </div>
-        {comSemaforo && (
+        {semaforoPronto && (
           <div className="chips">
             {(["vermelho", "amarelo", "verde"] as const).map((n) => (
               <button key={n} className={`chip ${nivel === n ? "chip-ativo" : ""}`} onClick={() => setNivel(nivel === n ? "" : n)}>
@@ -269,7 +322,7 @@ export function MapaObras({ obras, comSemaforo, podeEditar, camadas }: Props) {
             </div>
           </div>
           <div className="mapa-legenda">
-            {corPor === "semaforo"
+            {corPor === "semaforo" && semaforoPronto
               ? <>{(["verde", "amarelo", "vermelho"] as const).map((n) => <span key={n}><i className="mapa-ponto" style={{ background: COR_NIVEL[n] }} />{ROTULO_NIVEL[n]}</span>)}<span><i className="mapa-ponto" style={{ background: SEM_SEMAFORO }} />Fora do painel gerencial</span></>
               : situacoes.map((s) => <span key={s}><i className="mapa-ponto" style={{ background: COR_SITUACAO[s] }} />{ROTULO_SITUACAO[s]}</span>)}
             {obraSel && <span><i className="mapa-area" />Área aproximada da obra</span>}
@@ -520,4 +573,41 @@ function textoSeguro(t: string): HTMLElement {
   const el = document.createElement("span");
   el.textContent = t;
   return el;
+}
+
+function limites(mod: typeof import("leaflet"), obras: ObraNoMapa[]) {
+  return mod.latLngBounds(obras.map((o) => [o.latitude!, o.longitude!] as [number, number])).pad(0.25);
+}
+
+/** Respostas já conferidas: quadro (nível/linha/coluna) -> tem imagem. */
+const disponibilidade = new Map<string, Promise<boolean>>();
+
+/** Se todos os quadros que cobrem a vista têm imagem de satélite no nível pedido. Na dúvida, responde que não. */
+function temImagem(mod: typeof import("leaflet"), m: MapaLeaflet, nivel: number): Promise<boolean> {
+  const centro = m.project(m.getCenter(), nivel);
+  const meia = m.getSize().multiplyBy(Math.pow(2, nivel - m.getZoom()) / 2);
+  const min = centro.subtract(meia).divideBy(256).floor(), max = centro.add(meia).divideBy(256).floor();
+  // Confere no máximo uma janela de 8 x 8 quadros em volta do centro.
+  const meio = mod.point((min.x + max.x) >> 1, (min.y + max.y) >> 1);
+  const x0 = Math.max(min.x, meio.x - 4), y0 = Math.max(min.y, meio.y - 4);
+  const w = Math.min(max.x - x0 + 1, 8), h = Math.min(max.y - y0 + 1, 8);
+  const chave = `${nivel}/${y0}/${x0}/${w}/${h}`;
+  let p = disponibilidade.get(chave);
+  if (!p) {
+    p = fetch(`${SATELITE_DISPONIVEL}/${nivel}/${y0}/${x0}/${w}/${h}?f=json`, { referrerPolicy: "no-referrer" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j: { valid?: boolean; data?: number[] } | null) => !!j?.valid && Array.isArray(j.data) && j.data.length > 0 && j.data.every((v) => v === 1))
+      .catch(() => false);
+    disponibilidade.set(chave, p);
+  }
+  return p;
+}
+
+/** Maior aproximação com imagem real para a vista atual (entre o nível garantido e o máximo da Esri). */
+async function nivelDeImagem(mod: typeof import("leaflet"), m: MapaLeaflet): Promise<number> {
+  const z = Math.round(m.getZoom());
+  if (z <= SATELITE_GARANTIDO) return SATELITE_GARANTIDO;
+  for (let nivel = Math.min(z, SATELITE_MAXIMO); nivel > SATELITE_GARANTIDO; nivel--)
+    if (await temImagem(mod, m, nivel)) return nivel;
+  return SATELITE_GARANTIDO;
 }
