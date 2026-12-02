@@ -51,6 +51,9 @@ export function DefsPlanta({ u, prefixo = "pt" }: { u: number; prefixo?: string 
   const s = 5 * u;
   return (
     <>
+      <pattern id={`${prefixo}-agua`} width="1.6" height="0.8" patternUnits="userSpaceOnUse">
+        <path d="M0 .2 Q.4 0 .8 .2 T1.6 .2 M0 .6 Q.4 .4 .8 .6 T1.6 .6" stroke="#d1fffa" strokeOpacity=".35" strokeWidth=".018" fill="none" />
+      </pattern>
       <pattern id={`${prefixo}-alvenaria`} width={s} height={s} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
         <rect width={s} height={s} fill="var(--mc-poche)" />
         <line x1={0} y1={0} x2={0} y2={s} stroke="var(--mc-tinta)" strokeWidth={PENA.fina * u * 0.8} />
@@ -286,9 +289,6 @@ function Area({ el, u, prefixo, reforma, opacidade, humanizada }: { el: Elemento
       <g opacity={opacidade}>
         {mostraJunta && (
           <defs>
-      <pattern id={`${prefixo}-agua`} width="1.6" height="0.8" patternUnits="userSpaceOnUse">
-        <path d="M0 .2 Q.4 0 .8 .2 T1.6 .2 M0 .6 Q.4 .4 .8 .6 T1.6 .6" stroke="#d1fffa" strokeOpacity=".35" strokeWidth=".018" fill="none" />
-      </pattern>
             <pattern id={id} width={lado} height={lado} patternUnits="userSpaceOnUse" x={Math.min(...xs)} y={Math.min(...ys)}>
               <path d={`M ${lado} 0 L 0 0 0 ${lado}`} fill="none" stroke="var(--mc-junta)" strokeWidth={PENA.fina * u * 0.7} />
             </pattern>

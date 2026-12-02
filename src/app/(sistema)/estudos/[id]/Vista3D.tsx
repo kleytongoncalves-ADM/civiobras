@@ -838,7 +838,7 @@ function madeiraDoDeck(wpc: boolean) {
   return new THREE.MeshStandardMaterial({ map: texturaDeck, color: wpc ? 0x8f8176 : 0xc99872, roughness: wpc ? 0.71 : 0.86 });
 }
 
-function montar(geo: Geometria, reforma: boolean, cortar: boolean, aoCarregar: () => void, terreno = true) {
+function montar(geo: Geometria, reforma: boolean, cortar: boolean, aoCarregar: () => void, terreno = true): THREE.Group {
   if (geo.pavimentos?.length) {
     const raiz = montar(geometriaDoPavimento(geo, TERREO.id), reforma, cortar, aoCarregar);
     const terreo = pavimentosDe(geo).find((p) => p.id === TERREO.id) ?? TERREO;
