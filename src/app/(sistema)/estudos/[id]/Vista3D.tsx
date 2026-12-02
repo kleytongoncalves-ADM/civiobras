@@ -271,15 +271,12 @@ function parede(geo: Geometria, el: Elemento, ligadas: [boolean, boolean], refor
         if (b - a < 0.002) continue;
         const pa = pontoEm(ts, a), pb = pontoEm(ts, b);
         const meio = (a + b) / 2;
-        const vao = vaos.find((v) => meio > v.posicao - v.largura / 2 && meio < v.posicao + v.largura / 2);
+        const recortes = vaos.filter((v) => Math.abs(meio - v.posicao) < v.largura / 2)
+          .map((v): [number, number] => [v.base, v.base + v.altura]);
         const comp = Math.hypot(pb.x - pa.x, pb.z - pa.z) + (arco ? 0.004 : 0);
-        const porta = vao && vao.base <= 0.001;
-        if (pisos.length && !porta) rodape(pa, pb, comp, a);
-        if (!vao) grupo.add(caixa(comp, H, esp, mat, pa, pb, 0, el.id, a));
-        else {
-          if (vao.base > 0.001) grupo.add(caixa(comp, Math.min(vao.base, H), esp, mat, pa, pb, 0, el.id, a));
-          const topo = vao.base + vao.altura;
-          if (topo < H - 0.001) grupo.add(caixa(comp, H - topo, esp, mat, pa, pb, topo, el.id, a));
+        if (pisos.length && !recortes.some(([base, topo]) => base <= 0.001 && topo > 0)) rodape(pa, pb, comp, a);
+        for (const [base, topo] of faixasLivres(0, H, recortes)) {
+          grupo.add(caixa(comp, topo - base, esp, mat, pa, pb, base, el.id, a));
         }
       }
     }
