@@ -284,13 +284,13 @@ html.mc-aberto, html.mc-aberto body { overflow: hidden; overscroll-behavior: non
 /* ------------------------------------------------------------------ prancha impressa (A3 paisagem) */
 .prancha { display: none; }
 @media print {
-  @page { size: A3 landscape; margin: 0; }
+  @page prancha-planta { size: A3 landscape; margin: 0; }
   html.mc-aberto, html.mc-aberto body { overflow: visible !important; }
   html.mc-aberto, html.mc-aberto body { height: auto !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; background: #fff !important; }
   html.mc-aberto body > :not(.mc) { display: none !important; }
   .mc { position: static !important; display: block !important; height: auto !important; }
   .mc > :not(.prancha) { display: none !important; }
-  .prancha { display: block; position: relative; width: 420mm; background: #fff;
+  .prancha { page: prancha-planta; display: block; position: relative; width: 420mm; background: #fff;
     --mc-tinta: #111; --mc-tinta-suave: #555; --mc-papel: #fff; --mc-fundo-vao: #fff; --mc-poche: #e6e6e6; --mc-existente: #c8c8c8;
     --mc-piso: #fff; --mc-piso-existente: #f4f4f4; --mc-junta: rgba(0,0,0,0.25); --mc-calcada: #f1f1ee; --mc-canteiro: #e3efda; --mc-vidro: #e5f0f5; --mc-cota: #111; --mc-cota-texto: #111;
     color: #111; font-family: "Inter", "DM Sans", "Segoe UI", Arial, sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }

@@ -7,7 +7,7 @@ import { comprimentoDeBeiral, comprimentoDeCumeeira, geometriaDoTelhado, INCLINA
 import { CATALOGO, itemDoCatalogo, type ItemCatalogo, type Medida, type Regra, type Situacao } from "./catalogo";
 import {
   area, comprimento, comprimentoCurvo, comprimentoFace, comprimentoReto, centro, dentro, distancia, maisProximo, trechos,
-  arcoDoTrecho, type Ponto, type Trecho,
+  arcoDoTrecho, faixasLivres, type Ponto, type Trecho,
 } from "./geometria";
 
 export type Elemento = {
@@ -143,26 +143,39 @@ function descontoDoVao(criterio: string, a: number) {
 /** Trecho reto de outra parede, já desenhada antes, sobre o mesmo eixo: não se conta duas vezes. */
 export function sobreposicao(geo: Geometria, el: Elemento): { comprimento: number; com: Elemento[] } {
   const meus = trechosDe(el).filter((t) => !arcoDoTrecho(t));
-  let total = 0;
+  const recortes = meus.map((): [number, number][] => []);
   const com: Elemento[] = [];
   for (const outro of geo.elementos) {
-    if (outro.id === el.id) break; // só as desenhadas antes
-    if (outro.item !== el.item || outro.situacao === "remover" || el.situacao === "remover") continue;
-    let achou = 0;
-    for (const t of meus) for (const u of trechosDe(outro).filter((x) => !arcoDoTrecho(x))) achou += sobreposto(t, u);
-    if (achou > 0.005) { total += achou; com.push(outro); }
+    if (outro.id === el.id) break;
+    if (outro.item !== el.item || pavimentoDo(outro) !== pavimentoDo(el) || outro.situacao === "remover" || el.situacao === "remover") continue;
+    const retos = trechosDe(outro).filter((t) => !arcoDoTrecho(t));
+    let coincide = false;
+    meus.forEach((t, i) => {
+      for (const u of retos) {
+        const faixa = trechoSobreposto(t, u);
+        if (faixa) { recortes[i].push(faixa); coincide = true; }
+      }
+    });
+    if (coincide) com.push(outro);
   }
+  const total = meus.reduce((soma, t, i) => {
+    if (!recortes[i].length) return soma;
+    const l = distancia(t.a, t.b);
+    const livre = faixasLivres(0, l, recortes[i]).reduce((s, [a, b]) => s + b - a, 0);
+    return soma + l - livre;
+  }, 0);
   return { comprimento: total, com };
 }
-function sobreposto(t: Trecho, u: Trecho): number {
+function trechoSobreposto(t: Trecho, u: Trecho): [number, number] | null {
   const L = distancia(t.a, t.b);
-  if (L < 1e-6) return 0;
+  if (L < 1e-6) return null;
   const d: Ponto = [(t.b[0] - t.a[0]) / L, (t.b[1] - t.a[1]) / L];
   const fora = (p: Ponto) => Math.abs((p[0] - t.a[0]) * d[1] - (p[1] - t.a[1]) * d[0]);
-  if (fora(u.a) > 0.01 || fora(u.b) > 0.01) return 0;
+  if (fora(u.a) > 0.01 || fora(u.b) > 0.01) return null;
   const s = (p: Ponto) => (p[0] - t.a[0]) * d[0] + (p[1] - t.a[1]) * d[1];
   const [u0, u1] = [s(u.a), s(u.b)].sort((x, y) => x - y);
-  return Math.max(0, Math.min(L, u1) - Math.max(0, u0));
+  const inicio = Math.max(0, u0), fim = Math.min(L, u1);
+  return fim - inicio > 0.005 ? [inicio, fim] : null;
 }
 
 /** Área e perímetro do contorno; com recuo, medidos pela face interna das paredes. */
@@ -221,9 +234,13 @@ export function medir(geo: Geometria, el: Elemento, medida: Medida): Resultado {
     const txtL = sob.comprimento > 0 ? `(${n2(L)} − ${n2(sob.comprimento)} já contado em outra parede) = ${n2(Lc)} m` : `${n2(L)} m${curvo}`;
     const vaos = vaosDe(geo, el.id);
     const criterio = String(p.vaos ?? "integral");
-    const descontos = vaos.map((v) => ({ v, d: descontoDoVao(criterio, v.largura * Math.min(v.altura, h)) })).filter((x) => x.d > 0);
+    const descontos = vaos.map((v) => {
+      const largura = Math.max(0, Math.min(L, v.posicao + v.largura / 2) - Math.max(0, v.posicao - v.largura / 2));
+      const altura = Math.max(0, Math.min(h, v.base + v.altura) - Math.max(0, v.base));
+      return { v, largura, altura, d: descontoDoVao(criterio, largura * altura) };
+    }).filter((x) => x.d > 0);
     const totalDesc = descontos.reduce((s, x) => s + x.d, 0);
-    const txtDesc = descontos.map((x) => ` − ${x.v.nome} ${n2(x.v.largura)} × ${n2(Math.min(x.v.altura, h))}${criterio === "acima2" ? " (acima de 2 m²)" : ""}`).join("");
+    const txtDesc = descontos.map((x) => ` − ${x.v.nome} ${n2(x.largura)} × ${n2(x.altura)}${criterio === "acima2" ? " (acima de 2 m²)" : ""}`).join("");
     switch (medida) {
       case "comprimento": return { q: Lc, memoria: `Comprimento ${txtL}` };
       case "comprimentoReto": return { q: comprimentoReto(ts), memoria: `Trechos retos: ${n2(comprimentoReto(ts))} m` };
@@ -253,7 +270,16 @@ export function medir(geo: Geometria, el: Elemento, medida: Medida): Resultado {
   if (item?.desenho === "encaixe") {
     const w = num(p.largura, 0.8), h = num(p.altura, 2.1);
     const host = geo.elementos.find((x) => x.id === el.hospedeiro);
-    const aviso = host ? undefined : "Encaixe sem parede: arraste para uma parede";
+    let aviso: string | undefined;
+    if (!host) aviso = "Encaixe sem parede: arraste para uma parede";
+    else {
+      const pos = el.posicao ?? 0;
+      const base = el.item === "janela" ? num(p.peitoril, 1) : 0;
+      if (pos - w / 2 < -1e-6 || pos + w / 2 > comprimento(trechosDe(host)) + 1e-6)
+        aviso = "O vão ultrapassa a ponta da parede. Ajuste a posição ou a largura.";
+      else if (base < 0 || base + h > num(propsDe(host).altura, 2.8) + 1e-6)
+        aviso = "O vão ultrapassa a altura da parede. Confira a altura e a posição do vão.";
+    }
     switch (medida) {
       case "unidade": return { q: 1, memoria: `1 un (${n2(w)} × ${n2(h)} m)`, aviso };
       case "areaVao": return { q: w * h, memoria: `${n2(w)} × ${n2(h)} = ${n2(w * h)} m²`, aviso };
@@ -357,9 +383,15 @@ export function quantitativos(geo: Geometria): { lancamentos: Lancamento[]; avis
     if (!item) { avisos.push({ elementoId: el.id, texto: `Item fora do catálogo: ${el.item}` }); continue; }
     const props = propsDe(el, item);
     const aplicaveis = regrasAplicaveis(item, el);
+    const inicio = lancamentos.length;
+    const medidas = new Map<Medida, Resultado>();
     let avisou = false;
     for (const r of aplicaveis) {
-      const m = medir(geo, el, r.medida);
+      let m = medidas.get(r.medida);
+      if (!m) {
+        m = medir(geo, el, r.medida);
+        medidas.set(r.medida, m);
+      }
       if (m.aviso && !avisou) { avisos.push({ elementoId: el.id, texto: m.aviso }); avisou = true; }
       if (m.q <= 1e-9) continue;
       const remocao = (r.quando ?? "executar") === "remover";
@@ -370,7 +402,7 @@ export function quantitativos(geo: Geometria): { lancamentos: Lancamento[]; avis
         situacao: remocao ? "remover" : "executar", quantidade: r4(m.q), memoria: `${el.nome ?? item.nome}: ${m.memoria}`,
       });
     }
-    if (el.situacao !== "existente" && aplicaveis.length && !lancamentos.some((l) => l.elementoId === el.id) && !avisou) {
+    if (el.situacao !== "existente" && aplicaveis.length && lancamentos.length === inicio && !avisou) {
       avisos.push({ elementoId: el.id, texto: `${el.nome ?? item.nome}: sem medida (desenho incompleto)` });
     }
   }
@@ -423,7 +455,7 @@ export function totalDe(linhas: Linha[]) {
 
 /** Valor de um elemento (soma dos seus lançamentos com preço). */
 export function valorDoElemento(lancamentos: Lancamento[], precos: Record<string, Preco>, id: string) {
-  return r2(lancamentos.filter((l) => l.elementoId === id).reduce((s, l) => s + r2(l.quantidade) * ((l.codigo && precos[l.codigo]?.unitario) || 0), 0));
+  return totalDe(agrupar(lancamentos.filter((l) => l.elementoId === id), precos));
 }
 
 function ordemDasEtapas(): string[] {
