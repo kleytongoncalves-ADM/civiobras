@@ -101,7 +101,7 @@ export default async function CronogramaDaObra({ params, searchParams }: { param
               </Link>
             ))}
           </div>
-          <div className="barra-acoes" style={{ marginLeft: "auto" }}>
+          <div className="barra-acoes" style={{ marginLeft: "auto" }} id="linha-de-base">
             {pode(ator, "contrato.ver") && <Link href={`/contratos/${c.contratoId}`} className="botao botao-neutro"><FileSignature /> Contrato {c.contratoNumero}</Link>}
             <Link href={`/obras/${id}/cronograma/relatorio?versao=${c.id}`} className="botao botao-neutro"><Printer /> Imprimir</Link>
             <a href={`/obras/${id}/cronograma/excel?versao=${c.id}`} className="botao botao-neutro"><FileSpreadsheet /> Excel</a>

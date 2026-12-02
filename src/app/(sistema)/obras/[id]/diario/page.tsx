@@ -64,7 +64,7 @@ export default async function DiarioDaObra({ params, searchParams }: { params: P
       </div>
 
       <div className="diario-mes">
-        <section className="cartao" style={{ minWidth: 0 }}>
+        <section className="cartao" style={{ minWidth: 0 }} id="calendario-diario">
           <div className="barra-acoes">
             <Link href={`?mes=${mesVizinho(r.mes, -1)}`} className="botao botao-neutro botao-pequeno" aria-label="Mês anterior"><ChevronLeft /></Link>
             <h2 className="cartao-titulo" style={{ textTransform: "capitalize" }}>{mesAno(primeiro)}</h2>

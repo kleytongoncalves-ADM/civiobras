@@ -14,7 +14,7 @@ import {
   adicionarItemRequisicao, avaliacaoFornecedores, cancelarPedido, criarRequisicao, decidirRequisicao, definirMinimo, emitirPedido, enviarRequisicao,
   importarDoOrcamento, obterPedido, obterRequisicao, painelSuprimentos, registrarCotacao, registrarMovimento, registrarRecebimento,
 } from "../src/servicos/suprimentos";
-import { hoje } from "../src/servicos/campo";
+import { ctxCampo, hoje } from "../src/servicos/campo";
 import { dadosObra, novoOrgao, novoUsuario } from "./apoio";
 
 const HOJE = hoje();
@@ -200,6 +200,30 @@ describe("suprimentos", () => {
     expect(envios.filter((x) => x.status === "fulfilled")).toHaveLength(1);
     expect(String((envios.find((x) => x.status === "rejected") as PromiseRejectedResult).reason)).toMatch(/124 já foi recebida/);
     expect((await obterPedido(campo, pa)).itens[0].saldo).toBeCloseTo(saldoAntes - 1, 4);
+  });
+
+  it("ajuste (+) aceita material do orçamento que ainda não está no catálogo", async () => {
+    const { obraId } = await obraEmExecucao();
+    // Os materiais do muro já estão no catálogo pelo teste anterior: tira um deles do catálogo (troca o código).
+    const codigo = await comContexto(ctxCampo(campo), async (c) => {
+      const cod = (await c.query(
+        `select x.codigo from orcamento_item_insumo x join orcamento_item oi on oi.id = x.item_id join orcamento o on o.id = oi.orcamento_id
+          where o.obra_id = $1 and o.situacao = 'aprovado' and x.tipo = 'material' limit 1`, [obraId])).rows[0].codigo as string;
+      await c.query("update material set codigo = codigo || '-antigo' where codigo = $1", [cod]);
+      return cod;
+    });
+    let p = await painelSuprimentos(campo, obraId);
+    const fora = p.doOrcamento.find((m) => m.codigo === codigo)!;
+    expect(fora).toBeTruthy();
+    {
+      await registrarMovimento(campo, obraId, { tipo: "ajuste_entrada", materialId: `orc:${fora.codigo}`, quantidade: "5", data: HOJE, custoUnitario: "2", observacao: "Contagem inicial" });
+      p = await painelSuprimentos(campo, obraId);
+      expect(p.doOrcamento.some((m) => m.codigo === fora.codigo)).toBe(false);
+      expect(p.estoque.find((l) => l.codigo === fora.codigo)?.saldo).toBeCloseTo(5, 4);
+    }
+    const m = p.estoque[0];
+    await expect(registrarMovimento(campo, obraId, { tipo: "saida", materialId: `orc:${m.codigo}`, quantidade: "1", data: HOJE, itemServicoId: null }))
+      .rejects.toThrow(/Escolha o material/);
   });
 });
 
