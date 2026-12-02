@@ -105,7 +105,9 @@ export function ModoConstrucao({ estudo, precos, bdi, origemBdi, base, obras, re
   const [gerando, setGerando] = useState<null | { plano?: PlanoGeracao; erro?: string; carregando: boolean; resultado?: ResultadoGeracao; obraId: string }>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const revisaoRef = useRef(estudo.revisao);
-  const salvarRef = useRef<{ timer?: ReturnType<typeof setTimeout>; promessa?: Promise<void>; primeiro: boolean; pendente?: boolean }>({ primeiro: true });
+  const fila = useRef(Promise.resolve());
+  const confirmada = useRef(geo);
+  const timerGravacao = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const catalogo = useMemo(() => catalogoDoTipo(estudo.tipo), [estudo.tipo]);
   const itemFerramenta = ferramenta.tipo === "item" ? itemDoCatalogo(ferramenta.item) : undefined;
@@ -165,23 +167,39 @@ export function ModoConstrucao({ estudo, precos, bdi, origemBdi, base, obras, re
 
   // ------------------------------------------------------------------ gravação
   const [revisao, setRevisao] = useState(estudo.revisao);
-  const salvarAgora = useCallback(async (g: Geometria) => {
-    salvarRef.current.pendente = false;
-    setSalvo("salvando");
-    const r = await acaoSalvarGeometria(estudo.id, g, revisaoRef.current);
-    if (r.erro) setSalvo(r.erro);
-    else { revisaoRef.current = r.revisao!; setRevisao(r.revisao!); setSalvo("salvo"); }
-  }, [estudo.id]);
+  const salvarAgora = useCallback((g: Geometria) => {
+    const gravacao = fila.current.then(async () => {
+      if (somenteLeitura || confirmada.current === g) return;
+      setSalvo("salvando");
+      const r = await acaoSalvarGeometria(estudo.id, g, revisaoRef.current);
+      if (r.erro || r.revisao == null) throw new Error(r.erro || "Gravação sem confirmação.");
+      revisaoRef.current = r.revisao;
+      confirmada.current = g;
+      setRevisao(r.revisao);
+      setSalvo("salvo");
+    });
+    fila.current = gravacao.catch(() => {});
+    return gravacao.then(() => true, (erro: unknown) => {
+      setSalvo(erro instanceof Error ? erro.message : "Falha ao salvar a planta.");
+      return false;
+    });
+  }, [estudo.id, somenteLeitura]);
   useEffect(() => {
-    if (salvarRef.current.primeiro) { salvarRef.current.primeiro = false; return; }
-    if (somenteLeitura) return;
-    salvarRef.current.pendente = true;
-    clearTimeout(salvarRef.current.timer);
-    salvarRef.current.timer = setTimeout(() => { salvarRef.current.promessa = salvarAgora(geo); }, 700);
+    if (somenteLeitura || confirmada.current === geo) return;
+    setSalvo("pendente");
+    timerGravacao.current = setTimeout(() => { void salvarAgora(geo); }, 700);
+    const avisar = (evento: BeforeUnloadEvent) => {
+      if (confirmada.current !== geo) { evento.preventDefault(); evento.returnValue = ""; }
+    };
+    window.addEventListener("beforeunload", avisar);
+    return () => {
+      clearTimeout(timerGravacao.current);
+      window.removeEventListener("beforeunload", avisar);
+    };
   }, [geo, salvarAgora, somenteLeitura]);
-  const descarregar = useCallback(async () => {
-    if (salvarRef.current.pendente) { clearTimeout(salvarRef.current.timer); await salvarAgora(geo); }
-    else await salvarRef.current.promessa;
+  const descarregar = useCallback(() => {
+    clearTimeout(timerGravacao.current);
+    return salvarAgora(geo);
   }, [geo, salvarAgora]);
 
   const registrar = useCallback((nova: Geometria) => {
@@ -761,15 +779,21 @@ export function ModoConstrucao({ estudo, precos, bdi, origemBdi, base, obras, re
   // ------------------------------------------------------------------ geração
   const abrirGeracao = async () => {
     setGerando({ carregando: true, obraId: "" });
-    await descarregar();
+    if (!(await descarregar())) {
+      setGerando((atual) => atual && ({ ...atual, carregando: false, erro: "A planta ainda não foi salva. Confira a mensagem no editor antes de gerar o orçamento." }));
+      return;
+    }
     const r = await acaoPlanoDeGeracao(estudo.id);
     setGerando({ carregando: false, plano: r.plano, erro: r.erro, obraId: "" });
   };
   const gerar = async () => {
     if (!gerando) return;
     setGerando({ ...gerando, carregando: true });
-    await descarregar();
-    const r = await acaoGerarOrcamento(estudo.id, gerando.obraId || null);
+    if (!(await descarregar())) {
+      setGerando((atual) => atual && ({ ...atual, carregando: false, erro: "A planta ainda não foi salva. Confira a mensagem no editor antes de gerar o orçamento." }));
+      return;
+    }
+    const r = await acaoGerarOrcamento(estudo.id, gerando.obraId || null, revisaoRef.current);
     setGerando({ ...gerando, carregando: false, erro: r.erro, resultado: r.resultado });
   };
 
@@ -820,9 +844,10 @@ export function ModoConstrucao({ estudo, precos, bdi, origemBdi, base, obras, re
           <span className={`mc-salvo ${salvo !== "salvo" && salvo !== "salvando" && salvo !== "pendente" ? "erro" : ""}`} role="status">
             {salvo === "salvo" ? "Salvo" : salvo === "salvando" ? "Salvando…" : salvo}
           </span>
+          {!["salvo", "salvando", "pendente"].includes(salvo) && <button type="button" onClick={() => void descarregar()}>Tentar salvar</button>}
           <button type="button" className="mc-icone" onClick={desfazer} disabled={!historico.antes.length} title="Desfazer (Ctrl+Z)"><Undo2 /></button>
           <button type="button" className="mc-icone" onClick={refazer} disabled={!historico.depois.length} title="Refazer (Ctrl+Y)"><Redo2 /></button>
-          <button type="button" className="mc-icone so-largo" onClick={() => window.print()} title="Imprimir a planta (prancha com carimbo)"><Printer /></button>
+          <button type="button" className="mc-icone so-largo" onClick={async () => { if (await descarregar()) requestAnimationFrame(() => window.print()); }} title="Imprimir a planta (prancha com carimbo)"><Printer /></button>
           <button type="button" className="mc-icone so-largo" onClick={alternarTelaCheia} title={telaCheia ? "Sair da tela cheia" : "Tela cheia"}>{telaCheia ? <Minimize2 /> : <Maximize2 />}</button>
           <button type="button" className="botao botao-neutro mc-botao so-largo" onClick={() => { setPainel("orcamento"); setGaveta("painel"); }}><FileSpreadsheet /> Ver orçamento</button>
           {podeEditar && <button type="button" className="botao botao-primario mc-botao" onClick={abrirGeracao}><span className="so-largo">Conferir e gerar orçamento</span><span className="so-estreito">Gerar</span></button>}
@@ -1057,6 +1082,16 @@ export function ModoConstrucao({ estudo, precos, bdi, origemBdi, base, obras, re
                   </div>
 
                   <div className="mc-props">
+                    {selecionado && elementoPainel && <label>
+                      <span>Origem da medida</span>
+                      <select disabled={somenteLeitura} value={elementoPainel.origemMedida ?? ""} onChange={(evento) => {
+                        const origemMedida = evento.target.value as Elemento["origemMedida"];
+                        alterarElemento(selecionado, (x) => ({ ...x, origemMedida: origemMedida || undefined }), "Origem da medida");
+                      }}>
+                        <option value="">Não informada</option><option value="campo">Medida em campo</option>
+                        <option value="projeto">Conforme projeto</option><option value="estimativa">Estimativa</option>
+                      </select>
+                    </label>}
                     <label>
                       <span>Situação</span>
                       <select disabled={somenteLeitura} value={selecionado && elementoPainel ? elementoPainel.situacao : situacao}
@@ -1159,7 +1194,9 @@ export function ModoConstrucao({ estudo, precos, bdi, origemBdi, base, obras, re
                 const total = Math.max(1, cr.prazo);
                 return (
                   <div className="mc-grafico mc-gantt" role="list" aria-label="Prazo estimado">
-                    <div className="mc-grafico-topo"><span>Prazo estimado</span><b className="num">{cr.prazo} {cr.prazo === 1 ? "dia útil" : "dias úteis"}</b></div>
+                    <div className="mc-grafico-topo"><span>{cr.semMaoDeObra ? "Prazo estimado parcial" : "Prazo estimado"}</span><b className="num">{cr.prazo} {cr.prazo === 1 ? "dia útil" : "dias úteis"}</b></div>
+                    <p>Jornada de {cr.jornada} h. O cálculo considera os serviços da mesma etapa em paralelo.</p>
+                    {cr.semMaoDeObra > 0 && <p>{cr.semMaoDeObra} serviço(s) sem duração calculada. Revise a mão de obra antes de assumir um prazo.</p>}
                     {cr.etapas.map((e) => {
                       const els = [...new Set(linhasOrcamento.filter((l) => l.etapa === e.etapa).flatMap((l) => l.elementos))];
                       const ativo = els.length > 0 && els.every((id) => destacados.has(id));

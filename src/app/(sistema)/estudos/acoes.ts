@@ -47,9 +47,9 @@ export async function acaoPlanoDeGeracao(id: string): Promise<{ plano?: PlanoGer
   try { return { plano: await planoDeGeracao(await ator(), id) }; } catch (e) { return falha(e); }
 }
 
-export async function acaoGerarOrcamento(id: string, obraId: string | null): Promise<{ resultado?: ResultadoGeracao; erro?: string }> {
+export async function acaoGerarOrcamento(id: string, obraId: string | null, revisao?: number): Promise<{ resultado?: ResultadoGeracao; erro?: string }> {
   try {
-    const resultado = await gerarOrcamento(await ator(), id, { obraId });
+    const resultado = await gerarOrcamento(await ator(), id, { obraId, revisao });
     revalidatePath(`/estudos/${id}`);
     revalidatePath(`/orcamentos/${resultado.orcamentoId}`, "layout");
     revalidatePath(`/obras/${resultado.obraId}`, "layout");

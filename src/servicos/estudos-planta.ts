@@ -120,6 +120,7 @@ export function validarGeometria(g: unknown): Geometria {
       else if (typeof v === "string" && v.length <= 40) props[k] = v;
     }
     return {
+      origemMedida: e.origemMedida === "campo" || e.origemMedida === "projeto" || e.origemMedida === "estimativa" ? e.origemMedida : undefined,
       id: e.id, item: e.item, situacao: e.situacao, nome: typeof e.nome === "string" ? e.nome.slice(0, 80) : undefined,
       pontos: e.pontos, flechas: e.flechas, fechado: !!e.fechado || undefined, recuo: e.recuo, hospedeiro: typeof e.hospedeiro === "string" ? e.hospedeiro : undefined,
       posicao: e.posicao, face: e.face === "B" ? "B" as const : e.face === "A" ? "A" as const : undefined,
@@ -293,9 +294,10 @@ export type ResultadoGeracao = { orcamentoId: string; obraId: string; criados: n
  * Leva o estudo ao orçamento real. Idempotente: gerar duas vezes seguidas não duplica nada.
  * Itens lançados à mão no orçamento ficam como estão; itens gerados e depois alterados à mão viram conflito.
  */
-export async function gerarOrcamento(a: Ator, id: string, d: { obraId?: string | null } = {}): Promise<ResultadoGeracao> {
+export async function gerarOrcamento(a: Ator, id: string, d: { obraId?: string | null; revisao?: number } = {}): Promise<ResultadoGeracao> {
   exigir(a, "orcamento.editar");
   const e = await obterEstudo(a, id);
+  if (d.revisao != null && e.revisao !== d.revisao) throw new Error("A planta foi atualizada. Reabra o estudo e confira o orçamento.");
   // 1. Obra: a do estudo, a escolhida ou uma nova "Em estudo".
   let obraId = e.obraId;
   if (!obraId) {
