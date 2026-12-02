@@ -1142,6 +1142,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
                           <ul className="mc-servicos">
                             {lancamentosDoPainel.map((l) => {
                               const p = l.codigo ? precos[l.codigo] : undefined;
+                              const temPreco = p?.unitario != null && p.unitario > 0 && p.unidade.toUpperCase() === l.unidade;
                               return (
                                 <li key={l.regra}>
                                   <div><b>{l.nome}</b>{l.codigo && <small className="codigo">SINAPI {l.codigo}</small>}</div>
