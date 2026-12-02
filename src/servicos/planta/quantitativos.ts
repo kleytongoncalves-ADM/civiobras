@@ -75,6 +75,11 @@ const num = (v: number | string | undefined, padrao = 0) => {
 
 export function codigoDaRegra(r: Regra, props: Record<string, number | string>): string | null {
   if (r.porOpcao) return r.porOpcao.codigos[String(props[r.porOpcao.prop])] ?? null;
+  if (r.porFaixa) {
+    const v = num(props[r.porFaixa.prop]);
+    const fs = r.porFaixa.faixas;
+    return (fs.find((f) => v <= f.ate + 1e-9) ?? fs[fs.length - 1])?.codigo ?? null;
+  }
   return r.codigo ?? null;
 }
 

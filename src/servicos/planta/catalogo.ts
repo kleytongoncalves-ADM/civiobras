@@ -54,6 +54,8 @@ export type Regra = {
   /** Código da composição; quando depende de uma propriedade, usa `porOpcao`. */
   codigo?: string;
   porOpcao?: { prop: string; codigos: Record<string, string> };
+  /** Para propriedades numéricas: a primeira faixa cujo limite `ate` cobre o valor; acima de todas, vale a última. */
+  porFaixa?: { prop: string; faixas: { ate: number; codigo: string }[] };
   etapa: string;
   /** Em que situação a regra vale: execução (padrão) ou remoção. */
   quando?: "executar" | "remover";
@@ -120,8 +122,8 @@ export const CATALOGO: ItemCatalogo[] = [
     props: [{ chave: "material", nome: "Material do muro", tipo: "opcao", padrao: "ceramico", opcoes: [{ valor: "ceramico", nome: "Bloco cerâmico" }, { valor: "tijolo", nome: "Tijolo maciço" }, { valor: "concreto", nome: "Bloco de concreto" }] }, altura(2.0), espessura(0.15), { chave: "revestir", nome: "Chapisco e massa", tipo: "opcao", padrao: "2", opcoes: [{ valor: "2", nome: "Nas duas faces" }, { valor: "1", nome: "Só na face A" }, { valor: "0", nome: "Sem revestimento" }] }],
     regras: [
       { chave: "alvenaria", nome: "Alvenaria do muro", unidade: "M2", medida: "areaParede", codigo: "103328", etapa: "Muros e fechamentos", se: { prop: "material", valores: ["ceramico"] } },
-      { chave: "tijolo", nome: "Muro de tijolo maciço", unidade: "M2", medida: "areaParede", porOpcao: { prop: "espessura", codigos: { "0.1": "101159" } }, etapa: "Muros e fechamentos", se: { prop: "material", valores: ["tijolo"] } },
-      { chave: "concreto", nome: "Muro de bloco de concreto", unidade: "M2", medida: "areaParede", porOpcao: { prop: "espessura", codigos: { "0.14": "103318" } }, etapa: "Muros e fechamentos", se: { prop: "material", valores: ["concreto"] } },
+      { chave: "tijolo", nome: "Muro de tijolo maciço", unidade: "M2", medida: "areaParede", codigo: "101159", etapa: "Muros e fechamentos", se: { prop: "material", valores: ["tijolo"] } },
+      { chave: "concreto", nome: "Muro de bloco de concreto", unidade: "M2", medida: "areaParede", porFaixa: { prop: "espessura", faixas: [{ ate: 0.115, codigo: "103316" }, { ate: 0.165, codigo: "103318" }, { ate: 9, codigo: "103320" }] }, etapa: "Muros e fechamentos", se: { prop: "material", valores: ["concreto"] } },
       { chave: "chapisco", nome: "Chapisco", unidade: "M2", medida: "areaFaces", codigo: "87878", etapa: "Muros e fechamentos" },
       { chave: "massa", nome: "Massa única", unidade: "M2", medida: "areaFaces", codigo: "104959", etapa: "Muros e fechamentos" },
       { chave: "demolicao", nome: "Demolição do muro", unidade: "M3", medida: "volumeParede", codigo: "97622", etapa: "Demolições e remoções", quando: "remover" },
@@ -131,16 +133,14 @@ export const CATALOGO: ItemCatalogo[] = [
     id: "cerca", nome: "Cerca de tela", grupo: "Paredes e vedações", desenho: "linha", tipos: URBANO.concat("edificacao"), cor: "#5f6b73", principal: "comprimento",
     props: [{ chave: "material", nome: "Material dos mourões", tipo: "opcao", padrao: "concreto", opcoes: [{ valor: "concreto", nome: "Concreto" }, { valor: "aco", nome: "Aço galvanizado" }] }, altura(2.0)],
     regras: [{ chave: "alambrado", nome: "Alambrado com mourões de concreto", unidade: "M", medida: "comprimento", codigo: "98522", etapa: "Muros e fechamentos", se: { prop: "material", valores: ["concreto"] } },
-      { chave: "alambrado_aco", nome: "Alambrado com mourões de aço", unidade: "M", medida: "comprimento", etapa: "Muros e fechamentos", se: { prop: "material", valores: ["aco"] } }],
+      { chave: "alambrado_aco", nome: "Alambrado em tubos de aço galvanizado", unidade: "M2", medida: "areaParede", codigo: "102362", etapa: "Muros e fechamentos", se: { prop: "material", valores: ["aco"] } }],
   },
   {
     id: "guia", nome: "Meio-fio (guia)", grupo: "Pavimentação", desenho: "linha", tipos: URBANO.concat("edificacao"), cor: "#8c8c8c", principal: "comprimento",
-    props: [{ chave: "material", nome: "Material da guia", tipo: "opcao", padrao: "cimento", opcoes: [{ valor: "cimento", nome: "Concreto" }, { valor: "granito", nome: "Granito" }] }],
+    props: [{ chave: "material", nome: "Material da guia", tipo: "opcao", padrao: "cimento", opcoes: [{ valor: "cimento", nome: "Concreto pré-moldado" }] }],
     regras: [
       { chave: "reta", nome: "Guia reta", unidade: "M", medida: "comprimentoReto", codigo: "94273", etapa: "Pavimentação", se: { prop: "material", valores: ["cimento"] } },
-      { chave: "reta_granito", nome: "Guia reta de granito", unidade: "M", medida: "comprimentoReto", etapa: "Pavimentação", se: { prop: "material", valores: ["granito"] } },
       { chave: "curva", nome: "Guia curva", unidade: "M", medida: "comprimentoCurvo", codigo: "94274", etapa: "Pavimentação", se: { prop: "material", valores: ["cimento"] } },
-      { chave: "curva_granito", nome: "Guia curva de granito", unidade: "M", medida: "comprimentoCurvo", etapa: "Pavimentação", se: { prop: "material", valores: ["granito"] } },
     ],
   },
   // ----------------------------------------------------------------- vãos
@@ -154,7 +154,8 @@ export const CATALOGO: ItemCatalogo[] = [
     ],
     regras: [
       { chave: "porta", nome: "Kit de porta de madeira", unidade: "UN", medida: "unidade", codigo: "91332", etapa: "Esquadrias", se: { prop: "material", valores: ["madeira"] } },
-      { chave: "porta_aluminio", nome: "Porta de alumínio", unidade: "UN", medida: "unidade", etapa: "Esquadrias", se: { prop: "material", valores: ["aluminio"] } },
+      { chave: "porta_aluminio", nome: "Porta de alumínio de abrir com vidro", unidade: "UN", medida: "unidade", codigo: "94805", etapa: "Esquadrias", se: [{ prop: "material", valores: ["aluminio"] }, { prop: "abertura", valores: ["abrir"] }] },
+      { chave: "porta_aluminio_correr", nome: "Porta de alumínio de correr com vidro", unidade: "M2", medida: "areaVao", codigo: "100702", etapa: "Esquadrias", se: [{ prop: "material", valores: ["aluminio"] }, { prop: "abertura", valores: ["correr"] }] },
       { chave: "remocao", nome: "Remoção de porta", unidade: "M2", medida: "areaVao", codigo: "97644", etapa: "Demolições e remoções", quando: "remover" },
     ],
   },
@@ -167,7 +168,8 @@ export const CATALOGO: ItemCatalogo[] = [
     ],
     regras: [
       { chave: "janela", nome: "Janela de alumínio de correr", unidade: "M2", medida: "areaVao", codigo: "94570", etapa: "Esquadrias", se: { prop: "material", valores: ["aluminio"] } },
-      { chave: "janela_madeira", nome: "Janela de madeira", unidade: "M2", medida: "areaVao", etapa: "Esquadrias", se: { prop: "material", valores: ["madeira"] } },
+      { chave: "janela_madeira", nome: "Janela de madeira", unidade: "M2", medida: "areaVao", etapa: "Esquadrias", se: { prop: "material", valores: ["madeira"] },
+        porOpcao: { prop: "abertura", codigos: { correr: "100672", basculante: "100669", maximar: "100668", abrir: "100666" } } },
       { chave: "verga", nome: "Verga", unidade: "M", medida: "larguraVao", codigo: "105024", etapa: "Paredes e vedações" },
       { chave: "contraverga", nome: "Contraverga", unidade: "M", medida: "larguraVao", codigo: "105028", etapa: "Paredes e vedações" },
       { chave: "remocao", nome: "Remoção de janela", unidade: "M2", medida: "areaVao", codigo: "97645", etapa: "Demolições e remoções", quando: "remover" },
@@ -175,21 +177,20 @@ export const CATALOGO: ItemCatalogo[] = [
   },
   {
     id: "portao", nome: "Portão", grupo: "Portas e janelas", desenho: "encaixe", tipos: TODOS, cor: "#6b5a4a", principal: "areaVao", hospedeiros: ["muro", "parede", "cerca"],
-    props: [{ chave: "material", nome: "Material do portão", tipo: "opcao", padrao: "ferro", opcoes: [{ valor: "ferro", nome: "Ferro" }, { valor: "aluminio", nome: "Alumínio" }] }, 
+    props: [{ chave: "material", nome: "Material do portão", tipo: "opcao", padrao: "ferro", opcoes: [{ valor: "ferro", nome: "Ferro" }] }, 
       { chave: "largura", nome: "Largura", tipo: "numero", unidade: "m", padrao: 3, min: 0.8, max: 8, passo: 0.1 }, altura(2.0),
       { chave: "abertura", nome: "Abertura", tipo: "opcao", padrao: "abrir", opcoes: [{ valor: "abrir", nome: "Duas folhas de abrir" }, { valor: "correr", nome: "De correr" }] },
       { chave: "sentido", nome: "Abre para", tipo: "opcao", padrao: "A", opcoes: [{ valor: "A", nome: "Face A" }, { valor: "B", nome: "Face B" }] },
     ],
     regras: [
       { chave: "portao", nome: "Portão de ferro tipo grade com chapa", unidade: "M2", medida: "areaVao", codigo: "100701", etapa: "Esquadrias", se: { prop: "material", valores: ["ferro"] } },
-      { chave: "portao_aluminio", nome: "Portão de alumínio", unidade: "M2", medida: "areaVao", etapa: "Esquadrias", se: { prop: "material", valores: ["aluminio"] } },
       { chave: "remocao", nome: "Remoção de portão", unidade: "M2", medida: "areaVao", codigo: "97644", etapa: "Demolições e remoções", quando: "remover" },
     ],
   },
   // ----------------------------------------------------------------- acabamentos por face
   {
     id: "pintura", nome: "Pintura de parede", grupo: "Acabamentos", desenho: "face", tipos: PREDIAL, cor: "#e2a03f", principal: "areaFace", hospedeiros: ["parede", "muro"],
-    props: [{ chave: "material", nome: "Acabamento da tinta", tipo: "opcao", padrao: "fosco", opcoes: [{ valor: "fosco", nome: "Fosco" }, { valor: "acetinado", nome: "Acetinado" }] }, 
+    props: [{ chave: "material", nome: "Acabamento da tinta", tipo: "opcao", padrao: "fosco", opcoes: [{ valor: "fosco", nome: "Fosco (látex standard)" }, { valor: "acetinado", nome: "Acetinado (látex premium)" }] }, 
       { chave: "de", nome: "Altura inicial", tipo: "numero", unidade: "m", padrao: 0, min: 0, max: 12, passo: 0.05 },
       { chave: "ate", nome: "Altura final (0 = até o topo)", tipo: "numero", unidade: "m", padrao: 0, min: 0, max: 12, passo: 0.05 },
     ],
@@ -197,7 +198,7 @@ export const CATALOGO: ItemCatalogo[] = [
       { chave: "selador", nome: "Fundo selador", unidade: "M2", medida: "areaFace", codigo: "88485", etapa: "Pintura" },
       { chave: "massa", nome: "Massa látex", unidade: "M2", medida: "areaFace", codigo: "88495", etapa: "Pintura" },
       { chave: "tinta", nome: "Pintura látex acrílica", unidade: "M2", medida: "areaFace", codigo: "104642", etapa: "Pintura", se: { prop: "material", valores: ["fosco"] } },
-      { chave: "tinta_acetinado", nome: "Pintura acrílica acetinada", unidade: "M2", medida: "areaFace", etapa: "Pintura", se: { prop: "material", valores: ["acetinado"] } },
+      { chave: "tinta_acetinado", nome: "Pintura látex acrílica premium", unidade: "M2", medida: "areaFace", codigo: "88489", etapa: "Pintura", se: { prop: "material", valores: ["acetinado"] } },
     ],
   },
   {
@@ -296,7 +297,7 @@ export const CATALOGO: ItemCatalogo[] = [
     props: [{ chave: "material", nome: "Pavimento", tipo: "opcao", padrao: "cimento", opcoes: [{ valor: "cimento", nome: "Concreto" }, { valor: "intertravado", nome: "Bloco intertravado" }] }, { chave: "lastro", nome: "Lastro de brita", tipo: "numero", unidade: "m", padrao: 0.05, min: 0, max: 0.3, passo: 0.01 }],
     regras: [
       { chave: "calcada", nome: "Calçada em concreto armado, 6 cm", unidade: "M2", medida: "area", codigo: "94992", etapa: "Pavimentação", se: { prop: "material", valores: ["cimento"] } },
-      { chave: "calcada_intertravado", nome: "Calçada com blocos intertravados", unidade: "M2", medida: "area", etapa: "Pavimentação", se: { prop: "material", valores: ["intertravado"] } },
+      { chave: "calcada_intertravado", nome: "Passeio em piso intertravado, 6 cm", unidade: "M2", medida: "area", codigo: "92396", etapa: "Pavimentação", se: { prop: "material", valores: ["intertravado"] } },
       { chave: "lastro", nome: "Lastro de brita", unidade: "M3", medida: "volume", codigo: "96622", etapa: "Pavimentação" },
     ],
   },
@@ -304,6 +305,7 @@ export const CATALOGO: ItemCatalogo[] = [
     id: "canteiro", nome: "Canteiro", grupo: "Pavimentação", desenho: "area", tipos: URBANO.concat("edificacao"), cor: "#7fae6b", principal: "area",
     props: [],
     regras: [
+      { chave: "grama", nome: "Plantio de grama em placas", unidade: "M2", medida: "area", codigo: "103946", etapa: "Pavimentação" },
       { chave: "guiaReta", nome: "Guia reta do canteiro", unidade: "M", medida: "perimetroReto", codigo: "94273", etapa: "Pavimentação" },
       { chave: "guiaCurva", nome: "Guia curva do canteiro", unidade: "M", medida: "perimetroCurvo", codigo: "94274", etapa: "Pavimentação" },
     ],
@@ -326,14 +328,14 @@ export const CATALOGO: ItemCatalogo[] = [
   // ----------------------------------------------------------------- redes
   {
     id: "tubo", nome: "Tubo de drenagem", grupo: "Drenagem", desenho: "percurso", tipos: ["drenagem", "urbanizacao", "manutencao"], cor: "#2f6f9f", principal: "comprimento",
-    props: [{ chave: "material", nome: "Material do tubo", tipo: "opcao", padrao: "concreto", opcoes: [{ valor: "concreto", nome: "Concreto" }, { valor: "pead", nome: "PEAD" }] }, 
-      { chave: "diametro", nome: "Diâmetro", tipo: "opcao", padrao: "400", opcoes: [{ valor: "400", nome: "400 mm (concreto)" }, { valor: "600", nome: "600 mm (concreto)" }] },
+    props: [{ chave: "material", nome: "Material do tubo", tipo: "opcao", padrao: "concreto", opcoes: [{ valor: "concreto", nome: "Concreto" }, { valor: "pead", nome: "Plástico corrugado (PVC 400, PEAD 600)" }] }, 
+      { chave: "diametro", nome: "Diâmetro", tipo: "opcao", padrao: "400", opcoes: [{ valor: "400", nome: "400 mm" }, { valor: "600", nome: "600 mm" }] },
       { chave: "largura", nome: "Largura da vala", tipo: "numero", unidade: "m", padrao: 1.0, min: 0.3, max: 3, passo: 0.05 },
       profundidade(1.2),
     ],
     regras: [
       { chave: "tubo", nome: "Tubo de concreto para drenagem", unidade: "M", medida: "comprimento", porOpcao: { prop: "diametro", codigos: { "400": "95568", "600": "92212" } }, etapa: "Drenagem", se: { prop: "material", valores: ["concreto"] } },
-      { chave: "tubo_pead", nome: "Tubo de PEAD para drenagem", unidade: "M", medida: "comprimento", etapa: "Drenagem", se: { prop: "material", valores: ["pead"] } },
+      { chave: "tubo_pead", nome: "Tubo corrugado de dupla parede", unidade: "M", medida: "comprimento", porOpcao: { prop: "diametro", codigos: { "400": "90706", "600": "90708" } }, etapa: "Drenagem", se: { prop: "material", valores: ["pead"] } },
       { chave: "vala", nome: "Escavação de vala", unidade: "M3", medida: "valaVolume", codigo: "93358", etapa: "Drenagem" },
       { chave: "reaterro", nome: "Reaterro da vala", unidade: "M3", medida: "reaterroVolume", codigo: "93382", etapa: "Drenagem" },
     ],
@@ -353,7 +355,8 @@ export const CATALOGO: ItemCatalogo[] = [
     id: "lavatorio", nome: "Lavatório", grupo: "Louças e equipamentos", desenho: "ponto", tipos: PREDIAL, cor: "#e9eef2", principal: "unidade",
     props: [{ chave: "material", nome: "Material da cuba", tipo: "opcao", padrao: "louca", opcoes: [{ valor: "louca", nome: "Louça" }, { valor: "inox", nome: "Aço inox" }] }],
     regras: [{ chave: "lavatorio", nome: "Lavatório suspenso com torneira", unidade: "UN", medida: "unidade", codigo: "86942", etapa: "Louças e metais", se: { prop: "material", valores: ["louca"] } },
-      { chave: "lavatorio_inox", nome: "Lavatório de inox com torneira", unidade: "UN", medida: "unidade", etapa: "Louças e metais", se: { prop: "material", valores: ["inox"] } }],
+      { chave: "lavatorio_inox", nome: "Cuba de inox com válvula e sifão", unidade: "UN", medida: "unidade", codigo: "86935", etapa: "Louças e metais", se: { prop: "material", valores: ["inox"] } },
+      { chave: "torneira_inox", nome: "Torneira de mesa para lavatório", unidade: "UN", medida: "unidade", codigo: "86906", etapa: "Louças e metais", se: { prop: "material", valores: ["inox"] } }],
   },
 ];
 
@@ -365,6 +368,7 @@ export function codigosDoCatalogo(): string[] {
   for (const i of CATALOGO) for (const r of i.regras) {
     if (r.codigo) s.add(r.codigo);
     if (r.porOpcao) Object.values(r.porOpcao.codigos).forEach((c) => s.add(c));
+    if (r.porFaixa) r.porFaixa.faixas.forEach((f) => s.add(f.codigo));
   }
   return [...s];
 }
