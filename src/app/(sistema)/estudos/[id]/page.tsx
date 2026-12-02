@@ -37,7 +37,7 @@ export default async function Estudo({ params, searchParams }: { params: Promise
         obra: estudo.obra, orcamentoId: estudo.orcamentoId, orcamento: estudo.orcamento,
         geradoNaRevisao: estudo.geradoNaRevisao,
       }}
-      precos={precos} bdi={bdi} origemBdi={origemBdi} base={base}
+      precos={precos} bdi={bdi} origemBdi={origemBdi} base={base} fonteBase={estudo.tabela.fonte}
       obras={abertas.map((o) => ({ id: o.id, rotulo: `${o.codigo} · ${o.nome}` }))}
       revisoes={revisoes.map((r) => ({ revisao: r.revisao, total: Number(r.total) }))}
       podeEditar={podeEditar}

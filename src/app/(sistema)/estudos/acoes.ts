@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { ErroDeRegra } from "@/lib/db";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
 import { criarEstudo, excluirEstudo, gerarOrcamento, obterEstudo, planoDeGeracao, precosDoEstudo, renomearEstudo, salvarGeometria, type PlanoGeracao, type ResultadoGeracao } from "@/servicos/estudos-planta";
+import { codigoComposicaoValido } from "@/servicos/planta/quantitativos";
 import { SemPermissao } from "@/servicos/permissoes";
 
 export type Estado = { erro?: string; ok?: string };
@@ -57,15 +58,18 @@ export async function acaoGerarOrcamento(id: string, obraId: string | null, revi
   } catch (e) { return falha(e); }
 }
 
-export async function acaoConsultarPreco(id: string, codigo: string, unidade: string) {
+export async function acaoConsultarPreco(id: string, termo: string, unidade: string, porCodigo: boolean) {
   try {
     const a = await ator();
-    if (!/^[A-Za-z0-9][A-Za-z0-9.\/-]{0,19}$/.test(codigo)) throw new ErroDeRegra("Informe um código de composição válido.");
+    const consulta = termo.trim();
+    if (porCodigo ? !codigoComposicaoValido(consulta) : consulta.length < 3 || consulta.length > 100) {
+      throw new ErroDeRegra(porCodigo ? "Informe um código de composição válido." : "Digite entre 3 e 100 caracteres para buscar.");
+    }
+    if (!["M", "M2", "M3", "UN"].includes(unidade.toUpperCase())) throw new ErroDeRegra("Unidade de serviço inválida.");
     const estudo = await obterEstudo(a, id);
-    const { precos } = await precosDoEstudo(a, estudo, [codigo]);
-    const p = precos[codigo];
-    if (p?.unitario == null || p.unitario <= 0) throw new ErroDeRegra("Esse código não tem preço na base deste estudo.");
-    if (p.unidade.toUpperCase() !== unidade.toUpperCase()) throw new ErroDeRegra("A unidade da composição difere da unidade do serviço.");
-    return { preco: p };
+    const { precos } = await precosDoEstudo(a, estudo, {
+      unidade, ...(porCodigo ? { codigo: consulta } : { descricao: consulta }),
+    });
+    return { resultados: Object.values(precos) };
   } catch (e) { return falha(e); }
 }
