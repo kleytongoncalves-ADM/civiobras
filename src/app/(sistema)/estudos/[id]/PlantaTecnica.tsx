@@ -258,6 +258,13 @@ function Area({ el, u, prefixo, reforma, opacidade, humanizada }: { el: Elemento
   const d = caminho(pts, true);
   const p = propsDe(el);
   const remover = el.situacao === "remover";
+  if (el.item === "piscina") return (
+    <g opacity={opacidade} aria-label="Piscina">
+      <path d={d} fill={humanizada ? "#148da6" : "#e1f1f5"} stroke={humanizada ? "#dfd5bc" : "var(--mc-tinta)"} strokeWidth={humanizada ? 0.16 : PENA.vista * u} />
+      <path d={d} fill={humanizada ? `url(#${prefixo}-agua)` : "none"} />
+    </g>
+  );
+  if (el.item === "deck") return <path d={d} fill={humanizada ? (p.material === "wpc" ? "#74685e" : "#a57950") : `url(#${prefixo}-concreto)`} stroke="var(--mc-tinta)" strokeWidth={PENA.vista * u} opacity={opacidade} />;
   if (el.item === "piso") {
     const lado = p.acabamento === "porcelanato" ? 0.6 : 0.45;
     // Reticulado só nas áreas molhadas (banheiro, cozinha, serviço, varanda), como em prancha.
@@ -279,6 +286,9 @@ function Area({ el, u, prefixo, reforma, opacidade, humanizada }: { el: Elemento
       <g opacity={opacidade}>
         {mostraJunta && (
           <defs>
+      <pattern id={`${prefixo}-agua`} width="1.6" height="0.8" patternUnits="userSpaceOnUse">
+        <path d="M0 .2 Q.4 0 .8 .2 T1.6 .2 M0 .6 Q.4 .4 .8 .6 T1.6 .6" stroke="#d1fffa" strokeOpacity=".35" strokeWidth=".018" fill="none" />
+      </pattern>
             <pattern id={id} width={lado} height={lado} patternUnits="userSpaceOnUse" x={Math.min(...xs)} y={Math.min(...ys)}>
               <path d={`M ${lado} 0 L 0 0 0 ${lado}`} fill="none" stroke="var(--mc-junta)" strokeWidth={PENA.fina * u * 0.7} />
             </pattern>

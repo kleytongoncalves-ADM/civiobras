@@ -389,3 +389,7 @@ html.mc-aberto, html.mc-aberto body { overflow: hidden; overscroll-behavior: non
 .mc-pavimentos input { width: 90px; }
 .mc-pavimentos .botao { flex: none; min-height: 32px; white-space: nowrap; }
 @media print { .mc-pavimentos { display: none !important; } }
+
+.mc-predio-3d { position: absolute; z-index: 3; bottom: 38px; left: 12px; }
+.mc-ajuste-quantidade { display: grid; gap: 4px; margin-top: 6px; font-size: 12px; }
+.mc-ajuste-quantidade input { width: 100%; max-width: 140px; }
