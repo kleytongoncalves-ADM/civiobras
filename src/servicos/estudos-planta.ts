@@ -10,8 +10,9 @@ import { criarObra, proximoCodigoObra, type Ator } from "./obras";
 import { adicionarComposicao, criarOrcamento, editarItem, etapaPeloNome, novaVersao, removerItem } from "./orcamentos";
 import { exigir } from "./permissoes";
 import { buscarServicos } from "./assistente";
+import { ROTULO_FONTE, ROTULO_REGIME, type Fonte, type Regime } from "./precos";
 import { CATALOGO, codigosDoCatalogo, itemDoCatalogo, SITUACOES, TIPO_OBRA_DO_ESTUDO, TIPOS_ESTUDO, type TipoEstudo } from "./planta/catalogo";
-import { agrupar, n2, quantitativos, r2, totalDe, TERREO, pavimentoDo, type Geometria, type Linha, type Preco } from "./planta/quantitativos";
+import { agrupar, codigoComposicaoValido, n2, quantitativos, r2, totalDe, TERREO, pavimentoDo, type Geometria, type Linha, type Preco } from "./planta/quantitativos";
 
 const ctx = (a: Ator): Contexto => ({ usuarioId: a.id, orgaoId: a.orgaoId });
 const uuid = (v: string | null | undefined) => !!v && /^[0-9a-f-]{36}$/i.test(v);
@@ -130,7 +131,7 @@ export function validarGeometria(g: unknown): Geometria {
     const props: Record<string, number | string> = {};
     for (const [k, v] of Object.entries(e.props ?? {})) {
       if (/^composicao:[A-Za-z0-9_-]{1,35}:[A-Za-z0-9./-]{0,20}$/.test(k)) {
-        if (typeof v === "string" && /^[A-Za-z0-9][A-Za-z0-9./-]{0,19}$/.test(v)) props[k] = v;
+        if (typeof v === "string" && codigoComposicaoValido(v)) props[k] = v;
         continue;
       }
       if (!/^[a-zA-Z]{1,30}$/.test(k)) continue;
@@ -154,7 +155,7 @@ export function validarGeometria(g: unknown): Geometria {
   }
   const manuais = (x.manuais ?? []).slice(0, 200).map((m) => {
     if (!m || typeof m.id !== "string" || typeof m.nome !== "string" || !finito(m.quantidade) || m.quantidade <= 0) throw new ErroDeRegra("Item manual inválido.");
-    return { id: m.id.slice(0, 40), codigo: String(m.codigo ?? "").slice(0, 20), nome: m.nome.slice(0, 200), unidade: String(m.unidade ?? "UN").slice(0, 6).toUpperCase(), quantidade: m.quantidade, etapa: String(m.etapa || "Serviços complementares").slice(0, 80) };
+    return { id: m.id.slice(0, 40), codigo: String(m.codigo ?? "").slice(0, 40), nome: m.nome.slice(0, 200), unidade: String(m.unidade ?? "UN").slice(0, 6).toUpperCase(), quantidade: m.quantidade, etapa: String(m.etapa || "Serviços complementares").slice(0, 80) };
   });
   return { versao: 1, pavimentos: pavimentos?.map(({ id, nome, cota }) => ({ id, nome: nome.trim(), cota })), terreno: { largura: x.terreno.largura, profundidade: x.terreno.profundidade, nome: x.terreno.nome?.slice(0, 80), ...(finito(x.terreno.norte) ? { norte: ((Math.round(x.terreno.norte as number) % 360) + 360) % 360 } : {}) }, elementos, manuais };
 }
@@ -207,13 +208,22 @@ export type PrecosDoEstudo = { precos: Record<string, Preco>; bdi: string; orige
  * Preço unitário com BDI de cada composição do catálogo, na base do estudo.
  * Com orçamento já gerado, vale o BDI dele; sem orçamento, o BDI padrão do tipo de obra (TCU).
  */
-export async function precosDoEstudo(a: Ator, e: Pick<Estudo, "tabelaId" | "tipo" | "orcamentoId" | "tabela"> & { geometria?: Geometria }, extras: string[] = []): Promise<PrecosDoEstudo> {
-  const codigos = new Set([...codigosDoCatalogo(), ...extras]);
-  for (const l of e.geometria ? quantitativos(e.geometria).lancamentos : []) if (l.codigo) codigos.add(l.codigo);
-  const lista = [...codigos];
+export async function precosDoEstudo(a: Ator, e: Pick<Estudo, "tabelaId" | "tipo" | "orcamentoId" | "tabela"> & { geometria?: Geometria }, consulta?: { codigo?: string; descricao?: string; unidade: string }): Promise<PrecosDoEstudo> {
   const servicos: Awaited<ReturnType<typeof buscarServicos>> = [];
-  for (let i = 0; i < lista.length; i += 100) {
-    servicos.push(...await buscarServicos(a, { tabelaIds: [e.tabelaId], codigos: lista.slice(i, i + 100), limite: 100 }));
+  if (consulta) {
+    servicos.push(...await buscarServicos(a, {
+      tabelaIds: [e.tabelaId], codigos: consulta.codigo ? [consulta.codigo] : undefined,
+      busca: consulta.descricao, unidade: consulta.unidade, limite: consulta.codigo ? 1 : 18,
+    }));
+  } else {
+    const codigos = new Set(e.tabela.fonte === "sinapi" ? codigosDoCatalogo() : []);
+    if (e.geometria) {
+      for (const l of quantitativos(e.geometria, e.tabela.fonte).lancamentos) if (l.codigo) codigos.add(l.codigo);
+    }
+    const lista = [...codigos];
+    for (let i = 0; i < lista.length; i += 100) {
+      servicos.push(...await buscarServicos(a, { tabelaIds: [e.tabelaId], codigos: lista.slice(i, i + 100), limite: 100 }));
+    }
   }
   let bdiObj: Bdi;
   let origem: string;
@@ -233,6 +243,11 @@ export async function precosDoEstudo(a: Ator, e: Pick<Estudo, "tabelaId" | "tipo
     precos[s.codigo] = {
       codigo: s.codigo, descricao: s.descricao, unidade: s.unidade, composicaoId: s.id,
       unitario: s.custo == null ? null : paraNumero(ajustar(mul(dec(s.custo), taxa), 2, regra)),
+      referencia: {
+        fonte: s.fonte, uf: e.tabela.uf, mes: e.tabela.mes, regime: e.tabela.regime, tabelaId: s.tabelaId,
+        custoBase: s.custo == null ? null : paraNumero(dec(s.custo)),
+        rotulo: [ROTULO_FONTE[s.fonte as Fonte] ?? s.fonte, e.tabela.uf, e.tabela.mes, ROTULO_REGIME[e.tabela.regime as Regime] ?? e.tabela.regime].filter(Boolean).join(" · "),
+      },
     };
   }
   // Ofício que mais trabalha em cada serviço, para o prazo estimado (mesma conta do prazo do orçamento).
@@ -283,7 +298,7 @@ function planejar(linhas: Linha[], vs: Vinculo[]): AcaoGeracao[] {
   const porChave = new Map(vs.map((v) => [v.chave, v]));
   for (const l of linhas) {
     const base = { chave: l.chave, codigo: l.codigo, nome: l.descricao ?? l.nome, etapa: l.etapa, unidade: l.unidade, depois: l.quantidade, total: l.total };
-    if (l.unitario == null || l.unitario <= 0 || l.unidadeDiferente || !l.codigo) { acoes.push({ ...base, tipo: "precificar", antes: null, motivo: l.codigo ? "Sem preço na base" : "Sem composição definida" }); continue; }
+    if (l.unitario == null || l.unitario <= 0 || l.unidadeDiferente || !l.codigo) { acoes.push({ ...base, tipo: "precificar", antes: null, motivo: l.unidadeDiferente ? "Unidade incompatível" : l.codigo ? "Sem custo utilizável nesta tabela" : "Vincule uma composição da base do estudo" }); continue; }
     const v = porChave.get(l.chave);
     if (!v || !v.item_id || v.item_quantidade == null) { acoes.push({ ...base, tipo: "criar", antes: null }); continue; }
     const noOrc = Number(v.item_quantidade), gerada = Number(v.quantidade_gerada);
@@ -305,7 +320,7 @@ function planejar(linhas: Linha[], vs: Vinculo[]): AcaoGeracao[] {
 
 async function calcular(a: Ator, e: Estudo) {
   const { precos } = await precosDoEstudo(a, e);
-  const { lancamentos, avisos } = quantitativos(e.geometria);
+  const { lancamentos, avisos } = quantitativos(e.geometria, e.tabela.fonte);
   const linhas = agrupar(lancamentos, precos);
   return { precos, lancamentos, avisos, linhas };
 }
@@ -368,7 +383,11 @@ export async function gerarOrcamento(a: Ator, id: string, d: { obraId?: string |
   const acoes = planejar(linhas, vs);
   const porChave = new Map(vs.map((v) => [v.chave, v]));
   const linhaDe = new Map(linhas.map((l) => [l.chave, l]));
-  const memoria = (l: Linha) => `Planta "${e.nome}": ${l.memorias.join("; ")}`.slice(0, 4000);
+  const memoria = (l: Linha) => {
+    const ref = l.referencia;
+    const origem = ref ? `Referência: ${ref.rotulo} · ${l.codigo}. ` : "";
+    return `${origem}Planta "${e.nome}": ${l.memorias.join("; ")}`.slice(0, 4000);
+  };
   const qtd = (v: number) => r2(v).toFixed(2).replace(".", ",");
   let criados = 0, atualizados = 0, removidos = 0;
   for (const ac of acoes) {

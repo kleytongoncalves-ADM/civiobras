@@ -338,13 +338,15 @@ export function medir(geo: Geometria, el: Elemento, medida: Medida): Resultado {
 }
 
 // ------------------------------------------------------------------ quantitativos de tudo
-export function quantitativos(geo: Geometria): { lancamentos: Lancamento[]; avisos: Aviso[] } {
+export const codigoComposicaoValido = (codigo: string) => /^[A-Za-z0-9][A-Za-z0-9. /_-]{0,39}$/.test(codigo) && codigo === codigo.trim();
+
+export function quantitativos(geo: Geometria, fonte = "sinapi"): { lancamentos: Lancamento[]; avisos: Aviso[] } {
   const pisos = pavimentosDe(geo);
   if (geo.pavimentos?.length) {
     const resultado = { lancamentos: [] as Lancamento[], avisos: [] as Aviso[] };
     for (const piso of pisos) {
       const desenho = geometriaDoPavimento(geo, piso.id);
-      const parcial = quantitativos({ ...desenho, manuais: piso.id === TERREO.id ? desenho.manuais : [] });
+      const parcial = quantitativos({ ...desenho, manuais: piso.id === TERREO.id ? desenho.manuais : [] }, fonte);
       resultado.lancamentos.push(...parcial.lancamentos.map((l) => l.item === "manual" ? l : { ...l, memoria: `${piso.nome}: ${l.memoria}` }));
       resultado.avisos.push(...parcial.avisos);
     }
@@ -366,7 +368,7 @@ export function quantitativos(geo: Geometria): { lancamentos: Lancamento[]; avis
       const padrao = codigoDaRegra(r, props);
       const escolhido = el.props[`composicao:${r.chave}:${padrao ?? ""}`];
       lancamentos.push({
-        elementoId: el.id, item: el.item, regra: r.chave, nome: r.nome, codigoPadrao: padrao, codigo: typeof escolhido === "string" ? escolhido : padrao, unidade: r.unidade, etapa: r.etapa,
+        elementoId: el.id, item: el.item, regra: r.chave, nome: r.nome, codigoPadrao: padrao, codigo: typeof escolhido === "string" ? escolhido : fonte === "sinapi" ? padrao : null, unidade: r.unidade, etapa: r.etapa,
         situacao: remocao ? "remover" : "executar", quantidade: r4(m.q), memoria: `${el.nome ?? item.nome}: ${m.memoria}`,
       });
     }
@@ -383,11 +385,13 @@ export function quantitativos(geo: Geometria): { lancamentos: Lancamento[]; avis
 // ------------------------------------------------------------------ preços
 export type Preco = {
   codigo: string; descricao: string; unidade: string; unitario: number | null; composicaoId: string;
+  referencia?: { fonte: string; uf: string; mes: string; regime: string; tabelaId: string; custoBase: number | null; rotulo: string };
   /** Horas do ofício principal por unidade (maior coeficiente de mão de obra em H) e o nome dele. */
   horas?: number | null; oficio?: string | null;
 };
 export type Linha = {
   chave: string; codigo: string | null; nome: string; descricao: string | null; unidade: string; etapa: string;
+  referencia?: Preco["referencia"];
   quantidade: number; unitario: number | null; total: number | null; elementos: string[]; memorias: string[]; unidadeDiferente: boolean;
 };
 
@@ -402,6 +406,7 @@ export function agrupar(lancamentos: Lancamento[], precos: Record<string, Preco>
     if (!linha) {
       linha = {
         chave, codigo: l.codigo, nome: l.nome, descricao: p?.descricao ?? null, unidade: l.unidade, etapa: l.etapa,
+        referencia: p?.referencia,
         quantidade: 0, unitario: unidadeDiferente || p?.unitario == null || p.unitario <= 0 ? null : p.unitario, total: null, elementos: [], memorias: [], unidadeDiferente,
       };
       mapa.set(chave, linha);

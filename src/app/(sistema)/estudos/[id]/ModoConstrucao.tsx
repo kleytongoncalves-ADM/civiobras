@@ -38,7 +38,7 @@ type Props = {
     obra: { codigo: string; nome: string } | null; orcamentoId: string | null;
     orcamento: { numero: number; versao: number; situacao: string } | null; geradoNaRevisao: number | null;
   };
-  precos: Record<string, Preco>; bdi: string; origemBdi: string; base: string;
+  precos: Record<string, Preco>; bdi: string; origemBdi: string; base: string; fonteBase: string;
   obras: { id: string; rotulo: string }[];
   revisoes: { revisao: number; total: number }[];
   podeEditar: boolean;
@@ -67,7 +67,7 @@ const novoId = () => `e${Date.now().toString(36)}${(contador++).toString(36)}`;
 const fmtQ = (q: number, u: string) => `${n2(q)} ${unidadeMedida(u)}`;
 const sinal = (v: number) => (v > 0.004 ? `+ ${moeda(v)}` : v < -0.004 ? `− ${moeda(-v)}` : moeda(0));
 
-export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi, base, obras, revisoes, podeEditar, destacar: destacarInicial, orgao, autor }: Props) {
+export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi, base, fonteBase, obras, revisoes, podeEditar, destacar: destacarInicial, orgao, autor }: Props) {
   const [projeto, setProjeto] = useState<Geometria>(() => ({ ...estudo.geometria, manuais: estudo.geometria.manuais ?? [] }));
   const [pisoId, setPisoId] = useState(TERREO.id);
   const pavimentos = useMemo(() => [...pavimentosDe(projeto)].sort((a, b) => a.cota - b.cota), [projeto]);
@@ -419,14 +419,14 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
   const previaAlca = useMemo(() => calcularAlca(gesto, cursor), [cursor, gesto, geo, passo]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ------------------------------------------------------------------ cálculo
-  const atual = useMemo(() => { const q = quantitativos(projeto); return { ...q, linhas: agrupar(q.lancamentos, precos) }; }, [projeto, precos]);
+  const atual = useMemo(() => { const q = quantitativos(projeto, fonteBase); return { ...q, linhas: agrupar(q.lancamentos, precos) }; }, [projeto, precos, fonteBase]);
   const totalConfirmado = totalDe(atual.linhas);
   const geoComparada = pendente?.geo ?? previaAlca ?? previa?.geo ?? null;
   const comparada = useMemo(() => {
     if (!geoComparada) return null;
-    const q = quantitativos(atualizarPavimento(projeto, piso.id, geoComparada));
+    const q = quantitativos(atualizarPavimento(projeto, piso.id, geoComparada), fonteBase);
     return { ...q, linhas: agrupar(q.lancamentos, precos) };
-  }, [geoComparada, piso.id, precos, projeto]);
+  }, [geoComparada, piso.id, precos, projeto, fonteBase]);
   const totalPrevisto = comparada ? totalDe(comparada.linhas) : totalConfirmado;
   const custoAcao = r2(totalPrevisto - totalConfirmado);
   const geoTela = geoComparada ?? geo;
@@ -872,6 +872,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
   const k = vista.k;
   const destacados = new Set(destaque);
   const linhasOrcamento = (comparada ?? atual).linhas;
+  const semCusto = linhasOrcamento.filter((linha) => linha.unitario == null).length;
   const etapas = [...new Set(linhasOrcamento.map((l) => l.etapa))];
   const itensFiltrados = catalogo.filter((i) => !busca || `${i.nome} ${i.grupo}`.toLowerCase().includes(busca.toLowerCase()));
   const grupos = [...new Set(itensFiltrados.map((i) => i.grupo))];
@@ -1104,7 +1105,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
             <div className="mc-totais">
               <div><small>Custo desta ação</small><b className={custoAcao > 0 ? "mais" : custoAcao < 0 ? "menos" : ""}>{geoComparada ? sinal(custoAcao) : moeda(0)}</b></div>
               <div><small>{atual.linhas.some((l) => l.unitario == null || l.unitario <= 0 || l.unidadeDiferente) ? "Subtotal com preço" : "Total confirmado"}</small><b>{moeda(totalConfirmado)}</b></div>
-              <div><small>Total previsto</small><b>{moeda(totalPrevisto)}</b></div>
+              <div><small>{semCusto ? "Subtotal previsto" : "Total previsto"}</small><b>{moeda(totalPrevisto)}</b></div>
             </div>
   
             {pendente && (
@@ -1205,8 +1206,11 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
                               const temPreco = p?.unitario != null && p.unitario > 0 && p.unidade.toUpperCase() === l.unidade;
                               return (
                                 <li key={l.regra}>
-                                  <div><b>{l.nome}</b>{l.codigo && <small className="codigo">SINAPI {l.codigo}</small>}</div>
+                                  <div><b>{l.nome}</b>{l.codigo && <small className="codigo">{l.codigo}{p?.referencia && ` · ${p.referencia.rotulo}`}</small>}</div>
                                   <div className="num">{fmtQ(l.quantidade, l.unidade)} {temPreco && p?.unitario != null ? <>× {moeda(p.unitario)} = <b>{moeda(r2(r2(l.quantidade) * p.unitario))}</b></> : <span className="mc-precificar">Vincular composição</span>}</div>
+                                  {p?.referencia && <small className="mc-memoria">
+                                    {p.referencia.custoBase == null ? "Composição sem custo na tabela" : `Custo na base: ${moeda(p.referencia.custoBase)} / ${p.unidade}`}
+                                  </small>}
                                   <small className="mc-memoria">{l.memoria}</small>
                                 {!somenteLeitura && selecionado && !pendente && !temPreco && (
                                   <VincularPreco key={l.elementoId + l.regra + (l.codigoPadrao ?? "")} estudoId={estudo.id} servico={l} aoVincular={(preco) => {
@@ -1303,7 +1307,10 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
                     ))}
                   </div>
                 ))}
-                <div className="mc-total-linha"><span>Total</span><b className="num">{moeda(totalDe(linhasOrcamento))}</b></div>
+                <div className="mc-total-linha"><span>{semCusto ? "Subtotal com preço" : "Total"}</span><b className="num">{moeda(totalDe(linhasOrcamento))}</b></div>
+                {semCusto > 0 && <button type="button" className="botao botao-neutro mc-botao" onClick={() => setPainel("avisos")}>
+                  {semCusto} {semCusto === 1 ? "serviço sem custo válido" : "serviços sem custo válido"} · Ver pendências
+                </button>}
                 {estudo.orcamentoId && (
                   <p className="mc-nota">
                     Orçamento gerado: <Link href={`/orcamentos/${estudo.orcamentoId}`}>{String(estudo.orcamento?.numero ?? 0).padStart(3, "0")} v{estudo.orcamento?.versao}</Link>
@@ -1524,33 +1531,44 @@ function CampoTexto({ valor, aoMudar, disabled }: { valor: string; aoMudar: (v: 
 
 
 function VincularPreco({ estudoId, servico, aoVincular }: { estudoId: string; servico: Lancamento; aoVincular: (p: Preco) => void }) {
-  const [codigo, setCodigo] = useState("");
+  const [termo, setTermo] = useState("");
+  const [porCodigo, setPorCodigo] = useState(false);
   const [erro, setErro] = useState("");
   const [ocupado, setOcupado] = useState(false);
-  const [preco, setPreco] = useState<Preco | null>(null);
+  const [resultados, setResultados] = useState<Preco[]>([]);
   const consultar = async () => {
     setOcupado(true);
     setErro("");
-    setPreco(null);
+    setResultados([]);
     try {
-      const r = await acaoConsultarPreco(estudoId, codigo.trim(), servico.unidade);
-      if ("preco" in r && r.preco) setPreco(r.preco);
-      else if ("erro" in r) setErro(r.erro ?? "Composição indisponível.");
+      const r = await acaoConsultarPreco(estudoId, termo, servico.unidade, porCodigo);
+      if ("resultados" in r && r.resultados?.length) setResultados(r.resultados);
+      else setErro(("erro" in r ? r.erro : undefined) ?? "Nenhuma composição com esta unidade na tabela do estudo.");
     } catch {
-      setErro("Falha ao consultar a base. Tente novamente.");
+      setErro("Falha ao consultar a tabela. Tente novamente.");
     } finally {
       setOcupado(false);
     }
   };
   return (
     <div className="mc-vincular-preco">
-      <label>Código da composição
-        <input value={codigo} maxLength={20} disabled={ocupado} onChange={(evento) => { setCodigo(evento.target.value); setPreco(null); }} />
+      <select aria-label="Tipo de busca da composição" disabled={ocupado} value={porCodigo ? "codigo" : "descricao"}
+        onChange={(e) => { setPorCodigo(e.target.value === "codigo"); setResultados([]); setErro(""); }}>
+        <option value="descricao">Buscar por descrição</option><option value="codigo">Buscar por código</option>
+      </select>
+      <label>{porCodigo ? "Código da composição" : "Descrição do serviço"}
+        <input value={termo} maxLength={porCodigo ? 40 : 100} disabled={ocupado} onChange={(e) => { setTermo(e.target.value); setResultados([]); setErro(""); }} />
       </label>
-      <button type="button" className="botao botao-neutro" onClick={consultar} disabled={ocupado || !codigo.trim()}>{ocupado ? "Consultando…" : "Consultar"}</button>
+      <button type="button" className="botao botao-neutro" onClick={consultar}
+        disabled={ocupado || termo.trim().length < (porCodigo ? 1 : 3)}>{ocupado ? "Consultando…" : "Consultar tabela"}</button>
       {erro && <small role="alert">{erro}</small>}
-      {preco && <><small>{preco.descricao} · {moeda(preco.unitario ?? 0)} / {preco.unidade}</small>
-        <button type="button" className="botao botao-neutro" onClick={() => aoVincular(preco)}>Usar composição</button></>}
+      {resultados.map((p) => (
+        <div key={p.composicaoId} className="mc-vincular-preco">
+          <small><b>{p.codigo}</b> · {p.descricao}</small>
+          <small>{p.referencia?.rotulo} · {p.unitario != null && p.unitario > 0 ? `${moeda(p.unitario)} / ${p.unidade} com BDI` : "Sem custo utilizável"}</small>
+          {p.unitario != null && p.unitario > 0 && <button type="button" className="botao botao-neutro" onClick={() => aoVincular(p)}>Usar composição</button>}
+        </div>
+      ))}
     </div>
   );
 }
