@@ -11,7 +11,7 @@ import { adicionarComposicao, criarOrcamento, editarItem, etapaPeloNome, novaVer
 import { exigir } from "./permissoes";
 import { buscarServicos } from "./assistente";
 import { CATALOGO, codigosDoCatalogo, itemDoCatalogo, SITUACOES, TIPO_OBRA_DO_ESTUDO, TIPOS_ESTUDO, type TipoEstudo } from "./planta/catalogo";
-import { agrupar, n2, quantitativos, r2, totalDe, type Geometria, type Linha, type Preco } from "./planta/quantitativos";
+import { agrupar, n2, quantitativos, r2, totalDe, TERREO, pavimentoDo, type Geometria, type Linha, type Preco } from "./planta/quantitativos";
 
 const ctx = (a: Ator): Contexto => ({ usuarioId: a.id, orgaoId: a.orgaoId });
 const uuid = (v: string | null | undefined) => !!v && /^[0-9a-f-]{36}$/i.test(v);
@@ -104,10 +104,24 @@ export function validarGeometria(g: unknown): Geometria {
   if (!x || typeof x !== "object" || x.versao !== 1 || !x.terreno || !Array.isArray(x.elementos)) throw new ErroDeRegra("Desenho inválido.");
   if (!finito(x.terreno.largura) || !finito(x.terreno.profundidade)) throw new ErroDeRegra("Terreno inválido.");
   if (x.elementos.length > 3000) throw new ErroDeRegra("O desenho passou de 3.000 elementos.");
+  const pavimentos = x.pavimentos;
+  const idsPavimentos = new Set<string>();
+  if (pavimentos != null) {
+    if (!Array.isArray(pavimentos) || pavimentos.length < 1 || pavimentos.length > 50) throw new ErroDeRegra("Informe entre 1 e 50 pavimentos.");
+    for (const p of pavimentos) {
+      if (!p || typeof p.id !== "string" || !/^[A-Za-z0-9_-]{1,40}$/.test(p.id) || idsPavimentos.has(p.id)
+        || typeof p.nome !== "string" || !p.nome.trim() || p.nome.length > 60 || !finito(p.cota) || Math.abs(p.cota) > 1000) {
+        throw new ErroDeRegra("Pavimento com identificação, nome ou cota inválida.");
+      }
+      idsPavimentos.add(p.id);
+    }
+    if (!idsPavimentos.has(TERREO.id)) throw new ErroDeRegra("O estudo precisa manter o pavimento térreo.");
+  }
   const ids = new Set<string>();
   const elementos = x.elementos.map((e) => {
     if (!e || typeof e.id !== "string" || !/^[A-Za-z0-9_-]{1,40}$/.test(e.id) || ids.has(e.id)) throw new ErroDeRegra("Elemento com identificação inválida.");
     ids.add(e.id);
+    if (pavimentoDo(e) !== TERREO.id && !idsPavimentos.has(pavimentoDo(e))) throw new ErroDeRegra("Elemento vinculado a um pavimento inexistente.");
     if (!itemDoCatalogo(e.item)) throw new ErroDeRegra("Elemento fora do catálogo.");
     if (!SITUACOES.includes(e.situacao)) throw new ErroDeRegra("Situação do elemento inválida.");
     if (e.pontos && (!Array.isArray(e.pontos) || e.pontos.length > 500 || !e.pontos.every(ponto))) throw new ErroDeRegra("Pontos inválidos no desenho.");
@@ -115,11 +129,16 @@ export function validarGeometria(g: unknown): Geometria {
     for (const k of ["posicao", "rotacao", "recuo"] as const) if (e[k] != null && !finito(e[k])) throw new ErroDeRegra("Medida inválida no desenho.");
     const props: Record<string, number | string> = {};
     for (const [k, v] of Object.entries(e.props ?? {})) {
+      if (/^composicao:[A-Za-z0-9_-]{1,35}:[A-Za-z0-9./-]{0,20}$/.test(k)) {
+        if (typeof v === "string" && /^[A-Za-z0-9][A-Za-z0-9./-]{0,19}$/.test(v)) props[k] = v;
+        continue;
+      }
       if (!/^[a-zA-Z]{1,30}$/.test(k)) continue;
       if (typeof v === "number" && finito(v)) props[k] = v;
       else if (typeof v === "string" && v.length <= 40) props[k] = v;
     }
     return {
+      pavimentoId: e.pavimentoId,
       origemMedida: e.origemMedida === "campo" || e.origemMedida === "projeto" || e.origemMedida === "estimativa" ? e.origemMedida : undefined,
       id: e.id, item: e.item, situacao: e.situacao, nome: typeof e.nome === "string" ? e.nome.slice(0, 80) : undefined,
       pontos: e.pontos, flechas: e.flechas, fechado: !!e.fechado || undefined, recuo: e.recuo, hospedeiro: typeof e.hospedeiro === "string" ? e.hospedeiro : undefined,
@@ -128,11 +147,16 @@ export function validarGeometria(g: unknown): Geometria {
       rotacao: e.rotacao, props,
     };
   });
+  const porId = new Map(elementos.map((e) => [e.id, e]));
+  for (const e of elementos) {
+    const host = e.hospedeiro ? porId.get(e.hospedeiro) : undefined;
+    if (host && pavimentoDo(host) !== pavimentoDo(e)) throw new ErroDeRegra("O elemento e seu encaixe devem estar no mesmo pavimento.");
+  }
   const manuais = (x.manuais ?? []).slice(0, 200).map((m) => {
     if (!m || typeof m.id !== "string" || typeof m.nome !== "string" || !finito(m.quantidade) || m.quantidade <= 0) throw new ErroDeRegra("Item manual inválido.");
     return { id: m.id.slice(0, 40), codigo: String(m.codigo ?? "").slice(0, 20), nome: m.nome.slice(0, 200), unidade: String(m.unidade ?? "UN").slice(0, 6).toUpperCase(), quantidade: m.quantidade, etapa: String(m.etapa || "Serviços complementares").slice(0, 80) };
   });
-  return { versao: 1, terreno: { largura: x.terreno.largura, profundidade: x.terreno.profundidade, nome: x.terreno.nome?.slice(0, 80), ...(finito(x.terreno.norte) ? { norte: ((Math.round(x.terreno.norte as number) % 360) + 360) % 360 } : {}) }, elementos, manuais };
+  return { versao: 1, pavimentos: pavimentos?.map(({ id, nome, cota }) => ({ id, nome: nome.trim(), cota })), terreno: { largura: x.terreno.largura, profundidade: x.terreno.profundidade, nome: x.terreno.nome?.slice(0, 80), ...(finito(x.terreno.norte) ? { norte: ((Math.round(x.terreno.norte as number) % 360) + 360) % 360 } : {}) }, elementos, manuais };
 }
 
 /** Grava o desenho. A revisão evita que duas abas apaguem o trabalho uma da outra. */

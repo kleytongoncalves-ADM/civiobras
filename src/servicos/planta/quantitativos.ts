@@ -15,6 +15,7 @@ export type Elemento = {
   item: string;
   situacao: Situacao;
   nome?: string;
+  pavimentoId?: string;
   origemMedida?: "campo" | "projeto" | "estimativa";
   /** Traçado, contorno ou percurso. */
   pontos?: Ponto[];
@@ -34,9 +35,39 @@ export type Elemento = {
 
 export type Terreno = { largura: number; profundidade: number; nome?: string; norte?: number };
 export type ItemManual = { id: string; codigo: string; nome: string; unidade: string; quantidade: number; etapa: string };
-export type Geometria = { versao: 1; terreno: Terreno; elementos: Elemento[]; manuais?: ItemManual[] };
+export type Pavimento = { id: string; nome: string; cota: number };
+export const TERREO: Pavimento = { id: "terreo", nome: "Térreo", cota: 0 };
+export type Geometria = { versao: 1; pavimentos?: Pavimento[]; terreno: Terreno; elementos: Elemento[]; manuais?: ItemManual[] };
 
 export const GEOMETRIA_VAZIA = (terreno: Terreno = { largura: 20, profundidade: 30 }): Geometria => ({ versao: 1, terreno, elementos: [], manuais: [] });
+
+export function pavimentosDe(geo: Geometria): Pavimento[] {
+  return geo.pavimentos?.length ? geo.pavimentos : [TERREO];
+}
+
+export function pavimentoDo(el: Elemento): string {
+  return el.pavimentoId ?? TERREO.id;
+}
+
+export function geometriaDoPavimento(geo: Geometria, id: string): Geometria {
+  return { ...geo, pavimentos: undefined, elementos: geo.elementos.filter((el) => pavimentoDo(el) === id) };
+}
+
+export function atualizarPavimento(projeto: Geometria, id: string, desenho: Geometria): Geometria {
+  return { ...projeto, terreno: desenho.terreno, manuais: desenho.manuais, elementos: [
+    ...projeto.elementos.filter((el) => pavimentoDo(el) !== id),
+    ...desenho.elementos.map((el) => ({ ...el, pavimentoId: id })),
+  ] };
+}
+
+export function copiarElementosDoPavimento(projeto: Geometria, origem: string, destino: string, novoId: () => string): Elemento[] {
+  const elementos = geometriaDoPavimento(projeto, origem).elementos;
+  const ids = new Map(elementos.map((el) => [el.id, novoId()]));
+  return elementos.map((el) => ({
+    ...el, id: ids.get(el.id)!, pavimentoId: destino,
+    hospedeiro: el.hospedeiro ? ids.get(el.hospedeiro) : undefined,
+  }));
+}
 
 export type Lancamento = {
   codigoPadrao?: string | null;
@@ -308,6 +339,17 @@ export function medir(geo: Geometria, el: Elemento, medida: Medida): Resultado {
 
 // ------------------------------------------------------------------ quantitativos de tudo
 export function quantitativos(geo: Geometria): { lancamentos: Lancamento[]; avisos: Aviso[] } {
+  const pisos = pavimentosDe(geo);
+  if (geo.pavimentos?.length) {
+    const resultado = { lancamentos: [] as Lancamento[], avisos: [] as Aviso[] };
+    for (const piso of pisos) {
+      const desenho = geometriaDoPavimento(geo, piso.id);
+      const parcial = quantitativos({ ...desenho, manuais: piso.id === TERREO.id ? desenho.manuais : [] });
+      resultado.lancamentos.push(...parcial.lancamentos.map((l) => l.item === "manual" ? l : { ...l, memoria: `${piso.nome}: ${l.memoria}` }));
+      resultado.avisos.push(...parcial.avisos);
+    }
+    return resultado;
+  }
   const lancamentos: Lancamento[] = [];
   const avisos: Aviso[] = [];
   for (const el of geo.elementos) {
