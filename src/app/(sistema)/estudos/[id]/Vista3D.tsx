@@ -11,8 +11,8 @@ import { GLTFLoader, type GLTF } from "three/examples/jsm/loaders/GLTFLoader.js"
 import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { amostrarPercurso, arcoDoTrecho, comprimentoTrecho, pontoNaPosicao, type Ponto, type Trecho } from "@/servicos/planta/geometria";
-import { ALTURA_DO_CORTE, alturaDe, espessuraDe, pontasLigadas } from "@/servicos/planta/desenho";
+import { amostrarPercurso, arcoDoTrecho, comprimentoTrecho, maisProximo, pontoNaPosicao, type Ponto, type Trecho } from "@/servicos/planta/geometria";
+import { ALTURA_DO_CORTE, alturaDe, espessuraDe, linhaDaFace, pontasLigadas } from "@/servicos/planta/desenho";
 import { geometriaDoTelhado } from "@/servicos/planta/telhado";
 import { propsDe, trechosDe, vaosDe, type Elemento, type Geometria } from "@/servicos/planta/quantitativos";
 import { itemDoCatalogo } from "@/servicos/planta/catalogo";
@@ -422,50 +422,269 @@ function oitao(pts: THREE.Vector3[], esp: number, mat: THREE.Material, id: strin
 }
 
 const TESTEIRA = new THREE.MeshStandardMaterial({ color: 0xf2f0ec, roughness: 0.7 });
+/** Forro do beiral, visto por baixo depois que as telhas assentam. */
+const FORRO = new THREE.MeshStandardMaterial({ color: 0xd8c6a8, roughness: 0.85, side: THREE.DoubleSide });
 
-function telhado(el: Elemento) {
+/**
+ * Peças da biblioteca para cada telha: o modelo, a cumeeira e o espigão, e como assentam
+ * (galga = avanço de uma fiada ao longo da água; útil = largura que cada peça cobre na fiada).
+ */
+const COBERTURA: Record<string, { telha: string; galga: number; util: number; cumeeira: string; espigao: string; sobreposicao: number; corCumeeira?: number }> = {
+  ceramica: { telha: "COB-CER-002", galga: 0.33, util: 0.205, cumeeira: "COB-CUM-001", espigao: "COB-CUM-004", sobreposicao: 0.06 },
+  colonial: { telha: "COB-CER-001", galga: 0.37, util: 0.16, cumeeira: "COB-CUM-001", espigao: "COB-CUM-004", sobreposicao: 0.06 },
+  concreto: { telha: "COB-CER-005", galga: 0.32, util: 0.30, cumeeira: "COB-CUM-001", espigao: "COB-CUM-004", sobreposicao: 0.06, corCumeeira: 0x77736e },
+  fibrocimento: { telha: "COB-FIB-002", galga: 2.30, util: 1.05, cumeeira: "COB-CUM-002", espigao: "COB-CUM-002", sobreposicao: 0.15 },
+  metalica: { telha: "COB-MTL-001", galga: 2.85, util: 0.98, cumeeira: "COB-CUM-003", espigao: "COB-CUM-003", sobreposicao: 0.2 },
+};
+const LIMITE_DE_PECAS = 9000;
+
+/** Peça da biblioteca normalizada: comprimento em x, largura em z, apoiada em y = 0 e centrada. */
+type Peca = { geometria: THREE.BufferGeometry; material: THREE.Material; c: number; l: number; h: number };
+const pecas = new Map<string, Promise<Peca>>();
+function peca(codigo: string): Promise<Peca> {
+  let p = pecas.get(codigo);
+  if (!p) {
+    p = carregar(codigo).then((gltf) => {
+      gltf.scene.updateMatrixWorld(true);
+      let malha: THREE.Mesh | null = null;
+      gltf.scene.traverse((n) => { if (!malha && (n as THREE.Mesh).isMesh) malha = n as THREE.Mesh; });
+      if (!malha) throw new Error(codigo);
+      const m = malha as THREE.Mesh;
+      const geometria = m.geometry.clone().applyMatrix4(m.matrixWorld);
+      geometria.computeBoundingBox();
+      let t = geometria.boundingBox!.getSize(new THREE.Vector3());
+      if (t.z > t.x) { geometria.rotateY(Math.PI / 2); geometria.computeBoundingBox(); t = geometria.boundingBox!.getSize(new THREE.Vector3()); }
+      const bb = geometria.boundingBox!;
+      geometria.translate(-(bb.min.x + bb.max.x) / 2, -bb.min.y, -(bb.min.z + bb.max.z) / 2);
+      geometria.computeBoundingBox();
+      geometria.computeBoundingSphere();
+      return { geometria, material: Array.isArray(m.material) ? m.material[0] : m.material, c: t.x, l: t.z, h: t.y };
+    });
+    p.catch(() => pecas.delete(codigo));
+    pecas.set(codigo, p);
+  }
+  return p;
+}
+
+/** Base ortonormal (x ao longo da peça, y "para cima" da peça) já posicionada. */
+function matrizDaPeca(origem: THREE.Vector3, eixoX: THREE.Vector3, cima: THREE.Vector3, escalaX = 1) {
+  const x = eixoX.clone().normalize();
+  const z = new THREE.Vector3().crossVectors(x, cima).normalize();
+  const y = new THREE.Vector3().crossVectors(z, x).normalize();
+  return new THREE.Matrix4().makeBasis(x.multiplyScalar(escalaX), y, z).setPosition(origem);
+}
+
+function instancias(pc: Peca, matrizes: THREE.Matrix4[], id: string, planos?: THREE.Plane[], cor?: number) {
+  let material = pc.material;
+  if (cor != null) { const m = pc.material.clone() as THREE.MeshStandardMaterial; m.map = null; m.color = new THREE.Color(cor); material = m; }
+  if (planos?.length) { material = material.clone(); material.clippingPlanes = planos; material.clipShadows = true; }
+  const im = new THREE.InstancedMesh(pc.geometria, material, matrizes.length);
+  matrizes.forEach((m, k) => im.setMatrixAt(k, m));
+  im.instanceMatrix.needsUpdate = true;
+  im.computeBoundingSphere();
+  im.castShadow = true; im.receiveShadow = true;
+  im.userData = { id, telhado: true, biblioteca: true };
+  return im;
+}
+
+/**
+ * Uma água para receber as telhas: polígono em planta, beiral (origem e direção) e o sentido de subida.
+ * As telhas vão em fiadas paralelas ao beiral; o que passa dos espigões, da cumeeira e das empenas é
+ * recortado por planos verticais nessas arestas, como o corte da telha na obra.
+ */
+type Agua = { pts: Ponto[]; o: Ponto; u: Ponto; w: Ponto; recortar: boolean[] };
+
+function telhasNaAgua(a: Agua, hb: number, i: number, fator: number, pc: Peca, ref: { galga: number; util: number }) {
+  const loc = a.pts.map((q) => [(q[0] - a.o[0]) * a.u[0] + (q[1] - a.o[1]) * a.u[1], (q[0] - a.o[0]) * a.w[0] + (q[1] - a.o[1]) * a.w[1]] as Ponto);
+  const tMax = Math.max(...loc.map((q) => q[1]));
+  const subida = new THREE.Vector3(a.w[0], i, a.w[1]).normalize();
+  const ao = new THREE.Vector3(a.u[0], 0, a.u[1]);
+  const normal = new THREE.Vector3().crossVectors(ao, subida);
+  if (normal.y < 0) normal.negate();
+  // Inclinação extra de cada telha: a ponta de baixo apoia na telha da fiada de baixo.
+  const giro = Math.atan2(Math.min(pc.h, 0.05) * 0.5, ref.galga);
+  const eixo = subida.clone().applyAxisAngle(new THREE.Vector3().crossVectors(subida, normal).normalize(), -giro);
+  const matrizes: THREE.Matrix4[] = [];
+  const escala = Math.max(0.5, Math.min(1.5, (ref.galga + Math.min(0.09, pc.c * 0.2)) / pc.c)) ;
+  const comp = pc.c * escala;
+  // Primeira fiada passa 4 cm do beiral; a última encosta na cumeeira.
+  for (let r = comp / 2 - 0.04; r - comp / 2 < tMax * fator; r += ref.galga) {
+    const t = Math.min(r, tMax * fator - comp / 2) / fator;
+    // Trecho da fiada dentro da água (interseção da linha t com o polígono).
+    const xs: number[] = [];
+    for (let k = 0; k < loc.length; k++) {
+      const p = loc[k], q = loc[(k + 1) % loc.length];
+      if ((p[1] - t) * (q[1] - t) <= 0 && Math.abs(q[1] - p[1]) > 1e-9) xs.push(p[0] + ((t - p[1]) / (q[1] - p[1])) * (q[0] - p[0]));
+      else if (Math.abs(q[1] - p[1]) <= 1e-9 && Math.abs(p[1] - t) < 1e-6) xs.push(p[0], q[0]);
+    }
+    if (xs.length < 2) continue;
+    // Abre meia peça para cada lado: o recorte dos espigões acerta a borda.
+    const a0 = Math.min(...xs) - ref.util * 0.5, a1 = Math.max(...xs) + ref.util * 0.5;
+    const n = Math.max(1, Math.ceil((a1 - a0) / ref.util));
+    for (let j = 0; j < n; j++) {
+      const s = a0 + (j + 0.5) * ref.util;
+      const ptPlano: Ponto = [a.o[0] + a.u[0] * s + a.w[0] * t, a.o[1] + a.u[1] * s + a.w[1] * t];
+      const origem = new THREE.Vector3(ptPlano[0], hb + i * t, ptPlano[1]).addScaledVector(normal, 0.012);
+      matrizes.push(matrizDaPeca(origem, eixo, normal, escala));
+    }
+    if (matrizes.length > LIMITE_DE_PECAS) return null;
+  }
+  // Planos de recorte: verticais, pelas arestas marcadas, com a normal para dentro da água.
+  const cx = a.pts.reduce((s, q) => s + q[0], 0) / a.pts.length, cy = a.pts.reduce((s, q) => s + q[1], 0) / a.pts.length;
+  const planos: THREE.Plane[] = [];
+  a.pts.forEach((p, k) => {
+    if (!a.recortar[k]) return;
+    const q = a.pts[(k + 1) % a.pts.length];
+    let nx = -(q[1] - p[1]), nz = q[0] - p[0];
+    const L = Math.hypot(nx, nz); nx /= L; nz /= L;
+    if ((cx - p[0]) * nx + (cy - p[1]) * nz < 0) { nx = -nx; nz = -nz; }
+    planos.push(new THREE.Plane(new THREE.Vector3(nx, 0, nz), -(nx * p[0] + nz * p[1])));
+  });
+  return { matrizes, planos };
+}
+
+/** Peças em fila ao longo de uma aresta (cumeeira, espigão, calha), espaçadas por igual, de ponta a ponta. */
+function fila(pc: Peca, a: THREE.Vector3, b: THREE.Vector3, cima: THREE.Vector3, sobreposicao: number, levantar = 0) {
+  const L = a.distanceTo(b);
+  const passo = Math.max(0.05, pc.c - sobreposicao);
+  const n = Math.max(1, Math.ceil((L - sobreposicao) / passo));
+  const escala = (L + (n - 1) * sobreposicao) / (n * pc.c);
+  const dir = new THREE.Vector3().subVectors(b, a).normalize();
+  const out: THREE.Matrix4[] = [];
+  for (let k = 0; k < n; k++) {
+    const c = a.clone().addScaledVector(dir, (pc.c * escala) / 2 + k * (pc.c * escala - sobreposicao)).addScaledVector(cima, levantar);
+    out.push(matrizDaPeca(c, dir, cima, escala));
+  }
+  return out;
+}
+
+function telhado(el: Elemento, aoCarregar: () => void) {
   const g = new THREE.Group();
   const p = propsDe(el);
   const t = geometriaDoTelhado(el.pontos ?? [], p);
   if (!t) return g;
   const tipo = String(p.telha ?? "ceramica");
+  const ref = COBERTURA[tipo] ?? COBERTURA.ceramica;
   const tx = texturaDeTelha(tipo);
   const mat = new THREE.MeshStandardMaterial({ map: tx.map, roughness: tipo === "metalica" ? 0.45 : 0.85, metalness: tipo === "metalica" ? 0.35 : 0, side: THREE.DoubleSide });
-  const cumeeiraMat = new THREE.MeshStandardMaterial({ color: tipo === "concreto" ? 0x6c6f71 : tipo === "fibrocimento" ? 0xb4b6b4 : tipo === "metalica" ? 0x9aa2a7 : 0x9a4a28, roughness: 0.8 });
   const { L, V, i, fator, beiral: bei, beiralAltura: hb, topo } = t;
-  // Sistema local: s ao longo da cumeeira, v no vão.
   const P = (s: number, v: number): Ponto => (t.aoLongoDeX ? [t.x0 + s, t.y0 + v] : [t.x0 + v, t.y0 + s]);
   const V3 = (s: number, v: number, h: number) => { const q = P(s, v); return new THREE.Vector3(q[0], h, q[1]); };
+  const dirS = P(1, 0), o0 = P(0, 0);
+  const uS: Ponto = [dirS[0] - o0[0], dirS[1] - o0[1]];
+  const uV: Ponto = [uS[1], uS[0]];
+  const neg = (q: Ponto): Ponto => [-q[0], -q[1]];
   const esp = 0.15;
+  const comParedes = p.ajuste !== "livre";
   const parede = materialParede({ id: "", item: "parede", situacao: "executar" } as Elemento, false);
+  const planosAgua: THREE.Mesh[] = [];
+  const addAgua = (m: THREE.Mesh) => { planosAgua.push(m); g.add(m); };
   const testeira = (a: THREE.Vector3, b: THREE.Vector3) => g.add(pecaEntre(a.clone().add(new THREE.Vector3(0, -0.09, 0)), b.clone().add(new THREE.Vector3(0, -0.09, 0)), 0.025, 0.2, TESTEIRA, el.id));
+  const aguas: Agua[] = [];
+  const cumeeiras: [THREE.Vector3, THREE.Vector3][] = [];
+  const espigoes: [THREE.Vector3, THREE.Vector3][] = [];
+  const beirais: [THREE.Vector3, THREE.Vector3, Ponto][] = []; // pontas do beiral e direção para fora
   if (t.forma === "duas") {
-    g.add(agua([P(0, 0), P(L, 0), P(L, V / 2), P(0, V / 2)], [hb, hb, topo, topo], [P(0, 0), P(L, 0)], fator, mat, tx.tw, tx.th, el.id));
-    g.add(agua([P(0, V), P(0, V / 2), P(L, V / 2), P(L, V)], [hb, topo, topo, hb], [P(0, V), P(L, V)], fator, mat, tx.tw, tx.th, el.id));
-    g.add(pecaEntre(V3(0, V / 2, topo + 0.03), V3(L, V / 2, topo + 0.03), 0.26, 0.09, cumeeiraMat, el.id));
+    addAgua(agua([P(0, 0), P(L, 0), P(L, V / 2), P(0, V / 2)], [hb, hb, topo, topo], [P(0, 0), P(L, 0)], fator, mat, tx.tw, tx.th, el.id));
+    addAgua(agua([P(0, V), P(0, V / 2), P(L, V / 2), P(L, V)], [hb, topo, topo, hb], [P(0, V), P(L, V)], fator, mat, tx.tw, tx.th, el.id));
+    aguas.push({ pts: [P(0, 0), P(L, 0), P(L, V / 2), P(0, V / 2)], o: P(0, 0), u: uS, w: uV, recortar: [false, true, true, true] });
+    aguas.push({ pts: [P(0, V), P(L, V), P(L, V / 2), P(0, V / 2)], o: P(0, V), u: uS, w: neg(uV), recortar: [false, true, true, true] });
+    cumeeiras.push([V3(0, V / 2, topo), V3(L, V / 2, topo)]);
+    beirais.push([V3(0, 0, hb), V3(L, 0, hb), neg(uV)], [V3(0, V, hb), V3(L, V, hb), uV]);
     testeira(V3(0, 0, hb), V3(L, 0, hb)); testeira(V3(0, V, hb), V3(L, V, hb));
-    for (const sg of [bei + esp / 2, L - bei - esp / 2]) {
+    // Testeiras das empenas, do beiral à cumeeira.
+    for (const s of [0, L]) { testeira(V3(s, 0, hb), V3(s, V / 2, topo)); testeira(V3(s, V, hb), V3(s, V / 2, topo)); }
+    if (comParedes) for (const sg of [bei + esp / 2, L - bei - esp / 2]) {
       g.add(oitao([V3(sg, bei, t.base), V3(sg, V - bei, t.base), V3(sg, V / 2, topo - 0.02)], esp, parede, el.id));
     }
   } else if (t.forma === "quatro") {
     const m = Math.min(V / 2, L / 2);
     const A = P(m, V / 2), B = P(L - m, V / 2);
-    g.add(agua([P(0, 0), P(L, 0), B, A], [hb, hb, topo, topo], [P(0, 0), P(L, 0)], fator, mat, tx.tw, tx.th, el.id));
-    g.add(agua([P(L, V), P(0, V), A, B], [hb, hb, topo, topo], [P(L, V), P(0, V)], fator, mat, tx.tw, tx.th, el.id));
-    g.add(agua([P(0, V), P(0, 0), A], [hb, hb, topo], [P(0, V), P(0, 0)], fator, mat, tx.tw, tx.th, el.id));
-    g.add(agua([P(L, 0), P(L, V), B], [hb, hb, topo], [P(L, 0), P(L, V)], fator, mat, tx.tw, tx.th, el.id));
-    const a3 = V3(m, V / 2, topo + 0.03), b3 = V3(L - m, V / 2, topo + 0.03);
-    if (L - 2 * m > 0.01) g.add(pecaEntre(a3, b3, 0.26, 0.09, cumeeiraMat, el.id));
-    for (const [c, alvo] of [[V3(0, 0, hb + 0.03), a3], [V3(0, V, hb + 0.03), a3], [V3(L, 0, hb + 0.03), b3], [V3(L, V, hb + 0.03), b3]] as const) g.add(pecaEntre(c, alvo, 0.24, 0.08, cumeeiraMat, el.id));
+    addAgua(agua([P(0, 0), P(L, 0), B, A], [hb, hb, topo, topo], [P(0, 0), P(L, 0)], fator, mat, tx.tw, tx.th, el.id));
+    addAgua(agua([P(L, V), P(0, V), A, B], [hb, hb, topo, topo], [P(L, V), P(0, V)], fator, mat, tx.tw, tx.th, el.id));
+    addAgua(agua([P(0, V), P(0, 0), A], [hb, hb, topo], [P(0, V), P(0, 0)], fator, mat, tx.tw, tx.th, el.id));
+    addAgua(agua([P(L, 0), P(L, V), B], [hb, hb, topo], [P(L, 0), P(L, V)], fator, mat, tx.tw, tx.th, el.id));
+    aguas.push({ pts: [P(0, 0), P(L, 0), B, A], o: P(0, 0), u: uS, w: uV, recortar: [false, true, true, true] });
+    aguas.push({ pts: [P(0, V), P(L, V), B, A], o: P(0, V), u: uS, w: neg(uV), recortar: [false, true, true, true] });
+    aguas.push({ pts: [P(0, 0), P(0, V), A], o: P(0, 0), u: uV, w: uS, recortar: [false, true, true] });
+    aguas.push({ pts: [P(L, 0), P(L, V), B], o: P(L, 0), u: uV, w: neg(uS), recortar: [false, true, true] });
+    const a3 = V3(m, V / 2, topo), b3 = V3(L - m, V / 2, topo);
+    if (L - 2 * m > 0.01) cumeeiras.push([a3, b3]);
+    espigoes.push([V3(0, 0, hb), a3], [V3(0, V, hb), a3], [V3(L, 0, hb), b3], [V3(L, V, hb), b3]);
+    beirais.push([V3(0, 0, hb), V3(L, 0, hb), neg(uV)], [V3(0, V, hb), V3(L, V, hb), uV], [V3(0, 0, hb), V3(0, V, hb), neg(uS)], [V3(L, 0, hb), V3(L, V, hb), uS]);
     testeira(V3(0, 0, hb), V3(L, 0, hb)); testeira(V3(L, 0, hb), V3(L, V, hb)); testeira(V3(L, V, hb), V3(0, V, hb)); testeira(V3(0, V, hb), V3(0, 0, hb));
   } else {
-    g.add(agua([P(0, 0), P(L, 0), P(L, V), P(0, V)], [hb, hb, topo, topo], [P(0, 0), P(L, 0)], fator, mat, tx.tw, tx.th, el.id));
-    testeira(V3(0, 0, hb), V3(L, 0, hb));
+    addAgua(agua([P(0, 0), P(L, 0), P(L, V), P(0, V)], [hb, hb, topo, topo], [P(0, 0), P(L, 0)], fator, mat, tx.tw, tx.th, el.id));
+    aguas.push({ pts: [P(0, 0), P(L, 0), P(L, V), P(0, V)], o: P(0, 0), u: uS, w: uV, recortar: [false, true, true, true] });
+    beirais.push([V3(0, 0, hb), V3(L, 0, hb), neg(uV)]);
+    testeira(V3(0, 0, hb), V3(L, 0, hb)); testeira(V3(0, V, topo), V3(L, V, topo));
+    for (const s of [0, L]) testeira(V3(s, 0, hb), V3(s, V, topo));
     // Lado alto: a parede sobe até a água; nas laterais, oitões triangulares.
     const alto = t.base + i * (V - 2 * bei);
-    for (const sg of [bei + esp / 2, L - bei - esp / 2]) g.add(oitao([V3(sg, bei, t.base), V3(sg, V - bei, t.base), V3(sg, V - bei, alto - 0.02)], esp, parede, el.id));
-    if (alto - t.base > 0.02) g.add(caixa(L - 2 * bei, alto - t.base - 0.02, esp, parede, V3(bei, V - bei - esp / 2, 0), V3(L - bei, V - bei - esp / 2, 0), t.base, el.id));
+    if (comParedes) {
+      for (const sg of [bei + esp / 2, L - bei - esp / 2]) g.add(oitao([V3(sg, bei, t.base), V3(sg, V - bei, t.base), V3(sg, V - bei, alto - 0.02)], esp, parede, el.id));
+      if (alto - t.base > 0.02) g.add(caixa(L - 2 * bei, alto - t.base - 0.02, esp, parede, V3(bei, V - bei - esp / 2, 0), V3(L - bei, V - bei - esp / 2, 0), t.base, el.id));
+    }
   }
+
+  // Peças da biblioteca: telhas, cumeeira, espigões e, se houver, calhas e condutores.
+  const pedidos: Promise<unknown>[] = [];
+  const pronto = new THREE.Group();
+  pedidos.push(peca(ref.telha).then((pc) => {
+    const lotes = aguas.map((a) => telhasNaAgua(a, hb, i, fator, pc, ref));
+    if (lotes.some((x) => !x)) return;
+    for (const l of lotes) if (l && l.matrizes.length) pronto.add(instancias(pc, l.matrizes, el.id, l.planos));
+    // Com as telhas no lugar, o plano da água vira o forro visto por baixo do beiral.
+    for (const m of planosAgua) { m.material = FORRO; m.userData.original = undefined; m.position.y -= 0.005; }
+  }));
+  const cima = new THREE.Vector3(0, 1, 0);
+  if (cumeeiras.length) pedidos.push(peca(ref.cumeeira).then((pc) => {
+    const ms = cumeeiras.flatMap(([a, b]) => fila(pc, a, b, cima, ref.sobreposicao, -Math.min(pc.h * 0.35, i * pc.l * 0.3)));
+    pronto.add(instancias(pc, ms, el.id, undefined, ref.corCumeeira));
+  }));
+  if (espigoes.length) pedidos.push(peca(ref.espigao).then((pc) => {
+    const ms = espigoes.flatMap(([a, b]) => {
+      const dir = new THREE.Vector3().subVectors(b, a).normalize();
+      const lado = new THREE.Vector3().crossVectors(dir, cima).normalize();
+      const up = new THREE.Vector3().crossVectors(lado, dir).normalize();
+      return fila(pc, a, b, up, ref.sobreposicao, 0.01);
+    });
+    pronto.add(instancias(pc, ms, el.id, undefined, ref.corCumeeira));
+  }));
+  if (p.calha === "sim") {
+    pedidos.push(peca("COB-CAL-001").then((pc) => {
+      const ms = beirais.flatMap(([a, b, fora]) => {
+        const f = new THREE.Vector3(fora[0], 0, fora[1]).multiplyScalar(pc.l / 2 + 0.01);
+        return fila(pc, a.clone().add(f).setY(hb - pc.h - 0.03), b.clone().add(f).setY(hb - pc.h - 0.03), cima, 0);
+      });
+      pronto.add(instancias(pc, ms, el.id));
+    }));
+    if (comParedes) pedidos.push(peca("COB-CAL-005").then((pc) => {
+      // Um condutor em cada ponta do beiral, descendo junto à parede, com a ligação até a calha.
+      const ms: THREE.Matrix4[] = [];
+      const vistos: THREE.Vector3[] = [];
+      for (const [a, b, fora] of beirais) {
+        const dir = new THREE.Vector3().subVectors(b, a).normalize();
+        const out = new THREE.Vector3(fora[0], 0, fora[1]);
+        for (const [ponta, sentido] of [[a, 1], [b, -1]] as const) {
+          const base = ponta.clone().addScaledVector(dir, sentido * (bei + 0.25)).addScaledVector(out, -(bei - pc.l / 2 - 0.02)).setY(0);
+          if (vistos.some((v) => v.distanceTo(base) < 0.4)) continue;
+          vistos.push(base);
+          const topoTubo = hb - 0.12;
+          ms.push(matrizDaPeca(base.clone().setY(topoTubo / 2).addScaledVector(out, -pc.l / 2), cima, out, topoTubo / pc.c));
+          const alto = base.clone().setY(topoTubo - pc.l / 2);
+          const boca = alto.clone().addScaledVector(out, bei - pc.l / 2 + 0.06);
+          ms.push(matrizDaPeca(alto.clone().add(boca).multiplyScalar(0.5), out, cima, (alto.distanceTo(boca) + pc.l) / pc.c));
+        }
+      }
+      pronto.add(instancias(pc, ms, el.id));
+    }));
+  }
+  Promise.allSettled(pedidos).then(() => {
+    pronto.traverse((n) => { n.userData.telhado = true; });
+    g.add(pronto);
+    aoCarregar();
+  });
   g.traverse((n) => { n.userData.telhado = true; });
   return g;
 }
@@ -495,7 +714,7 @@ function montar(geo: Geometria, reforma: boolean, cortar: boolean, aoCarregar: (
     const p = propsDe(el);
     const g = new THREE.Group();
     g.userData.id = el.id;
-    if (el.item === "telhado" && el.pontos?.length) g.add(telhado(el));
+    if (el.item === "telhado" && el.pontos?.length) g.add(telhado(el, aoCarregar));
     else if ((el.item === "parede" || el.item === "muro") && el.pontos?.length) g.add(parede(geo, el, ligadas.get(el.id) ?? [false, false], reforma, cortar));
     else if (el.item === "piso" && el.pontos?.length) {
       const porcelanato = p.acabamento === "porcelanato";
@@ -548,16 +767,22 @@ function montar(geo: Geometria, reforma: boolean, cortar: boolean, aoCarregar: (
         const mat = el.item === "revestimento"
           ? (() => { const map = texturaDePiso("azulejo").clone(); map.repeat.set(1 / 0.3, 1 / 0.3); map.needsUpdate = true; return new THREE.MeshStandardMaterial({ map, roughness: 0.3 }); })()
           : el.item === "impermeabilizacao" ? new THREE.MeshStandardMaterial({ color: 0x3a4a55, roughness: 0.8 }) : new THREE.MeshStandardMaterial({ color: 0xf6efe2, roughness: 0.85 });
-        const n = Math.max(1, Math.ceil((i1 - i0) / 0.25));
         const vaos = vaos3D(geo, host.id);
-        for (let i = 0; i < n; i++) {
-          const a = i0 + ((i1 - i0) * i) / n, b = i0 + ((i1 - i0) * (i + 1)) / n, m = (a + b) / 2;
-          const vao = vaos.find((v) => m > v.posicao - v.largura / 2 && m < v.posicao + v.largura / 2);
-          const ra = pontoNaPosicao(ts, a)!, rb = pontoNaPosicao(ts, b)!;
-          const off = (r: typeof ra) => new THREE.Vector3(r.ponto[0] - r.tangente[1] * lado * (esp / 2 + 0.004), 0, r.ponto[1] + r.tangente[0] * lado * (esp / 2 + 0.004));
-          const pa = off(ra), pb = off(rb);
-          const faixas: [number, number][] = vao ? [[de, Math.min(ate, vao.base)], [Math.max(de, vao.base + vao.altura), ate]] : [[de, ate]];
-          for (const [y0, y1] of faixas) if (y1 - y0 > 0.005) g.add(caixa(pa.distanceTo(pb) + 0.002, Math.min(y1, H) - y0, 0.006, mat, pa, pb, y0, el.id));
+        // Mesma linha da planta: cantos em esquadria e pontas até a face da parede vizinha.
+        const linha = linhaDaFace(geo, host, lado * (esp / 2 + 0.004), [i0, i1]);
+        for (let k = 0; k < linha.length - 1; k++) {
+          const A = linha[k], B = linha[k + 1];
+          const lk = Math.hypot(B[0] - A[0], B[1] - A[1]);
+          const n = Math.max(1, Math.ceil(lk / 0.25));
+          for (let i = 0; i < n; i++) {
+            const qa: Ponto = [A[0] + ((B[0] - A[0]) * i) / n, A[1] + ((B[1] - A[1]) * i) / n];
+            const qb: Ponto = [A[0] + ((B[0] - A[0]) * (i + 1)) / n, A[1] + ((B[1] - A[1]) * (i + 1)) / n];
+            const m = maisProximo(ts, [(qa[0] + qb[0]) / 2, (qa[1] + qb[1]) / 2])?.posicao ?? 0;
+            const vao = vaos.find((v) => m > v.posicao - v.largura / 2 && m < v.posicao + v.largura / 2);
+            const pa = new THREE.Vector3(qa[0], 0, qa[1]), pb = new THREE.Vector3(qb[0], 0, qb[1]);
+            const faixas: [number, number][] = vao ? [[de, Math.min(ate, vao.base)], [Math.max(de, vao.base + vao.altura), ate]] : [[de, ate]];
+            for (const [y0, y1] of faixas) if (y1 - y0 > 0.005) g.add(caixa(pa.distanceTo(pb) + 0.002, Math.min(y1, H) - y0, 0.006, mat, pa, pb, y0, el.id));
+          }
         }
       }
     } else if (item.desenho === "encaixe") {
@@ -653,6 +878,7 @@ export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar, c
     try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, preserveDrawingBuffer: true }); } catch { return; }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.shadowMap.enabled = true;
+    renderer.localClippingEnabled = true; // recorte das telhas nos espigões e na cumeeira
     renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.05;

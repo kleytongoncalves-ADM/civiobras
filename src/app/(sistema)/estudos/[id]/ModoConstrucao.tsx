@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import { CAMADAS_PADRAO, CotaLinear, DefsPlanta, PlantaTecnica, usaConvencaoDeReforma, type Camadas } from "./PlantaTecnica";
 import { Prancha } from "./Prancha";
-import { cortada, escalaDaTela } from "@/servicos/planta/desenho";
+import { ajustarTelhados, cortada, escalaDaTela } from "@/servicos/planta/desenho";
 
 const Vista3D = dynamic(() => import("./Vista3D").then((m) => m.Vista3D), { ssr: false, loading: () => <div className="mc-3d-carregando">Montando a vista 3D…</div> });
 import { moeda, unidadeMedida } from "@/lib/formato";
@@ -68,7 +68,7 @@ const fmtQ = (q: number, u: string) => `${n2(q)} ${unidadeMedida(u)}`;
 const sinal = (v: number) => (v > 0.004 ? `+ ${moeda(v)}` : v < -0.004 ? `− ${moeda(-v)}` : moeda(0));
 
 export function ModoConstrucao({ estudo, precos, bdi, origemBdi, base, obras, revisoes, podeEditar, destacar: destacarInicial, orgao, autor }: Props) {
-  const [geo, setGeo] = useState<Geometria>(() => ({ ...estudo.geometria, manuais: estudo.geometria.manuais ?? [] }));
+  const [geo, setGeo] = useState<Geometria>(() => ajustarTelhados({ ...estudo.geometria, manuais: estudo.geometria.manuais ?? [] }));
   const [historico, setHistorico] = useState<{ antes: Geometria[]; depois: Geometria[] }>({ antes: [], depois: [] });
   const [ferramenta, setFerramenta] = useState<Ferramenta>({ tipo: "selecionar" });
   const [modoLinha, setModoLinha] = useState<ModoLinha>("reta");
@@ -186,7 +186,7 @@ export function ModoConstrucao({ estudo, precos, bdi, origemBdi, base, obras, re
 
   const registrar = useCallback((nova: Geometria) => {
     setHistorico((h) => ({ antes: [...h.antes.slice(-80), geo], depois: [] }));
-    setGeo(nova);
+    setGeo(ajustarTelhados(nova));
   }, [geo]);
   const desfazer = useCallback(() => {
     setHistorico((h) => {
@@ -330,6 +330,7 @@ export function ModoConstrucao({ estudo, precos, bdi, origemBdi, base, obras, re
       const pontos = el.pontos.slice();
       pontos[gesto.alca.i] = p;
       novo = { ...el, pontos };
+      if (el.item === "telhado") novo = { ...novo, props: { ...el.props, ajuste: "livre" } };
     } else if (gesto.alca.tipo === "curva" && el.pontos) {
       const ts = trechosDe(el);
       const t = ts[gesto.alca.i];
@@ -339,6 +340,7 @@ export function ModoConstrucao({ estudo, precos, bdi, origemBdi, base, obras, re
     } else if (gesto.alca.tipo === "mover") {
       const dx = p[0] - gesto.alca.origem[0], dy = p[1] - gesto.alca.origem[1];
       if (el.pontos) novo = { ...el, pontos: el.pontos.map((q) => [q[0] + dx, q[1] + dy] as Ponto) };
+      if (el.item === "telhado" && el.pontos) novo = { ...novo, props: { ...el.props, ajuste: "livre" } };
     } else if (gesto.alca.tipo === "encaixe") {
       const host = geo.elementos.find((x) => x.id === el.hospedeiro);
       if (host) {
@@ -841,7 +843,7 @@ export function ModoConstrucao({ estudo, precos, bdi, origemBdi, base, obras, re
               {itensFiltrados.filter((i) => i.grupo === g).map((i) => (
                 <button key={i.id} type="button" disabled={somenteLeitura}
                   className={`mc-item ${ferramenta.tipo === "item" && ferramenta.item === i.id ? "ativo" : ""}`}
-                  onClick={() => { setFerramenta({ tipo: "item", item: i.id }); setGesto(null); setSelecionado(null); setPainel("elemento"); setEntrada(""); setGaveta(null); setModoVista("planta"); }}>
+                  onClick={() => { setFerramenta({ tipo: "item", item: i.id }); if (i.id === "telhado" && geo.elementos.some((e) => e.item === "parede" && cortada(e))) setModoArea("preencher"); setGesto(null); setSelecionado(null); setPainel("elemento"); setEntrada(""); setGaveta(null); setModoVista("planta"); }}>
                   <span className="mc-amostra" style={{ background: i.cor }} />{i.nome}
                 </button>
               ))}

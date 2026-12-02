@@ -253,6 +253,7 @@ export const CATALOGO: ItemCatalogo[] = [
   {
     id: "telhado", nome: "Telhado", grupo: "Cobertura", desenho: "area", tipos: PREDIAL, cor: "#b5562f", principal: "areaTelhado",
     props: [
+      { chave: "ajuste", nome: "Medidas", tipo: "opcao", padrao: "edificacao", opcoes: [{ valor: "edificacao", nome: "Acompanhar as paredes" }, { valor: "livre", nome: "Desenho livre" }] },
       { chave: "forma", nome: "Forma", tipo: "opcao", padrao: "duas", opcoes: [{ valor: "uma", nome: "1 água" }, { valor: "duas", nome: "2 águas" }, { valor: "quatro", nome: "4 águas" }] },
       { chave: "telha", nome: "Telha", tipo: "opcao", padrao: "ceramica", opcoes: [
         { valor: "ceramica", nome: "Cerâmica portuguesa" }, { valor: "colonial", nome: "Cerâmica colonial" }, { valor: "concreto", nome: "Concreto" },

@@ -12,7 +12,7 @@ import { itemDoCatalogo } from "@/servicos/planta/catalogo";
 import { amostrar, amostrarPercurso, arcoDoTrecho, dentro, distancia, pontoNaPosicao, type Ponto, type Trecho } from "@/servicos/planta/geometria";
 import {
   ALTURA_DO_CORTE, alturaDe, baixa, cortada, cotasExternas, deslocar, dimensoesDoRetangulo, espessuraDe, esquadrias,
-  percursoProlongado, pontasLigadas, pontoDoRotulo, type Cadeia, type Esquadria,
+  ehFechado, linhaDaFace, percursoProlongado, pontasLigadas, pontoDoRotulo, type Cadeia, type Esquadria,
 } from "@/servicos/planta/desenho";
 import { medidaPrincipal, n2, propsDe, trechosDe, type Elemento, type Geometria } from "@/servicos/planta/quantitativos";
 import { unidadeMedida } from "@/lib/formato";
@@ -33,7 +33,16 @@ type Props = {
   sobre?: string | null;
 };
 
-const caminho = (pts: Ponto[], fechado = false) => (pts.length ? `M ${pts.map((p) => `${r3(p[0])} ${r3(p[1])}`).join(" L ")}${fechado ? " Z" : ""}` : "");
+/**
+ * Caminho SVG. Num contorno fechado, o último ponto repetido é tirado antes do "Z": com ele, o fechamento vira um trecho
+ * de comprimento zero e o canto inicial fica sem esquadro (a hachura da parede não chega à ponta).
+ */
+const caminho = (pts: Ponto[], fechado = false) => {
+  if (!pts.length) return "";
+  let q = pts;
+  if (fechado) while (q.length > 2 && Math.hypot(q[q.length - 1][0] - q[0][0], q[q.length - 1][1] - q[0][1]) < 1e-6) q = q.slice(0, -1);
+  return `M ${q.map((p) => `${r3(p[0])} ${r3(p[1])}`).join(" L ")}${fechado ? " Z" : ""}`;
+};
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 const ACABAMENTO: Record<string, string> = { ceramico: "Piso cerâmico", porcelanato: "Porcelanato" };
 
@@ -100,7 +109,7 @@ export function PlantaTecnica({ geo, u, camadas, reforma, selecionado, destacado
   const opac = (e: Elemento) => (previas?.has(e.id) ? 0.75 : undefined);
   const paredesCortadas = els.filter((e) => cortada(e) && e.situacao !== "remover" && e.pontos?.length);
   const prolongado = (e: Elemento, extra = 0) => {
-    if (e.fechado) return amostrarPercurso(trechosDe(e));
+    if (ehFechado(e)) return amostrarPercurso(trechosDe(e));
     const [a, b] = ligadas.get(e.id) ?? [false, false];
     const esp = espessuraDe(e);
     return percursoProlongado(trechosDe(e), (a ? esp / 2 : 0) + extra, (b ? esp / 2 : 0) + extra);
@@ -163,7 +172,7 @@ export function PlantaTecnica({ geo, u, camadas, reforma, selecionado, destacado
         const remover = e.situacao === "remover";
         return (
           <g key={e.id} opacity={opac(e)}>
-            <path d={caminho(prolongado(e), e.fechado)} fill="none" stroke={remover ? "#f7dc6f" : "var(--mc-papel)"} strokeWidth={esp} />
+            <path d={caminho(prolongado(e), ehFechado(e))} fill="none" stroke={remover ? "#f7dc6f" : "var(--mc-papel)"} strokeWidth={esp} />
             <g fill="none" stroke={remover ? "#b7950b" : "var(--mc-tinta)"} strokeWidth={lw(PENA.vista)} strokeDasharray={remover ? `${5 * u} ${3 * u}` : undefined}>
               <path d={caminho(deslocar(ts, esp / 2), e.fechado)} /><path d={caminho(deslocar(ts, -esp / 2), e.fechado)} />
             </g>
@@ -177,7 +186,7 @@ export function PlantaTecnica({ geo, u, camadas, reforma, selecionado, destacado
         const esp = espessuraDe(e);
         return (
           <g key={e.id} opacity={opac(e)}>
-            <path d={caminho(prolongado(e), e.fechado)} fill="none" stroke="#f7dc6f" strokeOpacity={0.75} strokeWidth={esp} />
+            <path d={caminho(prolongado(e), ehFechado(e))} fill="none" stroke="#f7dc6f" strokeOpacity={0.75} strokeWidth={esp} />
             <g fill="none" stroke="#b7950b" strokeWidth={lw(PENA.vista * 1.3)} strokeDasharray={`${6 * u} ${3 * u}`}>
               <path d={caminho(deslocar(ts, esp / 2), e.fechado)} /><path d={caminho(deslocar(ts, -esp / 2), e.fechado)} />
             </g>
@@ -188,10 +197,10 @@ export function PlantaTecnica({ geo, u, camadas, reforma, selecionado, destacado
       {/* 5. Paredes cortadas: contorno grosso de todas e depois o miolo, para os encontros se fundirem */}
       <g fill="none" strokeLinecap="butt" filter={humanizada ? `url(#${prefixo}-sombra)` : undefined}>
         {paredesCortadas.map((e) => (
-          <path key={`c${e.id}`} d={caminho(prolongado(e, lw(PENA.corte)), e.fechado)} stroke="var(--mc-tinta)" strokeWidth={espessuraDe(e) + 2 * lw(PENA.corte)} opacity={opac(e)} />
+          <path key={`c${e.id}`} d={caminho(prolongado(e, lw(PENA.corte)), ehFechado(e))} stroke="var(--mc-tinta)" strokeWidth={espessuraDe(e) + 2 * lw(PENA.corte)} opacity={opac(e)} />
         ))}
         {paredesCortadas.map((e) => (
-          <path key={`m${e.id}`} d={caminho(prolongado(e), e.fechado)} stroke={preenchimento(e)} strokeWidth={espessuraDe(e)} />
+          <path key={`m${e.id}`} d={caminho(prolongado(e), ehFechado(e))} stroke={preenchimento(e)} strokeWidth={espessuraDe(e)} />
         ))}
       </g>
 
@@ -210,8 +219,8 @@ export function PlantaTecnica({ geo, u, camadas, reforma, selecionado, destacado
         if (!host) return null;
         const esp = espessuraDe(host);
         const lado = (e.face ?? "A") === "A" ? 1 : -1;
-        const pts = deslocar(trechosDe(host), lado * (esp / 2 + lw(PENA.corte) + 2.2 * u), e.intervalo);
-        return <path key={e.id} d={caminho(pts)} fill="none" stroke={itemDoCatalogo(e.item)!.cor} strokeWidth={3 * u} strokeLinecap="butt" opacity={0.9 * (opac(e) ?? 1)} />;
+        const pts = linhaDaFace(geo, host, lado * (esp / 2 + lw(PENA.corte) + 2.2 * u), e.intervalo);
+        return <path key={e.id} d={caminho(pts)} fill="none" stroke={itemDoCatalogo(e.item)!.cor} strokeWidth={3 * u} strokeLinecap="butt" strokeLinejoin="miter" opacity={0.9 * (opac(e) ?? 1)} />;
       })}
 
       {/* 9. Textos: ambientes e raios das paredes curvas */}
@@ -655,7 +664,7 @@ function Halo({ geo, el, u, destaque, sobre }: { geo: Geometria; el: Elemento; u
     if (!host) return null;
     const esp = espessuraDe(host);
     const lado = (el.face ?? "A") === "A" ? 1 : -1;
-    return <path d={caminho(deslocar(trechosDe(host), lado * (esp / 2 + 4 * u), el.intervalo))} fill="none" stroke={cor} strokeWidth={9 * u} pointerEvents="none" />;
+    return <path d={caminho(linhaDaFace(geo, host, lado * (esp / 2 + 4 * u), el.intervalo))} fill="none" stroke={cor} strokeWidth={9 * u} strokeLinejoin="miter" pointerEvents="none" />;
   }
   if (d === "ponto" && el.pontos?.[0]) return <circle cx={el.pontos[0][0]} cy={el.pontos[0][1]} r={0.5 + 4 * u} fill={cor} pointerEvents="none" />;
   return null;
