@@ -5,8 +5,9 @@
  */
 import { comprimentoDeBeiral, comprimentoDeCumeeira, geometriaDoTelhado, INCLINACAO_MINIMA, ROTULO_TELHA, type TelhaTipo } from "./telhado";
 import { CATALOGO, itemDoCatalogo, type ItemCatalogo, type Medida, type Regra, type Situacao } from "./catalogo";
-import { automaticosDo, comAutomaticos, type ConfigProjeto } from "./automaticos";
+import { automaticosDo, comAutomaticos, configDe, type ConfigProjeto } from "./automaticos";
 import { geometriaDaEscada } from "./escada";
+import { geometriaDaRampa } from "./rampa";
 import {
   area, comprimento, comprimentoCurvo, comprimentoFace, comprimentoReto, centro, dentro, distancia, maisProximo, trechos,
   arcoDoTrecho, faixasLivres, type Ponto, type Trecho,
@@ -225,6 +226,33 @@ const DIAMETRO_EXTERNO: Record<string, number> = { "400": 0.5, "600": 0.74 };
 // ------------------------------------------------------------------ medidas
 type Resultado = { q: number; memoria: string; aviso?: string };
 
+const MEDIDAS_ELETRICAS = new Set<Medida>(["tomadas", "interruptores", "pontosLuz", "caixas4x2", "eletroduto", "caboEletrico"]);
+
+/**
+ * Previsão mínima da NBR 5410 (9.5.2) por cômodo: tomadas de uso geral por perímetro (1 a cada 5 m em salas e quartos,
+ * 1 a cada 3,5 m em cozinha e serviço, 1 junto ao lavatório no banheiro, pelo menos 1 em qualquer cômodo), um ponto de luz
+ * no teto a cada 20 m² (mínimo 1) e um interruptor por cômodo. Eletroduto: 5 m por ponto, do quadro ao ponto; cabo: 3 condutores.
+ */
+export function eletricaDoComodo(el: Elemento, medida: Medida): Resultado {
+  const { area: A, perimetro: Pm } = medidasDoContorno(el);
+  const uso = String(propsDe(el).uso ?? "ambiente");
+  const regra = uso === "cozinha" || uso === "servico" ? { passo: 3.5, txt: "1 a cada 3,5 m de perímetro" } : uso === "banheiro" ? null : { passo: 5, txt: "1 a cada 5 m de perímetro" };
+  const tomadas = uso === "circulacao" ? (A > 6 ? 1 : 0) : regra ? Math.max(1, Math.ceil(Pm / regra.passo)) : 1;
+  const txtTom = uso === "circulacao" ? "circulação: 1 tomada se passar de 6 m²" : regra ? `${n2(Pm)} m de perímetro, ${regra.txt}` : "banheiro: 1 junto ao lavatório";
+  const luz = Math.max(1, Math.ceil(A / 20));
+  const interruptores = 1;
+  const pontos = tomadas + luz + interruptores;
+  switch (medida) {
+    case "tomadas": return { q: tomadas, memoria: `${tomadas} un (${txtTom}, NBR 5410)` };
+    case "interruptores": return { q: 1, memoria: "1 un por cômodo" };
+    case "pontosLuz": return { q: luz, memoria: `${luz} un (${n2(A)} m², 1 ponto a cada 20 m²)` };
+    case "caixas4x2": return { q: tomadas + interruptores, memoria: `${tomadas} tomada(s) + ${interruptores} interruptor` };
+    case "eletroduto": return { q: pontos * 5, memoria: `${pontos} pontos × 5 m = ${n2(pontos * 5)} m` };
+    case "caboEletrico": return { q: pontos * 15, memoria: `${pontos} pontos × 5 m × 3 condutores = ${n2(pontos * 15)} m` };
+  }
+  return { q: 0, memoria: "" };
+}
+
 export function medir(geo: Geometria, el: Elemento, medida: Medida): Resultado {
   const item = itemDoCatalogo(el.item);
   const p = propsDe(el, item);
@@ -249,10 +277,8 @@ export function medir(geo: Geometria, el: Elemento, medida: Medida): Resultado {
   }
 
   if (el.item === "rampa") {
-    const xs = (el.pontos ?? []).map((q) => q[0]), ys = (el.pontos ?? []).map((q) => q[1]);
-    const L = xs.length ? Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) : 0;
-    const h = num(p.desnivel, 0.4);
-    const i = L > 0 ? h / L : 0;
+    const gr = geometriaDaRampa(el.pontos ?? [], p);
+    const L = gr?.L ?? 0, h = gr?.h ?? 0, i = gr?.i ?? 0;
     const A = medidasDoContorno(el).area;
     const fator = Math.sqrt(1 + i * i);
     const aviso = i > 0.0833 + 1e-6 ? `Rampa com ${n2(i * 100)}% de inclinação: a NBR 9050 pede no máximo 8,33%. Aumente o comprimento para ${n2(h / 0.0833)} m.` : undefined;
@@ -358,6 +384,15 @@ export function medir(geo: Geometria, el: Elemento, medida: Medida): Resultado {
     return { q, memoria: `Face ${face}: ${n2(compr)} m × ${n2(faixa)} m${parte}${txt.join("")} = ${n2(q)} m²` };
   }
 
+  if (el.item === "telhado" && medida === "condutorPluvial") {
+    // Um condutor a cada 50 m² de projeção (mínimo 1), do beiral ao chão (NBR 10844, prática usual para chuva de 150 mm/h).
+    const A = typeof p.areaProjetada === "number" ? p.areaProjetada : medidasDoContorno(el).area;
+    const n = Math.max(1, Math.ceil(A / 50));
+    const cota = geo.pavimentos?.find((x) => x.id === (el.pavimentoId ?? "terreo"))?.cota ?? 0;
+    const h = cota + num(p.altura, 2.8) + configDe(geo).estrutura.soleira;
+    return { q: n * h, memoria: `${n} condutor${n > 1 ? "es" : ""} (1 a cada 50 m² de ${n2(A)} m²) × ${n2(h)} m do beiral ao chão = ${n2(n * h)} m` };
+  }
+
   if (el.item === "telhado" && (medida === "areaTelhado" || medida === "cumeeira" || medida === "beiral")) {
     const g = geometriaDoTelhado(el.pontos ?? [], p);
     if (!g) return { q: 0, memoria: "", aviso: "Desenhe o contorno do telhado" };
@@ -372,6 +407,8 @@ export function medir(geo: Geometria, el: Elemento, medida: Medida): Resultado {
     const q = A * g.fator;
     return { q, memoria: `Projeção ${n2(A)} m²${projetada != null ? " (sem a parte que encontra outro telhado)" : ""} × √(1 + ${n2(g.i)}²) = ${n2(A)} × ${g.fator.toFixed(3).replace(".", ",")} = ${n2(q)} m²`, aviso };
   }
+
+  if (el.item === "piso" && MEDIDAS_ELETRICAS.has(medida)) return eletricaDoComodo(el, medida);
 
   if (item?.desenho === "area") {
     const m = medidasDoContorno(el);

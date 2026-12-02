@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { CATALOGO, itemDoCatalogo } from "../src/servicos/planta/catalogo";
 import { codigoDaRegra, propsDe, regrasAplicaveis, type Elemento, type Geometria, type Linha, type Preco } from "../src/servicos/planta/quantitativos";
 import { corte, cortesAutomaticos, fachada } from "../src/servicos/planta/elevacoes";
-import { cronogramaDoEstudo } from "../src/servicos/planta/cronograma";
+import { cronogramaDoEstudo, cronogramaPorAndar } from "../src/servicos/planta/cronograma";
 
 const parede = (id: string, pontos: [number, number][], fechado = false): Elemento =>
   ({ id, item: "parede", situacao: "executar", props: { altura: 2.8, espessura: 0.15 }, pontos, fechado } as Elemento);
@@ -94,5 +94,16 @@ describe("prazo estimado do estudo", () => {
     expect(r.dias).toBe(5); // 40 h ÷ 8 h; o serviço menor corre junto
     expect(cr.etapas.find((e) => e.etapa === "Pintura")!.semMaoDeObra).toBe(1);
     expect(cr.prazo).toBe(15);
+  });
+  it("com dois andares, as paredes de cima esperam a estrutura de baixo", () => {
+    const lan = (el: string, etapa: string, codigo: string, q: number) => ({ elementoId: el, item: "x", regra: codigo, nome: codigo, codigo, unidade: "M2", etapa, situacao: "executar" as const, quantidade: q, memoria: "" });
+    const precos = { a: preco("a", 0.8), e: preco("e", 0.8), c: preco("c", 0.4) };
+    const lancs = [lan("p0", "Paredes e vedações", "a", 100), lan("v0", "Estrutura", "e", 50), lan("p1", "Paredes e vedações", "a", 100), lan("v1", "Estrutura", "e", 50), lan("t", "Cobertura", "c", 100)];
+    const andar = (id: string) => (id.endsWith("1") ? 1 : 0);
+    const cr = cronogramaPorAndar(lancs, precos, andar, ["Térreo", "Superior"]);
+    const de = (n: string) => cr.etapas.find((e) => e.etapa === n)!;
+    expect(de("Paredes e vedações · Superior").inicio).toBe(de("Estrutura · Térreo").termino + 1);
+    expect(de("Cobertura").inicio).toBe(de("Estrutura · Superior").termino + 1);
+    expect(de("Paredes e vedações · Superior").elementos).toEqual(["p1"]);
   });
 });

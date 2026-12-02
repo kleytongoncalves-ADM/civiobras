@@ -70,7 +70,8 @@ describe("cobertura automática", () => {
   });
   it("laje impermeabilizada leva laje e manta", () => {
     const g = casa([parede("p1", [[2, 2], [12, 2], [12, 8], [2, 8]])], { config: { cobertura: { estilo: "laje" } } });
-    expect(soma(g, "101947")).toBeCloseTo(10.15 * 6.15, 1);
+    // Vão livre de 6 m: laje de 20 cm (101949).
+    expect(soma(g, "101949")).toBeCloseTo(10.15 * 6.15, 1);
     expect(soma(g, "98546")).toBeCloseTo(10.15 * 6.15, 1);
   });
 });
@@ -81,16 +82,32 @@ describe("andares", () => {
   const cima = parede("p2", [[0, 0], [6, 0], [6, 8], [0, 8]], { pavimentoId: "sup" });
   const escada: Elemento = { id: "e1", item: "escada", situacao: "executar", pontos: [[3, 4]], rotacao: 0, props: {} };
   const g = casa([terreo, cima, escada], { pavimentos: pav });
+  const comTerraco = { ...g, config: { cobertura: { partesBaixas: "terraco" as const } } };
   it("gera a laje entre os pavimentos com o vão da escada e manta no terraço", () => {
-    const laje = automaticosDo(g).elementos.find((e) => e.id.startsWith("auto:laje"))!;
-    expect(laje.props.nivel).toBeCloseTo(2.8, 3);
+    const laje = automaticosDo(comTerraco).elementos.find((e) => e.id.startsWith("auto:laje"))!;
+    // Vão livre de 8 m (sala sem divisão): laje de 25 cm e aviso para dividir o ambiente.
+    expect(laje.props.lt).toBe("25");
+    expect(laje.props.nivel).toBeCloseTo(2.92 - 0.25, 3);
+    expect(automaticosDo(comTerraco).avisos.some((a) => a.texto.includes("Acima de 6 m"))).toBe(true);
     expect(laje.furos?.length).toBe(1);
     expect(Number(laje.props.areaExposta)).toBeCloseTo(4 * 8.15, 0);
-    const area = soma(g, "101947");
-    expect(area).toBeLessThan(10.15 * 8.15);
   });
-  it("cobre só o último pavimento e a escada sobe até o andar de cima", () => {
-    const telhados = automaticosDo(g).elementos.filter((e) => e.item === "telhado");
+  it("sem terraço, a parte descoberta do térreo ganha telhado de 1 água encostado no andar de cima", () => {
+    const els = automaticosDo(g).elementos;
+    const laje = els.find((e) => e.id.startsWith("auto:laje"))!;
+    expect(laje.props.areaExposta).toBeUndefined();
+    const baixo = els.filter((e) => e.id.startsWith("auto:telhado-baixo"));
+    expect(baixo).toHaveLength(1);
+    expect(baixo[0].props.forma).toBe("uma");
+    expect(baixo[0].props.encostado).toBe("sim");
+    // Encosta no lado x0 (o pavimento de cima fica à esquerda): lado alto no início, sem beiral desse lado.
+    expect(baixo[0].props.alto).toBe("inicio");
+    expect(Math.min(...baixo[0].pontos!.map((p) => p[0]))).toBeCloseTo(6.075, 2);
+    // O lado alto fica abaixo das janelas do andar de cima: inclinação reduzida e telha que aceita.
+    expect(Number(baixo[0].props.inclinacao)).toBeLessThan(30);
+  });
+  it("cobre o último pavimento e a escada sobe até o andar de cima", () => {
+    const telhados = automaticosDo(g).elementos.filter((e) => e.item === "telhado" && !e.id.startsWith("auto:telhado-baixo"));
     expect(telhados.every((t) => t.pavimentoId === "sup")).toBe(true);
     const e = comAutomaticos(g).elementos.find((x) => x.id === "e1")!;
     expect(e.props.alturaAuto).toBeCloseTo(2.92, 3);
@@ -154,5 +171,77 @@ describe("rampa, forro e peitoril", () => {
   it("janela leva peitoril de granito com 2,5 cm de cada lado", () => {
     const g = casa([parede("p", [[0, 0], [5, 0]], { fechado: false, props: { material: "drywall" } }), { id: "j", item: "janela", situacao: "executar", hospedeiro: "p", posicao: 2.5, props: {} }]);
     expect(soma(g, "101965")).toBeCloseTo(1.25, 4);
+  });
+});
+
+describe("rampa e soleira", () => {
+  const paredes = [parede("p1", [[2, 2], [12, 2], [12, 8], [2, 8]])];
+  const rampa = (pontos: Ponto[], props: Record<string, number | string> = {}): Elemento => ({ id: "r1", item: "rampa", situacao: "executar", pontos, fechado: true, props });
+  it("encosta a rampa solta na face da parede e sobe até a soleira", () => {
+    // Rampa 1,2 m × 2,5 m, a 0,5 m da face externa da parede de baixo (y = 2 - 0,075).
+    const g = comAutomaticos(casa([...paredes, rampa([[5, -1.075], [6.2, -1.075], [6.2, 1.425], [5, 1.425]])]));
+    const r = g.elementos.find((e) => e.id === "r1")!;
+    expect(r.props.sobeAuto).toBe("y1");
+    expect(Math.max(...r.pontos!.map((q) => q[1]))).toBeCloseTo(1.925, 3);
+    expect(r.props.desnivelAuto).toBe(0.15);
+  });
+  it("rampa longe da casa não é mexida", () => {
+    const pts: Ponto[] = [[20, 20], [21.2, 20], [21.2, 23], [20, 23]];
+    const r = comAutomaticos(casa([...paredes, rampa(pts)])).elementos.find((e) => e.id === "r1")!;
+    expect(r.pontos).toEqual(pts);
+    expect(r.props.sobeAuto).toBeUndefined();
+  });
+  it("aterro interno até a soleira entra no orçamento", () => {
+    const g = casa(paredes);
+    expect(soma(g, "93382")).toBeGreaterThan(10 * 6 * 0.15 * 0.9);
+    expect(soma({ ...g, config: { estrutura: { soleira: 0 } } }, "93382")).toBe(0);
+  });
+});
+
+describe("cômodo completo e conferências", () => {
+  const paredes = [parede("p1", [[2, 2], [12, 2], [12, 8], [2, 8]])];
+  const piso = (props: Record<string, number | string>, pontos: Ponto[] = [[2.075, 2.075], [11.925, 2.075], [11.925, 7.925], [2.075, 7.925]]): Elemento => ({ id: "c1", item: "piso", situacao: "executar", pontos, fechado: true, props });
+  it("prevê tomadas pelo perímetro (NBR 5410), luz, interruptor e um quadro", () => {
+    const g = casa([...paredes, piso({ uso: "sala" })]);
+    // Perímetro 2 × (9,85 + 5,85) = 31,4 m → 7 tomadas (1 a cada 5 m).
+    expect(soma(g, "91996")).toBe(7);
+    expect(soma(g, "103784")).toBe(3);
+    expect(soma(g, "91953")).toBe(1);
+    expect(soma(g, "101876")).toBe(1);
+    expect(soma(casa([...paredes, piso({ eletrica: "nao" })]), "91996")).toBe(0);
+  });
+  it("avisa quarto pequeno e janela abaixo de 1/6 da área", () => {
+    const q = piso({ uso: "quarto" }, [[2.075, 2.075], [4, 2.075], [4, 4], [2.075, 4]]);
+    const textos = quantitativos(casa([...paredes, q])).avisos.map((a) => a.texto).join("\n");
+    expect(textos).toMatch(/Quarto com 3,71 m²/);
+    expect(textos).toMatch(/0,00 m² de janela/);
+  });
+  it("avisa escada atravessando parede", () => {
+    const g = casa([...paredes, parede("p2", [[7, 2], [7, 8]], { fechado: false }), { id: "e1", item: "escada", situacao: "executar", pontos: [[6, 4]], rotacao: 0, props: {} }]);
+    expect(quantitativos(g).avisos.some((a) => /escada atravessa uma parede/.test(a.texto))).toBe(true);
+  });
+  it("terraço ganha guarda-corpo nas bordas livres", () => {
+    const g = casa([
+      parede("t", [[2, 2], [12, 2], [12, 8], [2, 8]], { pavimentoId: "terreo" }),
+      parede("s", [[2, 2], [7, 2], [7, 8], [2, 8]], { pavimentoId: "sup" }),
+    ], { pavimentos: [{ id: "terreo", nome: "Térreo", cota: 0 }, { id: "sup", nome: "Superior", cota: 3 }], config: { cobertura: { partesBaixas: "terraco" } } });
+    const gc = automaticosDo(g).elementos.filter((e) => e.item === "guardacorpo");
+    expect(gc.length).toBeGreaterThan(0);
+    // Três lados livres do terraço de 5 × 6 m (o quarto encosta no andar de cima).
+    expect(soma(g, "99842")).toBeGreaterThan(15.5);
+    expect(soma(g, "99842")).toBeLessThan(17.5);
+  });
+});
+
+describe("fachada automática", () => {
+  it("textura nas faces externas e nada por dentro", () => {
+    const g = casa([parede("p1", [[2, 2], [12, 2], [12, 8], [2, 8]]), parede("p2", [[7, 2], [7, 8]], { fechado: false })]);
+    const fac = automaticosDo(g).elementos.filter((e) => e.id.startsWith("auto:externo:"));
+    expect(fac.length).toBe(1);
+    expect(fac[0].hospedeiro).toBe("p1");
+    // Face externa: perímetro do eixo 32 m + 4 × espessura/2 nos cantos, × 2,80 m (sem descontar vãos).
+    expect(soma(g, "95305")).toBeGreaterThan(32 * 2.8 * 0.98);
+    expect(soma(g, "95305")).toBeLessThan(33 * 2.8 * 1.02);
+    expect(soma({ ...g, config: { acabamento: { externo: "nenhum" } } }, "95305")).toBe(0);
   });
 });

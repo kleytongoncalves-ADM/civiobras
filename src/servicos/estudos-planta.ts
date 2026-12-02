@@ -166,19 +166,21 @@ export function validarGeometria(g: unknown): Geometria {
 /** Opções da estrutura e da cobertura automáticas: só o que o sistema conhece, com limites. */
 function configValida(c: unknown): Geometria["config"] {
   if (!c || typeof c !== "object") return undefined;
-  const { estrutura: e, cobertura: k } = c as { estrutura?: Record<string, unknown>; cobertura?: Record<string, unknown> };
+  const { estrutura: e, cobertura: k, acabamento: a } = c as { estrutura?: Record<string, unknown>; cobertura?: Record<string, unknown>; acabamento?: Record<string, unknown> };
   const um = <T extends string>(v: unknown, ok: readonly T[]) => (ok.includes(v as T) ? (v as T) : undefined);
   const faixa = (v: unknown, min: number, max: number) => (finito(v) && (v as number) >= min && (v as number) <= max ? (v as number) : undefined);
-  const estrutura = e && typeof e === "object" ? { ligada: typeof e.ligada === "boolean" ? e.ligada : undefined, fundacao: um(e.fundacao, ["estaca", "sapata"] as const) } : undefined;
+  const estrutura = e && typeof e === "object" ? { ligada: typeof e.ligada === "boolean" ? e.ligada : undefined, fundacao: um(e.fundacao, ["estaca", "sapata"] as const), soleira: faixa(e.soleira, 0, 1.5) } : undefined;
   const cobertura = k && typeof k === "object" ? {
     modo: um(k.modo, ["automatica", "manual"] as const), estilo: um(k.estilo, ["telhado", "platibanda", "laje"] as const),
     forma: um(k.forma, ["uma", "duas", "quatro"] as const), telha: um(k.telha, ["ceramica", "colonial", "concreto", "fibrocimento", "metalica"] as const),
     inclinacao: faixa(k.inclinacao, 5, 100), beiral: faixa(k.beiral, 0, 1.5), calha: um(k.calha, ["sim", "nao"] as const),
     lajeDeForro: typeof k.lajeDeForro === "boolean" ? k.lajeDeForro : undefined,
+    partesBaixas: um(k.partesBaixas, ["telhado", "terraco"] as const),
   } : undefined;
   const limpo = <T extends object>(o?: T) => (o ? (Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as Partial<T>) : undefined);
-  const r = { estrutura: limpo(estrutura), cobertura: limpo(cobertura) };
-  return r.estrutura || r.cobertura ? r : undefined;
+  const acabamento = a && typeof a === "object" ? { externo: um(a.externo, ["textura", "pintura", "nenhum"] as const), cor: typeof a.cor === "string" && /^#[0-9a-f]{6}$/i.test(a.cor) ? a.cor : undefined } : undefined;
+  const r = { estrutura: limpo(estrutura), cobertura: limpo(cobertura), acabamento: limpo(acabamento) };
+  return r.estrutura || r.cobertura || r.acabamento ? r : undefined;
 }
 
 /** Grava o desenho. A revisão evita que duas abas apaguem o trabalho uma da outra. */

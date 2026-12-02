@@ -7,10 +7,12 @@
 import { CATALOGO } from "./catalogo";
 import { ALTURA_PADRAO_ESCADA, geometriaDaEscada } from "./escada";
 import { amostrarPercurso, comprimento, comprimentoTrecho, maisProximo, pontoNaPosicao, type Ponto, type Trecho } from "./geometria";
-import { geometriaDoTelhado } from "./telhado";
+import { rampaEncostada } from "./rampa";
+import { geometriaDoTelhado, INCLINACAO_MINIMA, type TelhaTipo } from "./telhado";
 import type { Aviso, Elemento, Geometria, Pavimento } from "./quantitativos";
 
-export type ConfigEstrutura = { ligada: boolean; fundacao: "estaca" | "sapata" };
+/** soleira: altura do piso do térreo acima do terreno (m). */
+export type ConfigEstrutura = { ligada: boolean; fundacao: "estaca" | "sapata"; soleira: number };
 export type ConfigCobertura = {
   modo: "automatica" | "manual";
   estilo: "telhado" | "platibanda" | "laje";
@@ -20,14 +22,22 @@ export type ConfigCobertura = {
   beiral: number;
   calha: "sim" | "nao";
   lajeDeForro: boolean;
+  /** Parte de um pavimento que fica descoberta pelo de cima: telhado encostado (padrão) ou terraço. */
+  partesBaixas: "telhado" | "terraco";
 };
-export type ConfigProjeto = { estrutura?: Partial<ConfigEstrutura>; cobertura?: Partial<ConfigCobertura> };
+/** Acabamento das faces externas das paredes da edificação. */
+export type ConfigAcabamento = { externo: "textura" | "pintura" | "nenhum"; cor: string };
+export type ConfigProjeto = { estrutura?: Partial<ConfigEstrutura>; cobertura?: Partial<ConfigCobertura>; acabamento?: Partial<ConfigAcabamento> };
+export const ACABAMENTO_PADRAO: ConfigAcabamento = { externo: "textura", cor: "#e9e2d4" };
 
-export const ESTRUTURA_PADRAO: ConfigEstrutura = { ligada: true, fundacao: "estaca" };
-export const COBERTURA_PADRAO: ConfigCobertura = { modo: "automatica", estilo: "telhado", forma: "duas", telha: "ceramica", inclinacao: 30, beiral: 0.5, calha: "nao", lajeDeForro: false };
+export const ESTRUTURA_PADRAO: ConfigEstrutura = { ligada: true, fundacao: "estaca", soleira: 0.15 };
+export const COBERTURA_PADRAO: ConfigCobertura = { modo: "automatica", estilo: "telhado", forma: "duas", telha: "ceramica", inclinacao: 30, beiral: 0.5, calha: "nao", lajeDeForro: false, partesBaixas: "telhado" };
 
-export function configDe(geo: Geometria): { estrutura: ConfigEstrutura; cobertura: ConfigCobertura } {
-  return { estrutura: { ...ESTRUTURA_PADRAO, ...(geo.config?.estrutura ?? {}) }, cobertura: { ...COBERTURA_PADRAO, ...(geo.config?.cobertura ?? {}) } };
+export function configDe(geo: Geometria): { estrutura: ConfigEstrutura; cobertura: ConfigCobertura; acabamento: ConfigAcabamento } {
+  return {
+    estrutura: { ...ESTRUTURA_PADRAO, ...(geo.config?.estrutura ?? {}) }, cobertura: { ...COBERTURA_PADRAO, ...(geo.config?.cobertura ?? {}) },
+    acabamento: { ...ACABAMENTO_PADRAO, ...(geo.config?.acabamento ?? {}) },
+  };
 }
 
 /** Seção usual da estrutura de casas térreas e sobrados (pilares e vigas embutidos na alvenaria). */
@@ -36,7 +46,7 @@ export const VIGA_ALTURA = 0.3;
 export const VAO_MAXIMO_ENTRE_PILARES = 4;
 export const ESTACA_COMPRIMENTO = 3;
 export const LAJE_LT = 12;
-const KG_10 = 0.617, KG_8 = 0.395, KG_5 = 0.154;
+const KG_12 = 0.963, KG_10 = 0.617, KG_8 = 0.395, KG_5 = 0.154;
 
 const n2 = (v: number) => v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const num = (v: unknown, padrao: number) => {
@@ -322,6 +332,31 @@ function nosDaEstrutura(paredes: Elemento[], vaos: (id: string) => { posicao: nu
   return nos;
 }
 
+/** Vãos de viga: distância entre pilares consecutivos ao longo de cada parede. */
+function vaosEntrePilares(paredes: Elemento[], nos: No[]): number[] {
+  const r: number[] = [];
+  for (const e of paredes) {
+    const ts = trechosDe(e);
+    const L = comprimento(ts);
+    if (L < 0.3) continue;
+    const pos = nos.map((n) => maisProximo(ts, n.p)).filter((m): m is NonNullable<typeof m> => !!m && m.distancia < 0.05).map((m) => m.posicao);
+    if (!e.fechado) pos.push(0, L);
+    const u = [...new Set(pos.map((v) => Math.round(v * 1000) / 1000))].sort((a, b) => a - b);
+    for (let i = 0; i < u.length - 1; i++) if (u[i + 1] - u[i] > 0.05) r.push(u[i + 1] - u[i]);
+    if (e.fechado && u.length) r.push(u[0] + L - u[u.length - 1]);
+  }
+  return r.filter((v) => v > 0.05);
+}
+
+/** Maior vão livre da laje: o lado menor do maior ambiente desenhado; sem ambientes, o da projeção. */
+function vaoDaLaje(g: Grade, m: Uint8Array, els: Elemento[]): number {
+  const ambientes = els.filter((e) => e.item === "piso" && (e.pontos?.length ?? 0) >= 3);
+  const menor = (pts: Ponto[]) => { const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]); return Math.min(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)); };
+  if (ambientes.length) return Math.max(...ambientes.map((e) => menor(e.pontos!)));
+  // A projeção inclui as paredes: o vão livre é a medida entre faces internas.
+  return Math.max(0, ...retangulos(g, m).map((r) => { const q = emMetros(g, r); return Math.min(q.x1 - q.x0, q.y1 - q.y0) - 0.15; }));
+}
+
 function comprimentoLiquido(paredes: Elemento[]): { L: number; partes: string[] } {
   // Trechos coincidentes de paredes desenhadas por cima de outras contam uma vez só.
   const vistos: { a: Ponto; b: Ponto }[] = [];
@@ -371,8 +406,18 @@ export function automaticosDo(projeto: Geometria): Automaticos {
 export function comAutomaticos(projeto: Geometria): Geometria {
   const { elementos } = automaticosDo(projeto);
   const alturas = alturasDasEscadas(projeto);
-  const proprios = projeto.elementos.map((e) => (e.item === "escada" && alturas.has(e.id) ? { ...e, props: { ...e.props, alturaAuto: alturas.get(e.id)! } } : e));
-  return elementos.length || alturas.size ? { ...projeto, elementos: [...proprios, ...elementos] } : projeto;
+  const soleira = configDe(projeto).estrutura.soleira;
+  const pisos = pisosDe(projeto);
+  const paredesTerreo = paredesDaEdificacao(doPiso(projeto, pisos[0].id));
+  const doTerreo = (e: Elemento) => !projeto.pavimentos?.length || (e.pavimentoId ?? "terreo") === pisos[0].id;
+  let mudou = false;
+  const proprios = projeto.elementos.map((e) => {
+    if (e.item === "escada" && alturas.has(e.id)) { mudou = true; return { ...e, props: { ...e.props, alturaAuto: alturas.get(e.id)! } }; }
+    // Rampa do térreo: encosta na casa e vence a soleira.
+    if (e.item === "rampa" && nova(e) && doTerreo(e)) { mudou = true; const r = rampaEncostada(e, paredesTerreo, soleira); return { ...r, props: { ...r.props, desnivelAuto: soleira } }; }
+    return e;
+  });
+  return elementos.length || mudou ? { ...projeto, elementos: [...proprios, ...elementos] } : projeto;
 }
 
 const pisosDe = (projeto: Geometria): Pavimento[] => [...(projeto.pavimentos?.length ? projeto.pavimentos : [{ id: "terreo", nome: "Térreo", cota: 0 }])].sort((a, b) => a.cota - b.cota);
@@ -418,17 +463,46 @@ function calcular(projeto: Geometria): Automaticos {
     if (k > 0 && paredes.length && !porPiso.slice(0, k).some((q) => q.els.some((e) => e.item === "escada")))
       avisos.push({ texto: `${piso.nome}: não há escada chegando a este pavimento. Coloque uma escada no pavimento de baixo.` });
 
+    // Laje pelo maior vão livre dos cômodos (lado menor de cada ambiente).
+    const vao = m && g ? vaoDaLaje(g, m, els) : 0;
+    const lt = vao <= 4 ? 12 : vao <= 5 ? 16 : vao <= 6 ? 20 : 25;
+    const notaLaje = `vão livre de ${n2(vao)} m → laje de ${lt} cm`;
+    if (vao > 6 && (acima || cfg.cobertura.estilo === "laje" || cfg.cobertura.lajeDeForro))
+      avisos.push({ texto: `${piso.nome}: vão de ${n2(vao)} m na laje. Acima de 6 m, divida o ambiente com uma viga ou parede.` });
+
+    // ---------- aterro interno até a soleira (só no pavimento mais baixo, quando o usuário não desenhou aterro)
+    if (k === 0 && g && m && cfg.estrutura.soleira > 0.005 && !els.some((e) => e.item === "aterro")) {
+      const sol = cfg.estrutura.soleira;
+      contornos(g, m).filter((p) => areaDoPoligono(p) > 0.5).forEach((p, i) => {
+        const a = areaDoPoligono(p);
+        elementos.push({ id: `auto:aterro:${i}`, item: "aterro", situacao: "executar", pavimentoId: piso.id, nome: "Aterro interno até a soleira (automático)", pontos: p, fechado: true,
+          props: { profundidade: sol, "m:volume": `${n2(a)} m² × ${n2(sol)} m de soleira = ${n2(a * sol)} m³` } });
+      });
+    }
+
     // ---------- laje entre pavimentos
     if (g && m && acima && !els.some((e) => e.item === "laje")) {
       const delta = pisos[k + 1].cota - piso.cota;
-      const nivel = Math.max(0.5, delta - LAJE_LT / 100);
-      if (Math.abs(nivel - H) > 0.03)
+      const nivel = Math.max(0.5, delta - lt / 100);
+      if (Math.abs(nivel - H) > 0.1)
         avisos.push({ texto: `${piso.nome}: as paredes têm ${n2(H)} m e a laje do pavimento de cima começa a ${n2(nivel)} m. Ajuste a altura das paredes ou a cota do pavimento de cima.` });
-      const regiao = uniao(m, acima);
+      const terraco = cfg.cobertura.partesBaixas === "terraco" || cfg.cobertura.modo === "manual";
+      const regiao = terraco || cfg.cobertura.lajeDeForro ? uniao(m, acima) : acima;
       const furos = els.filter((e) => e.item === "escada" && e.pontos?.[0]).map((e) => geometriaDaEscada(e.pontos![0], e.rotacao ?? 0, { ...propsPadrao("escada"), ...e.props, alturaAuto: alturasEsc.get(e.id) ?? ALTURA_PADRAO_ESCADA }).contorno);
-      const exposta = contar(menos(regiao, acima)) * cel;
-      lajes(g, regiao, `auto:laje:${piso.id}`, piso, nivel, furos, exposta, `${piso.nome}: parte da laje fora do pavimento de cima (terraço)`, elementos);
-      if (exposta > 0.5) avisos.push({ texto: `${pisos[k + 1].nome}: terraço de ${n2(exposta)} m² sobre a laje. Desenhe um muro ou guarda-corpo de 1,10 m na borda (NBR 14718).` });
+      const descoberta = menos(m, acima);
+      const exposta = terraco ? contar(menos(regiao, acima)) * cel : 0;
+      lajes(g, regiao, `auto:laje:${piso.id}`, piso, nivel, furos, exposta, `${piso.nome}: parte da laje fora do pavimento de cima (terraço)`, elementos, lt, notaLaje);
+      if (exposta > 0.5) {
+        // Terraço: guarda-corpo de 1,10 m nas bordas livres (NBR 14718), menos onde encosta nas paredes de cima.
+        const cima = pisos[k + 1];
+        const temProtecao = porPiso[k + 1].els.some((e) => (e.item === "muro" || e.item === "guardacorpo") && e.situacao !== "remover");
+        if (!temProtecao) bordasLivres(g, menos(regiao, acima), acima).forEach((pts, i) => {
+          elementos.push({ id: `auto:guardacorpo:${cima.id}:${i}`, item: "guardacorpo", situacao: "executar", pavimentoId: cima.id, nome: "Guarda-corpo do terraço (automático)", pontos: pts, fechado: false, props: { altura: 1.1 } });
+        });
+      }
+      // Parte descoberta pelo andar de cima: telhado de 1 água encostado na parede de cima.
+      if (!terraco && !els.some((e) => e.item === "telhado" && e.situacao !== "remover"))
+        telhadosEncostados(g, descoberta, acima, piso, cfg.cobertura.lajeDeForro ? H + lt / 100 : H, cfg.cobertura, elementos, delta + 0.9);
     }
 
     // ---------- cobertura do último pavimento com paredes
@@ -437,8 +511,8 @@ function calcular(projeto: Geometria): Automaticos {
       let base = H;
       if (c.estilo === "laje" || c.lajeDeForro) {
         const exposta = c.estilo === "laje" ? contar(m) * cel : 0;
-        lajes(g, m, `auto:cobertura:${piso.id}`, piso, H, [], exposta, `${piso.nome}: laje de cobertura`, elementos);
-        base = H + LAJE_LT / 100;
+        lajes(g, m, `auto:cobertura:${piso.id}`, piso, H, [], exposta, `${piso.nome}: laje de cobertura`, elementos, lt, notaLaje);
+        base = H + lt / 100;
       }
       const externos = contornos(g, m).filter((p) => areaDoPoligono(p) > 0);
       if (c.estilo === "telhado") {
@@ -509,30 +583,43 @@ function calcular(projeto: Geometria): Automaticos {
     if (cfg.estrutura.ligada && estruturais.length) {
       const Hs = Math.max(...estruturais.map(altura));
       const nos = nosDaEstrutura(estruturais, vaosDe);
-      const hp = Math.max(0.5, Hs - VIGA_ALTURA);
+      // Pré-dimensionamento pelo número de pavimentos que o pilar sustenta (este e os de cima).
+      const sustenta = porPiso.slice(k).filter((q) => paredesEstruturais(q.els).length).length;
+      const C = sustenta >= 3 ? 0.5 : sustenta === 2 ? 0.4 : PILAR_COMPRIMENTO;
+      const barra = sustenta >= 2 ? { n: sustenta >= 3 ? 6 : 4, kg: KG_12, d: "12,5" } : { n: 4, kg: KG_10, d: "10" };
+      const hv = (L: number) => Math.min(0.6, Math.max(VIGA_ALTURA, Math.ceil(L / 12 / 0.05 - 1e-9) * 0.05));
+      const vaosViga = vaosEntrePilares(estruturais, nos);
+      const hMax = vaosViga.length ? Math.max(...vaosViga.map(hv)) : VIGA_ALTURA;
+      const hp = Math.max(0.5, Hs - hMax);
       // Pilares
-      const props: Record<string, number | string> = { altura: Hs, giros: nos.map((n) => Math.round(n.giro)).join(";"), larguras: nos.map((n) => n.b).join(";") };
-      const vol = nos.reduce((s, n) => s + n.b * PILAR_COMPRIMENTO * hp, 0);
+      const props: Record<string, number | string> = { altura: Hs, secao: C, giros: nos.map((n) => Math.round(n.giro)).join(";"), larguras: nos.map((n) => n.b).join(";") };
+      const vol = nos.reduce((s, n) => s + n.b * C * hp, 0);
       const bMed = nos.length ? nos.reduce((s, n) => s + n.b, 0) / nos.length : 0.15;
-      const forma = nos.reduce((s, n) => s + 2 * (n.b + PILAR_COMPRIMENTO) * hp, 0);
-      const longit = nos.length * 4 * KG_10 * (Hs + 0.5);
+      const forma = nos.reduce((s, n) => s + 2 * (n.b + C) * hp, 0);
+      const longit = nos.length * barra.n * barra.kg * (Hs + 0.5);
       const nEst = Math.ceil(hp / 0.15) + 1;
-      const compEst = 2 * (bMed - 0.05) + 2 * (PILAR_COMPRIMENTO - 0.05) + 0.1;
+      const compEst = 2 * (bMed - 0.05) + 2 * (C - 0.05) + 0.1;
       const estribos = nos.length * nEst * compEst * KG_5;
-      quant(props, "volumeConcreto", vol, `${nos.length} pilares × ${n2(bMed)} × ${n2(PILAR_COMPRIMENTO)} × ${n2(hp)} m = ${n2(vol)} m³`);
-      quant(props, "areaForma", forma, `${nos.length} pilares × 2 × (${n2(bMed)} + ${n2(PILAR_COMPRIMENTO)}) × ${n2(hp)} m = ${n2(forma)} m²`);
-      quant(props, "acoLongitudinal", longit, `${nos.length} pilares × 4 barras Ø 10 mm × (${n2(Hs)} + 0,50 de arranque) m × 0,617 kg/m = ${n2(longit)} kg`);
+      props.dimensionamento = `Pré-dimensionamento: sustenta ${sustenta} pavimento${sustenta > 1 ? "s" : ""} → seção ${Math.round(bMed * 100)} × ${Math.round(C * 100)} cm, ${barra.n} barras Ø ${barra.d} mm`;
+      quant(props, "volumeConcreto", vol, `${nos.length} pilares × ${n2(bMed)} × ${n2(C)} × ${n2(hp)} m = ${n2(vol)} m³`);
+      quant(props, "areaForma", forma, `${nos.length} pilares × 2 × (${n2(bMed)} + ${n2(C)}) × ${n2(hp)} m = ${n2(forma)} m²`);
+      quant(props, "acoLongitudinal", longit, `${nos.length} pilares × ${barra.n} barras Ø ${barra.d} mm × (${n2(Hs)} + 0,50 de arranque) m × ${n2(barra.kg)} kg/m = ${n2(longit)} kg`);
       quant(props, "acoEstribo", estribos, `${nos.length} pilares × ${nEst} estribos Ø 5 mm a cada 15 cm × ${n2(compEst)} m × 0,154 kg/m = ${n2(estribos)} kg`);
       if (nos.length) elementos.push({ id: `auto:pilares:${piso.id}`, item: "pilar", situacao: "executar", pavimentoId: piso.id, nome: `Pilares do ${piso.nome.toLowerCase()} (automático)`, pontos: nos.map((n) => n.p), props });
       // Vigas (cinta no topo das paredes)
       const { L } = comprimentoLiquido(estruturais);
       const vaos = estruturais.flatMap((e) => vaosDe(e.id));
       const somaVaos = vaos.reduce((s, v) => s + v.largura, 0);
-      const pv: Record<string, number | string> = { andares: varios ? "varios" : "um", paredes: estruturais.map((e) => e.id).join(";"), altura: Hs };
-      const vv = L * bMed * VIGA_ALTURA, fv = L * 2 * VIGA_ALTURA + somaVaos * bMed;
-      const lv = 4 * KG_10 * L * 1.1, ev = (Math.ceil(L / 0.15) + estruturais.length) * (2 * (bMed - 0.05) + 2 * (VIGA_ALTURA - 0.05) + 0.1) * KG_5;
-      quant(pv, "volumeConcreto", vv, `${n2(L)} m × ${n2(bMed)} × ${n2(VIGA_ALTURA)} m = ${n2(vv)} m³`);
-      quant(pv, "areaForma", fv, `laterais 2 × ${n2(VIGA_ALTURA)} × ${n2(L)} m${somaVaos ? ` + fundo sobre os vãos ${n2(somaVaos)} × ${n2(bMed)} m` : ""} = ${n2(fv)} m²`);
+      // Altura de cada viga: vão entre pilares / 12, de 30 a 60 cm.
+      const somaSpans = vaosViga.reduce((a, b) => a + b, 0);
+      const hMed = somaSpans ? vaosViga.reduce((a, b) => a + hv(b) * b, 0) / somaSpans : VIGA_ALTURA;
+      const maiorVao = vaosViga.length ? Math.max(...vaosViga) : 0;
+      const pv: Record<string, number | string> = { andares: varios ? "varios" : "um", paredes: estruturais.map((e) => e.id).join(";"), altura: Hs, alturaViga: hMax };
+      pv.dimensionamento = `Pré-dimensionamento: maior vão entre pilares ${n2(maiorVao)} m → viga de ${Math.round(hMax * 100)} cm (vão/12, mínimo 30 cm)`;
+      const vv = L * bMed * hMed, fv = L * 2 * hMed + somaVaos * bMed;
+      const lv = 4 * KG_10 * L * 1.1, ev = (Math.ceil(L / 0.15) + estruturais.length) * (2 * (bMed - 0.05) + 2 * (hMed - 0.05) + 0.1) * KG_5;
+      quant(pv, "volumeConcreto", vv, `${n2(L)} m × ${n2(bMed)} × ${n2(hMed)} m (altura média pelos vãos) = ${n2(vv)} m³`);
+      quant(pv, "areaForma", fv, `laterais 2 × ${n2(hMed)} × ${n2(L)} m${somaVaos ? ` + fundo sobre os vãos ${n2(somaVaos)} × ${n2(bMed)} m` : ""} = ${n2(fv)} m²`);
       quant(pv, "acoLongitudinal", lv, `4 barras Ø 10 mm × ${n2(L)} m × 1,10 (emendas) × 0,617 kg/m = ${n2(lv)} kg`);
       quant(pv, "acoEstribo", ev, `estribos Ø 5 mm a cada 15 cm ao longo de ${n2(L)} m × 0,154 kg/m = ${n2(ev)} kg`);
       elementos.push({ id: `auto:vigas:${piso.id}`, item: "viga", situacao: "executar", pavimentoId: piso.id, nome: `Vigas do ${piso.nome.toLowerCase()} (automático)`, props: pv });
@@ -559,16 +646,217 @@ function calcular(projeto: Geometria): Automaticos {
           quant(ps, "acoLongitudinal", a, `${n2(L)} m × (4 barras Ø 8 mm × 1,10 + 5 barras de 0,35 m por metro) × 0,395 kg/m = ${n2(a)} kg`);
           elementos.push({ id: `auto:sapata:${piso.id}`, item: "sapata", situacao: "executar", pavimentoId: piso.id, nome: "Sapata corrida (automática)", props: ps });
         } else if (nos.length) {
-          const pe: Record<string, number | string> = { profundidade: ESTACA_COMPRIMENTO };
-          const total = nos.length * ESTACA_COMPRIMENTO;
-          quant(pe, "comprimento", total, `${nos.length} estacas (uma por pilar) × ${n2(ESTACA_COMPRIMENTO)} m = ${n2(total)} m`);
+          const prof = ESTACA_COMPRIMENTO + Math.min(3, sustenta - 1);
+          const pe: Record<string, number | string> = { profundidade: prof, dimensionamento: `Pré-dimensionamento: ${sustenta} pavimento${sustenta > 1 ? "s" : ""} → estacas de ${n2(prof)} m (confirmar com a sondagem)` };
+          const total = nos.length * prof;
+          quant(pe, "comprimento", total, `${nos.length} estacas (uma por pilar) × ${n2(prof)} m = ${n2(total)} m`);
           elementos.push({ id: `auto:estacas:${piso.id}`, item: "estaca", situacao: "executar", pavimentoId: piso.id, nome: "Estacas (automáticas)", pontos: nos.map((n) => n.p), props: pe });
         }
       }
     }
     void ultimoComParedes;
+    conferirPavimento(piso, els, avisos, k === 0 ? cfg.estrutura.soleira : null);
+    if (g && m && cfg.acabamento.externo !== "nenhum") facesExternas(g, m, piso, els, cfg.acabamento, elementos);
   });
+  // Bordas das lajes e oitões dos telhados gerados ficam com a cor da fachada.
+  if (cfg.acabamento.externo !== "nenhum") for (const e of elementos) {
+    if (e.item === "laje") e.props.corBorda = cfg.acabamento.cor;
+    if (e.item === "telhado") e.props.corOitao = cfg.acabamento.cor;
+  }
+  // Quadro de distribuição: um por edificação quando há cômodos com elétrica.
+  const comodos = projeto.elementos.filter((e) => e.item === "piso" && nova(e) && e.props.eletrica !== "nao" && (e.pontos?.length ?? 0) >= 3);
+  if (comodos.length) elementos.push({ id: "auto:quadro", item: "quadro", situacao: "executar", pavimentoId: pisos[0].id, nome: "Quadro de distribuição (automático)", pontos: [centroide(comodos[0].pontos!)], props: {} });
   return { elementos: elementos.filter((e) => itemExiste(e.item)), avisos };
+}
+
+/** Telhado de 1 água sobre cada parte descoberta, com o lado alto contra o pavimento de cima e beiral nos outros lados. */
+function telhadosEncostados(g: Grade, descoberta: Uint8Array, acima: Uint8Array, piso: Pavimento, base: number, c: ConfigCobertura, saida: Elemento[], limite: number) {
+  const { nx, ny } = g;
+  const em = (i: number, j: number) => i >= 0 && j >= 0 && i < nx && j < ny && acima[j * nx + i] === 1;
+  retangulos(g, descoberta).forEach((r, k) => {
+    // Quanto de cada lado do retângulo encosta no pavimento de cima.
+    const lados = {
+      y0: Array.from({ length: r.i1 - r.i0 + 1 }, (_, d) => em(r.i0 + d, r.j0 - 1)).filter(Boolean).length,
+      y1: Array.from({ length: r.i1 - r.i0 + 1 }, (_, d) => em(r.i0 + d, r.j1 + 1)).filter(Boolean).length,
+      x0: Array.from({ length: r.j1 - r.j0 + 1 }, (_, d) => em(r.i0 - 1, r.j0 + d)).filter(Boolean).length,
+      x1: Array.from({ length: r.j1 - r.j0 + 1 }, (_, d) => em(r.i1 + 1, r.j0 + d)).filter(Boolean).length,
+    };
+    const q = emMetros(g, r);
+    const [lado, n] = (Object.entries(lados) as [keyof typeof lados, number][]).sort((a, b) => b[1] - a[1])[0];
+    const b = Math.max(0, c.beiral);
+    const encostado = n > 0;
+    // Sem encostar em nada (ala separada), vira um telhado comum nas águas escolhidas.
+    const x0 = q.x0 - (encostado && lado === "x0" ? 0 : b), x1 = q.x1 + (encostado && lado === "x1" ? 0 : b);
+    const y0 = q.y0 - (encostado && lado === "y0" ? 0 : b), y1 = q.y1 + (encostado && lado === "y1" ? 0 : b);
+    if (x1 - x0 < 0.6 || y1 - y0 < 0.6) return;
+    const aoLongoDeX = encostado ? lado === "y0" || lado === "y1" : x1 - x0 >= y1 - y0;
+    // O lado alto encosta na parede de cima abaixo das janelas (até 0,90 m acima do piso de cima):
+    // se a inclinação não couber, baixa a inclinação e troca para uma telha que aceite.
+    let inclinacao = c.inclinacao, telha = c.telha;
+    if (encostado) {
+      const vao = aoLongoDeX ? y1 - y0 : x1 - x0;
+      const maxima = Math.floor(((limite - base) / Math.max(0.5, vao - b)) * 100);
+      if (inclinacao > maxima) {
+        inclinacao = Math.max(5, maxima);
+        const minima = INCLINACAO_MINIMA[telha as TelhaTipo] ?? 30;
+        if (inclinacao < minima) telha = inclinacao >= INCLINACAO_MINIMA.fibrocimento ? "fibrocimento" : "metalica";
+      }
+    }
+    const props: Record<string, number | string> = {
+      ajuste: "livre", forma: encostado ? "uma" : c.forma, telha, inclinacao, cumeeira: aoLongoDeX ? "x" : "y",
+      alto: lado === "y0" || lado === "x0" ? "inicio" : "fim", altura: base, beiral: b, calha: c.calha, areaProjetada: Math.round((x1 - x0) * (y1 - y0) * 100) / 100,
+    };
+    if (encostado) props.encostado = "sim";
+    saida.push({ id: `auto:telhado-baixo:${piso.id}:${k}`, item: "telhado", situacao: "executar", pavimentoId: piso.id, nome: `Telhado do ${piso.nome.toLowerCase()} ${k + 1} (automático)`,
+      pontos: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], fechado: true, props });
+  });
+}
+
+// ------------------------------------------------------------------ acabamento externo
+/** Pintura ou textura nas faces das paredes voltadas para fora da projeção do pavimento. */
+function facesExternas(g: Grade, m: Uint8Array, piso: Pavimento, els: Elemento[], ac: ConfigAcabamento, saida: Elemento[]) {
+  const naProjecao = (q: Ponto) => {
+    const i = Math.floor((q[0] - g.x0) / g.s), j = Math.floor((q[1] - g.y0) / g.s);
+    return i >= 0 && j >= 0 && i < g.nx && j < g.ny && m[j * g.nx + i] === 1;
+  };
+  for (const w of paredesDaEdificacao(els)) {
+    const ts = trechosDe(w);
+    const ja = new Set(els.filter((f) => (f.item === "pintura" || f.item === "revestimento") && f.hospedeiro === w.id && f.situacao !== "remover").map((f) => f.face ?? "A"));
+    const esp = espessura(w);
+    let acum = 0;
+    const faixas: { face: "A" | "B"; de: number; ate: number }[] = [];
+    for (const t of ts) {
+      const L = comprimentoTrecho(t);
+      const r = pontoNaPosicao(ts, acum + L / 2);
+      if (r && L > 0.05) {
+        const nrm: Ponto = [-r.tangente[1], r.tangente[0]];
+        const lado = (sinal: number): Ponto => [r.ponto[0] + nrm[0] * sinal * (esp / 2 + 0.12), r.ponto[1] + nrm[1] * sinal * (esp / 2 + 0.12)];
+        const foraA = !naProjecao(lado(1)), foraB = !naProjecao(lado(-1));
+        if (foraA !== foraB) {
+          const mp = maisProximo(ts, foraA ? lado(1) : lado(-1));
+          const face: "A" | "B" = mp && mp.lado === 1 ? "A" : "B";
+          const ult = faixas[faixas.length - 1];
+          if (ult && ult.face === face && Math.abs(ult.ate - acum) < 1e-6) ult.ate = acum + L;
+          else faixas.push({ face, de: acum, ate: acum + L });
+        }
+      }
+      acum += L;
+    }
+    faixas.filter((f) => !ja.has(f.face)).forEach((f, i) => {
+      saida.push({ id: `auto:externo:${w.id}:${i}`, item: "pintura", situacao: "executar", pavimentoId: piso.id, nome: ac.externo === "textura" ? "Textura externa (automática)" : "Pintura externa (automática)",
+        hospedeiro: w.id, face: f.face, intervalo: [Math.round(f.de * 1000) / 1000, Math.round(f.ate * 1000) / 1000], props: { cor: ac.cor, material: ac.externo === "textura" ? "textura" : "fosco", de: 0, ate: 0 } });
+    });
+  }
+}
+
+// ------------------------------------------------------------------ conferências por norma
+const USO: Record<string, { nome: string; area: number; janela: number }> = {
+  sala: { nome: "Sala", area: 8, janela: 1 / 6 }, quarto: { nome: "Quarto", area: 6, janela: 1 / 6 },
+  cozinha: { nome: "Cozinha", area: 4, janela: 1 / 8 }, servico: { nome: "Área de serviço", area: 2, janela: 1 / 8 },
+  banheiro: { nome: "Banheiro", area: 1.5, janela: 1 / 8 },
+};
+
+/** Cômodos (área mínima, iluminação e ventilação) e escada atravessando parede. */
+function conferirPavimento(piso: Pavimento, els: Elemento[], avisos: Aviso[], soleira: number | null) {
+  const paredes = els.filter((e) => e.item === "parede" && e.situacao !== "remover");
+  // Rampa do térreo: precisa encostar na casa e chegar numa porta.
+  if (soleira != null) for (const e of els) {
+    if (e.item !== "rampa" || !nova(e) || (e.pontos?.length ?? 0) !== 4) continue;
+    const r = rampaEncostada(e, paredesDaEdificacao(els), soleira);
+    if (r.props.encostada !== "sim") {
+      if (paredesDaEdificacao(els).length) avisos.push({ texto: `${piso.nome}: a rampa está solta. Aproxime um lado dela de uma parede (até 80 cm) para ela se ligar à casa.`, elementoId: e.id });
+      continue;
+    }
+    const xs = r.pontos!.map((q) => q[0]), ys = r.pontos!.map((q) => q[1]);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    const lado = String(r.props.sobeAuto);
+    const a: Ponto = lado === "x0" ? [x0, y0] : lado === "x1" ? [x1, y0] : lado === "y0" ? [x0, y0] : [x0, y1];
+    const b: Ponto = lado === "x0" ? [x0, y1] : lado === "x1" ? [x1, y1] : lado === "y0" ? [x1, y0] : [x1, y1];
+    const chegaNaPorta = els.some((d) => {
+      if (d.item !== "porta" || d.situacao === "remover" || !d.hospedeiro) return false;
+      const host = paredes.find((w) => w.id === d.hospedeiro);
+      const q = host && pontoNaPosicao(trechosDe(host), d.posicao ?? 0);
+      return !!q && distSeg(q.ponto, a, b) <= espessura(host!) / 2 + 0.15;
+    });
+    if (!chegaNaPorta) avisos.push({ texto: `${piso.nome}: a rampa chega numa parede sem porta. Leve a rampa até a porta ou coloque uma porta no fim dela.`, elementoId: e.id });
+  }
+  for (const c of els) {
+    if (c.item !== "piso" || c.situacao === "remover" || (c.pontos?.length ?? 0) < 3) continue;
+    const uso = USO[String(c.props.uso ?? "")];
+    if (!uso) continue;
+    const A = Math.abs(areaDoPoligono(c.pontos!));
+    const nome = c.nome ? `${uso.nome} "${c.nome}"` : uso.nome;
+    if (A < uso.area - 1e-6) avisos.push({ texto: `${piso.nome}: ${nome} com ${n2(A)} m². O usual nos códigos de obras é no mínimo ${n2(uso.area)} m².`, elementoId: c.id });
+    // Janelas nas paredes que contornam o cômodo.
+    let vao = 0;
+    for (const j of els) {
+      if (j.item !== "janela" || j.situacao === "remover" || !j.hospedeiro) continue;
+      const host = paredes.find((w) => w.id === j.hospedeiro);
+      if (!host) continue;
+      const r = pontoNaPosicao(trechosDe(host), j.posicao ?? 0);
+      if (!r) continue;
+      const perto = c.pontos!.some((a, i) => { const b = c.pontos![(i + 1) % c.pontos!.length]; return distSeg(r.ponto, a, b) <= espessura(host) / 2 + 0.2; });
+      if (perto) vao += num(j.props.largura, 1.2) * num(j.props.altura, 1.2);
+    }
+    const minimo = A * uso.janela;
+    if (vao < minimo - 1e-6) {
+      const fracao = uso.janela > 0.15 ? "1/6" : "1/8";
+      avisos.push({ texto: `${piso.nome}: ${nome} com ${n2(vao)} m² de janela; para ${n2(A)} m² o mínimo usual é ${fracao} da área (${n2(minimo)} m²)${uso.nome === "Banheiro" ? " ou ventilação mecânica" : ""}.`, elementoId: c.id });
+    }
+  }
+  for (const e of els) {
+    if (e.item !== "escada" || !e.pontos?.[0] || e.situacao === "remover") continue;
+    const contorno = geometriaDaEscada(e.pontos[0], e.rotacao ?? 0, { ...propsPadrao("escada"), ...e.props }).contorno;
+    const encolhido = encolher(contorno, 0.06);
+    const bate = paredes.some((w) => amostrarPercurso(trechosDe(w)).some((q, i, arr) => {
+      if (i === arr.length - 1) return false;
+      const b = arr[i + 1], L = Math.hypot(b[0] - q[0], b[1] - q[1]), n = Math.max(1, Math.ceil(L / 0.05));
+      for (let t = 0; t <= n; t++) if (pontoDentro([q[0] + ((b[0] - q[0]) * t) / n, q[1] + ((b[1] - q[1]) * t) / n], encolhido)) return true;
+      return false;
+    }));
+    if (bate) avisos.push({ texto: `${piso.nome}: a escada atravessa uma parede. Mova ou gire a escada.`, elementoId: e.id });
+  }
+}
+const distSeg = (p: Ponto, a: Ponto, b: Ponto) => {
+  const dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy;
+  const t = L2 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L2)) : 0;
+  return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
+};
+/** Polígono encolhido em direção ao centroide (aproximação suficiente para a conferência). */
+const encolher = (pts: Ponto[], d: number): Ponto[] => {
+  const c = centroide(pts);
+  return pts.map((q) => { const L = Math.hypot(q[0] - c[0], q[1] - c[1]) || 1; return [q[0] - ((q[0] - c[0]) / L) * d, q[1] - ((q[1] - c[1]) / L) * d] as Ponto; });
+};
+
+/** Bordas de uma região que não encostam na região vizinha, como linhas abertas (para guarda-corpo). */
+function bordasLivres(g: Grade, regiao: Uint8Array, vizinha: Uint8Array): Ponto[][] {
+  const naVizinha = (q: Ponto) => {
+    const i = Math.floor((q[0] - g.x0) / g.s), j = Math.floor((q[1] - g.y0) / g.s);
+    return i >= 0 && j >= 0 && i < g.nx && j < g.ny && vizinha[j * g.nx + i] === 1;
+  };
+  const linhas: Ponto[][] = [];
+  for (const laco of contornos(g, regiao)) {
+    if (Math.abs(areaDoPoligono(laco)) < 0.5) continue;
+    const n = laco.length;
+    // A região fica à esquerda de cada aresta; a borda é livre se do lado de fora não houver a vizinha.
+    const livre = laco.map((a, k) => {
+      const b = laco[(k + 1) % n];
+      const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+      const fora: Ponto = [(a[0] + b[0]) / 2 + ((b[1] - a[1]) / L) * g.s * 1.5, (a[1] + b[1]) / 2 - ((b[0] - a[0]) / L) * g.s * 1.5];
+      return !naVizinha(fora);
+    });
+    if (livre.every(Boolean)) { linhas.push([...laco, laco[0]]); continue; }
+    const inicio = livre.findIndex((v, k) => v && !livre[(k - 1 + n) % n]);
+    if (inicio < 0) continue;
+    let atual: Ponto[] | null = null;
+    for (let d = 0; d < n; d++) {
+      const k = (inicio + d) % n;
+      if (livre[k]) { if (!atual) atual = [laco[k]]; atual.push(laco[(k + 1) % n]); }
+      else if (atual) { linhas.push(atual); atual = null; }
+    }
+    if (atual) linhas.push(atual);
+  }
+  return linhas.filter((l) => l.length >= 2);
 }
 
 function propsPadrao(item: string): Record<string, number | string> {
@@ -576,7 +864,7 @@ function propsPadrao(item: string): Record<string, number | string> {
   return Object.fromEntries((i?.props ?? []).map((p) => [p.chave, p.padrao]));
 }
 
-function lajes(g: Grade, regiao: Uint8Array, prefixo: string, piso: Pavimento, nivel: number, furosEscada: Ponto[][], exposta: number, motivo: string, saida: Elemento[]) {
+function lajes(g: Grade, regiao: Uint8Array, prefixo: string, piso: Pavimento, nivel: number, furosEscada: Ponto[][], exposta: number, motivo: string, saida: Elemento[], lt = LAJE_LT, nota = "") {
   const lacos = contornos(g, regiao);
   const externos = lacos.filter((p) => areaDoPoligono(p) > 0);
   const internos = lacos.filter((p) => areaDoPoligono(p) < 0).map((p) => p.slice().reverse());
@@ -584,7 +872,8 @@ function lajes(g: Grade, regiao: Uint8Array, prefixo: string, piso: Pavimento, n
   externos.forEach((p, i) => {
     const furos = [...internos, ...furosEscada].filter((f) => f.length && pontoDentro(centroide(f), p));
     const parte = areaDoPoligono(p) / areaTotal;
-    const props: Record<string, number | string> = { lt: String(LAJE_LT), enchimento: "ceramica", nivel: Math.round(nivel * 1000) / 1000 };
+    const props: Record<string, number | string> = { lt: String(lt), enchimento: "ceramica", nivel: Math.round(nivel * 1000) / 1000 };
+    if (nota) props.dimensionamento = `Pré-dimensionamento: ${nota}`;
     if (exposta * parte > 0.5) { props.impermeabilizar = "sim"; props.areaExposta = Math.round(exposta * parte * 100) / 100; props["m:areaExposta"] = `${motivo}: ${n2(exposta * parte)} m²`; }
     saida.push({ id: `${prefixo}:${i}`, item: "laje", situacao: "executar", pavimentoId: piso.id, nome: `Laje ${piso.nome.toLowerCase()} (automática)`, pontos: p, fechado: true, furos, props });
   });

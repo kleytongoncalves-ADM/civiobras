@@ -48,6 +48,8 @@ export type Medida =
   | "peitorilJanela" | "areaExposta"
   | "volumeEscada" | "alturaEscada" | "areaDegraus" | "corrimaoEscada"
   | "areaRampa" | "corrimaoRampa"
+  | "condutorPluvial"
+  | "tomadas" | "interruptores" | "pontosLuz" | "caixas4x2" | "eletroduto" | "caboEletrico"
   | "volumeConcreto" | "areaForma" | "acoLongitudinal" | "acoEstribo" | "escavacaoVolume";
 
 export type Regra = {
@@ -200,13 +202,14 @@ export const CATALOGO: ItemCatalogo[] = [
   // ----------------------------------------------------------------- acabamentos por face
   {
     id: "pintura", nome: "Pintura de parede", grupo: "Acabamentos", desenho: "face", tipos: PREDIAL, cor: "#e2a03f", principal: "areaFace", hospedeiros: ["parede", "muro"],
-    props: [{ chave: "cor", nome: "Cor da tinta", tipo: "cor", padrao: "#f4efe6" }, { chave: "material", nome: "Acabamento da tinta", tipo: "opcao", padrao: "fosco", opcoes: [{ valor: "fosco", nome: "Fosco (látex standard)" }, { valor: "acetinado", nome: "Acetinado (látex premium)" }] }, 
+    props: [{ chave: "cor", nome: "Cor da tinta", tipo: "cor", padrao: "#f4efe6" }, { chave: "material", nome: "Acabamento da tinta", tipo: "opcao", padrao: "fosco", opcoes: [{ valor: "fosco", nome: "Fosco (látex standard)" }, { valor: "acetinado", nome: "Acetinado (látex premium)" }, { valor: "textura", nome: "Textura acrílica (externa)" }] }, 
       { chave: "de", nome: "Altura inicial", tipo: "numero", unidade: "m", padrao: 0, min: 0, max: 12, passo: 0.05 },
       { chave: "ate", nome: "Altura final (0 = até o topo)", tipo: "numero", unidade: "m", padrao: 0, min: 0, max: 12, passo: 0.05 },
     ],
     regras: [
       { chave: "selador", nome: "Fundo selador", unidade: "M2", medida: "areaFace", codigo: "88485", etapa: "Pintura" },
-      { chave: "massa", nome: "Massa látex", unidade: "M2", medida: "areaFace", codigo: "88495", etapa: "Pintura" },
+      { chave: "massa", nome: "Massa látex", unidade: "M2", medida: "areaFace", codigo: "88495", etapa: "Pintura", se: { prop: "material", valores: ["fosco", "acetinado"] } },
+      { chave: "textura", nome: "Textura acrílica", unidade: "M2", medida: "areaFace", codigo: "95305", etapa: "Pintura", se: { prop: "material", valores: ["textura"] } },
       { chave: "tinta", nome: "Pintura látex acrílica", unidade: "M2", medida: "areaFace", codigo: "104642", etapa: "Pintura", se: { prop: "material", valores: ["fosco"] } },
       { chave: "tinta_acetinado", nome: "Pintura látex acrílica premium", unidade: "M2", medida: "areaFace", codigo: "88489", etapa: "Pintura", se: { prop: "material", valores: ["acetinado"] } },
     ],
@@ -248,8 +251,18 @@ export const CATALOGO: ItemCatalogo[] = [
       { chave: "acabamento", nome: "Acabamento", tipo: "opcao", padrao: "ceramico", opcoes: [{ valor: "ceramico", nome: "Cerâmico" }, { valor: "porcelanato", nome: "Porcelanato 60×60" }] },
       { chave: "contrapiso", nome: "Contrapiso", tipo: "opcao", padrao: "sim", opcoes: [{ valor: "sim", nome: "Com contrapiso" }, { valor: "nao", nome: "Sem contrapiso" }] },
       { chave: "rodape", nome: "Rodapé", tipo: "opcao", padrao: "sim", opcoes: [{ valor: "sim", nome: "Com rodapé" }, { valor: "nao", nome: "Sem rodapé" }] },
+      { chave: "uso", nome: "Uso do cômodo", tipo: "opcao", padrao: "ambiente", opcoes: [
+        { valor: "ambiente", nome: "Ambiente" }, { valor: "sala", nome: "Sala" }, { valor: "quarto", nome: "Quarto" }, { valor: "cozinha", nome: "Cozinha" },
+        { valor: "servico", nome: "Área de serviço" }, { valor: "banheiro", nome: "Banheiro" }, { valor: "circulacao", nome: "Circulação" }] },
+      { chave: "eletrica", nome: "Elétrica", tipo: "opcao", padrao: "sim", opcoes: [{ valor: "sim", nome: "Tomadas e luz (NBR 5410)" }, { valor: "nao", nome: "Não incluir" }] },
     ],
     regras: [
+      { chave: "tomadas", nome: "Tomadas de uso geral", unidade: "UN", medida: "tomadas", codigo: "91996", etapa: "Instalações elétricas", se: { prop: "eletrica", valores: ["sim"] } },
+      { chave: "interruptores", nome: "Interruptores", unidade: "UN", medida: "interruptores", codigo: "91953", etapa: "Instalações elétricas", se: { prop: "eletrica", valores: ["sim"] } },
+      { chave: "luz", nome: "Pontos de luz (plafon LED 18 W)", unidade: "UN", medida: "pontosLuz", codigo: "103784", etapa: "Instalações elétricas", se: { prop: "eletrica", valores: ["sim"] } },
+      { chave: "caixas", nome: "Caixas 4×2 das tomadas e interruptores", unidade: "UN", medida: "caixas4x2", codigo: "91941", etapa: "Instalações elétricas", se: { prop: "eletrica", valores: ["sim"] } },
+      { chave: "eletroduto", nome: "Eletroduto corrugado 3/4\"", unidade: "M", medida: "eletroduto", codigo: "91854", etapa: "Instalações elétricas", se: { prop: "eletrica", valores: ["sim"] } },
+      { chave: "cabo", nome: "Cabo de cobre 2,5 mm²", unidade: "M", medida: "caboEletrico", codigo: "91926", etapa: "Instalações elétricas", se: { prop: "eletrica", valores: ["sim"] } },
       { chave: "contrapiso", nome: "Contrapiso", unidade: "M2", medida: "area", codigo: "87624", etapa: "Pisos", se: { prop: "contrapiso", valores: ["sim"] } },
       { chave: "piso", nome: "Revestimento de piso", unidade: "M2", medida: "area", porOpcao: { prop: "acabamento", codigos: { ceramico: "87255", porcelanato: "87263" } }, etapa: "Pisos" },
       { chave: "rodape", nome: "Rodapé", unidade: "M", medida: "perimetro", codigo: "88648", etapa: "Pisos", se: { prop: "rodape", valores: ["sim"] } },
@@ -283,6 +296,7 @@ export const CATALOGO: ItemCatalogo[] = [
       ] },
       { chave: "inclinacao", nome: "Inclinação", tipo: "numero", unidade: "%", padrao: 30, min: 5, max: 100, passo: 1 },
       { chave: "cumeeira", nome: "Cumeeira", tipo: "opcao", padrao: "auto", opcoes: [{ valor: "auto", nome: "No sentido do lado maior" }, { valor: "x", nome: "Na horizontal da planta" }, { valor: "y", nome: "Na vertical da planta" }] },
+      { chave: "alto", nome: "Lado alto (1 água)", tipo: "opcao", padrao: "fim", opcoes: [{ valor: "fim", nome: "Embaixo / à direita na planta" }, { valor: "inicio", nome: "Em cima / à esquerda na planta" }] },
       { chave: "altura", nome: "Altura do apoio (respaldo)", tipo: "numero", unidade: "m", padrao: 2.8, min: 2, max: 12, passo: 0.05 },
       { chave: "beiral", nome: "Beiral", tipo: "numero", unidade: "m", padrao: 0.5, min: 0, max: 1.5, passo: 0.05 },
       { chave: "calha", nome: "Calha nos beirais", tipo: "opcao", padrao: "nao", opcoes: [{ valor: "nao", nome: "Sem calha" }, { valor: "sim", nome: "Calha galvanizada 50 cm" }] },
@@ -302,6 +316,7 @@ export const CATALOGO: ItemCatalogo[] = [
       { chave: "cumeeira4", nome: "Cumeeira e espigões", unidade: "M", medida: "cumeeira", etapa: "Cobertura", se: { prop: "forma", valores: ["quatro"] },
         porOpcao: { prop: "telha", codigos: { ceramica: "94219", colonial: "94219", concreto: "94220", fibrocimento: "94223", metalica: "100326" } } },
       { chave: "calha", nome: "Calha em chapa galvanizada, 50 cm", unidade: "M", medida: "beiral", codigo: "94228", etapa: "Cobertura", se: { prop: "calha", valores: ["sim"] } },
+      { chave: "condutor", nome: "Condutor vertical de águas pluviais, PVC DN 100", unidade: "M", medida: "condutorPluvial", codigo: "89578", etapa: "Cobertura", se: { prop: "calha", valores: ["sim"] } },
       { chave: "rincao", nome: "Calha de rincão em chapa galvanizada", unidade: "M", medida: "rincao", codigo: "94228", etapa: "Cobertura" },
     ],
   },
@@ -394,7 +409,8 @@ export const CATALOGO: ItemCatalogo[] = [
   {
     id: "rampa", nome: "Rampa", grupo: "Escadas e rampas", desenho: "area", tipos: TODOS, cor: "#a7a69c", principal: "area",
     props: [
-      { chave: "desnivel", nome: "Desnível a vencer", tipo: "numero", unidade: "m", padrao: 0.4, min: 0.02, max: 3, passo: 0.01 },
+      { chave: "desnivel", nome: "Desnível a vencer (0 = até o piso da casa)", tipo: "numero", unidade: "m", padrao: 0, min: 0, max: 3, passo: 0.01 },
+      { chave: "sobe", nome: "Sobe para", tipo: "opcao", padrao: "auto", opcoes: [{ valor: "auto", nome: "O lado que encosta na casa" }, { valor: "x1", nome: "A direita" }, { valor: "x0", nome: "A esquerda" }, { valor: "y0", nome: "Cima (na planta)" }, { valor: "y1", nome: "Baixo (na planta)" }] },
       { chave: "corrimao", nome: "Corrimão", tipo: "opcao", padrao: "sim", opcoes: [{ valor: "sim", nome: "Duplo, nos dois lados" }, { valor: "nao", nome: "Sem corrimão" }] },
     ],
     regras: [
@@ -456,6 +472,14 @@ export const CATALOGO: ItemCatalogo[] = [
       { chave: "chapim", nome: "Chapim de concreto pré-moldado", unidade: "M", medida: "comprimento", codigo: "101970", etapa: "Cobertura" },
       { chave: "rufo", nome: "Rufo em chapa galvanizada", unidade: "M", medida: "comprimentoReto", codigo: "100327", etapa: "Cobertura" },
     ],
+  },
+  {
+    id: "guardacorpo", nome: "Guarda-corpo", grupo: "Cobertura", desenho: "linha", tipos: [], cor: "#5f6b73", principal: "comprimento", automatico: true, props: [],
+    regras: [{ chave: "guardacorpo", nome: "Guarda-corpo de aço galvanizado, 1,10 m", unidade: "M", medida: "comprimento", codigo: "99842", etapa: "Esquadrias" }],
+  },
+  {
+    id: "quadro", nome: "Quadro de distribuição", grupo: "Instalações elétricas", desenho: "ponto", tipos: [], cor: "#6d7378", principal: "unidade", automatico: true, props: [],
+    regras: [{ chave: "quadro", nome: "Quadro de distribuição de embutir, 6 disjuntores", unidade: "UN", medida: "unidade", codigo: "101876", etapa: "Instalações elétricas" }],
   },
   // ----------------------------------------------------------------- peças
   {

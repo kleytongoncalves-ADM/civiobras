@@ -112,14 +112,15 @@ export function facesDoTelhado(g: GeometriaTelhado): { tipo: "telhado" | "oitao"
     for (const t of [0, V]) f.push({ tipo: "testeira", pts: [P(0, t, bA - e), P(L, t, bA - e), P(L, t, bA), P(0, t, bA)] });
     for (const s of [0, L]) f.push({ tipo: "testeira", pts: [P(s, 0, bA - e), P(s, V, bA - e), P(s, V, bA), P(s, 0, bA)] });
   } else {
-    // 1 água: alta em t = 0, baixa em t = V
+    // 1 água: alta em t = 0 e baixa em t = V no sistema local; "altoNoFim" espelha o vão.
+    const Q = (s: number, t: number, z: number) => P(s, g.altoNoFim ? V - t : t, z);
     const z = (t: number) => topo - i * t;
-    f.push({ tipo: "telhado", pts: [P(0, 0, topo), P(L, 0, topo), P(L, V, bA), P(0, V, bA)] });
-    for (const s of [b, L - b]) f.push({ tipo: "oitao", pts: [P(s, b, g.base), P(s, V - b, g.base), P(s, V - b, z(V - b)), P(s, b, z(b))] });
-    f.push({ tipo: "oitao", pts: [P(b, b, g.base), P(L - b, b, g.base), P(L - b, b, z(b)), P(b, b, z(b))] });
-    for (const s of [0, L]) f.push({ tipo: "testeira", pts: faixa([P(s, 0, topo), P(s, V, bA)]) });
-    f.push({ tipo: "testeira", pts: [P(0, V, bA - e), P(L, V, bA - e), P(L, V, bA), P(0, V, bA)] });
-    f.push({ tipo: "testeira", pts: [P(0, 0, topo - e), P(L, 0, topo - e), P(L, 0, topo), P(0, 0, topo)] });
+    f.push({ tipo: "telhado", pts: [Q(0, 0, topo), Q(L, 0, topo), Q(L, V, bA), Q(0, V, bA)] });
+    for (const s of [b, L - b]) f.push({ tipo: "oitao", pts: [Q(s, b, g.base), Q(s, V - b, g.base), Q(s, V - b, z(V - b)), Q(s, b, z(b))] });
+    f.push({ tipo: "oitao", pts: [Q(b, b, g.base), Q(L - b, b, g.base), Q(L - b, b, z(b)), Q(b, b, z(b))] });
+    for (const s of [0, L]) f.push({ tipo: "testeira", pts: faixa([Q(s, 0, topo), Q(s, V, bA)]) });
+    f.push({ tipo: "testeira", pts: [Q(0, V, bA - e), Q(L, V, bA - e), Q(L, V, bA), Q(0, V, bA)] });
+    f.push({ tipo: "testeira", pts: [Q(0, 0, topo - e), Q(L, 0, topo - e), Q(L, 0, topo), Q(0, 0, topo)] });
   }
   return f;
 }

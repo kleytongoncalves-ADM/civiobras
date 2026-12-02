@@ -31,7 +31,7 @@ describe("telhado", () => {
     const item = itemDoCatalogo("telhado")!;
     const chaves = (p: Record<string, string>) => regrasAplicaveis(item, telhado(p)).map((r) => r.chave);
     expect(chaves({ forma: "duas", telha: "ceramica" })).toEqual(["trama", "telhamento", "cumeeira", "rincao"]);
-    expect(chaves({ forma: "quatro", telha: "ceramica", calha: "sim" })).toEqual(["trama4", "telhamento4", "cumeeira4", "calha", "rincao"]);
+    expect(chaves({ forma: "quatro", telha: "ceramica", calha: "sim" })).toEqual(["trama4", "telhamento4", "cumeeira4", "calha", "condutor", "rincao"]);
     expect(chaves({ forma: "uma", telha: "fibrocimento" })).toEqual(["tercas", "telhamento", "rincao"]);
   });
   it("avisa inclinação abaixo do mínimo da telha", () => {

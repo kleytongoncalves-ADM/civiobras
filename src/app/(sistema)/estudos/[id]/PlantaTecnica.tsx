@@ -10,6 +10,7 @@ import { geometriaDoTelhado, ROTULO_FORMA, ROTULO_TELHA, type TelhaTipo } from "
 import { Fragment } from "react";
 import { corDaPintura, itemDoCatalogo } from "@/servicos/planta/catalogo";
 import { geometriaDaEscada } from "@/servicos/planta/escada";
+import { geometriaDaRampa } from "@/servicos/planta/rampa";
 import { amostrar, amostrarPercurso, arcoDoTrecho, dentro, distancia, pontoNaPosicao, type Ponto, type Trecho } from "@/servicos/planta/geometria";
 import {
   ALTURA_DO_CORTE, alturaDe, baixa, cortada, cotasExternas, deslocar, dimensoesDoRetangulo, espessuraDe, esquadrias,
@@ -123,7 +124,7 @@ export function PlantaTecnica({ geo, u, camadas, reforma, selecionado, destacado
   };
   const lista = esquadrias(geo);
   const porId = new Map(lista.map((x) => [x.el.id, x]));
-  const pisos = els.filter((e) => itemDoCatalogo(e.item)?.desenho === "area" && e.item !== "telhado");
+  const pisos = els.filter((e) => itemDoCatalogo(e.item)?.desenho === "area" && e.item !== "telhado" && !e.id.startsWith("auto:aterro"));
   const comRotulo = pisos.filter((e) => e.item !== "forro" && e.item !== "rampa" && !e.id.startsWith("auto:"));
   const escadas = els.filter((e) => e.item === "escada" && e.pontos?.[0]);
   const pilares = els.filter((e) => e.item === "pilar" && e.pontos?.length);
@@ -226,6 +227,12 @@ export function PlantaTecnica({ geo, u, camadas, reforma, selecionado, destacado
         );
       })}
 
+      {els.filter((e) => e.item === "guardacorpo" && e.pontos?.length).map((e) => (
+        <g key={e.id} fill="none" stroke="var(--mc-tinta)" strokeWidth={lw(PENA.fina)}>
+          <path d={caminho(deslocar(trechosDe(e), 0.03), false)} /><path d={caminho(deslocar(trechosDe(e), -0.03), false)} />
+        </g>
+      ))}
+
       {/* 7b. Projeção da cobertura (acima do plano de corte): tracejado, com cumeeira e espigões */}
       {telhados.map((e) => <ProjecaoTelhado key={e.id} el={e} u={u} opacidade={opac(e)} humanizada={humanizada} />)}
 
@@ -312,14 +319,15 @@ function Area({ el, u, prefixo, reforma, opacidade, humanizada }: { el: Elemento
   if (el.item === "canteiro") return <g opacity={opacidade}><path d={d} fill="var(--mc-canteiro)" /><path d={d} fill={`url(#${prefixo}-grama)`} /><path d={d} fill="none" stroke="var(--mc-tinta)" strokeWidth={PENA.vista * u} /></g>;
   if (el.item === "forro") return <path d={d} fill="none" stroke="var(--mc-tinta)" strokeWidth={PENA.fina * u} strokeDasharray={`${3 * u} ${3 * u}`} opacity={opacidade ?? 0.7} />;
   if (el.item === "rampa") {
-    const xs = pts.map((q) => q[0]), ys = pts.map((q) => q[1]);
-    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
-    const aoLongoDeX = x1 - x0 >= y1 - y0;
-    const L = aoLongoDeX ? x1 - x0 : y1 - y0;
-    const i = Number(p.desnivel ?? 0.3) / Math.max(L, 0.01);
+    const r = geometriaDaRampa(pts, p);
+    if (!r) return null;
+    const { x0, x1, y0, y1 } = r;
+    const i = r.i;
     const cm = (y0 + y1) / 2, cx = (x0 + x1) / 2;
-    const a: Ponto = aoLongoDeX ? [x0 + 0.2, cm] : [cx, y0 + 0.2];
-    const b: Ponto = aoLongoDeX ? [x1 - 0.2, cm] : [cx, y1 - 0.2];
+    // A seta aponta para onde a rampa sobe (o lado que encosta na casa).
+    const pe: Ponto = r.sobe === "x1" ? [x0 + 0.2, cm] : r.sobe === "x0" ? [x1 - 0.2, cm] : r.sobe === "y1" ? [cx, y0 + 0.2] : [cx, y1 - 0.2];
+    const topo: Ponto = r.sobe === "x1" ? [x1 - 0.2, cm] : r.sobe === "x0" ? [x0 + 0.2, cm] : r.sobe === "y1" ? [cx, y1 - 0.2] : [cx, y0 + 0.2];
+    const a = pe, b = topo;
     const ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
     const s = 0.15;
     return (
@@ -355,7 +363,8 @@ function RotuloArea({ geo, el, u, faixaCotas, ocupados }: { geo: Geometria; el: 
   const larg = (Math.max(...pts.map((p) => p[0])) - Math.min(...pts.map((p) => p[0]))) / u;
   const alt = (Math.max(...pts.map((p) => p[1])) - Math.min(...pts.map((p) => p[1]))) / u;
   const item = itemDoCatalogo(el.item)!;
-  const nome = (el.nome ?? (el.item === "piso" ? "Ambiente" : item.nome)).toUpperCase();
+  const uso = el.item === "piso" ? item.props.find((x) => x.chave === "uso")?.opcoes?.find((o) => o.valor === propsDe(el).uso)?.nome : undefined;
+  const nome = (el.nome ?? (el.item === "piso" ? uso ?? "Ambiente" : item.nome)).toUpperCase();
   // Textos encolhem com o ambiente; somem quando não cabem.
   const textoArea = el.item === "piso" ? `A = ${n2(m.valor)} ${unidadeMedida(m.unidade)}` : `${n2(m.valor)} ${unidadeMedida(m.unidade)}`;
   const f = Math.min(11, (larg * 0.86) / (nome.length * 0.7), (larg * 0.86) / (textoArea.length * 0.5), alt / 3.6);
