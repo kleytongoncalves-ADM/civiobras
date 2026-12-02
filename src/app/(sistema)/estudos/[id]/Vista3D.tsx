@@ -11,11 +11,11 @@ import { GLTFLoader, type GLTF } from "three/examples/jsm/loaders/GLTFLoader.js"
 import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { amostrarPercurso, arcoDoTrecho, comprimentoTrecho, maisProximo, pontoNaPosicao, type Ponto, type Trecho } from "@/servicos/planta/geometria";
+import { amostrarPercurso, arcoDoTrecho, faixasLivres, comprimentoTrecho, maisProximo, pontoNaPosicao, type Ponto, type Trecho } from "@/servicos/planta/geometria";
 import { ALTURA_DO_CORTE, alturaDe, espessuraDe, linhaDaFace, pontasLigadas } from "@/servicos/planta/desenho";
 import { geometriaDoTelhado } from "@/servicos/planta/telhado";
 import { propsDe, trechosDe, vaosDe, type Elemento, type Geometria } from "@/servicos/planta/quantitativos";
-import { itemDoCatalogo } from "@/servicos/planta/catalogo";
+import { corDaPintura, itemDoCatalogo } from "@/servicos/planta/catalogo";
 
 type Props = { geo: Geometria; selecionado: string | null; destacados: string[]; reforma: boolean; aoSelecionar: (id: string | null) => void; compacto?: boolean };
 
@@ -137,11 +137,11 @@ function superficie(nome: string, o: OpcoesSuperficie = {}) {
   return m;
 }
 /** Tinta sobre a superfície de baixo: a cor é a da tinta; o relevo é o do reboco ou o da alvenaria pintada direto. */
-function tinta(relevoDe: string, acetinado: boolean) {
-  const chave = `tinta|${relevoDe}|${acetinado}`;
+function tinta(relevoDe: string, acetinado: boolean, cor: string) {
+  const chave = `tinta|${relevoDe}|${acetinado}|${cor}`;
   let m = superficies.get(chave);
   if (!m) {
-    m = new THREE.MeshStandardMaterial({ color: 0xf4efe6, roughness: acetinado ? 0.42 : 0.9, normalMap: mapa(relevoDe, "normal") });
+    m = new THREE.MeshStandardMaterial({ color: cor, roughness: acetinado ? 0.42 : 0.9, normalMap: mapa(relevoDe, "normal") });
     const r = relevoDe === "mat-reboco" ? 0.55 : 0.9;
     m.normalScale.set(r, r);
     superficies.set(chave, m);
@@ -958,7 +958,9 @@ function montar(geo: Geometria, reforma: boolean, cortar: boolean, aoCarregar: (
         const ts = trechosDe(host);
         const esp = espessuraDe(host);
         const H = cortar ? Math.min(alturaDe(host), ALTURA_DO_CORTE) : alturaDe(host);
-        const de = Number(p.de ?? 0), ate = Number(p.ate ?? 0) || H;
+        const de = Math.max(0, Number(p.de ?? 0));
+        const ate = Math.min(H, Number(p.ate ?? 0) || H);
+        if (ate - de <= 0.005) continue;
         const lado = (el.face ?? "A") === "A" ? 1 : -1;
         const L = ts.reduce((a, t) => a + comprimentoTrecho(t), 0);
         const [i0, i1] = el.intervalo ?? [0, L];
@@ -967,7 +969,7 @@ function montar(geo: Geometria, reforma: boolean, cortar: boolean, aoCarregar: (
         const mat = el.item === "revestimento"
           ? superficie(`azulejo-${String(p.placa ?? "33x45")}` in SUPERFICIES ? `azulejo-${String(p.placa ?? "33x45")}` : "azulejo-33x45")
           : el.item === "impermeabilizacao" ? IMPERMEABILIZACAO(String(p.sistema ?? "polimerica"))
-          : tinta(rebocada ? "mat-reboco" : alvenariaDe(host), p.material === "acetinado");
+          : tinta(rebocada ? "mat-reboco" : alvenariaDe(host), p.material === "acetinado", corDaPintura(p.cor));
         const vaos = vaos3D(geo, host.id);
         // Mesma linha da planta: cantos em esquadria e pontas até a face da parede vizinha.
         // Camadas na ordem da obra: impermeabilização, pintura e, por cima, a cerâmica.
@@ -975,16 +977,29 @@ function montar(geo: Geometria, reforma: boolean, cortar: boolean, aoCarregar: (
         const linha = linhaDaFace(geo, host, lado * (esp / 2 + camada), [i0, i1]);
         for (let k = 0; k < linha.length - 1; k++) {
           const A = linha[k], B = linha[k + 1];
-          const lk = Math.hypot(B[0] - A[0], B[1] - A[1]);
-          const n = Math.max(1, Math.ceil(lk / 0.25));
-          for (let i = 0; i < n; i++) {
-            const qa: Ponto = [A[0] + ((B[0] - A[0]) * i) / n, A[1] + ((B[1] - A[1]) * i) / n];
-            const qb: Ponto = [A[0] + ((B[0] - A[0]) * (i + 1)) / n, A[1] + ((B[1] - A[1]) * (i + 1)) / n];
-            const m = maisProximo(ts, [(qa[0] + qb[0]) / 2, (qa[1] + qb[1]) / 2])?.posicao ?? 0;
-            const vao = vaos.find((v) => m > v.posicao - v.largura / 2 && m < v.posicao + v.largura / 2);
-            const pa = new THREE.Vector3(qa[0], 0, qa[1]), pb = new THREE.Vector3(qb[0], 0, qb[1]);
-            const faixas: [number, number][] = vao ? [[de, Math.min(ate, vao.base)], [Math.max(de, vao.base + vao.altura), ate]] : [[de, ate]];
-            for (const [y0, y1] of faixas) if (y1 - y0 > 0.005) g.add(caixa(pa.distanceTo(pb) + 0.002, Math.min(y1, H) - y0, 0.006, mat, pa, pb, y0, el.id, m - pa.distanceTo(pb) / 2));
+          const inicio = maisProximo(ts, A)?.posicao ?? 0;
+          const fim = maisProximo(ts, B)?.posicao ?? inicio;
+          const limites = [0, 1];
+          if (Math.abs(fim - inicio) > 1e-8) {
+            for (const janela of vaos) {
+              for (const borda of [janela.posicao - janela.largura / 2, janela.posicao + janela.largura / 2]) {
+                const t = (borda - inicio) / (fim - inicio);
+                if (t > 0 && t < 1) limites.push(t);
+              }
+            }
+          }
+          limites.sort((a, b) => a - b);
+          for (let i = 0; i < limites.length - 1; i++) {
+            const t0 = limites[i], t1 = limites[i + 1];
+            if (t1 - t0 < 1e-8) continue;
+            const pa = new THREE.Vector3(A[0] + (B[0] - A[0]) * t0, 0, A[1] + (B[1] - A[1]) * t0);
+            const pb = new THREE.Vector3(A[0] + (B[0] - A[0]) * t1, 0, A[1] + (B[1] - A[1]) * t1);
+            const m = inicio + (fim - inicio) * (t0 + t1) / 2;
+            const recortes = vaos.filter((j) => Math.abs(m - j.posicao) < j.largura / 2)
+              .map((j): [number, number] => [j.base, j.base + j.altura]);
+            for (const [y0, y1] of faixasLivres(de, ate, recortes)) {
+              if (y1 - y0 > 0.005) g.add(caixa(pa.distanceTo(pb), y1 - y0, 0.006, mat, pa, pb, y0, el.id, m - pa.distanceTo(pb) / 2));
+            }
           }
         }
       }

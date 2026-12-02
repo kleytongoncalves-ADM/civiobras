@@ -10,7 +10,7 @@ import { criarObra, proximoCodigoObra, type Ator } from "./obras";
 import { adicionarComposicao, criarOrcamento, editarItem, etapaPeloNome, novaVersao, removerItem } from "./orcamentos";
 import { exigir } from "./permissoes";
 import { buscarServicos } from "./assistente";
-import { CATALOGO, codigosDoCatalogo, itemDoCatalogo, SITUACOES, TIPO_OBRA_DO_ESTUDO, TIPOS_ESTUDO, type TipoEstudo } from "./planta/catalogo";
+import { CATALOGO, corValida, codigosDoCatalogo, itemDoCatalogo, SITUACOES, TIPO_OBRA_DO_ESTUDO, TIPOS_ESTUDO, type TipoEstudo } from "./planta/catalogo";
 import { agrupar, n2, quantitativos, r2, totalDe, TERREO, pavimentoDo, type Geometria, type Linha, type Preco } from "./planta/quantitativos";
 
 const ctx = (a: Ator): Contexto => ({ usuarioId: a.id, orgaoId: a.orgaoId });
@@ -129,6 +129,10 @@ export function validarGeometria(g: unknown): Geometria {
     for (const k of ["posicao", "rotacao", "recuo"] as const) if (e[k] != null && !finito(e[k])) throw new ErroDeRegra("Medida inválida no desenho.");
     const props: Record<string, number | string> = {};
     for (const [k, v] of Object.entries(e.props ?? {})) {
+      if (k === "cor") {
+        if (e.item === "pintura" && corValida(v)) props.cor = v.toLowerCase();
+        continue;
+      }
       if (/^composicao:[A-Za-z0-9_-]{1,35}:[A-Za-z0-9./-]{0,20}$/.test(k)) {
         if (typeof v === "string" && /^[A-Za-z0-9][A-Za-z0-9./-]{0,19}$/.test(v)) props[k] = v;
         continue;

@@ -268,3 +268,53 @@ export function areaFechada(percursos: Trecho[][], p: Ponto): { pontos: Ponto[];
   }
   return { pontos: melhor.pontos, flechas: melhor.flechas };
 }
+
+export type GuiaDeAlinhamento = { p: Ponto; tipo: "perpendicular" | "retangulo" | "quadrado" | "eixo"; origem: Ponto; fechar?: Ponto };
+
+/** Sugestões em metros, com tolerância fornecida pelo zoom da tela. */
+export function guiaOrtogonal(p: Ponto, pontos: Ponto[], tolerancia: number): GuiaDeAlinhamento | null {
+  if (pontos.length < 2) return null;
+  const a = pontos[pontos.length - 2], b = pontos[pontos.length - 1];
+  const dx = b[0] - a[0], dy = b[1] - a[1], lado = Math.hypot(dx, dy);
+  if (lado <= 0.05) return null;
+  const nx = -dy / lado, ny = dx / lado;
+  const comprimento = (p[0] - b[0]) * nx + (p[1] - b[1]) * ny;
+  const reto: Ponto = [b[0] + nx * comprimento, b[1] + ny * comprimento];
+  if (pontos.length === 3) {
+    const [inicio, canto, ultimo] = pontos;
+    const ux = canto[0] - inicio[0], uy = canto[1] - inicio[1];
+    const primeira = Math.hypot(ux, uy);
+    const perpendicular = Math.abs(ux * dx + uy * dy) <= 1e-8 * primeira * lado;
+    const quarto: Ponto = [inicio[0] + dx, inicio[1] + dy];
+    if (primeira > 0.05 && perpendicular && distancia(p, quarto) <= tolerancia) {
+      return { p: quarto, tipo: Math.abs(primeira - lado) < 1e-7 ? "quadrado" : "retangulo", origem: ultimo, fechar: inicio };
+    }
+  }
+  if (Math.abs(comprimento) < 0.05 || distancia(p, reto) > Math.min(tolerancia, Math.abs(comprimento) * 0.08)) return null;
+  if (pontos.length === 2 && Math.abs(Math.abs(comprimento) - lado) <= Math.min(tolerancia * 0.5, lado * 0.03)) {
+    const ladoIgual = lado * Math.sign(comprimento);
+    return { p: [b[0] + nx * ladoIgual, b[1] + ny * ladoIgual], tipo: "quadrado", origem: b };
+  }
+  return { p: reto, tipo: "perpendicular", origem: b };
+}
+
+export function guiaDoQuadrado(p: Ponto, inicio: Ponto, tolerancia: number): GuiaDeAlinhamento | null {
+  const dx = p[0] - inicio[0], dy = p[1] - inicio[1];
+  const lado = Math.max(Math.abs(dx), Math.abs(dy));
+  if (lado <= 0.05 || Math.abs(Math.abs(dx) - Math.abs(dy)) > Math.min(tolerancia, lado * 0.06)) return null;
+  return { p: [inicio[0] + Math.sign(dx) * lado, inicio[1] + Math.sign(dy) * lado], tipo: "quadrado", origem: inicio };
+}
+
+/** Subtrai intervalos de um trecho, aceitando vãos sobrepostos ou fora de alcance. */
+export function faixasLivres(inicio: number, fim: number, recortes: [number, number][]): [number, number][] {
+  if (fim <= inicio) return [];
+  const livres: [number, number][] = [];
+  let cursor = inicio;
+  for (const [a, b] of [...recortes].sort((x, y) => x[0] - y[0])) {
+    if (b <= cursor || a >= fim || b <= a) continue;
+    if (a > cursor) livres.push([cursor, a]);
+    cursor = Math.min(fim, b);
+  }
+  if (cursor < fim) livres.push([cursor, fim]);
+  return livres;
+}

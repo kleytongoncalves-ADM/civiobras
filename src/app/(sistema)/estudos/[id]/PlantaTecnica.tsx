@@ -8,7 +8,7 @@
  */
 import { geometriaDoTelhado, ROTULO_FORMA, ROTULO_TELHA, type TelhaTipo } from "@/servicos/planta/telhado";
 import { Fragment } from "react";
-import { itemDoCatalogo } from "@/servicos/planta/catalogo";
+import { corDaPintura, itemDoCatalogo } from "@/servicos/planta/catalogo";
 import { amostrar, amostrarPercurso, arcoDoTrecho, dentro, distancia, pontoNaPosicao, type Ponto, type Trecho } from "@/servicos/planta/geometria";
 import {
   ALTURA_DO_CORTE, alturaDe, baixa, cortada, cotasExternas, deslocar, dimensoesDoRetangulo, espessuraDe, esquadrias,
@@ -220,7 +220,7 @@ export function PlantaTecnica({ geo, u, camadas, reforma, selecionado, destacado
         const esp = espessuraDe(host);
         const lado = (e.face ?? "A") === "A" ? 1 : -1;
         const pts = linhaDaFace(geo, host, lado * (esp / 2 + lw(PENA.corte) + 2.2 * u), e.intervalo);
-        return <path key={e.id} d={caminho(pts)} fill="none" stroke={itemDoCatalogo(e.item)!.cor} strokeWidth={3 * u} strokeLinecap="butt" strokeLinejoin="miter" opacity={0.9 * (opac(e) ?? 1)} />;
+        return <path key={e.id} d={caminho(pts)} fill="none" stroke={humanizada && e.item === "pintura" && e.situacao !== "remover" ? corDaPintura(propsDe(e).cor) : itemDoCatalogo(e.item)!.cor} strokeWidth={3 * u} strokeLinecap="butt" strokeLinejoin="miter" opacity={0.9 * (opac(e) ?? 1)} />;
       })}
 
       {/* 9. Textos: ambientes e raios das paredes curvas */}

@@ -66,7 +66,7 @@ export type Regra = {
 export type Propriedade = {
   chave: string;
   nome: string;
-  tipo: "numero" | "opcao";
+  tipo: "numero" | "opcao" | "cor";
   unidade?: string;
   padrao: number | string;
   opcoes?: { valor: string; nome: string }[];
@@ -190,7 +190,7 @@ export const CATALOGO: ItemCatalogo[] = [
   // ----------------------------------------------------------------- acabamentos por face
   {
     id: "pintura", nome: "Pintura de parede", grupo: "Acabamentos", desenho: "face", tipos: PREDIAL, cor: "#e2a03f", principal: "areaFace", hospedeiros: ["parede", "muro"],
-    props: [{ chave: "material", nome: "Acabamento da tinta", tipo: "opcao", padrao: "fosco", opcoes: [{ valor: "fosco", nome: "Fosco (látex standard)" }, { valor: "acetinado", nome: "Acetinado (látex premium)" }] }, 
+    props: [{ chave: "cor", nome: "Cor da tinta", tipo: "cor", padrao: "#f4efe6" }, { chave: "material", nome: "Acabamento da tinta", tipo: "opcao", padrao: "fosco", opcoes: [{ valor: "fosco", nome: "Fosco (látex standard)" }, { valor: "acetinado", nome: "Acetinado (látex premium)" }] }, 
       { chave: "de", nome: "Altura inicial", tipo: "numero", unidade: "m", padrao: 0, min: 0, max: 12, passo: 0.05 },
       { chave: "ate", nome: "Altura final (0 = até o topo)", tipo: "numero", unidade: "m", padrao: 0, min: 0, max: 12, passo: 0.05 },
     ],
@@ -374,3 +374,7 @@ export function codigosDoCatalogo(): string[] {
 }
 
 export const catalogoDoTipo = (t: TipoEstudo) => CATALOGO.filter((i) => i.tipos.includes(t));
+
+export const COR_PADRAO_PINTURA = "#f4efe6";
+export const corValida = (valor: unknown): valor is string => typeof valor === "string" && /^#[\da-f]{6}$/i.test(valor);
+export const corDaPintura = (valor: unknown) => corValida(valor) ? valor.toLowerCase() : COR_PADRAO_PINTURA;
