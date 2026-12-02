@@ -188,6 +188,56 @@ const P = (p: Ponto, y = 0) => new THREE.Vector3(p[0], y, p[1]);
 const TOPO_CORTADO = new THREE.MeshStandardMaterial({ color: 0x3a4148, roughness: 0.9 });
 const RODAPE = new THREE.MeshStandardMaterial({ color: 0xcfc7ba, roughness: 0.55 });
 
+// Texturas repetíveis em escala métrica. A altura das fiadas é independente do comprimento da parede.
+function superficieMineral(tipo: string) {
+  const largura = 512;
+  const tela = document.createElement("canvas");
+  const relevo = document.createElement("canvas");
+  tela.width = tela.height = relevo.width = relevo.height = largura;
+  const cor = tela.getContext("2d")!;
+  const altura = relevo.getContext("2d")!;
+  const pixels = cor.createImageData(largura, largura);
+  const alturas = altura.createImageData(largura, largura);
+  const junta = !["cimento", "granito"].includes(tipo);
+  const fiadas = tipo === "tijolo" ? 12 : 5;
+  const colunas = tipo === "concreto" ? 2 : 4;
+  const paleta = tipo === "granito" ? [144, 140, 135] : tipo === "intertravado" ? [155, 138, 122] : tipo === "tijolo" ? [163, 84, 55] : tipo === "ceramico" ? [188, 102, 62] : [158, 155, 146];
+  let estado = 94273;
+  for (let y = 0; y < largura; y++) {
+    const fy = y / largura * fiadas, linha = Math.floor(fy);
+    for (let x = 0; x < largura; x++) {
+      estado = (Math.imul(estado, 1664525) + 1013904223) >>> 0;
+      const ruido = estado / 4294967296;
+      const fx = x / largura * colunas + (linha % 2) / 2;
+      const bx = fx % 1, by = fy % 1;
+      const borda = Math.min(Math.min(bx, 1 - bx) / colunas, Math.min(by, 1 - by) / fiadas);
+      const face = junta ? Math.min(1, Math.max(0, (borda - 0.003 + ruido * 0.0015) * 330)) : 1;
+      const tom = junta ? 10 * Math.sin(linha * 31 + (Math.floor(fx) % colunas) * 13) : 0;
+      const i = (y * largura + x) * 4;
+      for (let canal = 0; canal < 3; canal++) {
+        pixels.data[i + canal] = (paleta[canal] + tom) * face + [153, 147, 133][canal] * (1 - face) + (ruido - 0.5) * (tipo === "granito" ? 105 : 31);
+        alturas.data[i + canal] = 60 + face * 140 + (ruido - 0.5) * 38;
+      }
+      pixels.data[i + 3] = alturas.data[i + 3] = 255;
+    }
+  }
+  cor.putImageData(pixels, 0, 0);
+  altura.putImageData(alturas, 0, 0);
+  const map = new THREE.CanvasTexture(tela), bumpMap = new THREE.CanvasTexture(relevo);
+  map.colorSpace = THREE.SRGBColorSpace;
+  for (const t of [map, bumpMap]) {
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.anisotropy = 4;
+  }
+  return { map, bumpMap };
+}
+const minerais = new Map<string, ReturnType<typeof superficieMineral>>();
+function materialMineral(tipo: string) {
+  let mapas = minerais.get(tipo);
+  if (!mapas) { mapas = superficieMineral(tipo); minerais.set(tipo, mapas); }
+  return new THREE.MeshStandardMaterial({ ...mapas, roughness: 0.92, bumpScale: tipo === "cimento" ? 0.0015 : 0.006 });
+}
+
 function materialParede(el: Elemento, reforma: boolean) {
   if (el.situacao === "remover") return new THREE.MeshStandardMaterial({ color: 0xe0b23a, transparent: true, opacity: 0.35, roughness: 0.9 });
   if (el.situacao === "existente") return new THREE.MeshStandardMaterial({ color: 0xc9c9c4, roughness: 0.95 });
@@ -197,8 +247,14 @@ function materialParede(el: Elemento, reforma: boolean) {
   return new THREE.MeshStandardMaterial({ map, color: el.item === "muro" ? 0xe3ddd2 : 0xffffff, roughness: 0.93, normalMap: textura("concreto_normal", 0.35), normalScale: new THREE.Vector2(0.18, 0.18) });
 }
 
-function caixa(comp: number, alt: number, esp: number, mat: THREE.Material | THREE.Material[], a: THREE.Vector3, b: THREE.Vector3, base: number, id: string) {
+function caixa(comp: number, alt: number, esp: number, mat: THREE.Material | THREE.Material[], a: THREE.Vector3, b: THREE.Vector3, base: number, id: string, inicio = 0) {
   const g = new THREE.BoxGeometry(comp, alt, esp);
+  const uv = g.attributes.uv;
+  for (let i = 0; i < uv.count; i++) {
+    const face = Math.floor(i / 4);
+    uv.setXY(i, uv.getX(i) * (face < 2 ? esp : comp) + (face < 2 ? 0 : inicio),
+      uv.getY(i) * (face === 2 || face === 3 ? esp : alt) + (face === 2 || face === 3 ? 0 : base));
+  }
   const m = new THREE.Mesh(g, mat);
   const meio = a.clone().add(b).multiplyScalar(0.5);
   m.position.set(meio.x, base + alt / 2, meio.z);
@@ -216,7 +272,11 @@ function parede(geo: Geometria, el: Elemento, ligadas: [boolean, boolean], refor
   const H = cortar ? Math.min(alturaDe(el), ALTURA_DO_CORTE) : alturaDe(el);
   const corpo = materialParede(el, reforma);
   // Faces da caixa: +x, -x, topo, base, +z, -z. Com as paredes baixas, o topo mostra o corte.
-  const mat = cortar && el.situacao !== "remover" ? [corpo, corpo, TOPO_CORTADO, corpo, corpo, corpo] : corpo;
+  const p = propsDe(el);
+  const mineral = !reforma && el.situacao !== "remover" && (el.item === "muro" || (el.item === "parede" && p.material === "bloco"));
+  const nucleo = mineral ? materialMineral(el.item === "parede" ? "ceramico" : String(p.material ?? "ceramico")) : corpo;
+  const faces = String(p.revestir ?? "2");
+  const mat = [nucleo, nucleo, cortar ? TOPO_CORTADO : nucleo, nucleo, faces === "0" ? nucleo : corpo, faces === "2" ? corpo : nucleo];
   const comRodape = el.item === "parede" && el.situacao !== "remover";
   const vaos = el.situacao === "remover" ? [] : vaos3D(geo, el.id);
   let s = 0;
@@ -239,11 +299,11 @@ function parede(geo: Geometria, el: Elemento, ligadas: [boolean, boolean], refor
         const comp = Math.hypot(pb.x - pa.x, pb.z - pa.z) + (arco ? 0.004 : 0);
         const porta = vao && vao.base <= 0.001;
         if (comRodape && !porta) grupo.add(caixa(comp, 0.07, esp + 0.02, RODAPE, pa, pb, 0, el.id));
-        if (!vao) grupo.add(caixa(comp, H, esp, mat, pa, pb, 0, el.id));
+        if (!vao) grupo.add(caixa(comp, H, esp, mat, pa, pb, 0, el.id, a));
         else {
-          if (vao.base > 0.001) grupo.add(caixa(comp, Math.min(vao.base, H), esp, mat, pa, pb, 0, el.id));
+          if (vao.base > 0.001) grupo.add(caixa(comp, Math.min(vao.base, H), esp, mat, pa, pb, 0, el.id, a));
           const topo = vao.base + vao.altura;
-          if (topo < H - 0.001) grupo.add(caixa(comp, H - topo, esp, mat, pa, pb, topo, el.id));
+          if (topo < H - 0.001) grupo.add(caixa(comp, H - topo, esp, mat, pa, pb, topo, el.id, a));
         }
       }
     }
@@ -306,6 +366,24 @@ function tuboAoLongo(pts: Ponto[], raio: number, y: number, mat: THREE.Material,
 }
 
 /** Coloca a peça da biblioteca: centrada, apoiada na base e escalada para a medida desenhada. */
+function acabamentoDoModelo(o: THREE.Object3D, item: string, escolha: unknown) {
+  const metal = escolha === "aluminio" && (item === "porta" || item === "portao") || escolha === "inox" && item === "lavatorio";
+  const madeira = escolha === "madeira" && item === "janela";
+  if (!metal && !madeira) return;
+  const acabamento = new THREE.MeshStandardMaterial(madeira
+    ? { color: 0x855738, roughness: 0.62 }
+    : { color: escolha === "inox" ? 0xbfc4c7 : 0xc1c4c4, metalness: 0.88, roughness: escolha === "inox" ? 0.25 : 0.38 });
+  o.traverse((no) => {
+    if (!(no instanceof THREE.Mesh)) return;
+    const trocar = (mat: THREE.Material) => {
+      const nome = (no.name + " " + mat.name).toLowerCase();
+      if (mat.transparent || /vidro|glass|torneira|faucet|dobradi|handle|puxador|borracha|rubber|chrome/.test(nome)) return mat;
+      return acabamento;
+    };
+    no.material = Array.isArray(no.material) ? no.material.map(trocar) : trocar(no.material);
+  });
+}
+
 function encaixarModelo(gltf: GLTF, alvo: { largura?: number; altura?: number; profundidade?: number; escala?: [number, number]; prof?: number }) {
   const o = gltf.scene.clone(true);
   o.traverse((n) => { const m = n as THREE.Mesh; if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; m.userData.biblioteca = true; } });
@@ -724,7 +802,7 @@ function montar(geo: Geometria, reforma: boolean, cortar: boolean, aoCarregar: (
       const mat = new THREE.MeshStandardMaterial({ map, roughness: porcelanato ? 0.3 : 0.65, color: el.situacao === "remover" ? 0xe8c96a : 0xffffff });
       const m = placa(el, 0, 0.03, mat); if (m) g.add(m);
     } else if (el.item === "calcada" && el.pontos?.length) {
-      const m = placa(el, 0, 0.08, new THREE.MeshStandardMaterial({ color: 0xf4f3f0, normalMap: textura("concreto_normal", 0.5), roughness: 0.95 })); if (m) g.add(m);
+      const m = placa(el, 0, p.material === "intertravado" ? 0.08 : 0.06, materialMineral(String(p.material ?? "cimento"))); if (m) g.add(m);
     } else if (el.item === "canteiro" && el.pontos?.length) {
       const mg = materialDeGrama(4, 4); mg.color = new THREE.Color(0xc9d6bd);
       const m = placa(el, 0, 0.1, mg); if (m) g.add(m);
@@ -736,14 +814,39 @@ function montar(geo: Geometria, reforma: boolean, cortar: boolean, aoCarregar: (
       const m = placa(el, el.item === "escavacao" ? -prof : 0, el.item === "escavacao" ? prof - 0.004 : Math.min(prof, 0.4), new THREE.MeshStandardMaterial({ color: cor, transparent: el.item === "escavacao", opacity: 0.55, roughness: 1 }));
       if (m) g.add(m);
     } else if (el.item === "guia" && el.pontos?.length) {
-      const pts = amostrarPercurso(trechosDe(el));
-      const mat = new THREE.MeshStandardMaterial({ color: 0xc9c6be, normalMap: textura("concreto_normal", 1), roughness: 0.9 });
-      for (let i = 0; i < pts.length - 1; i++) g.add(caixa(Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]) + 0.005, 0.15, 0.15, mat, P(pts[i]), P(pts[i + 1]), 0, el.id));
+      const material = materialMineral(String(p.material ?? "cimento"));
+      // Perfil transversal com face inclinada, quinas chanfradas e juntas entre peças.
+      const perfil = new THREE.Shape();
+      perfil.moveTo(-0.075, 0); perfil.lineTo(0.075, 0);
+      perfil.lineTo(0.075, 0.045); perfil.lineTo(0.050, 0.143);
+      perfil.lineTo(0.043, 0.15); perfil.lineTo(-0.068, 0.15);
+      perfil.lineTo(-0.075, 0.143); perfil.closePath();
+      for (const trecho of trechosDe(el)) {
+        const L = comprimentoTrecho(trecho);
+        if (L < 0.006) continue;
+        const pecas = Math.ceil(L);
+        for (let i = 0; i < pecas; i++) {
+          const inicio = L * i / pecas + 0.002, fim = L * (i + 1) / pecas - 0.002;
+          const curva = !!arcoDoTrecho(trecho);
+          const forma = new THREE.ExtrudeGeometry(perfil, { depth: fim - inicio, steps: curva ? 6 : 1, bevelEnabled: false });
+          const pos = forma.attributes.position;
+          for (let j = 0; j < pos.count; j++) {
+            const r = pontoNaPosicao([trecho], inicio + pos.getZ(j))!;
+            const lateral = pos.getX(j);
+            pos.setXYZ(j, r.ponto[0] + lateral * r.tangente[1], pos.getY(j), r.ponto[1] - lateral * r.tangente[0]);
+          }
+          forma.computeVertexNormals();
+          const guia = new THREE.Mesh(forma, material);
+          guia.castShadow = guia.receiveShadow = true;
+          guia.userData.id = el.id;
+          g.add(guia);
+        }
+      }
     } else if (el.item === "cerca" && el.pontos?.length) {
       const pts = amostrarPercurso(trechosDe(el));
       const h = Number(p.altura ?? 2);
       const tela = new THREE.MeshStandardMaterial({ color: 0x6d7a80, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false });
-      const poste = new THREE.MeshStandardMaterial({ color: 0x8c9599, metalness: 0.5, roughness: 0.5 });
+      const poste = p.material === "aco" ? new THREE.MeshStandardMaterial({ color: 0xbac1c4, metalness: 0.82, roughness: 0.4 }) : materialMineral("cimento");
       for (let i = 0; i < pts.length - 1; i++) g.add(caixa(Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]), h, 0.01, tela, P(pts[i]), P(pts[i + 1]), 0, el.id));
       const ts = trechosDe(el);
       const L = ts.reduce((a, t) => a + comprimentoTrecho(t), 0);
@@ -753,7 +856,7 @@ function montar(geo: Geometria, reforma: boolean, cortar: boolean, aoCarregar: (
       const pts = amostrarPercurso(trechosDe(el));
       const d = Number(p.diametro ?? 400) / 1000;
       g.add(faixaAoLongo(pts, Number(p.largura ?? 1), 0.004, new THREE.MeshStandardMaterial({ color: 0x6b4f2e, roughness: 1 }), el.id));
-      g.add(tuboAoLongo(pts, d / 2 + 0.05, d * 0.15, new THREE.MeshStandardMaterial({ color: 0xbdb9b0, normalMap: textura("concreto_normal", 1), roughness: 0.9 }), el.id));
+      g.add(tuboAoLongo(pts, d / 2 + 0.05, d * 0.15, p.material === "pead" ? new THREE.MeshStandardMaterial({ color: 0x292a2b, roughness: 0.48 }) : materialMineral("cimento"), el.id));
     } else if (item.desenho === "face") {
       const host = els.find((x) => x.id === el.hospedeiro);
       if (host) {
@@ -765,8 +868,8 @@ function montar(geo: Geometria, reforma: boolean, cortar: boolean, aoCarregar: (
         const L = ts.reduce((a, t) => a + comprimentoTrecho(t), 0);
         const [i0, i1] = el.intervalo ?? [0, L];
         const mat = el.item === "revestimento"
-          ? (() => { const map = texturaDePiso("azulejo").clone(); map.repeat.set(1 / 0.3, 1 / 0.3); map.needsUpdate = true; return new THREE.MeshStandardMaterial({ map, roughness: 0.3 }); })()
-          : el.item === "impermeabilizacao" ? new THREE.MeshStandardMaterial({ color: 0x3a4a55, roughness: 0.8 }) : new THREE.MeshStandardMaterial({ color: 0xf6efe2, roughness: 0.85 });
+          ? (() => { const map = texturaDePiso("azulejo").clone(); const [largura, altura] = String(p.placa ?? "20x20").split("x").map(Number); map.repeat.set(100 / largura, 100 / altura); map.needsUpdate = true; return new THREE.MeshStandardMaterial({ map, roughness: 0.3 }); })()
+          : el.item === "impermeabilizacao" ? new THREE.MeshStandardMaterial({ color: ({ polimerica: 0x989792, aditivo: 0xaba79f, emulsao: 0x343230, poliuretano: 0x777c78, manta: 0x494745 } as Record<string, number>)[String(p.sistema)] ?? 0x494745, roughness: p.sistema === "poliuretano" ? 0.48 : 0.85 }) : new THREE.MeshStandardMaterial({ color: 0xf6efe2, roughness: p.material === "acetinado" ? 0.4 : 0.88 });
         const vaos = vaos3D(geo, host.id);
         // Mesma linha da planta: cantos em esquadria e pontas até a face da parede vizinha.
         const linha = linhaDaFace(geo, host, lado * (esp / 2 + 0.004), [i0, i1]);
@@ -781,7 +884,7 @@ function montar(geo: Geometria, reforma: boolean, cortar: boolean, aoCarregar: (
             const vao = vaos.find((v) => m > v.posicao - v.largura / 2 && m < v.posicao + v.largura / 2);
             const pa = new THREE.Vector3(qa[0], 0, qa[1]), pb = new THREE.Vector3(qb[0], 0, qb[1]);
             const faixas: [number, number][] = vao ? [[de, Math.min(ate, vao.base)], [Math.max(de, vao.base + vao.altura), ate]] : [[de, ate]];
-            for (const [y0, y1] of faixas) if (y1 - y0 > 0.005) g.add(caixa(pa.distanceTo(pb) + 0.002, Math.min(y1, H) - y0, 0.006, mat, pa, pb, y0, el.id));
+            for (const [y0, y1] of faixas) if (y1 - y0 > 0.005) g.add(caixa(pa.distanceTo(pb) + 0.002, Math.min(y1, H) - y0, 0.006, mat, pa, pb, y0, el.id, m - pa.distanceTo(pb) / 2));
           }
         }
       }
@@ -807,7 +910,8 @@ function montar(geo: Geometria, reforma: boolean, cortar: boolean, aoCarregar: (
           const o = encaixarModelo(gltf, { largura: w + 2 * lat, altura: h + topo, escala: [ref.largura + 2 * lat, ref.altura + topo], prof: ref.prof ? esp / ref.prof : undefined, profundidade: ref.prof ? undefined : esp + 0.04 });
           if (String(p.lado ?? "esquerda") === "direita") o.scale.x *= -1;
           o.traverse((n) => { n.userData = { ...n.userData, id: el.id }; });
-          g.remove(prov); g.add(o); aoCarregar();
+          acabamentoDoModelo(o, el.item, p.material);
+        g.remove(prov); g.add(o); aoCarregar();
         }).catch(() => {});
       }
     } else if (item.desenho === "ponto" && el.pontos?.[0]) {
@@ -821,6 +925,7 @@ function montar(geo: Geometria, reforma: boolean, cortar: boolean, aoCarregar: (
         const o = encaixarModelo(gltf, {});
         if (el.item === "caixa") o.position.y = 0.6 - new THREE.Box3().setFromObject(o).getSize(new THREE.Vector3()).y + 0.62;
         o.traverse((n) => { n.userData = { ...n.userData, id: el.id }; });
+        acabamentoDoModelo(o, el.item, p.material);
         g.remove(prov); g.add(o); aoCarregar();
       }).catch(() => {});
     }
