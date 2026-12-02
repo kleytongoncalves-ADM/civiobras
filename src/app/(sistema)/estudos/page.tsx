@@ -9,7 +9,7 @@ import { listarObras } from "@/servicos/obras";
 import { pode } from "@/servicos/permissoes";
 import { listarTabelas, ROTULO_FONTE, ROTULO_REGIME } from "@/servicos/precos";
 import { ROTULO_TIPO_ESTUDO, TIPOS_ESTUDO } from "@/servicos/planta/catalogo";
-import { acaoCriarEstudo, acaoExcluirEstudo } from "./acoes";
+import { acaoAbrirCasaExemplo, acaoCriarEstudo, acaoExcluirEstudo } from "./acoes";
 
 export const metadata: Metadata = { title: "Modo construção" };
 
@@ -36,6 +36,15 @@ export default async function Estudos({ searchParams }: { searchParams: Promise<
           <p className="subtitulo">Desenhe a obra no terreno e acompanhe as medidas e o custo enquanto monta. No fim, leve tudo ao orçamento.</p>
         </div>
       </div>
+
+      {!obra && podeEditar && sinapi.length > 0 && (
+        <FormAcao acao={acaoAbrirCasaExemplo} className="cartao">
+          <h2 className="cartao-titulo">Casa de teste com piscina e garagem</h2>
+          <p className="cartao-sub">Planta editável inspirada na referência. As medidas são estimadas. O estudo fica separado da obra do CREA.</p>
+          <input type="hidden" name="tabelaId" value={sinapi[0].id} />
+          <BotaoEnviar enviando="Abrindo…">Abrir casa de teste</BotaoEnviar>
+        </FormAcao>
+      )}
 
       {podeEditar && sinapi.length > 0 && (
         <FormAcao acao={acaoCriarEstudo} className="cartao" style={{ maxWidth: 1000 }}>
