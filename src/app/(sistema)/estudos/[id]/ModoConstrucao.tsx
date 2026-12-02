@@ -20,7 +20,7 @@ import {
 import {
   amostrar, arcoDoTrecho, areaFechada, comprimento, dentro, distancia, flechaPeloPonto, flechaPeloRaio,
   maisProximo, naGrade, pontoNaPosicao, trechos, type Ponto, type Trecho,
-  amostrarPercurso, guiaOrtogonal, guiaDoQuadrado, type GuiaDeAlinhamento,
+  amostrarPercurso, contornoValido, guiaOrtogonal, guiaDoQuadrado, type GuiaDeAlinhamento,
 } from "@/servicos/planta/geometria";
 import {
   agrupar, atualizarPavimento, copiarElementosDoPavimento, geometriaDoPavimento, pavimentoDo, pavimentosDe, TERREO, medidaPrincipal, n2, propsDe, quantitativos, r2, totalDe, trechosDe, valorDoElemento,
@@ -91,6 +91,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
   const [passo, setPasso] = useState(0.05);
   const [imanLigado, setImanLigado] = useState(true);
   const [entrada, setEntrada] = useState("");
+  const [avisoDesenho, setAvisoDesenho] = useState("");
   const [giro, setGiro] = useState(0);
   const [precosExtras, setPrecosExtras] = useState<Record<string, Preco>>({});
   const precos = useMemo(() => ({ ...precosIniciais, ...precosExtras }), [precosIniciais, precosExtras]);
@@ -465,6 +466,11 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
     if (fechado && flechas.length < pontos.length) flechas = [...flechas, ...Array(pontos.length - flechas.length).fill(0)];
     const minimo = area ? 3 : 2;
     if (pontos.length < minimo || comprimento(trechos(pontos, flechas, fechado)) < 0.05) { setGesto(null); setEntrada(""); return; }
+    if (fechado && !contornoValido(trechos(pontos, flechas, true))) {
+      setAvisoDesenho("O contorno cruza a si mesmo ou não fecha uma área. Volte um ponto e ajuste o traçado.");
+      return;
+    }
+    setAvisoDesenho("");
     const el: Elemento = { id: novoId(), item: itemFerramenta.id, situacao, props: propsDaFerramenta(itemFerramenta), pontos, flechas, fechado: fechado || undefined };
     registrar({ ...geo, elementos: [...geo.elementos, el] });
     setGesto(null); setEntrada("");
@@ -488,6 +494,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
   };
 
   const aoApertar = (ev: React.PointerEvent<SVGSVGElement>) => {
+    setAvisoDesenho("");
     if (ev.pointerType === "touch") {
       toques.current.set(ev.pointerId, [ev.clientX, ev.clientY]);
       (ev.target as Element).setPointerCapture?.(ev.pointerId);
@@ -689,6 +696,11 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
       const nova = calcularAlca(gesto, gesto.alca.tipo === "curva" ? { p: mundoSolto, tipo: "livre" } : snapSolto);
       setGesto(null);
       if (!nova) return;
+      const movido = nova.elementos.find((el) => el.id === gesto.id);
+      if (movido?.fechado && !contornoValido(trechosDe(movido))) {
+        setAvisoDesenho("Esse ajuste cruza os lados do contorno. Mova o ponto para manter a área fechada.");
+        return;
+      }
       const antes = JSON.stringify(geo.elementos.find((x) => x.id === gesto.id));
       const depois = JSON.stringify(nova.elementos.find((x) => x.id === gesto.id));
       if (antes === depois) return;
@@ -871,6 +883,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
   const principal = previa ? medidaPrincipal(previa.geo, previa.el) : null;
 
   const textoDica = (() => {
+    if (avisoDesenho) return avisoDesenho;
     if (somenteLeitura) return "Seu perfil só consulta o estudo.";
     if (pendente) return "Confira a diferença no painel e confirme (Enter) ou cancele (Esc).";
     if (ferramenta.tipo === "mao") return "Arraste para mover a vista. A roda do mouse aproxima.";

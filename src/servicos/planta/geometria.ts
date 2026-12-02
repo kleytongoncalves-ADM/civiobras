@@ -318,3 +318,25 @@ export function faixasLivres(inicio: number, fim: number, recortes: [number, num
   if (cursor < fim) livres.push([cursor, fim]);
   return livres;
 }
+
+/** Valida um contorno fechado usando a mesma aproximação usada para desenhar arcos. */
+export function contornoValido(ts: Trecho[]): boolean {
+  if (ts.length < 3 || area(ts) <= 1e-6) return false;
+  const pontos = amostrarPercurso(ts);
+  const fim = pontos.length - 1;
+  const eps = 1e-8;
+  const lado = (a: Ponto, b: Ponto, p: Ponto) => (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
+  const faixa = (a: number, b: number, c: number, d: number) => Math.max(Math.min(a, b), Math.min(c, d)) <= Math.min(Math.max(a, b), Math.max(c, d)) + eps;
+  for (let i = 0; i < fim; i++) {
+    const a = pontos[i], b = pontos[i + 1];
+    if (distancia(a, b) <= eps) return false;
+    for (let j = i + 2; j < fim; j++) {
+      if (i === 0 && j === fim - 1) continue;
+      const c = pontos[j], d = pontos[j + 1];
+      if (!faixa(a[0], b[0], c[0], d[0]) || !faixa(a[1], b[1], c[1], d[1])) continue;
+      const opostos = (x: number, y: number) => !((x > eps && y > eps) || (x < -eps && y < -eps));
+      if (opostos(lado(a, b, c), lado(a, b, d)) && opostos(lado(c, d, a), lado(c, d, b))) return false;
+    }
+  }
+  return true;
+}
