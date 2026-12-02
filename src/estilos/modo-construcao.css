@@ -389,3 +389,8 @@ html.mc-aberto, html.mc-aberto body { overflow: hidden; overscroll-behavior: non
 .mc-pavimentos input { width: 90px; }
 .mc-pavimentos .botao { flex: none; min-height: 32px; white-space: nowrap; }
 @media print { .mc-pavimentos { display: none !important; } }
+
+.mc-ima .mc-guia-ortogonal line { stroke: #0b8c63; }
+.mc-guia-ortogonal text { fill: #08714f; stroke: var(--mc-papel, #fff); paint-order: stroke; font-weight: 700; }
+.mc-cor-tinta { display: grid; grid-template-columns: 42px minmax(0, 1fr); align-items: center; gap: 6px; }
+.mc-cor-tinta input[type="color"] { padding: 2px; cursor: pointer; }
