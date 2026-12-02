@@ -67,6 +67,13 @@ const novoId = () => `e${Date.now().toString(36)}${(contador++).toString(36)}`;
 const fmtQ = (q: number, u: string) => `${n2(q)} ${unidadeMedida(u)}`;
 const sinal = (v: number) => (v > 0.004 ? `+ ${moeda(v)}` : v < -0.004 ? `− ${moeda(-v)}` : moeda(0));
 
+const fotosGrupo: Record<string, string> = {
+  "Paredes e vedações": "tijolo-ceramico", "Portas e janelas": "janela", "Pisos e cômodos": "piso-ceramico",
+  Cobertura: "telha-ceramica", "Área de lazer": "paisagismo", Acabamentos: "pintura",
+  Pavimentação: "calcada", Drenagem: "drenagem", "Movimento de terra": "escavacao", "Louças e equipamentos": "loucas",
+};
+const nomesGrupo: Record<string, string> = { "Paredes e vedações": "Paredes", "Pisos e cômodos": "Pisos", Cobertura: "Telhados", "Área de lazer": "Área externa" };
+
 export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi, base, obras, revisoes, podeEditar, destacar: destacarInicial, orgao, autor }: Props) {
   const [projeto, setProjeto] = useState<Geometria>(() => ({ ...estudo.geometria, manuais: estudo.geometria.manuais ?? [] }));
   const [pisoId, setPisoId] = useState(TERREO.id);
@@ -101,6 +108,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
   const [giro, setGiro] = useState(0);
   const [precosExtras, setPrecosExtras] = useState<Record<string, Preco>>({});
   const precos = useMemo(() => ({ ...precosIniciais, ...precosExtras }), [precosIniciais, precosExtras]);
+  const [grupoAtivo, setGrupoAtivo] = useState("Paredes e vedações");
   const [busca, setBusca] = useState("");
   const [vista, setVista] = useState<Vista>({ x: 40, y: 40, k: 20 });
   const [modoVista, setModoVista] = useState<"planta" | "dividida" | "3d" | "cortes">("planta");
@@ -921,6 +929,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
     <div className={`mc ${gaveta ? `gaveta-${gaveta}` : ""}`}>
       <header className="mc-topo">
         <Link href="/estudos" className="mc-voltar" aria-label="Voltar aos estudos"><ArrowLeft /></Link>
+        <strong className="mc-marca">CiviObras</strong>
         <div className="mc-titulo">
           <b>{estudo.nome}</b>
           <span>{ROTULO_TIPO_ESTUDO[estudo.tipo]} · {base} · BDI {n2(Number(bdi))}%{estudo.obra ? ` · ${estudo.obra.codigo}` : " · sem obra"}</span>
@@ -940,6 +949,12 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
       </header>
 
       <div className="mc-pavimentos" aria-label="Pavimentos do projeto">
+          <div className="mc-vistas" role="tablist" aria-label="Vista">
+            <button type="button" role="tab" aria-selected={modoVista === "planta"} className={modoVista === "planta" ? "ativo" : ""} onClick={() => setModoVista("planta")}><SquareDashed /> Planta</button>
+            <button type="button" role="tab" aria-selected={modoVista === "dividida"} className={`so-largo ${modoVista === "dividida" ? "ativo" : ""}`} onClick={() => setModoVista("dividida")} title="Editar na planta e ver o 3D ao mesmo tempo"><Columns2 /> Planta + 3D</button>
+            <button type="button" role="tab" aria-selected={modoVista === "3d"} className={modoVista === "3d" ? "ativo" : ""} onClick={() => { setModoVista("3d"); setGesto(null); setFerramenta({ tipo: "selecionar" }); }}><Box /> 3D</button>
+            <button type="button" role="tab" aria-selected={modoVista === "cortes"} className={modoVista === "cortes" ? "ativo" : ""} onClick={() => { setModoVista("cortes"); setGesto(null); setFerramenta({ tipo: "selecionar" }); }} title="Cortes AA e BB e as quatro fachadas"><Building2 /> Cortes e fachadas</button>
+          </div>
         <label>Pavimento
           <select value={piso.id} disabled={!!pendente || !!gesto} onChange={(evento) => trocarPavimento(evento.target.value)}>
             {pavimentos.map((p) => <option key={p.id} value={p.id}>{p.nome} · {n2(p.cota)} m</option>)}
@@ -965,8 +980,16 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
             <button type="button" className={ferramenta.tipo === "selecionar" ? "ativo" : ""} onClick={() => { setFerramenta({ tipo: "selecionar" }); setGesto(null); }}><MousePointer2 /> Selecionar</button>
             <button type="button" className={ferramenta.tipo === "mao" ? "ativo" : ""} onClick={() => { setFerramenta({ tipo: "mao" }); setGesto(null); }}><Hand /> Mover vista</button>
           </div>
+          <div className="mc-doca">
+            <svg viewBox="0 0 100 90" className="mc-casa-menu" aria-label="Escolher pela parte da casa">
+              {([["Pisos e cômodos","6,66 51,48 94,66 48,85","#bda989"],["Paredes e vedações","12,42 49,57 49,75 12,59","#dab893"],["Portas e janelas","49,57 88,40 88,59 49,75","#a4c4c4"],["Cobertura","5,34 34,9 75,13 95,31 50,50","#638389"]] as const).map(([grupo,points,fill]) => grupos.includes(grupo) && <polygon key={grupo} points={points} fill={fill} stroke="#fff" role="button" tabIndex={0} aria-label={grupo} onClick={() => setGrupoAtivo(grupo)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setGrupoAtivo(grupo); } }}><title>{grupo}</title></polygon>)}
+            </svg>
+            <div className="mc-faixa-grupos">{grupos.map((g) => <button type="button" key={g} aria-pressed={g === grupoAtivo} onClick={() => setGrupoAtivo(g)} style={{backgroundImage:`linear-gradient(transparent 22%,rgba(0,24,30,.92)), url(/fotos/obra/p/${fotosGrupo[g] ?? "material-obra"}.webp)`}}>{nomesGrupo[g] ?? g}</button>)}</div>
+            <button type="button" className="mc-ver-custo" onClick={() => {setPainel("orcamento"); setGaveta("painel");}}><FileSpreadsheet/> Ver orçamento</button>
+          </div>
+          <div className="mc-opcoes-doca">
           {grupos.map((g) => (
-            <div key={g} className="mc-grupo">
+            <div key={g} className={`mc-grupo ${busca || g === (grupos.includes(grupoAtivo) ? grupoAtivo : grupos[0]) ? "visivel" : ""}`}>
               <h3>{g}</h3>
               {itensFiltrados.filter((i) => i.grupo === g).map((i) => (
                 <button key={i.id} type="button" disabled={somenteLeitura}
@@ -977,6 +1000,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
               ))}
             </div>
           ))}
+          </div>
         </aside>
 
         <section className={`mc-palco ${modoVista === "dividida" ? "dividida" : ""}`}>
@@ -993,12 +1017,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
               )}
             </div>
           )}
-          <div className="mc-vistas" role="tablist" aria-label="Vista">
-            <button type="button" role="tab" aria-selected={modoVista === "planta"} className={modoVista === "planta" ? "ativo" : ""} onClick={() => setModoVista("planta")}><SquareDashed /> Planta</button>
-            <button type="button" role="tab" aria-selected={modoVista === "dividida"} className={`so-largo ${modoVista === "dividida" ? "ativo" : ""}`} onClick={() => setModoVista("dividida")} title="Editar na planta e ver o 3D ao mesmo tempo"><Columns2 /> Planta + 3D</button>
-            <button type="button" role="tab" aria-selected={modoVista === "3d"} className={modoVista === "3d" ? "ativo" : ""} onClick={() => { setModoVista("3d"); setGesto(null); setFerramenta({ tipo: "selecionar" }); }}><Box /> 3D</button>
-            <button type="button" role="tab" aria-selected={modoVista === "cortes"} className={modoVista === "cortes" ? "ativo" : ""} onClick={() => { setModoVista("cortes"); setGesto(null); setFerramenta({ tipo: "selecionar" }); }} title="Cortes AA e BB e as quatro fachadas"><Building2 /> Cortes e fachadas</button>
-          </div>
+
           {modoVista === "cortes" ? (
             <PainelCortes geo={geoTela} />
           ) : modoVista === "3d" ? (

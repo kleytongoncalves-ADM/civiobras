@@ -1116,6 +1116,7 @@ export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar, c
     modelo?: THREE.Group; pedir: () => void; enquadrado: boolean;
   } | null>(null);
   const [apresentacao, setApresentacao] = useState(false);
+  const [altaDefinicao, setAltaDefinicao] = useState(false);
   const [luzInterior, setLuzInterior] = useState(false);
   const [cortar, setCortar] = useState(false);
   const [semTelhado, setSemTelhado] = useState(false);
@@ -1272,6 +1273,22 @@ export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar, c
     m?.pedir();
   }, [semTelhado]);
 
+  useEffect(() => {
+    const m = motor.current;
+    if (!m) return;
+    const limite = m.renderer.capabilities.maxTextureSize;
+    const tamanho = Math.min(limite, altaDefinicao ? 4096 : 2048);
+    const sombra = m.sol.shadow;
+    if (sombra.mapSize.x !== tamanho) {
+      sombra.mapSize.set(tamanho, tamanho);
+      sombra.map?.dispose();
+      sombra.map = null;
+      sombra.needsUpdate = true;
+    }
+    m.renderer.setPixelRatio(altaDefinicao ? Math.min(2.5, Math.max(1.5, window.devicePixelRatio)) : Math.min(2, window.devicePixelRatio));
+    m.pedir();
+  }, [altaDefinicao]);
+
   // Paredes baixas: corta tudo no plano da planta (1,50 m), inclusive portas e louças altas.
   useEffect(() => {
     const m = motor.current;
@@ -1307,6 +1324,7 @@ export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar, c
         <button type="button" onClick={vistaDeCima}>De cima</button>
         {temTelhado && <button type="button" className={semTelhado ? "ativo" : ""} onClick={() => setSemTelhado((v) => !v)} title="Esconde o telhado para ver o interior">Sem telhado</button>}
         {reforma && <button type="button" aria-pressed={apresentacao} className={apresentacao ? "ativo" : ""} onClick={() => setApresentacao((v) => !v)}>Vista final da reforma</button>}
+        <button type="button" aria-pressed={altaDefinicao} className={altaDefinicao ? "ativo" : ""} onClick={() => setAltaDefinicao((v) => !v)}>Alta definição</button>
         <button type="button" aria-pressed={luzInterior} className={luzInterior ? "ativo" : ""} onClick={() => setLuzInterior((v) => !v)}>Luz de interior</button>
         <button type="button" className={cortar ? "ativo" : ""} onClick={() => setCortar((v) => !v)} title="Mostra as paredes cortadas na altura da planta (1,50 m)">Paredes baixas</button>
       </div>
