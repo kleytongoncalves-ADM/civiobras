@@ -14,6 +14,8 @@ import { CATALOGO, corValida, codigosDoCatalogo, itemDoCatalogo, SITUACOES, TIPO
 import { agrupar, n2, quantitativos, r2, totalDe, TERREO, pavimentoDo, type Geometria, type Linha, type Preco } from "./planta/quantitativos";
 
 const ctx = (a: Ator): Contexto => ({ usuarioId: a.id, orgaoId: a.orgaoId });
+import { casaExemplo, NOME_CASA_EXEMPLO } from "./planta/casa-exemplo";
+
 const uuid = (v: string | null | undefined) => !!v && /^[0-9a-f-]{36}$/i.test(v);
 
 export type ResumoEstudo = {
@@ -45,7 +47,7 @@ export async function listarEstudos(a: Ator, f: { obraId?: string } = {}): Promi
   });
 }
 
-export type NovoEstudo = { nome: string; tipo: string; tabelaId: string; largura: number; profundidade: number; obraId?: string | null };
+export type NovoEstudo = { casaExemplo?: boolean; nome: string; tipo: string; tabelaId: string; largura: number; profundidade: number; obraId?: string | null };
 
 export async function criarEstudo(a: Ator, d: NovoEstudo): Promise<string> {
   exigir(a, "orcamento.editar");
@@ -61,7 +63,12 @@ export async function criarEstudo(a: Ator, d: NovoEstudo): Promise<string> {
     if (d.obraId) {
       if (!uuid(d.obraId) || !(await c.query("select 1 from obra where id = $1", [d.obraId])).rowCount) throw new ErroDeRegra("Obra não encontrada.");
     }
-    const geo: Geometria = { versao: 1, terreno: { largura: d.largura, profundidade: d.profundidade }, elementos: [], manuais: [] };
+    if (d.casaExemplo) {
+      await c.query("select pg_advisory_xact_lock(hashtext($1), hashtext($2))", [a.orgaoId, NOME_CASA_EXEMPLO]);
+      const anterior = await c.query("select id from estudo_planta where orgao_id = $1 and geometria->'terreno'->>'nome' = $2 and obra_id is null order by criado_em limit 1", [a.orgaoId, NOME_CASA_EXEMPLO]);
+      if (anterior.rowCount) return anterior.rows[0].id as string;
+    }
+    const geo: Geometria = d.casaExemplo ? validarGeometria(casaExemplo()) : { versao: 1, terreno: { largura: d.largura, profundidade: d.profundidade }, elementos: [], manuais: [] };
     const r = await c.query(
       "insert into estudo_planta (orgao_id, obra_id, nome, tipo, tabela_id, geometria) values ($1,$2,$3,$4,$5,$6) returning id",
       [a.orgaoId, d.obraId || null, nome.slice(0, 160), d.tipo, d.tabelaId, JSON.stringify(geo)]);

@@ -29,6 +29,15 @@ export async function acaoCriarEstudo(_: Estado, f: FormData): Promise<Estado> {
   redirect(`/estudos/${id}`);
 }
 
+export async function acaoAbrirCasaExemplo(_: Estado, f: FormData): Promise<Estado> {
+  let id: string;
+  try {
+    id = await criarEstudo(await ator(), { casaExemplo: true, nome: "Casa de teste com piscina e garagem", tipo: "edificacao",
+      tabelaId: t(f, "tabelaId"), largura: 16, profundidade: 30 });
+  } catch (e) { return falha(e); }
+  redirect(`/estudos/${id}`);
+}
+
 export async function acaoSalvarGeometria(id: string, geometria: unknown, revisao: number): Promise<{ revisao?: number; erro?: string }> {
   try { return { revisao: await salvarGeometria(await ator(), id, geometria, revisao) }; } catch (e) { return falha(e); }
 }

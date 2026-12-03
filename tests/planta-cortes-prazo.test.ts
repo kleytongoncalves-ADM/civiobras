@@ -17,8 +17,14 @@ const casa = (extra: Elemento[] = []): Geometria => ({
 } as Geometria);
 
 describe("catálogo ligado ao SINAPI", () => {
-  it("toda regra de execução tem código", () => {
+  it("regras têm referência de execução, com vínculo por projeto nos equipamentos e serviços específicos de lazer", () => {
     for (const item of CATALOGO) for (const r of item.regras) {
+      if ((item.id === "piscina" || item.id === "deck") && !r.codigo) {
+        const el: Elemento = { id:"teste", item:item.id, situacao:"executar", props:{} };
+        expect(codigoDaRegra(r, propsDe(el))).toBeNull();
+        expect(r.unidade).toMatch(/^(M|M2|M3|UN)$/);
+        continue;
+      }
       if (r.porOpcao) {
         const op = item.props.find((p) => p.chave === r.porOpcao!.prop)!;
         // Opções que a condição da regra exclui não precisam de código.

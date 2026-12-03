@@ -150,7 +150,7 @@ html.mc-aberto, html.mc-aberto body { overflow: hidden; overscroll-behavior: non
 .mc-3d { position: relative; flex: 1; min-height: 0; }
 .mc-3d-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
 .mc-3d-carregando { flex: 1; display: flex; align-items: center; justify-content: center; color: var(--texto-suave); font-size: 13px; }
-.mc-3d-acoes { position: absolute; top: 58px; right: 10px; z-index: 2; max-width: calc(100% - 20px); overflow-x: auto; display: flex; gap: 2px; padding: 3px; border-radius: 11px; background: var(--cartao-solido, #fff); border: 1px solid var(--linha); box-shadow: 0 6px 16px -10px rgba(0,0,0,0.35); }
+.mc-3d-acoes { position: absolute; top: 10px; right: 10px; z-index: 2; max-width: calc(100% - 20px); overflow-x: auto; display: flex; gap: 2px; padding: 3px; border-radius: 11px; background: var(--cartao-solido, #fff); border: 1px solid var(--linha); box-shadow: 0 6px 16px -10px rgba(0,0,0,0.35); }
 .mc-3d-acoes button { border: 0; background: transparent; border-radius: 8px; padding: 6px 10px; font: inherit; font-size: 12.5px; color: var(--texto); cursor: pointer; white-space: nowrap; }
 .mc-3d-acoes button.ativo { background: var(--laranja); color: #fff; }
 .mc-3d-dica { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); z-index: 2; margin: 0; padding: 5px 10px; border-radius: 9px; background: rgba(11, 42, 51, 0.78); color: #fff; font-size: 11.5px; white-space: nowrap; pointer-events: none; max-width: calc(100% - 20px); overflow: hidden; text-overflow: ellipsis; }
@@ -394,3 +394,32 @@ html.mc-aberto, html.mc-aberto body { overflow: hidden; overscroll-behavior: non
 .mc-guia-ortogonal text { fill: #08714f; stroke: var(--mc-papel, #fff); paint-order: stroke; font-weight: 700; }
 .mc-cor-tinta { display: grid; grid-template-columns: 42px minmax(0, 1fr); align-items: center; gap: 6px; }
 .mc-cor-tinta input[type="color"] { padding: 2px; cursor: pointer; }
+
+.mc-marca { color: var(--petroleo); font-size: 22px; letter-spacing: -.05em; }
+.mc-pavimentos .mc-vistas { position: static; flex-shrink: 0; box-shadow: none; }
+.mc-doca { display: none; }
+@media screen and (min-width:961px) {
+  .mc-corpo { grid-template: minmax(0,1fr) auto / minmax(0,1fr) clamp(270px,22vw,355px); }
+  .mc-palco { grid-area:1/1; }
+  .mc-painel { grid-area:1/2; margin:8px; border:1px solid var(--linha); border-radius:12px; overflow:auto; }
+  .mc-catalogo { grid-area:2/1/3/-1; background:#103e43; display:grid; grid-template-columns:145px minmax(0,1fr); gap:5px 14px; padding:8px 15px; border:0; }
+  .mc-catalogo .mc-busca { grid-area:1/1; align-self:center; background:white; }
+  .mc-catalogo .mc-ferramentas { grid-area:2/1; }
+  .mc-doca { grid-area:1/2; display:flex; align-items:center; gap:12px; min-width:0; }
+  .mc-casa-menu { width:75px; height:66px; flex:none; }
+  .mc-casa-menu polygon { cursor:pointer; }
+  .mc-casa-menu polygon:hover,.mc-casa-menu polygon:focus { fill:#ec883e; }
+  .mc-faixa-grupos,.mc-opcoes-doca { display:flex; overflow-x:auto; min-width:0; gap:6px; }
+  .mc-faixa-grupos { flex:1; }
+  .mc-faixa-grupos button { cursor:pointer; flex:none; width:108px; height:65px; border:2px solid transparent; border-radius:8px; background-size:cover; background-position:center; color:white; font-weight:700; padding:27px 3px 2px; }
+  .mc-faixa-grupos button[aria-pressed=true] { border-color:#ff9948; }
+  .mc-ver-custo { display:flex; align-items:center; gap:5px; padding:10px; background:#e77c26; color:#171717; border:0; border-radius:6px; cursor:pointer; }
+  .mc-opcoes-doca { grid-area:2/2; }
+  .mc-opcoes-doca .mc-grupo { display:none; }
+  .mc-opcoes-doca .mc-grupo.visivel { display:flex; flex-direction:row; gap:5px; }
+  .mc-opcoes-doca h3,.mc-topo-acoes .mc-botao.botao-neutro { display:none; }
+  .mc-opcoes-doca .mc-item { width:auto; white-space:nowrap; background:#fff; color:#193f43; }
+  .mc-opcoes-doca .mc-item.ativo { background:#ffd2ad; }
+  .mc-vistas button.ativo { background:#ffe0c6; color:#8b3900; }
+}
+@media(max-width:960px){.mc-marca{display:none}}

@@ -50,7 +50,8 @@ export type Medida =
   | "areaRampa" | "corrimaoRampa"
   | "condutorPluvial"
   | "tomadas" | "interruptores" | "pontosLuz" | "caixas4x2" | "eletroduto" | "caboEletrico"
-  | "volumeConcreto" | "areaForma" | "acoLongitudinal" | "acoEstribo" | "escavacaoVolume";
+  | "volumeConcreto" | "areaForma" | "acoLongitudinal" | "acoEstribo" | "escavacaoVolume"
+  | "piscinaEscavacao" | "piscinaSuperficie" | "piscinaConcreto" | "piscinaTubos";
 
 export type Regra = {
   chave: string;
@@ -318,6 +319,38 @@ export const CATALOGO: ItemCatalogo[] = [
       { chave: "calha", nome: "Calha em chapa galvanizada, 50 cm", unidade: "M", medida: "beiral", codigo: "94228", etapa: "Cobertura", se: { prop: "calha", valores: ["sim"] } },
       { chave: "condutor", nome: "Condutor vertical de águas pluviais, PVC DN 100", unidade: "M", medida: "condutorPluvial", codigo: "89578", etapa: "Cobertura", se: { prop: "calha", valores: ["sim"] } },
       { chave: "rincao", nome: "Calha de rincão em chapa galvanizada", unidade: "M", medida: "rincao", codigo: "94228", etapa: "Cobertura" },
+    ],
+  },
+  {
+    id: "piscina", nome: "Piscina", grupo: "Área de lazer", desenho: "area", tipos: TODOS, cor: "#2386a1", principal: "area",
+    props: [
+      profundidade(1.4), espessura(0.2),
+      { chave: "sistema", nome: "Sistema construtivo", tipo: "opcao", padrao: "concreto", opcoes: [{ valor: "concreto", nome: "Concreto" }, { valor: "fibra", nome: "Casco de fibra" }] },
+      { chave: "folga", nome: "Folga de escavação por lado", tipo: "numero", unidade: "m", padrao: 0.5, min: 0, max: 3, passo: 0.05 },
+      { chave: "rede", nome: "Traçado hidráulico estimado", tipo: "numero", unidade: "m", padrao: 10, min: 0, max: 500, passo: 0.1 },
+      { chave: "descarte", nome: "Transporte e descarte incluídos", tipo: "opcao", padrao: "nao", opcoes: [{ valor: "nao", nome: "Não" }, { valor: "sim", nome: "Sim" }] },
+    ],
+    regras: [
+      { chave: "escavar", nome: "Escavação manual da piscina", codigo: "93358", unidade: "M3", medida: "piscinaEscavacao", etapa: "Movimento de terra" },
+      { chave: "descarte", nome: "Carga, transporte e descarte de material da piscina", unidade: "M3", medida: "piscinaEscavacao", etapa: "Movimento de terra", se: { prop: "descarte", valores: ["sim"] } },
+      { chave: "lastro", nome: "Preparo e regularização da base da piscina", unidade: "M2", medida: "area", etapa: "Piscinas" },
+      { chave: "concreto", nome: "Concretagem da piscina", unidade: "M3", medida: "piscinaConcreto", etapa: "Piscinas", se: { prop: "sistema", valores: ["concreto"] } },
+      { chave: "formas", nome: "Formas e armadura da piscina conforme projeto estrutural", unidade: "UN", medida: "unidade", etapa: "Piscinas", se: { prop: "sistema", valores: ["concreto"] } },
+      { chave: "impermeabilizar", nome: "Impermeabilização interna da piscina", unidade: "M2", medida: "piscinaSuperficie", etapa: "Piscinas", se: { prop: "sistema", valores: ["concreto"] } },
+      { chave: "revestir", nome: "Revestimento interno da piscina", unidade: "M2", medida: "piscinaSuperficie", etapa: "Piscinas", se: { prop: "sistema", valores: ["concreto"] } },
+      { chave: "casco", nome: "Fornecimento e instalação do casco de fibra", unidade: "UN", medida: "unidade", etapa: "Piscinas", se: { prop: "sistema", valores: ["fibra"] } },
+      { chave: "borda", nome: "Borda da piscina", unidade: "M", medida: "perimetro", etapa: "Piscinas" },
+      { chave: "tubos", nome: "Tubulação da piscina conforme traçado", unidade: "M", medida: "piscinaTubos", etapa: "Piscinas" },
+      { chave: "equipamentos", nome: "Conjunto de filtragem, acessórios e instalação", unidade: "UN", medida: "unidade", etapa: "Piscinas" },
+      { chave: "testes", nome: "Teste de estanqueidade e partida da piscina", unidade: "UN", medida: "unidade", etapa: "Piscinas" },
+    ],
+  },
+  {
+    id: "deck", nome: "Deck", grupo: "Área de lazer", desenho: "area", tipos: TODOS, cor: "#916046", principal: "area",
+    props: [{ chave: "material", nome: "Material", tipo: "opcao", padrao: "madeira", opcoes: [{ valor: "madeira", nome: "Madeira" }, { valor: "wpc", nome: "Compósito WPC" }] }],
+    regras: [
+      { chave: "madeira", nome: "Deck de madeira com estrutura de apoio e fixações", unidade: "M2", medida: "area", etapa: "Pavimentação", se: { prop: "material", valores: ["madeira"] } },
+      { chave: "wpc", nome: "Deck de WPC com estrutura de apoio e fixações", unidade: "M2", medida: "area", etapa: "Pavimentação", se: { prop: "material", valores: ["wpc"] } },
     ],
   },
   {
