@@ -71,12 +71,16 @@ const novoId = () => `e${Date.now().toString(36)}${(contador++).toString(36)}`;
 const fmtQ = (q: number, u: string) => `${n2(q)} ${unidadeMedida(u)}`;
 const sinal = (v: number) => (v > 0.004 ? `+ ${moeda(v)}` : v < -0.004 ? `− ${moeda(-v)}` : moeda(0));
 
-const fotosGrupo: Record<string, string> = {
-  "Paredes e vedações": "tijolo-ceramico", "Portas e janelas": "janela", "Pisos e cômodos": "piso-ceramico",
-  Cobertura: "telha-ceramica", "Área de lazer": "paisagismo", Acabamentos: "pintura",
-  Pavimentação: "calcada", Drenagem: "drenagem", "Movimento de terra": "escavacao", "Louças e equipamentos": "loucas",
-};
-const nomesGrupo: Record<string, string> = { "Paredes e vedações": "Paredes", "Pisos e cômodos": "Pisos", Cobertura: "Telhados", "Área de lazer": "Área externa" };
+const assuntos = [
+  { nome: "Paredes e aberturas", itens: ["parede","porta","janela"] },
+  { nome: "Pisos e acabamentos", itens: ["piso","pintura","revestimento","impermeabilizacao","forro"] },
+  { nome: "Estrutura e cobertura", itens: ["laje","escada","rampa","telhado","pilar","viga","baldrame","estaca","sapata","platibanda","guardacorpo"] },
+  { nome: "Área externa", itens: ["piscina","deck","canteiro","muro","cerca","portao","calcada","guia"] },
+  { nome: "Instalações", itens: ["quadro","bacia","lavatorio","tubo","caixa"] },
+  { nome: "Terreno", itens: ["escavacao","aterro","base"] },
+];
+const fotosItem: Record<string,string> = { parede:"tijolo-ceramico", porta:"porta", janela:"janela", piso:"piso-ceramico", pintura:"pintura", revestimento:"azulejo", impermeabilizacao:"impermeabilizacao", forro:"forro", laje:"concreto", escada:"corrimao", rampa:"calcada", telhado:"telha-ceramica", deck:"madeiramento", canteiro:"paisagismo", muro:"bloco-concreto", portao:"porta", calcada:"calcada", guia:"meio-fio", quadro:"eletrica", bacia:"loucas", lavatorio:"bancada", tubo:"tubo-pvc", caixa:"drenagem", escavacao:"escavacao", aterro:"aterro", base:"fundacao" };
+const normalizarBusca = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
 
 export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi, base, obras, revisoes, podeEditar, destacar: destacarInicial, orgao, autor }: Props) {
   const [projeto, setProjeto] = useState<Geometria>(() => ({ ...estudo.geometria, manuais: estudo.geometria.manuais ?? [] }));
@@ -108,7 +112,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
   const [giro, setGiro] = useState(0);
   const [precosExtras, setPrecosExtras] = useState<Record<string, Preco>>({});
   const precos = useMemo(() => ({ ...precosIniciais, ...precosExtras }), [precosIniciais, precosExtras]);
-  const [grupoAtivo, setGrupoAtivo] = useState("Paredes e vedações");
+  const [grupoAtivo, setGrupoAtivo] = useState(assuntos[0].nome);
   const [busca, setBusca] = useState("");
   const [vista, setVista] = useState<Vista>({ x: 40, y: 40, k: 20 });
   const [modoVista, setModoVista] = useState<"planta" | "dividida" | "3d" | "cortes">("planta");
@@ -1012,8 +1016,10 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
   const destacados = new Set(destaque);
   const linhasOrcamento = (comparada ?? atual).linhas;
   const etapas = [...new Set(linhasOrcamento.map((l) => l.etapa))];
-  const itensFiltrados = catalogo.filter((i) => !busca || `${i.nome} ${i.grupo}`.toLowerCase().includes(busca.toLowerCase()));
-  const grupos = [...new Set(itensFiltrados.map((i) => i.grupo))];
+  const categorias = assuntos.map((a) => ({ ...a, ferramentas: a.itens.flatMap(id => catalogo.filter(i => i.id === id)) })).filter(a => a.ferramentas.length);
+  const categoria = categorias.find(a => a.nome === grupoAtivo) ?? categorias[0];
+  const termo = normalizarBusca(busca);
+  const itensVisiveis = termo ? categorias.flatMap(a => a.ferramentas.filter(i => normalizarBusca([i.nome,i.grupo,a.nome,...i.props.flatMap(p => p.opcoes?.map(o => o.nome) ?? [])].join(" ")).includes(termo))) : categoria?.ferramentas ?? [];
   const reforma = usaConvencaoDeReforma(estudo.tipo, geo);
   const precisaGerar = estudo.orcamentoId && estudo.geradoNaRevisao != null && revisao !== estudo.geradoNaRevisao;
 
@@ -1078,25 +1084,18 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
             <button type="button" className={ferramenta.tipo === "mao" ? "ativo" : ""} onClick={() => { setFerramenta({ tipo: "mao" }); setGesto(null); }}><Hand /> Mover vista</button>
           </div>
           <div className="mc-doca">
-            <svg viewBox="0 0 100 90" className="mc-casa-menu" aria-label="Escolher pela parte da casa">
-              {([["Pisos e cômodos","6,66 51,48 94,66 48,85","#bda989"],["Paredes e vedações","12,42 49,57 49,75 12,59","#dab893"],["Portas e janelas","49,57 88,40 88,59 49,75","#a4c4c4"],["Cobertura","5,34 34,9 75,13 95,31 50,50","#638389"]] as const).map(([grupo,points,fill]) => grupos.includes(grupo) && <polygon key={grupo} points={points} fill={fill} stroke="#fff" role="button" tabIndex={0} aria-label={grupo} onClick={() => setGrupoAtivo(grupo)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setGrupoAtivo(grupo); } }}><title>{grupo}</title></polygon>)}
-            </svg>
-            <div className="mc-faixa-grupos">{grupos.map((g) => <button type="button" key={g} aria-pressed={g === grupoAtivo} onClick={() => setGrupoAtivo(g)} style={{backgroundImage:`linear-gradient(transparent 22%,rgba(0,24,30,.92)), url(/fotos/obra/p/${fotosGrupo[g] ?? "material-obra"}.webp)`}}>{nomesGrupo[g] ?? g}</button>)}</div>
+            <nav className="mc-assuntos" aria-label="Assuntos da planta">{categorias.map(a => <button key={a.nome} type="button" aria-pressed={!termo && categoria?.nome === a.nome} onClick={() => {setBusca(""); setGrupoAtivo(a.nome);}}>{a.nome}</button>)}</nav>
             <button type="button" className="mc-ver-custo" onClick={() => {setPainel("orcamento"); setGaveta("painel");}}><FileSpreadsheet/> Ver orçamento</button>
           </div>
-          <div className="mc-opcoes-doca">
-          {grupos.map((g) => (
-            <div key={g} className={`mc-grupo ${busca || g === (grupos.includes(grupoAtivo) ? grupoAtivo : grupos[0]) ? "visivel" : ""}`}>
-              <h3>{g}</h3>
-              {itensFiltrados.filter((i) => i.grupo === g).map((i) => (
+          <div className="mc-escolhas" aria-label="Ferramentas disponíveis">
+              {!itensVisiveis.length && <span>Nenhuma ferramenta encontrada.</span>}
+              {itensVisiveis.map((i) => (
                 <button key={i.id} type="button" disabled={somenteLeitura}
                   className={`mc-item ${ferramenta.tipo === "item" && ferramenta.item === i.id ? "ativo" : ""}`}
                   onClick={() => { setFerramenta({ tipo: "item", item: i.id }); if (i.id === "telhado" && geo.elementos.some((e) => e.item === "parede" && cortada(e))) setModoArea("preencher"); setGesto(null); setSelecionado(null); setPainel("elemento"); setEntrada(""); setGaveta(null); setModoVista("planta"); }}>
-                  <span className="mc-amostra" style={{ background: i.cor }} />{i.nome}
+                  {fotosItem[i.id] ? <span className="mc-foto-item" style={{backgroundImage:`url(/fotos/obra/p/${fotosItem[i.id]}.webp)`}} /> : <Box size={20} />}{i.nome}
                 </button>
               ))}
-            </div>
-          ))}
           </div>
         </aside>
 
@@ -1309,7 +1308,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
                 {!itemPainel ? (
                   <>
                     <p className="mc-vazio">Escolha um item no catálogo para construir, ou clique num elemento da planta.</p>
-                    <h4 className="mc-sub">Estrutura e cobertura</h4>
+                    <details className="mc-config-obra"><summary>Configurar estrutura e cobertura</summary>
                     <div className="mc-props">
                       <label><span>Estrutura de concreto</span>
                         <select disabled={somenteLeitura} value={config.estrutura.ligada ? "sim" : "nao"} onChange={(e) => mudarConfig({ estrutura: { ligada: e.target.value === "sim" } })}>
@@ -1372,7 +1371,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
                           <option value="nao">Sem laje (forro)</option><option value="sim">Com laje de forro</option>
                         </select>
                       </label>}
-                    </div>
+                    </div></details>
                   </>
                 ) : (
                   <>

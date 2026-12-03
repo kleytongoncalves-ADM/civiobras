@@ -1612,10 +1612,10 @@ export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar, c
   const [apresentacao, setApresentacao] = useState(false);
   const [luzInterior, setLuzInterior] = useState(false);
   const [cortar, setCortar] = useState(false);
-  const [semTelhado, setSemTelhado] = useState(false);
+  const [semTelhado, setSemTelhado] = useState(true);
   const [verTudo, setVerTudo] = useState(false);
   const [verEstrutura, setVerEstrutura] = useState(false);
-  const visRef = useRef({ semTelhado: false, verTudo: false, verEstrutura: false });
+  const visRef = useRef({ semTelhado: true, verTudo: false, verEstrutura: false });
   const temTelhado = geo.elementos.some((e) => e.item === "telhado");
   const temEstrutura = geo.elementos.some((e) => e.item === "pilar" || e.item === "viga" || e.item === "baldrame");
   const temAcima = !!andares?.some((a) => a.cota > cotaAtual + 1e-6);
@@ -1736,11 +1736,17 @@ export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar, c
         novo.children.forEach((c, i) => { if (i > 3) bb.expandByObject(c); });
         if (bb.isEmpty()) bb.set(new THREE.Vector3(0, 0, 0), new THREE.Vector3(L, 0, Pz));
         const c = bb.getCenter(new THREE.Vector3());
-        const tam = Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z, 6);
-        m.controles.target.set(c.x, 0.8, c.z);
-        // Painel estreito (planta + 3D): afasta a câmera para a obra caber inteira.
-        const f = Math.max(1, 1.35 / Math.max(0.3, m.camera.aspect));
-        m.camera.position.set(c.x + tam * 0.75 * f, tam * 0.95 * f, c.z + tam * 1.15 * f);
+        const eixo = new THREE.Vector3(0.75,0.98,1.15).normalize();
+        const direita = new THREE.Vector3().crossVectors(m.camera.up,eixo).normalize();
+        const cima = new THREE.Vector3().crossVectors(eixo,direita);
+        const tangente = Math.tan(THREE.MathUtils.degToRad(m.camera.fov / 2));
+        let distancia = 6;
+        for (const x of [bb.min.x,bb.max.x]) for (const y of [bb.min.y,bb.max.y]) for (const z of [bb.min.z,bb.max.z]) {
+          const offset = new THREE.Vector3(x,y,z).sub(c);
+          distancia = Math.max(distancia, offset.dot(eixo) + 1.13 * Math.max(Math.abs(offset.dot(cima))/tangente, Math.abs(offset.dot(direita))/(tangente * m.camera.aspect)));
+        }
+        m.controles.target.copy(c);
+        m.camera.position.copy(c).addScaledVector(eixo,distancia);
         m.enquadrado = true;
       }
       const R = Math.max(L, Pz) * 0.75 + 10;
