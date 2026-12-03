@@ -43,6 +43,7 @@ export default async function Prazo({ params, searchParams }: { params: Promise<
   }
   const solicita = pode(ator, "aditivo.elaborar") && k.situacao === "vigente";
   const decide = pode(ator, "aditivo.assinar");
+  const verDiario = pode(ator, "diario.ver");
   const i = q.impacto;
   // Paralisações da atividade simulada, usadas como evidência do pedido.
   const grupo = i ? q.grupos.find((g) => g.atividade?.id === i.atividade.id) ?? null : null;
@@ -97,7 +98,7 @@ export default async function Prazo({ params, searchParams }: { params: Promise<
                   <td>{g.atividade ? <>{g.atividade.codigo} · {g.atividade.nome}{g.atividade.critica ? <small className="fraco"> · crítica</small> : g.atividade.folga > 0 ? <small className="fraco"> · folga de {dias(g.atividade.folga)}</small> : null}</> : <span className="fraco">Sem atividade informada</span>}
                     {[...new Set(g.ocorrencias.map((o) => o.remanejamento).filter(Boolean))].map((r) => <small key={r} className="fraco" style={{ display: "block" }}>Equipe remanejada: {r}</small>)}</td>
                   <td>{g.motivos.map((m) => ROTULO_MOTIVO[m as Motivo] ?? m).join(", ")}</td>
-                  <td>{g.ocorrencias.map((o, n) => <span key={o.id}>{n > 0 && ", "}<Link href={`/diario/${o.diarioId}`} className="num">{dataCurta(o.data).slice(0, 5)}</Link>{o.pedido ? <small className="fraco"> (pedido {String(o.pedido).padStart(2, "0")})</small> : null}</span>)}</td>
+                  <td>{g.ocorrencias.map((o, n) => <span key={o.id}>{n > 0 && ", "}{verDiario ? <Link href={`/diario/${o.diarioId}`} className="num">{dataCurta(o.data).slice(0, 5)}</Link> : <span className="num">{dataCurta(o.data).slice(0, 5)}</span>}{o.pedido ? <small className="fraco"> (pedido {String(o.pedido).padStart(2, "0")})</small> : null}</span>)}</td>
                   <td className="dir num">{g.dias}</td>
                   <td className="dir num">{String(g.horas).replace(".", ",")}</td>
                   <td className="dir" style={{ whiteSpace: "nowrap" }}>
@@ -198,7 +199,7 @@ export default async function Prazo({ params, searchParams }: { params: Promise<
                 {p.impacto && <div><dt>Impacto na obra</dt><dd className="num">{p.impacto.obra.atrasoDias > 0 ? `entrega de ${dataCurta(p.impacto.obra.terminoAntes)} para ${dataCurta(p.impacto.obra.terminoDepois)}, ${dias(p.impacto.obra.atrasoCorridos)} corridos` : "sem atraso na entrega"} <span className="fraco">· cronograma versão {p.impacto.cronograma.versao}</span></dd></div>}
                 <div><dt>Prazo solicitado</dt><dd className="num">{dias(p.diasSolicitados)}</dd></div>
                 <div><dt>Prazo concedido</dt><dd className="num">{p.situacao === "em_analise" ? "em análise" : p.diasConcedidos ? dias(p.diasConcedidos) : "nenhum (indeferido)"}</dd></div>
-                {p.evidencias.length > 0 && <div><dt>Evidências</dt><dd>{p.evidencias.map((e, n) => <span key={e.id}>{n > 0 && ", "}<Link href={`/diario/${e.diarioId}`} className="num">diário de {dataCurta(e.data)}</Link></span>)}</dd></div>}
+                {p.evidencias.length > 0 && <div><dt>Evidências</dt><dd>{p.evidencias.map((e, n) => <span key={e.id}>{n > 0 && ", "}{verDiario ? <Link href={`/diario/${e.diarioId}`} className="num">diário de {dataCurta(e.data)}</Link> : <span className="num">diário de {dataCurta(e.data)}</span>}</span>)}</dd></div>}
               </dl>
               <p style={{ marginTop: 8, whiteSpace: "pre-line" }}>{p.justificativa}</p>
               {p.parecer && <p style={{ marginTop: 8 }}><b>Análise e decisão:</b> {p.parecer}{p.documentoDecisao ? <> <span className="fraco">· documento:</span> {p.documentoDecisao}</> : null}<br /><span className="fraco">{p.decididoPor} · {p.decididoEm && dataHora(p.decididoEm)}</span></p>}

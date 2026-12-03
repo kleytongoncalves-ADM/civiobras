@@ -11,7 +11,7 @@
  * Funções puras, usadas pela tela, pela impressão e pelos testes.
  */
 import { itemDoCatalogo } from "./catalogo";
-import { amostrarPercurso, arcoDoTrecho, comprimento, dentro, distancia, maisProximo, pontoNaPosicao, type Ponto, type Trecho } from "./geometria";
+import { amostrar, amostrarPercurso, arcoDoTrecho, comprimento, comprimentoTrecho, dentro, distancia, maisProximo, pontoNaPosicao, type Ponto, type Trecho } from "./geometria";
 import { n2, propsDe, trechosDe, vaosDe, type Elemento, type Geometria } from "./quantitativos";
 
 export const ALTURA_DO_CORTE = 1.5;
@@ -29,12 +29,19 @@ export const cortada = (el: Elemento) => (el.item === "parede" || el.item === "m
 /** Mureta, peitoril de varanda, muro baixo: fica abaixo do corte e aparece em vista. */
 export const baixa = (el: Elemento) => (el.item === "parede" || el.item === "muro") && alturaDe(el) <= ALTURA_DO_CORTE;
 
+/** Contorno fechado: marcado assim ou desenhado voltando ao ponto de partida. */
+export const ehFechado = (e: Elemento) => {
+  if (e.fechado) return true;
+  const p = e.pontos;
+  return !!p && p.length > 2 && Math.hypot(p[p.length - 1][0] - p[0][0], p[p.length - 1][1] - p[0][1]) < 0.01;
+};
+
 /** Para cada parede aberta, se cada ponta encosta em outra parede (para fechar o canto sem degrau). */
 export function pontasLigadas(geo: Geometria): Map<string, [boolean, boolean]> {
   const paredes = geo.elementos.filter((e) => (e.item === "parede" || e.item === "muro") && e.pontos?.length);
   const r = new Map<string, [boolean, boolean]>();
   for (const e of paredes) {
-    if (e.fechado || !e.pontos) continue;
+    if (ehFechado(e) || !e.pontos) continue;
     const pts = e.pontos;
     const toca = (p: Ponto) => paredes.some((o) => {
       if (o.id === e.id) return false;
@@ -261,3 +268,185 @@ export function ambientes(geo: Geometria) {
 }
 
 export const desenhoDe = (el: Elemento) => itemDoCatalogo(el.item)?.desenho;
+
+/**
+ * Telhado que acompanha a edificação: o retângulo vai até a face externa das paredes de altura cheia
+ * que ele cobre, mais o beiral, e apoia no respaldo da parede mais alta. Assim, ao mexer nas paredes,
+ * na espessura ou no beiral, o telhado se refaz sozinho. Com "Desenho livre" fica como foi desenhado.
+ * Devolve a mesma geometria quando nada muda.
+ */
+export function ajustarTelhados(geo: Geometria): Geometria {
+  const paredes = geo.elementos.filter((e) => e.item === "parede" && cortada(e) && e.situacao !== "remover" && e.pontos?.length);
+  if (!paredes.length) return geo;
+  const amostras = paredes.map((e) => {
+    const pts = amostrarPercurso(trechosDe(e));
+    const xs = pts.map((q) => q[0]), ys = pts.map((q) => q[1]);
+    return { e, x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
+  });
+  let mudou = false;
+  const elementos = geo.elementos.map((el) => {
+    if (el.item !== "telhado" || !el.pontos || el.pontos.length < 3) return el;
+    const p = propsDe(el);
+    if (p.ajuste === "livre") return el;
+    const xs = el.pontos.map((q) => q[0]), ys = el.pontos.map((q) => q[1]);
+    const folga = 1;
+    const r = { x0: Math.min(...xs) - folga, x1: Math.max(...xs) + folga, y0: Math.min(...ys) - folga, y1: Math.max(...ys) + folga };
+    const cobertas = amostras.filter((a) => a.x1 >= r.x0 && a.x0 <= r.x1 && a.y1 >= r.y0 && a.y0 <= r.y1);
+    if (!cobertas.length) return el;
+    const esp = Math.max(...cobertas.map((a) => espessuraDe(a.e)));
+    const b = esp / 2 + Math.max(0, num(p.beiral, 0.5));
+    const x0 = Math.min(...cobertas.map((a) => a.x0)) - b, x1 = Math.max(...cobertas.map((a) => a.x1)) + b;
+    const y0 = Math.min(...cobertas.map((a) => a.y0)) - b, y1 = Math.max(...cobertas.map((a) => a.y1)) + b;
+    const altura = Math.max(...cobertas.map((a) => alturaDe(a.e)));
+    const pontos: Ponto[] = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map((q) => [Math.round(q[0] * 1000) / 1000, Math.round(q[1] * 1000) / 1000] as Ponto);
+    const igual = el.pontos.length === 4 && el.pontos.every((q, i) => Math.abs(q[0] - pontos[i][0]) < 1e-4 && Math.abs(q[1] - pontos[i][1]) < 1e-4)
+      && num(p.altura, 2.8) === altura && !el.flechas?.some((f) => f);
+    if (igual) return el;
+    mudou = true;
+    return { ...el, pontos, flechas: undefined, fechado: true, props: { ...el.props, altura } };
+  });
+  return mudou ? { ...geo, elementos } : geo;
+}
+
+// ------------------------------------------------------------------ faces de parede
+/** Vértices do eixo com a posição (comprimento real) de cada um; curvas amostradas. */
+function verticesComPosicao(ts: Trecho[]): { p: Ponto; s: number }[] {
+  const out: { p: Ponto; s: number }[] = [];
+  let s0 = 0;
+  ts.forEach((t, i) => {
+    const lt = comprimentoTrecho(t);
+    const pts = arcoDoTrecho(t) ? amostrar(t, 24) : [t.a, t.b];
+    pts.forEach((p, k) => { if (i === 0 || k > 0) out.push({ p, s: s0 + (lt * k) / (pts.length - 1) }); });
+    s0 += lt;
+  });
+  return out;
+}
+
+const cruzar = (p: Ponto, d: Ponto, q: Ponto, e: Ponto): number | null => {
+  // p + d·t = q + e·u → devolve t
+  const den = d[0] * e[1] - d[1] * e[0];
+  if (Math.abs(den) < 1e-9) return null;
+  return ((q[0] - p[0]) * e[1] - (q[1] - p[1]) * e[0]) / den;
+};
+
+/**
+ * Linha paralela ao eixo da parede, a uma distância d (positiva do lado A), com os cantos em esquadria:
+ * as retas de cada lado se encontram, sem falha no canto de fora nem cruz no canto de dentro.
+ */
+export function paralela(ts: Trecho[], d: number, intervalo?: [number, number], fechado = false): Ponto[] {
+  const L = comprimento(ts);
+  const [i0, i1] = intervalo ?? [0, L];
+  const inteira = fechado && i0 <= 1e-6 && i1 >= L - 1e-6;
+  const vs = verticesComPosicao(ts);
+  let base: Ponto[];
+  if (inteira) {
+    base = vs.map((v) => v.p);
+    while (base.length > 2 && distancia(base[base.length - 1], base[0]) < 1e-6) base = base.slice(0, -1);
+  } else {
+    const a = pontoNaPosicao(ts, i0), b = pontoNaPosicao(ts, i1);
+    if (!a || !b) return [];
+    base = [a.ponto, ...vs.filter((v) => v.s > i0 + 1e-6 && v.s < i1 - 1e-6).map((v) => v.p), b.ponto];
+  }
+  base = base.filter((p, k) => k === 0 || distancia(p, base[k - 1]) > 1e-6);
+  const n = base.length;
+  if (n < 2) return [];
+  const seg = (k: number) => {
+    const p = base[k], q = base[(k + 1) % n];
+    const l = distancia(p, q) || 1;
+    const t: Ponto = [(q[0] - p[0]) / l, (q[1] - p[1]) / l];
+    const off: Ponto = [-t[1] * d, t[0] * d];
+    return { p: [p[0] + off[0], p[1] + off[1]] as Ponto, t, q: [q[0] + off[0], q[1] + off[1]] as Ponto };
+  };
+  const nSeg = inteira ? n : n - 1;
+  const segs = Array.from({ length: nSeg }, (_, k) => seg(k));
+  const junta = (s1: ReturnType<typeof seg>, s2: ReturnType<typeof seg>, v: Ponto): Ponto => {
+    const t = cruzar(s1.p, s1.t, s2.p, s2.t);
+    if (t == null) return s2.p;
+    const x: Ponto = [s1.p[0] + s1.t[0] * t, s1.p[1] + s1.t[1] * t];
+    return distancia(x, v) > 4 * Math.abs(d) + 0.01 ? s2.p : x;
+  };
+  const out: Ponto[] = [];
+  if (inteira) {
+    for (let k = 0; k < nSeg; k++) out.push(junta(segs[(k - 1 + nSeg) % nSeg], segs[k], base[k]));
+    out.push(out[0]);
+  } else {
+    out.push(segs[0].p);
+    for (let k = 1; k < nSeg; k++) out.push(junta(segs[k - 1], segs[k], base[k]));
+    out.push(segs[nSeg - 1].q);
+  }
+  return out;
+}
+
+/**
+ * Face de parede (pintura, revestimento, impermeabilização) desenhada como linha paralela, com cantos
+ * em esquadria e, nas pontas que encostam em outra parede, até a face dessa parede: estende no canto
+ * de fora (L) e para na face no canto de dentro e nos encontros em T.
+ */
+export function linhaDaFace(geo: Geometria, host: Elemento, d: number, intervalo?: [number, number]): Ponto[] {
+  const ts = trechosDe(host);
+  const fechado = ehFechado(host);
+  const pts = paralela(ts, d, intervalo, fechado);
+  if (pts.length < 2 || (fechado && !intervalo)) return pts;
+  const L = comprimento(ts);
+  const [i0, i1] = intervalo ?? [0, L];
+  const extra = Math.abs(d) - espessuraDe(host) / 2;
+  const outras = geo.elementos.filter((e) => e.id !== host.id && (e.item === "parede" || e.item === "muro") && e.situacao !== "remover" && e.pontos?.length);
+  if (fechado) {
+    // Contorno fechado com a face só num trecho: no canto do fechamento, encontra o lado vizinho em esquadria.
+    const todo = paralela(ts, d, undefined, true);
+    if (todo.length > 3) {
+      const m = todo.length - 1; // último repete o primeiro
+      const esquadria = (b: Ponto, a: Ponto, q0: Ponto, q1: Ponto) => {
+        const l = distancia(a, b) || 1, dir: Ponto = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
+        const lq = distancia(q0, q1) || 1;
+        const t = cruzar(b, dir, q0, [(q1[0] - q0[0]) / lq, (q1[1] - q0[1]) / lq]);
+        return t != null && Math.abs(t) < 4 * Math.abs(d) + 0.01 ? [b[0] + dir[0] * t, b[1] + dir[1] * t] as Ponto : b;
+      };
+      if (i0 <= 0.02) pts[0] = esquadria(pts[0], pts[1], todo[m - 1], todo[m]);
+      if (i1 >= L - 0.02) pts[pts.length - 1] = esquadria(pts[pts.length - 1], pts[pts.length - 2], todo[0], todo[1]);
+    }
+    return pts;
+  }
+  const ajustarPonta = (inicio: boolean) => {
+    if (inicio ? i0 > 0.02 : i1 < L - 0.02) return;
+    const extremo = inicio ? ts[0].a : ts[ts.length - 1].b;
+    const a = inicio ? pts[1] : pts[pts.length - 2], b = inicio ? pts[0] : pts[pts.length - 1];
+    const l = distancia(a, b) || 1;
+    const dir: Ponto = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
+    let melhor: number | null = null;
+    for (const o of outras) {
+      const to = trechosDe(o);
+      const m = maisProximo(to, extremo);
+      const eo = espessuraDe(o);
+      if (!m || m.distancia > eo / 2 + 0.03) continue;
+      const vo = amostrarPercurso(to);
+      // Trecho reto da outra parede mais perto da ponta.
+      let k = 0, dm = Infinity;
+      for (let j = 0; j < vo.length - 1; j++) {
+        const q = maisProximo([{ a: vo[j], b: vo[j + 1], flecha: 0 }], extremo);
+        if (q && q.distancia < dm) { dm = q.distancia; k = j; }
+      }
+      const p0 = vo[k], p1 = vo[k + 1];
+      const lo = distancia(p0, p1) || 1;
+      const t: Ponto = [(p1[0] - p0[0]) / lo, (p1[1] - p0[1]) / lo];
+      // A linha da face atravessa o corpo da outra parede? Então para na face mais próxima; senão é canto: estende.
+      const u = cruzar(p0, t, b, dir);
+      const sEixo = cruzar(b, dir, p0, t);
+      if (u == null || sEixo == null) continue;
+      const cruzaPeloMeio = (() => { const s = (b[0] + dir[0] * sEixo - p0[0]) * t[0] + (b[1] + dir[1] * sEixo - p0[1]) * t[1]; return s > 0.01 && s < lo - 0.01; })();
+      const cand = [1, -1].map((lado) => {
+        const off: Ponto = [-t[1] * lado * (eo / 2 + extra), t[0] * lado * (eo / 2 + extra)];
+        return cruzar(b, dir, [p0[0] + off[0], p0[1] + off[1]], t);
+      }).filter((x): x is number => x != null && Math.abs(x) < eo + 2 * Math.abs(extra) + 0.3);
+      if (!cand.length) continue;
+      const tt = cruzaPeloMeio ? Math.min(...cand) : Math.max(...cand);
+      if (melhor == null || Math.abs(tt) < Math.abs(melhor)) melhor = tt;
+    }
+    if (melhor == null) return;
+    const novo: Ponto = [b[0] + dir[0] * melhor, b[1] + dir[1] * melhor];
+    if (inicio) pts[0] = novo; else pts[pts.length - 1] = novo;
+  };
+  ajustarPonta(true);
+  ajustarPonta(false);
+  return pts;
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { area, areaFechada, comprimento, comprimentoFace, flechaPeloPonto, flechaPeloRaio, trechos, type Ponto } from "../src/servicos/planta/geometria";
-import { agrupar, quantitativos, totalDe, type Elemento, type Geometria, type Preco } from "../src/servicos/planta/quantitativos";
+import { agrupar, quantitativos, totalDe, sobreposicao, valorDoElemento, type Elemento, type Geometria, type Preco } from "../src/servicos/planta/quantitativos";
 import { codigosDoCatalogo } from "../src/servicos/planta/catalogo";
 
 const geo = (elementos: Elemento[]): Geometria => ({ versao: 1, terreno: { largura: 20, profundidade: 30 }, elementos });
@@ -59,6 +59,28 @@ describe("Geometria do modo construção", () => {
 
 describe("Quantitativos e preço durante o desenho", () => {
   const precos = { "103328": preco("103328", "M2", 120) };
+
+  it("trechos sobrepostos por duas paredes anteriores descontam a união uma única vez", () => {
+    const a = parede("a", [[0, 0], [2, 0]]), b = parede("b", [[1, 0], [3, 0]]);
+    const c = parede("c", [[0, 0], [5, 0]]);
+    expect(sobreposicao(geo([a, b, c]), c).comprimento).toBe(3);
+  });
+
+  it("desconta somente a parte da janela dentro da parede e indica o vão fora do limite", () => {
+    const p = parede("p", [[0, 0], [4, 0]]);
+    const janela: Elemento = { id: "j", item: "janela", situacao: "executar", hospedeiro: "p", posicao: 3.75,
+      props: { largura: 1, altura: 1, peitoril: 2.3 } };
+    const r = quantitativos(geo([p, janela]));
+    expect(r.lancamentos.find((l) => l.elementoId === "p" && l.codigo === "103328")?.quantidade).toBeCloseTo(11.2 - 0.75 * 0.5);
+    expect(r.avisos.some((a) => a.elementoId === "j" && a.texto.includes("largura"))).toBe(true);
+  });
+
+  it("usa na prévia do elemento a mesma unidade aceita no orçamento", () => {
+    const { lancamentos } = quantitativos(geo([parede("p", [[0, 0], [4, 0]])]));
+    const incompat = { "103328": preco("103328", "M3", 120) };
+    expect(valorDoElemento(lancamentos, incompat, "p")).toBe(0);
+    expect(valorDoElemento(lancamentos, precos, "p")).toBe(1344);
+  });
 
   it("parede de 4,00 m × 2,80 m a R$ 120/m² dá 11,20 m² e R$ 1.344,00; estender para 4,50 m soma 1,40 m² e R$ 168,00", () => {
     const g1 = geo([parede("p1", [[0, 0], [4, 0]])]);

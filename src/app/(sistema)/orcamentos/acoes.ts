@@ -16,7 +16,7 @@ import { ehMedidaDaObra } from "@/servicos/pacotes";
 import { obterObra } from "@/servicos/obras";
 import { redistribuir, sugestaoDaObra } from "@/servicos/cronograma-orcamento";
 import { dataCurta } from "@/lib/formato";
-import { lerNumeroBr, texto } from "@/lib/decimal";
+import { lerNumeroBr, texto, numeroDigitado } from "@/lib/decimal";
 import { SemPermissao } from "@/servicos/permissoes";
 import { salvarDependenciasDasEtapas, salvarPremissasDePrazo, type PremissaPrazo } from "@/servicos/prazo-estimado";
 import type { TipoInsumo } from "@/servicos/precos";
@@ -234,7 +234,7 @@ export async function acaoLancarMuro(id: string, _: Estado, f: FormData): Promis
   redirect(`/orcamentos/${id}`);
 }
 
-const metros = (v: string) => { if (!v) return null; const n = Number(v.replace(/\./g, "").replace(",", ".")); return Number.isFinite(n) ? n : NaN; };
+const metros = (v: string) => { if (!v) return null; const n = numeroDigitado(v); return Number.isFinite(n) ? n : NaN; };
 
 export async function acaoMedidas3d(id: string, itemId: string, _: Estado, f: FormData): Promise<Estado> {
   const a = await ator();

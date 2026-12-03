@@ -51,7 +51,7 @@ export default async function NovoOrcamento({ searchParams }: { searchParams: Pr
       ) : tabelas.length === 0 ? (
         <div className="cartao vazio"><b>Nenhuma base de preços liberada</b><Link href="/precos" className="botao botao-texto">Ver base de preços</Link></div>
       ) : (
-        <FormAcao acao={acaoCriarOrcamento} className="cartao" style={{ maxWidth: 1000 }}>
+        <FormAcao acao={acaoCriarOrcamento} className="cartao" style={{ maxWidth: 1000, marginTop: 16 }}>
           <div className="passo-cabecalho">
             <span className="passo-icone"><ClipboardList /></span>
             <div><h2 className="cartao-titulo">Identificação do orçamento</h2><p className="cartao-sub">Diga de qual obra é o orçamento e em qual base de preços ele será feito. Tudo isso pode ser ajustado depois em BDI e dados.</p></div>

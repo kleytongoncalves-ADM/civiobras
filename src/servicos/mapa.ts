@@ -16,11 +16,13 @@ export type ObraNoMapa = {
 };
 export type MapaObras = { obras: ObraNoMapa[]; comSemaforo: boolean; podeEditar: boolean };
 
-/** Todas as obras no acesso do usuário, com o local e a situação. O semáforo vem do painel gerencial, para quem o vê. */
+export type SemaforoObra = Pick<ObraNoMapa, "nivel" | "motivos" | "executadoPct" | "contratado" | "previstoPct" | "realizadoPct">;
+
+/**
+ * Todas as obras no acesso do usuário, com o local e a situação. Consulta única e rápida:
+ * o semáforo, que depende do painel gerencial, vem à parte em semaforoDoMapa.
+ */
 export async function mapaObras(a: Ator): Promise<MapaObras> {
-  const comSemaforo = pode(a, "gerencial.ver");
-  const painel = comSemaforo ? await painelGerencial(a) : null;
-  const porId = new Map((painel?.obras ?? []).map((o) => [o.id, o]));
   const linhas = await comContexto(ctxCampo(a), async (c) => {
     const v = obrasVisiveis(a, "o.id", 1);
     return (await c.query(
@@ -30,18 +32,21 @@ export async function mapaObras(a: Ator): Promise<MapaObras> {
          from obra o where o.situacao <> 'cancelada' and ${v.sql} order by o.codigo`, v.params)).rows;
   });
   return {
-    comSemaforo,
+    comSemaforo: pode(a, "gerencial.ver"),
     podeEditar: pode(a, "obra.editar"),
-    obras: linhas.map((l) => {
-      const g = porId.get(l.id);
-      return {
-        ...l,
-        nivel: g?.nivel ?? null, motivos: g?.motivos.slice(0, 3) ?? [],
-        executadoPct: g && g.contratado > 0 ? g.executadoPct : null, contratado: g && g.contratado > 0 ? g.contratado : null,
-        previstoPct: g?.previstoPct ?? null, realizadoPct: g?.realizadoPct ?? null,
-      };
-    }),
+    obras: linhas.map((l) => ({ ...l, nivel: null, motivos: [], executadoPct: null, contratado: null, previstoPct: null, realizadoPct: null })),
   };
+}
+
+/** Semáforo de cada obra (nível, alertas e andamento), tirado do painel gerencial em modo resumido. */
+export async function semaforoDoMapa(a: Ator): Promise<Record<string, SemaforoObra>> {
+  if (!pode(a, "gerencial.ver")) return {};
+  const painel = await painelGerencial(a, {}, { resumo: true });
+  return Object.fromEntries(painel.obras.map((g) => [g.id, {
+    nivel: g.nivel, motivos: g.motivos.slice(0, 3),
+    executadoPct: g.contratado > 0 ? g.executadoPct : null, contratado: g.contratado > 0 ? g.contratado : null,
+    previstoPct: g.previstoPct, realizadoPct: g.realizadoPct,
+  }]));
 }
 
 /** Coordenadas aceitas: dentro do Brasil, com folga. */

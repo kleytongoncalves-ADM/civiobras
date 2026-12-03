@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "@/componentes/Ligacao";
-import { ArrowRight, PencilRuler } from "lucide-react";
+import { ArrowRight, PencilRuler, Trash2 } from "lucide-react";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
 import { dataHora, mesAno } from "@/lib/formato";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
@@ -9,7 +9,7 @@ import { listarObras } from "@/servicos/obras";
 import { pode } from "@/servicos/permissoes";
 import { listarTabelas, ROTULO_FONTE, ROTULO_REGIME } from "@/servicos/precos";
 import { ROTULO_TIPO_ESTUDO, TIPOS_ESTUDO } from "@/servicos/planta/catalogo";
-import { acaoCriarEstudo } from "./acoes";
+import { acaoAbrirCasaExemplo, acaoCriarEstudo, acaoExcluirEstudo } from "./acoes";
 
 export const metadata: Metadata = { title: "Modo construção" };
 
@@ -37,8 +37,18 @@ export default async function Estudos({ searchParams }: { searchParams: Promise<
         </div>
       </div>
 
+      <div style={{ display: "grid", gap: 16 }}>
+      {!obra && podeEditar && sinapi.length > 0 && (
+        <FormAcao acao={acaoAbrirCasaExemplo} className="cartao">
+          <h2 className="cartao-titulo">Casa de teste com piscina e garagem</h2>
+          <p className="cartao-sub">Planta editável inspirada na referência. As medidas são estimadas. O estudo fica separado da obra do CREA.</p>
+          <input type="hidden" name="tabelaId" value={sinapi[0].id} />
+          <div className="nav-passos" style={{ marginTop: 14 }}><BotaoEnviar enviando="Abrindo…">Abrir casa de teste</BotaoEnviar></div>
+        </FormAcao>
+      )}
+
       {podeEditar && sinapi.length > 0 && (
-        <FormAcao acao={acaoCriarEstudo} className="cartao" style={{ maxWidth: 1000 }}>
+        <FormAcao acao={acaoCriarEstudo} className="cartao">
           <div className="passo-cabecalho">
             <span className="passo-icone"><PencilRuler /></span>
             <div>
@@ -74,18 +84,18 @@ export default async function Estudos({ searchParams }: { searchParams: Promise<
             </div>
             {daObra && <input type="hidden" name="obraId" value={daObra.id} />}
           </div>
-          <div className="nav-passos"><BotaoEnviar enviando="Abrindo…">Abrir no terreno <ArrowRight /></BotaoEnviar></div>
+          <div className="nav-passos" style={{ marginTop: 16 }}><BotaoEnviar enviando="Abrindo…">Abrir no terreno <ArrowRight /></BotaoEnviar></div>
         </FormAcao>
       )}
 
       <div className="cartao">
         <h2 className="cartao-titulo">Estudos de planta</h2>
         {estudos.length === 0 ? (
-          <p className="cartao-sub">Nenhum estudo ainda.</p>
+          <p className="cartao-sub">Nenhum estudo ainda. Comece pela casa de teste ou monte uma planta acima.</p>
         ) : (
           <div className="tabela-caixa" style={{ boxShadow: "none" }}>
             <table className="tabela">
-              <thead><tr><th>Estudo</th><th>Tipo</th><th>Obra</th><th className="num">Elementos</th><th>Alterado</th><th>Orçamento</th></tr></thead>
+              <thead><tr><th>Estudo</th><th>Tipo</th><th>Obra</th><th className="num">Elementos</th><th>Alterado</th><th>Orçamento</th>{podeEditar && <th aria-label="Excluir" />}</tr></thead>
               <tbody>
                 {estudos.map((e) => (
                   <tr key={e.id}>
@@ -95,12 +105,22 @@ export default async function Estudos({ searchParams }: { searchParams: Promise<
                     <td className="num">{e.elementos}</td>
                     <td>{dataHora(e.alteradoEm)}</td>
                     <td>{e.orcamentoId ? <Link href={`/orcamentos/${e.orcamentoId}`}>Abrir</Link> : "Ainda não gerado"}</td>
+                    {podeEditar && (
+                      <td className="num">
+                        <FormAcao acao={acaoExcluirEstudo} mostrarOk={false}
+                          confirmar={`Excluir o estudo "${e.nome}"? O desenho e as revisões serão apagados.${e.orcamentoId ? " O orçamento gerado continua." : ""}`}>
+                          <input type="hidden" name="id" value={e.id} />
+                          <BotaoEnviar className="botao botao-texto" title="Excluir estudo" ariaLabel={`Excluir ${e.nome}`}><Trash2 /></BotaoEnviar>
+                        </FormAcao>
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
         )}
+      </div>
       </div>
     </>
   );

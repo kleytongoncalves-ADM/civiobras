@@ -1,7 +1,7 @@
 import { resumir } from "@/lib/formato";
 import type { Metadata } from "next";
 import Link from "@/componentes/Ligacao";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { ArrowLeft, ClipboardCheck } from "lucide-react";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
@@ -18,7 +18,9 @@ export default async function NovaInspecao({ params, searchParams }: { params: P
   const { id } = await params;
   const m = modelo((await searchParams).modelo ?? "");
   const a = comoAtor(await exigirUsuario());
-  if (!m || !pode(a, m.area === "seguranca" ? "seguranca.registrar" : "qualidade.registrar")) notFound();
+  // Sem modelo escolhido (link antigo ou endereço digitado), volta para a lista de modelos da aba.
+  if (!m) redirect(`/obras/${id}/qualidade`);
+  if (!pode(a, m.area === "seguranca" ? "seguranca.registrar" : "qualidade.registrar")) notFound();
   const obra = await obterObra(a, id).catch(() => notFound());
   const p = await painelQualidade(a, id, m.area);
   const volta = `/obras/${id}/${m.area}`;
@@ -51,7 +53,7 @@ export default async function NovaInspecao({ params, searchParams }: { params: P
                 <span><b className="num">{i + 1}.</b> {q}</span>
                 <span className="respostas" role="radiogroup" aria-label={q}>
                   {RESPOSTAS.map((r) => (
-                    <label key={r}><input type="radio" name={`r${i}`} value={r} required defaultChecked={r === "conforme"} /> {ROTULO_RESPOSTA[r]}</label>
+                    <label key={r}><input type="radio" name={`r${i}`} value={r} required /> {ROTULO_RESPOSTA[r]}</label>
                   ))}
                 </span>
                 <input name={`o${i}`} className="entrada-texto obs" placeholder="Observação" aria-label={`Observação do item ${i + 1}`} />

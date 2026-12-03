@@ -660,7 +660,7 @@ export async function avaliacaoFornecedores(a: Ator): Promise<AvaliacaoFornecedo
     `select e.id, e.razao_social as "razaoSocial", e.cnpj, e.tipo,
             (select count(*)::int from pedido p where p.empresa_id = e.id and p.situacao <> 'cancelado') as pedidos,
             count(r.id)::int as recebimentos,
-            (avg(case when r.no_prazo then 100 else 0 end))::float8 as "noPrazo",
+            (avg(case when r.id is null then null when r.no_prazo then 100 else 0 end))::float8 as "noPrazo",
             avg(r.nota_qualidade)::float8 as qualidade, avg(r.nota_atendimento)::float8 as atendimento,
             coalesce((select sum(i.quantidade * i.preco_unitario + 0) from pedido p join pedido_item i on i.pedido_id = p.id
                        where p.empresa_id = e.id and p.situacao <> 'cancelado'), 0)::float8 as valor,

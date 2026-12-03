@@ -23,7 +23,7 @@ export default async function LayoutOrcamento({ children, params }: { children: 
           <p className="subtitulo" style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center" }}>
             <EtiquetaOrcamento situacao={o.situacao} />
             <span>{o.obraNome}</span>
-            <span className="cabecalho-bases">{o.bases.map((b) => `${ROTULO_FONTE[b.fonte]} ${mesAno(b.mes)}`).join(" + ")} · {o.uf} · {ROTULO_REGIME[o.regime]} · {o.arredondamento === "truncar" ? "Trunca" : "Arredonda"} em 2 casas</span>
+            <span className="cabecalho-bases">{o.bases.map((b) => `${ROTULO_FONTE[b.fonte]} ${mesAno(b.mes)}`).join(" + ")} · {o.uf} ·{o.bases.some((b) => b.mes !== o.mes) && ` Data-base ${mesAno(o.mes)} ·`} {ROTULO_REGIME[o.regime]} · {o.arredondamento === "truncar" ? "Trunca" : "Arredonda"} em 2 casas</span>
           </p>
         </div>
         <div className="cabecalho-total">

@@ -141,7 +141,9 @@ export async function exigenciasDaObra(c: PoolClient, obraId: string, forma: For
     const r = EXIGENCIAS[chave];
     // Havendo um documento válido e outro vencido para a mesma exigência, vale o válido.
     const doc = docs.find((d) => d.exigencia === chave && d.situacao !== "superado" && d.situacao !== "vencido")
-      ?? docs.find((d) => d.exigencia === chave && d.situacao !== "superado");
+      ?? docs.find((d) => d.exigencia === chave && d.situacao !== "superado")
+      // Documento lançado sem marcar a exigência, mas do mesmo tipo (ex.: "Ordem de serviço"), também atende.
+      ?? docs.find((d) => !d.exigencia && d.categoria === r.categoria && d.tipo === r.tipo && d.situacao !== "superado" && d.situacao !== "vencido");
     const dispensa = dispensas.get(chave) ?? null;
     return {
       chave, rotulo: r.rotulo, categoria: r.categoria, tipo: r.tipo,

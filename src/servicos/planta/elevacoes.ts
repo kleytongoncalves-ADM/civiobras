@@ -10,6 +10,7 @@ import { itemDoCatalogo } from "./catalogo";
 import { alturaDe, cortada, espessuraDe } from "./desenho";
 import { amostrar, amostrarPercurso, arcoDoTrecho, comprimentoTrecho, type Ponto } from "./geometria";
 import { propsDe, trechosDe, vaosDe, type Elemento, type Geometria } from "./quantitativos";
+import { geometriaDaEscada } from "./escada";
 import { geometriaDoTelhado, type GeometriaTelhado } from "./telhado";
 
 export type Lado = "frente" | "fundos" | "direita" | "esquerda";
@@ -111,14 +112,15 @@ export function facesDoTelhado(g: GeometriaTelhado): { tipo: "telhado" | "oitao"
     for (const t of [0, V]) f.push({ tipo: "testeira", pts: [P(0, t, bA - e), P(L, t, bA - e), P(L, t, bA), P(0, t, bA)] });
     for (const s of [0, L]) f.push({ tipo: "testeira", pts: [P(s, 0, bA - e), P(s, V, bA - e), P(s, V, bA), P(s, 0, bA)] });
   } else {
-    // 1 água: alta em t = 0, baixa em t = V
+    // 1 água: alta em t = 0 e baixa em t = V no sistema local; "altoNoFim" espelha o vão.
+    const Q = (s: number, t: number, z: number) => P(s, g.altoNoFim ? V - t : t, z);
     const z = (t: number) => topo - i * t;
-    f.push({ tipo: "telhado", pts: [P(0, 0, topo), P(L, 0, topo), P(L, V, bA), P(0, V, bA)] });
-    for (const s of [b, L - b]) f.push({ tipo: "oitao", pts: [P(s, b, g.base), P(s, V - b, g.base), P(s, V - b, z(V - b)), P(s, b, z(b))] });
-    f.push({ tipo: "oitao", pts: [P(b, b, g.base), P(L - b, b, g.base), P(L - b, b, z(b)), P(b, b, z(b))] });
-    for (const s of [0, L]) f.push({ tipo: "testeira", pts: faixa([P(s, 0, topo), P(s, V, bA)]) });
-    f.push({ tipo: "testeira", pts: [P(0, V, bA - e), P(L, V, bA - e), P(L, V, bA), P(0, V, bA)] });
-    f.push({ tipo: "testeira", pts: [P(0, 0, topo - e), P(L, 0, topo - e), P(L, 0, topo), P(0, 0, topo)] });
+    f.push({ tipo: "telhado", pts: [Q(0, 0, topo), Q(L, 0, topo), Q(L, V, bA), Q(0, V, bA)] });
+    for (const s of [b, L - b]) f.push({ tipo: "oitao", pts: [Q(s, b, g.base), Q(s, V - b, g.base), Q(s, V - b, z(V - b)), Q(s, b, z(b))] });
+    f.push({ tipo: "oitao", pts: [Q(b, b, g.base), Q(L - b, b, g.base), Q(L - b, b, z(b)), Q(b, b, z(b))] });
+    for (const s of [0, L]) f.push({ tipo: "testeira", pts: faixa([Q(s, 0, topo), Q(s, V, bA)]) });
+    f.push({ tipo: "testeira", pts: [Q(0, V, bA - e), Q(L, V, bA - e), Q(L, V, bA), Q(0, V, bA)] });
+    f.push({ tipo: "testeira", pts: [Q(0, 0, topo - e), Q(L, 0, topo - e), Q(L, 0, topo), Q(0, 0, topo)] });
   }
   return f;
 }
@@ -228,6 +230,31 @@ function montar(geo: Geometria, pr: Projecao, corte: LinhaDeCorte | null): Omit<
     const dist = Math.max(...contorno.map(pr.dist));
     pecas.push({ tipo: "laje", pts: [[Math.min(...hs), z0], [Math.max(...hs), z0], [Math.max(...hs), z1], [Math.min(...hs), z1]], dist, elementoId: el.id });
   }
+  // Escadas: degraus cortados em seção (espelho + laje de 12 cm) e os demais em vista
+  for (const el of geo.elementos.filter((e) => e.item === "escada" && e.situacao !== "remover" && e.pontos?.[0])) {
+    const g = geometriaDaEscada(el.pontos![0], el.rotacao ?? 0, propsDe(el));
+    alturas.push(g.altura);
+    for (const d of g.degraus) {
+      const z1 = d.topo, z0 = Math.max(0, z1 - (d.patamar ? 0.12 : g.espelho));
+      let contorno = d.pontos;
+      if (manter) {
+        const xs: number[] = [];
+        for (let k = 0; k < contorno.length; k++) {
+          const a = contorno[k], b = contorno[(k + 1) % contorno.length];
+          const fa = lado(a), fb = lado(b);
+          if ((fa <= 0 && fb > 0) || (fa > 0 && fb <= 0)) { const t = fa / (fa - fb); xs.push(pr.h([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t])); }
+        }
+        xs.sort((x, y) => x - y);
+        const zb = g.forma === "helicoidal" ? z0 - 0.04 : Math.max(0, z0 - 0.12);
+        for (let k = 0; k + 1 < xs.length; k += 2) pecas.push({ tipo: "corte", pts: [[xs[k], zb], [xs[k + 1], zb], [xs[k + 1], z1], [xs[k], z1]], dist: -1, elementoId: el.id });
+        contorno = recortar(contorno, lado);
+      }
+      if (contorno.length < 2) continue;
+      const hs = contorno.map(pr.h);
+      if (Math.max(...hs) - Math.min(...hs) < 1e-3) continue;
+      pecas.push({ tipo: "laje", pts: [[Math.min(...hs), z0], [Math.max(...hs), z0], [Math.max(...hs), z1], [Math.min(...hs), z1]], dist: Math.max(...contorno.map(pr.dist)), elementoId: el.id });
+    }
+  }
   // Telhados
   for (const { el, g } of telhadosDe(geo)) {
     alturas.push(g.base, g.topo);
@@ -303,10 +330,19 @@ export function cortesAutomaticos(geo: Geometria): LinhaDeCorte[] {
   const [x0, y0, x1, y1] = cx;
   const paredes = paredesDe(geo).filter(cortada);
   const r: LinhaDeCorte[] = [];
+  // Um dos cortes passa pela escada, ao longo do primeiro lance.
+  const escada = geo.elementos.find((e) => e.item === "escada" && e.situacao !== "remover" && e.pontos?.[0]);
+  const ge = escada ? geometriaDaEscada(escada.pontos![0], escada.rotacao ?? 0, propsDe(escada)) : null;
+  const lance = ge?.seta ?? [];
+  const pelaEscada = !ge ? null : ge.forma !== "helicoidal" && lance.length > 1
+    ? (Math.abs(lance[1][0] - lance[0][0]) >= Math.abs(lance[1][1] - lance[0][1]) ? { eixo: "x" as const, c: lance[0][1] } : { eixo: "y" as const, c: lance[0][0] })
+    : { eixo: "x" as const, c: escada!.pontos![0][1] };
   for (const eixo of ["x", "y"] as const) {
     const ini = eixo === "x" ? y0 : x0, fim = eixo === "x" ? y1 : x1;
     const meio = (ini + fim) / 2;
     const candidatos = [meio];
+    const daEscada = pelaEscada?.eixo === eixo ? pelaEscada.c : null;
+    if (daEscada != null) candidatos.push(daEscada);
     const vaos: { c: number; r: number }[] = [];
     for (const el of paredes) {
       const segs = segmentos(el);
@@ -332,7 +368,7 @@ export function cortesAutomaticos(geo: Geometria): LinhaDeCorte[] {
     for (const c of candidatos) {
       if (c <= ini + 0.2 || c >= fim - 0.2) continue;
       if (paralelas.some((p) => Math.abs(p - c) < 0.25)) continue;
-      const n = vaos.filter((v) => Math.abs(v.c - c) < v.r).length * 10 - Math.abs(c - meio) / Math.max(1, fim - ini);
+      const n = vaos.filter((v) => Math.abs(v.c - c) < v.r).length * 10 - Math.abs(c - meio) / Math.max(1, fim - ini) + (daEscada != null && Math.abs(c - daEscada) < 1e-6 ? 1000 : 0);
       if (n > nota) { nota = n; melhor = c; }
     }
     if (nota === -Infinity) {

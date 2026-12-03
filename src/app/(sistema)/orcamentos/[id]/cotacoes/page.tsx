@@ -60,9 +60,9 @@ export default async function CotacoesDoOrcamento({ params }: { params: Promise<
             <tbody>{lista.map((s) => (
               <tr key={s.id}>
                 <td className="num">{String(s.numero).padStart(3, "0")}</td>
-                <td style={{ minWidth: 220 }}><Link href={`/cotacoes/${s.id}`} className="forte">{s.titulo}</Link><div className="fraco">{ROTULO_CRITERIO_APURACAO[s.criterio]}</div></td>
+                <td style={{ minWidth: 180 }}><Link href={`/cotacoes/${s.id}`} className="forte">{s.titulo}</Link><div className="fraco">{ROTULO_CRITERIO_APURACAO[s.criterio]}</div></td>
                 <td><EtiquetaCotacao situacao={s.situacao} /></td>
-                <td className="sem-quebra">{dataHoraCurta(s.prazo)}{s.situacao === "aberta" && <div className="fraco">{tempoRestante(s.prazo)}</div>}</td>
+                <td className="num">{dataHoraCurta(s.prazo)}{s.situacao === "aberta" && <div className="fraco">{tempoRestante(s.prazo)}</div>}</td>
                 <td className="dir num">{s.materiais}</td>
                 <td className="dir num">{s.respondidas} de {s.convidados}</td>
                 <td className="dir num">{s.totalReferencia ? moeda(s.totalReferencia) : "—"}</td>

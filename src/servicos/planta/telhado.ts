@@ -6,12 +6,12 @@
 import type { Ponto } from "./geometria";
 
 export type FormaTelhado = "uma" | "duas" | "quatro";
-export type TelhaTipo = "ceramica" | "colonial" | "concreto" | "fibrocimento" | "metalica";
+export type TelhaTipo = "ceramica" | "colonial" | "concreto" | "fibrocimento" | "metalica" | "termoacustica";
 
 /** Inclinação mínima usual de cada telha, em % (catálogos dos fabricantes e NBR 15310 para cerâmicas). */
-export const INCLINACAO_MINIMA: Record<TelhaTipo, number> = { ceramica: 30, colonial: 25, concreto: 30, fibrocimento: 15, metalica: 5 };
+export const INCLINACAO_MINIMA: Record<TelhaTipo, number> = { ceramica: 30, colonial: 25, concreto: 30, fibrocimento: 15, metalica: 5, termoacustica: 5 };
 export const ROTULO_TELHA: Record<TelhaTipo, string> = {
-  ceramica: "Cerâmica portuguesa", colonial: "Cerâmica colonial", concreto: "Concreto", fibrocimento: "Fibrocimento 6 mm", metalica: "Aço 0,5 mm",
+  ceramica: "Cerâmica portuguesa", colonial: "Cerâmica colonial", concreto: "Concreto", fibrocimento: "Fibrocimento 6 mm", metalica: "Aço 0,5 mm", termoacustica: "Termoacústica 30 mm",
 };
 export const ROTULO_FORMA: Record<FormaTelhado, string> = { uma: "1 água", duas: "2 águas", quatro: "4 águas" };
 
@@ -36,6 +36,8 @@ export type GeometriaTelhado = {
   caimentos: { p: Ponto; d: Ponto }[];
   /** Fator de inclinação √(1 + i²). */
   fator: number;
+  /** 1 água: lado alto no fim do vão (t = V, padrão) ou no início (t = 0). */
+  altoNoFim: boolean;
 };
 
 export function geometriaDoTelhado(pontos: Ponto[], props: Record<string, number | string>): GeometriaTelhado | null {
@@ -62,9 +64,10 @@ export function geometriaDoTelhado(pontos: Ponto[], props: Record<string, number
   let espigoes: [Ponto, Ponto][] = [];
   let topo = base;
   let caimentos: { p: Ponto; d: Ponto }[] = [];
+  const altoNoFim = String(props.alto ?? "fim") !== "inicio";
   if (forma === "uma") {
     topo = beiralAltura + i * V;
-    caimentos = [{ p: [cx, cy], d: ao(0, 1) }];
+    caimentos = [{ p: [cx, cy], d: ao(0, altoNoFim ? -1 : 1) }];
   } else if (forma === "duas") {
     topo = beiralAltura + (i * V) / 2;
     cumeeira = [P(0, V / 2), P(L, V / 2)];
@@ -82,7 +85,7 @@ export function geometriaDoTelhado(pontos: Ponto[], props: Record<string, number
     ];
   }
   const espigaoReal = espigoes.length ? Math.hypot(espigoes[0][1][0] - espigoes[0][0][0], espigoes[0][1][1] - espigoes[0][0][1], topo - beiralAltura) : 0;
-  return { x0, y0, x1, y1, forma, aoLongoDeX, i, base, beiralAltura, beiral, topo, L, V, cumeeira, espigoes, espigaoReal, caimentos, fator };
+  return { x0, y0, x1, y1, forma, aoLongoDeX, i, base, beiralAltura, beiral, topo, L, V, cumeeira, espigoes, espigaoReal, caimentos, fator, altoNoFim };
 }
 
 /** Comprimento de cumeeira (2 águas) ou de cumeeira + espigões (4 águas), em metros reais. */

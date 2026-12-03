@@ -72,13 +72,13 @@ export default async function Cotacoes({ searchParams }: { searchParams: Promise
                 <tbody>{p.lista.map((s) => (
                   <tr key={s.id}>
                     <td className="num">{String(s.numero).padStart(3, "0")}</td>
-                    <td style={{ minWidth: 240 }}>
+                    <td style={{ minWidth: 200 }}>
                       <Link href={`/cotacoes/${s.id}`} className="forte">{s.titulo}</Link>
                       <div className="fraco"><span className="num">{s.obraCodigo}</span> · {s.obraNome}</div>
                       <div className="fraco"><Link href={`/orcamentos/${s.orcamentoId}/cotacoes`}>Orçamento {s.orcamentoNumero} v{s.orcamentoVersao}</Link> · {s.materiais} {s.materiais === 1 ? "material" : "materiais"}</div>
                     </td>
                     <td><EtiquetaCotacao situacao={s.situacao} /></td>
-                    <td className="sem-quebra num">{dataHoraCurta(s.prazo)}{s.situacao === "aberta" && <div className="fraco">{tempoRestante(s.prazo)}</div>}</td>
+                    <td className="num">{dataHoraCurta(s.prazo)}{s.situacao === "aberta" && <div className="fraco">{tempoRestante(s.prazo)}</div>}</td>
                     <td className="dir num">{s.respondidas} de {s.convidados}</td>
                     <td className="dir num">{s.totalReferencia ? moeda(s.totalReferencia) : "—"}</td>
                     <td className="dir num forte">{s.totalResultado ? moeda(s.totalResultado) : "—"}</td>

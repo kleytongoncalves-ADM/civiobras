@@ -8,11 +8,13 @@
  */
 import { geometriaDoTelhado, ROTULO_FORMA, ROTULO_TELHA, type TelhaTipo } from "@/servicos/planta/telhado";
 import { Fragment } from "react";
-import { itemDoCatalogo } from "@/servicos/planta/catalogo";
+import { corDaPintura, itemDoCatalogo } from "@/servicos/planta/catalogo";
+import { geometriaDaEscada } from "@/servicos/planta/escada";
+import { geometriaDaRampa } from "@/servicos/planta/rampa";
 import { amostrar, amostrarPercurso, arcoDoTrecho, dentro, distancia, pontoNaPosicao, type Ponto, type Trecho } from "@/servicos/planta/geometria";
 import {
   ALTURA_DO_CORTE, alturaDe, baixa, cortada, cotasExternas, deslocar, dimensoesDoRetangulo, espessuraDe, esquadrias,
-  percursoProlongado, pontasLigadas, pontoDoRotulo, type Cadeia, type Esquadria,
+  ehFechado, linhaDaFace, percursoProlongado, pontasLigadas, pontoDoRotulo, type Cadeia, type Esquadria,
 } from "@/servicos/planta/desenho";
 import { medidaPrincipal, n2, propsDe, trechosDe, type Elemento, type Geometria } from "@/servicos/planta/quantitativos";
 import { unidadeMedida } from "@/lib/formato";
@@ -33,7 +35,16 @@ type Props = {
   sobre?: string | null;
 };
 
-const caminho = (pts: Ponto[], fechado = false) => (pts.length ? `M ${pts.map((p) => `${r3(p[0])} ${r3(p[1])}`).join(" L ")}${fechado ? " Z" : ""}` : "");
+/**
+ * Caminho SVG. Num contorno fechado, o último ponto repetido é tirado antes do "Z": com ele, o fechamento vira um trecho
+ * de comprimento zero e o canto inicial fica sem esquadro (a hachura da parede não chega à ponta).
+ */
+const caminho = (pts: Ponto[], fechado = false) => {
+  if (!pts.length) return "";
+  let q = pts;
+  if (fechado) while (q.length > 2 && Math.hypot(q[q.length - 1][0] - q[0][0], q[q.length - 1][1] - q[0][1]) < 1e-6) q = q.slice(0, -1);
+  return `M ${q.map((p) => `${r3(p[0])} ${r3(p[1])}`).join(" L ")}${fechado ? " Z" : ""}`;
+};
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 const ACABAMENTO: Record<string, string> = { ceramico: "Piso cerâmico", porcelanato: "Porcelanato" };
 
@@ -42,6 +53,9 @@ export function DefsPlanta({ u, prefixo = "pt" }: { u: number; prefixo?: string 
   const s = 5 * u;
   return (
     <>
+      <pattern id={`${prefixo}-agua`} width="1.6" height="0.8" patternUnits="userSpaceOnUse">
+        <path d="M0 .2 Q.4 0 .8 .2 T1.6 .2 M0 .6 Q.4 .4 .8 .6 T1.6 .6" stroke="#d1fffa" strokeOpacity=".35" strokeWidth=".018" fill="none" />
+      </pattern>
       <pattern id={`${prefixo}-alvenaria`} width={s} height={s} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
         <rect width={s} height={s} fill="var(--mc-poche)" />
         <line x1={0} y1={0} x2={0} y2={s} stroke="var(--mc-tinta)" strokeWidth={PENA.fina * u * 0.8} />
@@ -100,7 +114,7 @@ export function PlantaTecnica({ geo, u, camadas, reforma, selecionado, destacado
   const opac = (e: Elemento) => (previas?.has(e.id) ? 0.75 : undefined);
   const paredesCortadas = els.filter((e) => cortada(e) && e.situacao !== "remover" && e.pontos?.length);
   const prolongado = (e: Elemento, extra = 0) => {
-    if (e.fechado) return amostrarPercurso(trechosDe(e));
+    if (ehFechado(e)) return amostrarPercurso(trechosDe(e));
     const [a, b] = ligadas.get(e.id) ?? [false, false];
     const esp = espessuraDe(e);
     return percursoProlongado(trechosDe(e), (a ? esp / 2 : 0) + extra, (b ? esp / 2 : 0) + extra);
@@ -113,7 +127,10 @@ export function PlantaTecnica({ geo, u, camadas, reforma, selecionado, destacado
   };
   const lista = esquadrias(geo);
   const porId = new Map(lista.map((x) => [x.el.id, x]));
-  const pisos = els.filter((e) => itemDoCatalogo(e.item)?.desenho === "area" && e.item !== "telhado");
+  const pisos = els.filter((e) => itemDoCatalogo(e.item)?.desenho === "area" && e.item !== "telhado" && !e.id.startsWith("auto:aterro"));
+  const comRotulo = pisos.filter((e) => e.item !== "forro" && e.item !== "rampa" && !e.id.startsWith("auto:"));
+  const escadas = els.filter((e) => e.item === "escada" && e.pontos?.[0]);
+  const pilares = els.filter((e) => e.item === "pilar" && e.pontos?.length);
   const telhados = els.filter((e) => e.item === "telhado" && e.pontos?.length);
 
   return (
@@ -163,7 +180,7 @@ export function PlantaTecnica({ geo, u, camadas, reforma, selecionado, destacado
         const remover = e.situacao === "remover";
         return (
           <g key={e.id} opacity={opac(e)}>
-            <path d={caminho(prolongado(e), e.fechado)} fill="none" stroke={remover ? "#f7dc6f" : "var(--mc-papel)"} strokeWidth={esp} />
+            <path d={caminho(prolongado(e), ehFechado(e))} fill="none" stroke={remover ? "#f7dc6f" : "var(--mc-papel)"} strokeWidth={esp} />
             <g fill="none" stroke={remover ? "#b7950b" : "var(--mc-tinta)"} strokeWidth={lw(PENA.vista)} strokeDasharray={remover ? `${5 * u} ${3 * u}` : undefined}>
               <path d={caminho(deslocar(ts, esp / 2), e.fechado)} /><path d={caminho(deslocar(ts, -esp / 2), e.fechado)} />
             </g>
@@ -177,7 +194,7 @@ export function PlantaTecnica({ geo, u, camadas, reforma, selecionado, destacado
         const esp = espessuraDe(e);
         return (
           <g key={e.id} opacity={opac(e)}>
-            <path d={caminho(prolongado(e), e.fechado)} fill="none" stroke="#f7dc6f" strokeOpacity={0.75} strokeWidth={esp} />
+            <path d={caminho(prolongado(e), ehFechado(e))} fill="none" stroke="#f7dc6f" strokeOpacity={0.75} strokeWidth={esp} />
             <g fill="none" stroke="#b7950b" strokeWidth={lw(PENA.vista * 1.3)} strokeDasharray={`${6 * u} ${3 * u}`}>
               <path d={caminho(deslocar(ts, esp / 2), e.fechado)} /><path d={caminho(deslocar(ts, -esp / 2), e.fechado)} />
             </g>
@@ -188,10 +205,10 @@ export function PlantaTecnica({ geo, u, camadas, reforma, selecionado, destacado
       {/* 5. Paredes cortadas: contorno grosso de todas e depois o miolo, para os encontros se fundirem */}
       <g fill="none" strokeLinecap="butt" filter={humanizada ? `url(#${prefixo}-sombra)` : undefined}>
         {paredesCortadas.map((e) => (
-          <path key={`c${e.id}`} d={caminho(prolongado(e, lw(PENA.corte)), e.fechado)} stroke="var(--mc-tinta)" strokeWidth={espessuraDe(e) + 2 * lw(PENA.corte)} opacity={opac(e)} />
+          <path key={`c${e.id}`} d={caminho(prolongado(e, lw(PENA.corte)), ehFechado(e))} stroke="var(--mc-tinta)" strokeWidth={espessuraDe(e) + 2 * lw(PENA.corte)} opacity={opac(e)} />
         ))}
         {paredesCortadas.map((e) => (
-          <path key={`m${e.id}`} d={caminho(prolongado(e), e.fechado)} stroke={preenchimento(e)} strokeWidth={espessuraDe(e)} />
+          <path key={`m${e.id}`} d={caminho(prolongado(e), ehFechado(e))} stroke={preenchimento(e)} strokeWidth={espessuraDe(e)} />
         ))}
       </g>
 
@@ -199,7 +216,25 @@ export function PlantaTecnica({ geo, u, camadas, reforma, selecionado, destacado
       {els.filter((e) => itemDoCatalogo(e.item)?.desenho === "encaixe").map((e) => <Vao key={e.id} geo={geo} el={e} u={u} esq={porId.get(e.id)} camadas={camadas} opacidade={opac(e)} ocupados={ocupados} />)}
 
       {/* 7. Peças soltas: louças e caixas */}
-      {els.filter((e) => itemDoCatalogo(e.item)?.desenho === "ponto" && e.pontos?.[0]).map((e) => <Peca key={e.id} el={e} u={u} opacidade={opac(e)} />)}
+      {els.filter((e) => itemDoCatalogo(e.item)?.desenho === "ponto" && !itemDoCatalogo(e.item)?.automatico && e.item !== "escada" && e.pontos?.[0]).map((e) => <Peca key={e.id} el={e} u={u} opacidade={opac(e)} />)}
+
+      {/* 7a. Escadas (parte acima do corte tracejada, seta de subida) e pilares cortados */}
+      {escadas.map((e) => <Escada2D key={e.id} el={e} u={u} opacidade={opac(e)} />)}
+      {pilares.map((e) => <Pilares2D key={e.id} el={e} />)}
+      {els.filter((e) => e.item === "platibanda" && e.pontos?.length).map((e) => {
+        const ts = trechosDe(e);
+        return (
+          <g key={e.id} fill="none" stroke="var(--mc-tinta)" strokeWidth={lw(PENA.fina)} strokeDasharray={`${7 * u} ${3.5 * u}`}>
+            <path d={caminho(deslocar(ts, 0.075), e.fechado)} /><path d={caminho(deslocar(ts, -0.075), e.fechado)} />
+          </g>
+        );
+      })}
+
+      {els.filter((e) => e.item === "guardacorpo" && e.pontos?.length).map((e) => (
+        <g key={e.id} fill="none" stroke="var(--mc-tinta)" strokeWidth={lw(PENA.fina)}>
+          <path d={caminho(deslocar(trechosDe(e), 0.03), false)} /><path d={caminho(deslocar(trechosDe(e), -0.03), false)} />
+        </g>
+      ))}
 
       {/* 7b. Projeção da cobertura (acima do plano de corte): tracejado, com cumeeira e espigões */}
       {telhados.map((e) => <ProjecaoTelhado key={e.id} el={e} u={u} opacidade={opac(e)} humanizada={humanizada} />)}
@@ -210,12 +245,12 @@ export function PlantaTecnica({ geo, u, camadas, reforma, selecionado, destacado
         if (!host) return null;
         const esp = espessuraDe(host);
         const lado = (e.face ?? "A") === "A" ? 1 : -1;
-        const pts = deslocar(trechosDe(host), lado * (esp / 2 + lw(PENA.corte) + 2.2 * u), e.intervalo);
-        return <path key={e.id} d={caminho(pts)} fill="none" stroke={itemDoCatalogo(e.item)!.cor} strokeWidth={3 * u} strokeLinecap="butt" opacity={0.9 * (opac(e) ?? 1)} />;
+        const pts = linhaDaFace(geo, host, lado * (esp / 2 + lw(PENA.corte) + 2.2 * u), e.intervalo);
+        return <path key={e.id} d={caminho(pts)} fill="none" stroke={humanizada && e.item === "pintura" && e.situacao !== "remover" ? corDaPintura(propsDe(e).cor) : itemDoCatalogo(e.item)!.cor} strokeWidth={3 * u} strokeLinecap="butt" strokeLinejoin="miter" opacity={0.9 * (opac(e) ?? 1)} />;
       })}
 
       {/* 9. Textos: ambientes e raios das paredes curvas */}
-      {camadas.ambientes && pisos.map((e) => <RotuloArea key={`r${e.id}`} geo={geo} el={e} u={u} faixaCotas={(espacoCotas[0] + 2 * espacoCotas[1] + 8) * u} ocupados={ocupados} />)}
+      {camadas.ambientes && comRotulo.map((e) => <RotuloArea key={`r${e.id}`} geo={geo} el={e} u={u} faixaCotas={(espacoCotas[0] + 2 * espacoCotas[1] + 8) * u} ocupados={ocupados} />)}
       {camadas.cotas && paredesCortadas.concat(els.filter((e) => baixa(e))).map((e) => trechosDe(e).map((t, i) => (arcoDoTrecho(t) ? <CotaArco key={`${e.id}-${i}`} t={t} u={u} esp={espessuraDe(e)} /> : null)))}
 
       {/* 10. Cotas externas encadeadas */}
@@ -249,6 +284,13 @@ function Area({ el, u, prefixo, reforma, opacidade, humanizada }: { el: Elemento
   const d = caminho(pts, true);
   const p = propsDe(el);
   const remover = el.situacao === "remover";
+  if (el.item === "piscina") return (
+    <g opacity={opacidade} aria-label="Piscina">
+      <path d={d} fill={humanizada ? "#148da6" : "#e1f1f5"} stroke={humanizada ? "#dfd5bc" : "var(--mc-tinta)"} strokeWidth={humanizada ? 0.16 : PENA.vista * u} />
+      <path d={d} fill={humanizada ? `url(#${prefixo}-agua)` : "none"} />
+    </g>
+  );
+  if (el.item === "deck") return <path d={d} fill={humanizada ? (p.material === "wpc" ? "#74685e" : "#a57950") : `url(#${prefixo}-concreto)`} stroke="var(--mc-tinta)" strokeWidth={PENA.vista * u} opacity={opacidade} />;
   if (el.item === "piso") {
     const lado = p.acabamento === "porcelanato" ? 0.6 : 0.45;
     // Reticulado só nas áreas molhadas (banheiro, cozinha, serviço, varanda), como em prancha.
@@ -285,6 +327,28 @@ function Area({ el, u, prefixo, reforma, opacidade, humanizada }: { el: Elemento
   if (el.item === "calcada") return <g opacity={opacidade}><path d={d} fill="var(--mc-calcada)" /><path d={d} fill={`url(#${prefixo}-concreto)`} /><path d={d} fill="none" stroke="var(--mc-tinta)" strokeWidth={PENA.vista * u} /></g>;
   if (el.item === "canteiro" && humanizada) return <g opacity={opacidade}><path d={d} fill={`url(#${prefixo}-gramado)`} /><path d={d} fill="#6f9a52" opacity={0.18} /><path d={d} fill="none" stroke="#5f8a45" strokeWidth={PENA.vista * u} /></g>;
   if (el.item === "canteiro") return <g opacity={opacidade}><path d={d} fill="var(--mc-canteiro)" /><path d={d} fill={`url(#${prefixo}-grama)`} /><path d={d} fill="none" stroke="var(--mc-tinta)" strokeWidth={PENA.vista * u} /></g>;
+  if (el.item === "forro") return <path d={d} fill="none" stroke="var(--mc-tinta)" strokeWidth={PENA.fina * u} strokeDasharray={`${3 * u} ${3 * u}`} opacity={opacidade ?? 0.7} />;
+  if (el.item === "rampa") {
+    const r = geometriaDaRampa(pts, p);
+    if (!r) return null;
+    const { x0, x1, y0, y1 } = r;
+    const i = r.i;
+    const cm = (y0 + y1) / 2, cx = (x0 + x1) / 2;
+    // A seta aponta para onde a rampa sobe (o lado que encosta na casa).
+    const pe: Ponto = r.sobe === "x1" ? [x0 + 0.2, cm] : r.sobe === "x0" ? [x1 - 0.2, cm] : r.sobe === "y1" ? [cx, y0 + 0.2] : [cx, y1 - 0.2];
+    const topo: Ponto = r.sobe === "x1" ? [x1 - 0.2, cm] : r.sobe === "x0" ? [x0 + 0.2, cm] : r.sobe === "y1" ? [cx, y1 - 0.2] : [cx, y0 + 0.2];
+    const a = pe, b = topo;
+    const ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
+    const s = 0.15;
+    return (
+      <g opacity={opacidade}>
+        <path d={d} fill="var(--mc-calcada)" /><path d={d} fill="none" stroke="var(--mc-tinta)" strokeWidth={PENA.vista * u} />
+        <line x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} stroke="var(--mc-tinta)" strokeWidth={PENA.fina * u} />
+        <path d={`M ${b[0]} ${b[1]} L ${b[0] - s * Math.cos(ang - 0.4)} ${b[1] - s * Math.sin(ang - 0.4)} L ${b[0] - s * Math.cos(ang + 0.4)} ${b[1] - s * Math.sin(ang + 0.4)} Z`} fill="var(--mc-tinta)" />
+        <text x={(a[0] + b[0]) / 2} y={(a[1] + b[1]) / 2 - 3 * u} fontSize={7 * u} textAnchor="middle" fill="var(--mc-tinta)">{`RAMPA · i = ${n2(i * 100)}%`}</text>
+      </g>
+    );
+  }
   if (el.item === "laje") return <path d={d} fill="none" stroke="var(--mc-tinta)" strokeWidth={PENA.fina * u} strokeDasharray={`${8 * u} ${4 * u}`} opacity={opacidade} />;
   // Escavação, aterro, base: hachura de terra, contorno tracejado.
   return <g opacity={opacidade}><path d={d} fill={el.item === "base" ? "rgba(140,140,130,0.18)" : "rgba(169,129,79,0.12)"} /><path d={d} fill={`url(#${prefixo}-terra)`} /><path d={d} fill="none" stroke="#8a6a3d" strokeWidth={PENA.vista * u} strokeDasharray={`${8 * u} ${3 * u}`} /></g>;
@@ -309,7 +373,8 @@ function RotuloArea({ geo, el, u, faixaCotas, ocupados }: { geo: Geometria; el: 
   const larg = (Math.max(...pts.map((p) => p[0])) - Math.min(...pts.map((p) => p[0]))) / u;
   const alt = (Math.max(...pts.map((p) => p[1])) - Math.min(...pts.map((p) => p[1]))) / u;
   const item = itemDoCatalogo(el.item)!;
-  const nome = (el.nome ?? (el.item === "piso" ? "Ambiente" : item.nome)).toUpperCase();
+  const uso = el.item === "piso" ? item.props.find((x) => x.chave === "uso")?.opcoes?.find((o) => o.valor === propsDe(el).uso)?.nome : undefined;
+  const nome = (el.nome ?? (el.item === "piso" ? uso ?? "Ambiente" : item.nome)).toUpperCase();
   // Textos encolhem com o ambiente; somem quando não cabem.
   const textoArea = el.item === "piso" ? `A = ${n2(m.valor)} ${unidadeMedida(m.unidade)}` : `${n2(m.valor)} ${unidadeMedida(m.unidade)}`;
   const f = Math.min(11, (larg * 0.86) / (nome.length * 0.7), (larg * 0.86) / (textoArea.length * 0.5), alt / 3.6);
@@ -544,6 +609,47 @@ function Peca({ el, u, opacidade }: { el: Elemento; u: number; opacidade?: numbe
   );
 }
 
+/** Escada em planta: degraus até o plano de corte em traço contínuo, acima dele tracejados, linha de quebra e seta "SOBE". */
+function Escada2D({ el, u, opacidade }: { el: Elemento; u: number; opacidade?: number }) {
+  const g = geometriaDaEscada(el.pontos![0], el.rotacao ?? 0, propsDe(el));
+  const t = "var(--mc-tinta)";
+  const seta = g.seta;
+  const fim = seta[seta.length - 1], antes = seta[seta.length - 2] ?? seta[0];
+  const ang = Math.atan2(fim[1] - antes[1], fim[0] - antes[0]);
+  const s = 0.18;
+  const ini = seta[0];
+  return (
+    <g opacity={opacidade} className="pt-escada">
+      <path d={caminho(g.contorno, true)} fill="var(--mc-papel)" stroke="none" />
+      {g.degraus.map((d, i) => (
+        <path key={i} d={caminho(d.pontos, true)} fill={d.patamar ? "var(--mc-piso)" : "none"} stroke={t} strokeWidth={PENA.fina * u}
+          strokeDasharray={d.topo > ALTURA_DO_CORTE + 1e-6 ? `${4 * u} ${2.5 * u}` : undefined} />
+      ))}
+      {g.forma !== "helicoidal" && <path d={caminho(g.contorno, true)} fill="none" stroke={t} strokeWidth={PENA.vista * u} />}
+      {g.forma === "helicoidal" && <circle cx={el.pontos![0][0]} cy={el.pontos![0][1]} r={0.075} fill={t} />}
+      <path d={caminho(seta)} fill="none" stroke={t} strokeWidth={PENA.fina * u} />
+      <circle cx={ini[0]} cy={ini[1]} r={0.05} fill={t} />
+      <path d={`M ${fim[0]} ${fim[1]} L ${fim[0] - s * Math.cos(ang - 0.38)} ${fim[1] - s * Math.sin(ang - 0.38)} L ${fim[0] - s * Math.cos(ang + 0.38)} ${fim[1] - s * Math.sin(ang + 0.38)} Z`} fill={t} />
+      <text x={ini[0]} y={ini[1] + 11 * u} fontSize={7 * u} textAnchor="middle" fill={t} fontWeight={600}>SOBE</text>
+    </g>
+  );
+}
+
+/** Pilares cortados pelo plano de corte: retângulo cheio, girado com a parede. */
+function Pilares2D({ el }: { el: Elemento }) {
+  const p = propsDe(el);
+  const giros = String(p.giros ?? "").split(";").map(Number);
+  const larguras = String(p.larguras ?? "").split(";").map(Number);
+  return (
+    <g className="pt-pilar">
+      {el.pontos!.map(([x, y], i) => {
+        const b = larguras[i] || 0.15, h = 0.3;
+        return <rect key={i} x={-h / 2} y={-b / 2} width={h} height={b} fill="var(--mc-tinta)" opacity={0.82} transform={`translate(${r3(x)} ${r3(y)}) rotate(${giros[i] || 0})`} />;
+      })}
+    </g>
+  );
+}
+
 // ------------------------------------------------------------------ cotas
 /** Cota de um trecho reto, com traço oblíquo de 45° nas extremidades e o texto acima da linha. */
 export function CotaLinear({ a, b, u, deslocamento = 18, texto, cor = "var(--mc-cota)" }: { a: Ponto; b: Ponto; u: number; deslocamento?: number; texto?: string; cor?: string }) {
@@ -655,7 +761,7 @@ function Halo({ geo, el, u, destaque, sobre }: { geo: Geometria; el: Elemento; u
     if (!host) return null;
     const esp = espessuraDe(host);
     const lado = (el.face ?? "A") === "A" ? 1 : -1;
-    return <path d={caminho(deslocar(trechosDe(host), lado * (esp / 2 + 4 * u), el.intervalo))} fill="none" stroke={cor} strokeWidth={9 * u} pointerEvents="none" />;
+    return <path d={caminho(linhaDaFace(geo, host, lado * (esp / 2 + 4 * u), el.intervalo))} fill="none" stroke={cor} strokeWidth={9 * u} strokeLinejoin="miter" pointerEvents="none" />;
   }
   if (d === "ponto" && el.pontos?.[0]) return <circle cx={el.pontos[0][0]} cy={el.pontos[0][1]} r={0.5 + 4 * u} fill={cor} pointerEvents="none" />;
   return null;

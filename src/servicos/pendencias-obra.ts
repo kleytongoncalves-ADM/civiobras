@@ -193,7 +193,7 @@ export async function pendenciasDaObra(a: Ator, obraId: string): Promise<Pendenc
       if (e.ativas && obra.situacao === "em_execucao") {
         const ontem = await ultimoDiaUtil(c, hj);
         const apontados = (await c.query("select count(distinct pessoa_id)::int as n from apontamento where obra_id = $1 and data = $2", [obraId, ontem])).rows[0].n;
-        if (apontados < e.ativas && pode(a, "equipes.apontar")) add("equipes", { texto: `Horas de ${dataBr(ontem)} sem apontamento (${apontados} de ${e.ativas} pessoas)`, href: `${base}/equipes?data=${ontem}#apontamento`, acao: "Apontar", grave: false });
+        if (apontados < e.ativas && pode(a, "equipes.apontar")) add("equipes", { texto: `Horas de ${dataBr(ontem)} sem apontamento (${apontados} de ${e.ativas} ${e.ativas === 1 ? "pessoa" : "pessoas"})`, href: `${base}/equipes?data=${ontem}#apontamento`, acao: "Apontar", grave: false });
       }
     }
 

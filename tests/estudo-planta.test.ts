@@ -35,6 +35,8 @@ afterAll(fecharPool);
 
 const desenho = (comprimento: number): Geometria => ({
   versao: 1, terreno: { largura: 20, profundidade: 30 }, manuais: [],
+  // Só alvenaria e porta: a estrutura automática fica desligada para o teste olhar dois códigos.
+  config: { estrutura: { ligada: false, soleira: 0 } },
   elementos: [
     { id: "p1", item: "parede", situacao: "executar", pontos: [[0, 0], [comprimento, 0]], props: { revestir: "0" } },
     { id: "d1", item: "porta", situacao: "executar", hospedeiro: "p1", posicao: 2, props: {} },

@@ -45,6 +45,7 @@ export default async function ResumoCotacao({ params }: { params: Promise<{ id: 
           outras={recorte.outras}
           rotuloAndamento="Também em andamento nesta obra"
           semTarefa={s.situacao === "apurada" ? "Resultado homologado. O relatório e o mapa comparativo estão nas abas acima." : s.situacao === "cancelada" ? `Cotação cancelada${s.canceladaMotivo ? `: ${s.canceladaMotivo}` : "."}` : proximo ? `Próximo passo: ${proximo.rotulo.toLowerCase()}.` : "Nada pendente nesta cotação."}
+          semTarefaAcao={proximo && !["apurada", "cancelada"].includes(s.situacao) ? { href: `/cotacoes/${id}/${proximo.href}`, rotulo: proximo.rotulo } : null}
           identificacao={[
             { rotulo: "Obra", valor: <Link href={`/obras/${s.obraId}`}>{s.obraCodigo}</Link> },
             { rotulo: "Orçamento", valor: <Link href={`/orcamentos/${s.orcamentoId}`} className="num">{String(s.orcamentoNumero).padStart(3, "0")} v{s.orcamentoVersao}</Link> },
