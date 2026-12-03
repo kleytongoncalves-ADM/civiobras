@@ -132,6 +132,11 @@ export function PlantaTecnica({ geo, u, camadas, reforma, selecionado, destacado
   const escadas = els.filter((e) => e.item === "escada" && e.pontos?.[0]);
   const pilares = els.filter((e) => e.item === "pilar" && e.pontos?.length);
   const telhados = els.filter((e) => e.item === "telhado" && e.pontos?.length);
+  // Louças contam como ocupadas: nome de ambiente e etiqueta de janela não ficam por cima delas.
+  for (const e of els) if ((e.item === "bacia" || e.item === "lavatorio") && e.pontos?.[0]) {
+    const [x, y] = e.pontos[0];
+    ocupados.set(`peca:${e.id}`, [x - 0.3, y - 0.3, x + 0.3, y + 0.3]);
+  }
 
   return (
     <g className="pt" strokeLinejoin="miter">
@@ -212,6 +217,9 @@ export function PlantaTecnica({ geo, u, camadas, reforma, selecionado, destacado
         ))}
       </g>
 
+      {/* 5b. Projeção da cobertura (acima do plano de corte): tracejado, com cumeeira e espigões; o texto vem depois das etiquetas */}
+      {telhados.map((e) => <ProjecaoTelhado key={e.id} el={e} u={u} opacidade={opac(e)} humanizada={humanizada} parte="linhas" />)}
+
       {/* 6. Vãos: porta, janela e portão abrem a parede e mostram o símbolo */}
       {els.filter((e) => itemDoCatalogo(e.item)?.desenho === "encaixe").map((e) => <Vao key={e.id} geo={geo} el={e} u={u} esq={porId.get(e.id)} camadas={camadas} opacidade={opac(e)} ocupados={ocupados} />)}
 
@@ -236,8 +244,9 @@ export function PlantaTecnica({ geo, u, camadas, reforma, selecionado, destacado
         </g>
       ))}
 
-      {/* 7b. Projeção da cobertura (acima do plano de corte): tracejado, com cumeeira e espigões */}
-      {telhados.map((e) => <ProjecaoTelhado key={e.id} el={e} u={u} opacidade={opac(e)} humanizada={humanizada} />)}
+      {/* 7b. Legenda da cobertura, num canto livre do beiral */}
+      {telhados.map((e, i) => telhados.findIndex((o) => textoDoTelhado(o) === textoDoTelhado(e)) === i
+        && <ProjecaoTelhado key={`t${e.id}`} el={e} u={u} opacidade={opac(e)} humanizada={humanizada} ocupados={ocupados} parte="texto" />)}
 
       {/* 8. Acabamentos aplicados em face de parede */}
       {camadas.acabamentos && els.filter((e) => itemDoCatalogo(e.item)?.desenho === "face").map((e) => {
@@ -258,7 +267,7 @@ export function PlantaTecnica({ geo, u, camadas, reforma, selecionado, destacado
         // Afastado demais para ler as parciais: fica só a cota total.
         const cadeias = cotasExternas(geo);
         const visiveis = 1 / u >= 26 ? cadeias : cadeias.filter((c) => c.marcas.length === 2).map((c) => ({ ...c, nivel: 0 }));
-        return visiveis.map((c, i) => <CadeiaDeCotas key={i} c={c} u={u} espaco={espacoCotas} />);
+        return visiveis.map((c, i) => <CadeiaDeCotas key={i} c={c} u={u} espaco={espacoCotas} ocupados={ocupados} />);
       })()}
 
       {/* 11. Seleção e destaque */}
@@ -365,9 +374,9 @@ function RotuloArea({ geo, el, u, faixaCotas, ocupados }: { geo: Geometria; el: 
   const ts = trechosDe(el);
   if (ts.length < 3) return null;
   const caixa = el.item === "piso" ? undefined : caixaDaEdificacao(geo);
-  const [x, y0] = pontoDoRotulo(ts, caixa);
+  const [x0, y0] = pontoDoRotulo(ts, caixa);
   // Área externa colada na edificação: a faixa das cotas passa ali; o nome some e a área segue no orçamento.
-  if (caixa && Math.hypot(Math.max(caixa[0] - x, 0, x - caixa[2]), Math.max(caixa[1] - y0, 0, y0 - caixa[3])) < faixaCotas) return null;
+  if (caixa && Math.hypot(Math.max(caixa[0] - x0, 0, x0 - caixa[2]), Math.max(caixa[1] - y0, 0, y0 - caixa[3])) < faixaCotas) return null;
   const m = medidaPrincipal(geo, el);
   const pts = amostrarPercurso(ts);
   const larg = (Math.max(...pts.map((p) => p[0])) - Math.min(...pts.map((p) => p[0]))) / u;
@@ -394,13 +403,18 @@ function RotuloArea({ geo, el, u, faixaCotas, ocupados }: { geo: Geometria; el: 
   const altura = linhas.reduce((a, l) => a + s(l.tam) * 1.25, 0);
   // Desvia das etiquetas de portas e janelas, sem sair do ambiente.
   const largTexto = Math.max(...linhas.map((l) => l.t.length * s(l.tam) * 0.58));
-  const caixaEm = (yc: number): Caixa => [x - largTexto / 2, yc - altura / 2, x + largTexto / 2, yc + altura / 2];
-  let y = y0;
+  const caixaEm = (xc: number, yc: number): Caixa => [xc - largTexto / 2, yc - altura / 2, xc + largTexto / 2, yc + altura / 2];
+  // Primeiro sobe ou desce; se não der, encosta o texto para um dos lados do ambiente.
+  const folga = Math.max(0, (larg * u - largTexto) / 2 - 0.1);
+  let x = x0, y = y0;
   if (ocupados) {
-    for (const k of [0, 0.6, -0.6, 1.2, -1.2]) {
-      const yc = y0 + k * altura;
-      if (k !== 0 && (!dentro(ts, [x, yc - altura / 2]) || !dentro(ts, [x, yc + altura / 2]))) continue;
-      if (![...ocupados.values()].some((o) => cruza(o, caixaEm(yc)))) { y = yc; break; }
+    const passos = [0, ...Array.from({ length: 14 }, (_, i) => [(i + 1) / 10, -(i + 1) / 10]).flat()];
+    busca: for (const kx of [0, -1, 1]) {
+      for (const k of passos) {
+        const xc = x0 + kx * folga, yc = y0 + k * altura;
+        if ((k !== 0 || kx !== 0) && [[xc - largTexto / 2, yc - altura / 2], [xc + largTexto / 2, yc + altura / 2], [xc - largTexto / 2, yc + altura / 2], [xc + largTexto / 2, yc - altura / 2]].some((q) => !dentro(ts, q as Ponto))) continue;
+        if (![...ocupados.values()].some((o) => cruza(o, caixaEm(xc, yc)))) { x = xc; y = yc; break busca; }
+      }
     }
   }
   let yy = y - altura / 2;
@@ -557,7 +571,15 @@ function Vao({ geo, el, u, esq, camadas, opacidade, ocupados }: { geo: Geometria
 }
 
 // ------------------------------------------------------------------ peças
-function ProjecaoTelhado({ el, u, opacidade, humanizada }: { el: Elemento; u: number; opacidade?: number; humanizada?: boolean }) {
+/** Legenda da projeção do telhado; águas iguais repetem o mesmo texto, que vai uma vez só na planta. */
+function textoDoTelhado(el: Elemento): string | null {
+  const p = propsDe(el);
+  const g = geometriaDoTelhado(el.pontos ?? [], p);
+  if (!g) return null;
+  return `Projeção da cobertura · ${ROTULO_FORMA[g.forma]} · ${ROTULO_TELHA[String(p.telha) as TelhaTipo] ?? ""} · i = ${n2(g.i * 100).replace(",00", "")}%`;
+}
+
+function ProjecaoTelhado({ el, u, opacidade, humanizada, ocupados, parte }: { el: Elemento; u: number; opacidade?: number; humanizada?: boolean; ocupados?: Map<string, Caixa>; parte: "linhas" | "texto" }) {
   const p = propsDe(el);
   const g = geometriaDoTelhado(el.pontos ?? [], p);
   if (!g) return null;
@@ -565,18 +587,38 @@ function ProjecaoTelhado({ el, u, opacidade, humanizada }: { el: Elemento; u: nu
   const tracejado = `${7 * u} ${3.5 * u}`;
   const eixo = `${14 * u} ${3 * u} ${2 * u} ${3 * u}`;
   const linha = (a: Ponto, b: Ponto, k: number) => <line key={k} x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} />;
-  const texto = `Projeção da cobertura · ${ROTULO_FORMA[g.forma]} · ${ROTULO_TELHA[String(p.telha) as TelhaTipo] ?? ""} · i = ${n2(g.i * 100).replace(",00", "")}%`;
+  const texto = textoDoTelhado(el) ?? "";
   const fs = 7.5 * u;
-  const cabe = texto.length * fs * 0.55 < g.x1 - g.x0 - 0.3;
+  const larg = texto.length * fs * 0.55;
+  const cabe = larg < g.x1 - g.x0 - 0.3;
+  // Nos quatro cantos do beiral, o primeiro que não cruza etiqueta de porta, janela ou outro texto.
+  let pos: { x: number; y: number; ancora: "start" | "end" } | null = null;
+  if (parte === "texto" && cabe && 1 / u >= 30) {
+    const cantos = [
+      { x: g.x0 + 0.15, y: g.y0 + 0.12 + fs, ancora: "start" as const },
+      { x: g.x1 - 0.15, y: g.y0 + 0.12 + fs, ancora: "end" as const },
+      { x: g.x0 + 0.15, y: g.y1 - 0.12, ancora: "start" as const },
+      { x: g.x1 - 0.15, y: g.y1 - 0.12, ancora: "end" as const },
+    ];
+    const caixa = (c: (typeof cantos)[number]): Caixa => {
+      const x0 = c.ancora === "start" ? c.x : c.x - larg;
+      return [x0, c.y - fs * 1.1, x0 + larg, c.y + fs * 0.3];
+    };
+    const chave = `telhado:${el.id}`;
+    pos = cantos.find((c) => !ocupados || ![...ocupados].some(([id, o]) => id !== chave && cruza(o, caixa(c)))) ?? null;
+    if (pos && ocupados) ocupados.set(chave, caixa(pos));
+  }
   return (
     <g opacity={opacidade} fill="none" stroke={cor} className="pt-telhado">
-      <rect x={g.x0} y={g.y0} width={g.x1 - g.x0} height={g.y1 - g.y0} strokeWidth={PENA.vista * u} strokeDasharray={tracejado} />
-      <g strokeWidth={PENA.fina * u} strokeDasharray={eixo}>
-        {g.cumeeira && linha(g.cumeeira[0], g.cumeeira[1], 0)}
-        {g.espigoes.map((s, i) => linha(s[0], s[1], i + 1))}
-      </g>
-      {cabe && 1 / u >= 30 && (
-        <text x={g.x0 + 0.15} y={g.y0 + 0.12 + fs} style={{ fontSize: fs }} fill={cor} stroke="none" className="pt-cota-texto">{texto}</text>
+      {parte === "linhas" && <rect x={g.x0} y={g.y0} width={g.x1 - g.x0} height={g.y1 - g.y0} strokeWidth={PENA.vista * u} strokeDasharray={tracejado} />}
+      {parte === "linhas" && (
+        <g strokeWidth={PENA.fina * u} strokeDasharray={eixo}>
+          {g.cumeeira && linha(g.cumeeira[0], g.cumeeira[1], 0)}
+          {g.espigoes.map((s, i) => linha(s[0], s[1], i + 1))}
+        </g>
+      )}
+      {pos && (
+        <text x={pos.x} y={pos.y} textAnchor={pos.ancora} style={{ fontSize: fs }} fill={cor} stroke="none" className="pt-cota-texto">{texto}</text>
       )}
     </g>
   );
@@ -682,10 +724,20 @@ export function CotaLinear({ a, b, u, deslocamento = 18, texto, cor = "var(--mc-
   );
 }
 
-function CadeiaDeCotas({ c, u, espaco }: { c: Cadeia; u: number; espaco: [number, number] }) {
+function CadeiaDeCotas({ c, u, espaco, ocupados }: { c: Cadeia; u: number; espaco: [number, number]; ocupados?: Map<string, Caixa> }) {
   const horizontal = c.lado === "N" || c.lado === "S";
   const fora = c.lado === "N" || c.lado === "O" ? -1 : 1;
-  const off = (espaco[0] + c.nivel * espaco[1]) * u * fora;
+  // A cadeia passa por fora das etiquetas de portas, janelas e do telhado que ficam do lado de fora desta fachada.
+  let livre = 0;
+  for (const [x0, y0, x1, y1] of ocupados?.values() ?? []) {
+    // Distância, para fora da face, da borda mais afastada da etiqueta.
+    const longe = horizontal ? (fora < 0 ? c.face - y0 : y1 - c.face) : (fora < 0 ? c.face - x0 : x1 - c.face);
+    const [a, b] = horizontal ? [x0, x1] : [y0, y1];
+    if (longe <= 0 || b < c.marcas[0] || a > c.marcas[c.marcas.length - 1]) continue;
+    livre = Math.max(livre, longe / u);
+  }
+  // O texto da cota fica acima (ou à esquerda) da linha: nos lados S e L ele vira para dentro e pede mais folga.
+  const off = (Math.max(espaco[0], livre + (livre ? 18 : 0)) + c.nivel * espaco[1]) * u * fora;
   const linha = c.face + off;
   const ponto = (v: number): Ponto => (horizontal ? [v, linha] : [linha, v]);
   const extensao = (v: number): [Ponto, Ponto] => (horizontal ? [[v, c.face + fora * 5 * u], [v, linha + fora * 3 * u]] : [[c.face + fora * 5 * u, v], [linha + fora * 3 * u, v]]);
@@ -697,7 +749,7 @@ function CadeiaDeCotas({ c, u, espaco }: { c: Cadeia; u: number; espaco: [number
       {c.marcas.map((v) => { const [p, q] = extensao(v); return <Fragment key={v}><line x1={p[0]} y1={p[1]} x2={q[0]} y2={q[1]} strokeWidth={PENA.fina * u} />{tique(v)}</Fragment>; })}
       {(() => {
         // Textos que não cabem lado a lado vão para o outro lado da linha (e, se preciso, para uma terceira faixa).
-        const faixas: [number, number][][] = [[], [], []];
+        const faixas: [number, number][][] = [[], [], [], [], []];
         return c.marcas.slice(1).map((v, i) => {
           const v0 = c.marcas[i], L = v - v0;
           const curto = L / u < 26;
@@ -707,7 +759,8 @@ function CadeiaDeCotas({ c, u, espaco }: { c: Cadeia; u: number; espaco: [number
           let f = faixas.findIndex((fx) => fx.every(([x0, x1]) => m + meia <= x0 || m - meia >= x1));
           if (f < 0) f = 0;
           faixas[f].push([m - meia, m + meia]);
-          const d = f === 0 ? -3 * u : f === 1 ? 3 * u + fs * 0.78 : -3 * u - fs * 1.05;
+          // Faixas alternadas: 0 e pares acima (ou à esquerda) da linha, ímpares do outro lado, cada par mais afastado.
+          const d = f % 2 === 0 ? -3 * u - fs * 1.05 * (f / 2) : 3 * u + fs * 0.78 + fs * 1.05 * ((f - 1) / 2);
           const pos: Ponto = horizontal ? [m, linha + d] : [linha + d, m];
           return (
             <text key={`x${i}`} x={pos[0]} y={pos[1]} textAnchor="middle" transform={horizontal ? undefined : `rotate(-90 ${pos[0]} ${pos[1]})`} style={{ fontSize: fs }} fill="var(--mc-cota-texto)" stroke="var(--mc-papel)" strokeWidth={2.5 * u} paintOrder="stroke" className="pt-cota-texto">
