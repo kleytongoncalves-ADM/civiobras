@@ -124,4 +124,14 @@ describe("estudo de planta levado ao orçamento", () => {
     await salvarGeometria(eng, id, desenho(3), 1);
     await expect(salvarGeometria(eng, id, desenho(2), 1)).rejects.toThrow(/outra janela/);
   });
+
+  it("exemplo abre com o desenho pronto e abrir de novo leva ao mesmo estudo", async () => {
+    const id = await criarEstudo(eng, { exemplo: "predio", nome: "", tipo: "", tabelaId: tabela, largura: 0, profundidade: 0 });
+    const e = await obterEstudo(eng, id);
+    expect(e.nome).toBe("Prédio de 4 pavimentos com 8 apartamentos");
+    expect(e.tipo).toBe("edificacao");
+    expect(e.geometria.pavimentos).toHaveLength(4);
+    expect(await criarEstudo(eng, { exemplo: "predio", nome: "", tipo: "", tabelaId: tabela, largura: 0, profundidade: 0 })).toBe(id);
+    await expect(criarEstudo(eng, { exemplo: "nao-existe", nome: "", tipo: "", tabelaId: tabela, largura: 0, profundidade: 0 })).rejects.toThrow(/Exemplo/);
+  });
 });

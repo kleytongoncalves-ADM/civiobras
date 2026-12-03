@@ -9,8 +9,8 @@ import { listarObras } from "@/servicos/obras";
 import { pode } from "@/servicos/permissoes";
 import { listarTabelas, ROTULO_FONTE, ROTULO_REGIME } from "@/servicos/precos";
 import { DESCRICAO_TIPO_ESTUDO, ROTULO_TIPO_ESTUDO, TIPOS_ESTUDO } from "@/servicos/planta/catalogo";
-import { NOME_CASA_EXEMPLO } from "@/servicos/planta/casa-exemplo";
-import { acaoAbrirCasaExemplo, acaoCriarEstudo, acaoExcluirEstudo } from "./acoes";
+import { EXEMPLOS, NOMES_DE_EXEMPLO } from "@/servicos/planta/exemplos";
+import { acaoAbrirExemplo, acaoCriarEstudo, acaoExcluirEstudo } from "./acoes";
 
 export const metadata: Metadata = { title: "Modo construção" };
 
@@ -27,8 +27,9 @@ export default async function Estudos({ searchParams }: { searchParams: Promise<
   ]);
   const sinapi = tabelas.filter((x) => x.fonte === "sinapi").sort((a, b) => b.mes.localeCompare(a.mes) || a.regime.localeCompare(b.regime));
   const daObra = obra ? obras.find((o) => o.id === obra) : undefined;
-  // A casa de teste fica na lista de estudos, como exemplo para analisar; só é criada quando aberta.
-  const ofereceExemplo = !obra && podeEditar && sinapi.length > 0 && !estudos.some((e) => e.nome === NOME_CASA_EXEMPLO);
+  // Os exemplos ficam na lista de estudos para analisar; cada um só é criado quando aberto.
+  const exemplos = !obra && podeEditar && sinapi.length > 0 ? EXEMPLOS.filter((x) => !estudos.some((e) => e.nome === x.nome && !e.obra)) : [];
+  const ofereceExemplo = exemplos.length > 0;
 
   return (
     <>
@@ -96,25 +97,26 @@ export default async function Estudos({ searchParams }: { searchParams: Promise<
             <table className="tabela">
               <thead><tr><th>Estudo</th><th>Tipo</th><th>Obra</th><th className="num">Elementos</th><th>Alterado</th><th>Orçamento</th>{podeEditar && <th aria-label="Excluir" />}</tr></thead>
               <tbody>
-                {ofereceExemplo && (
-                  <tr>
-                    <td>{NOME_CASA_EXEMPLO} <span className="etiqueta">Exemplo</span></td>
-                    <td>{ROTULO_TIPO_ESTUDO.edificacao}</td>
+                {exemplos.map((x) => (
+                  <tr key={x.id}>
+                    <td>{x.nome} <span className="etiqueta">Exemplo</span></td>
+                    <td>{ROTULO_TIPO_ESTUDO[x.tipo]}</td>
                     <td>Sem obra</td>
                     <td className="num">—</td>
                     <td>—</td>
                     <td>
-                      <FormAcao acao={acaoAbrirCasaExemplo} mostrarOk={false}>
+                      <FormAcao acao={acaoAbrirExemplo} mostrarOk={false}>
+                        <input type="hidden" name="exemplo" value={x.id} />
                         <input type="hidden" name="tabelaId" value={sinapi[0].id} />
                         <BotaoEnviar className="botao botao-texto" enviando="Abrindo…">Abrir exemplo</BotaoEnviar>
                       </FormAcao>
                     </td>
                     {podeEditar && <td />}
                   </tr>
-                )}
+                ))}
                 {estudos.map((e) => (
                   <tr key={e.id}>
-                    <td><Link href={`/estudos/${e.id}`}>{e.nome}</Link>{e.nome === NOME_CASA_EXEMPLO && !e.obra && <> <span className="etiqueta">Exemplo</span></>}</td>
+                    <td><Link href={`/estudos/${e.id}`}>{e.nome}</Link>{NOMES_DE_EXEMPLO.has(e.nome) && !e.obra && <> <span className="etiqueta">Exemplo</span></>}</td>
                     <td>{ROTULO_TIPO_ESTUDO[e.tipo]}</td>
                     <td>{e.obra ?? "Sem obra"}</td>
                     <td className="num">{e.elementos}</td>
