@@ -1,4 +1,9 @@
-// Copia o motor de leitura de IFC (WebAssembly) para public/, de onde o navegador o carrega.
-import { copyFileSync, mkdirSync } from "node:fs";
+// Copia para public/ os motores lidos pelo navegador: IFC (WebAssembly) e PDF (PDF.js, para "Anexar planta").
+import { copyFileSync, cpSync, mkdirSync } from "node:fs";
 mkdirSync("public/web-ifc", { recursive: true });
 copyFileSync("node_modules/web-ifc/web-ifc.wasm", "public/web-ifc/web-ifc.wasm");
+mkdirSync("public/pdfjs", { recursive: true });
+copyFileSync("node_modules/pdfjs-dist/build/pdf.worker.min.mjs", "public/pdfjs/pdf.worker.min.mjs");
+cpSync("node_modules/pdfjs-dist/standard_fonts", "public/pdfjs/standard_fonts", { recursive: true });
+cpSync("node_modules/pdfjs-dist/cmaps", "public/pdfjs/cmaps", { recursive: true });
+cpSync("node_modules/pdfjs-dist/wasm", "public/pdfjs/wasm", { recursive: true });
