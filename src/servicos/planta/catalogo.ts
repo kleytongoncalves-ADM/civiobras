@@ -48,7 +48,7 @@ export type Medida =
   | "peitorilJanela" | "areaExposta"
   | "volumeEscada" | "alturaEscada" | "areaDegraus" | "corrimaoEscada"
   | "areaRampa" | "corrimaoRampa"
-  | "condutorPluvial"
+  | "condutorPluvial" | "rufoEncosto"
   | "tomadas" | "interruptores" | "pontosLuz" | "caixas4x2" | "eletroduto" | "caboEletrico"
   | "volumeConcreto" | "areaForma" | "acoLongitudinal" | "acoEstribo" | "escavacaoVolume"
   | "piscinaEscavacao" | "piscinaSuperficie" | "piscinaConcreto" | "piscinaTubos";
@@ -294,7 +294,9 @@ export const CATALOGO: ItemCatalogo[] = [
       { chave: "telha", nome: "Telha", tipo: "opcao", padrao: "ceramica", opcoes: [
         { valor: "ceramica", nome: "Cerâmica portuguesa" }, { valor: "colonial", nome: "Cerâmica colonial" }, { valor: "concreto", nome: "Concreto" },
         { valor: "fibrocimento", nome: "Fibrocimento 6 mm" }, { valor: "metalica", nome: "Aço 0,5 mm" },
+        { valor: "termoacustica", nome: "Termoacústica 30 mm" },
       ] },
+      { chave: "corTelha", nome: "Cor da telha metálica", tipo: "cor", padrao: "#b05a3a" },
       { chave: "inclinacao", nome: "Inclinação", tipo: "numero", unidade: "%", padrao: 30, min: 5, max: 100, passo: 1 },
       { chave: "cumeeira", nome: "Cumeeira", tipo: "opcao", padrao: "auto", opcoes: [{ valor: "auto", nome: "No sentido do lado maior" }, { valor: "x", nome: "Na horizontal da planta" }, { valor: "y", nome: "Na vertical da planta" }] },
       { chave: "alto", nome: "Lado alto (1 água)", tipo: "opcao", padrao: "fim", opcoes: [{ valor: "fim", nome: "Embaixo / à direita na planta" }, { valor: "inicio", nome: "Em cima / à esquerda na planta" }] },
@@ -307,15 +309,17 @@ export const CATALOGO: ItemCatalogo[] = [
         se: [{ prop: "forma", valores: ["uma", "duas"] }, { prop: "telha", valores: ["ceramica", "colonial", "concreto"] }] },
       { chave: "trama4", nome: "Trama de madeira (ripas, caibros e terças), mais de 2 águas", unidade: "M2", medida: "areaTelhado", codigo: "92540", etapa: "Cobertura",
         se: [{ prop: "forma", valores: ["quatro"] }, { prop: "telha", valores: ["ceramica", "colonial", "concreto"] }] },
-      { chave: "tercas", nome: "Trama de madeira (terças)", unidade: "M2", medida: "areaTelhado", codigo: "92543", etapa: "Cobertura", se: { prop: "telha", valores: ["fibrocimento", "metalica"] } },
+      { chave: "tercas", nome: "Trama de madeira (terças)", unidade: "M2", medida: "areaTelhado", codigo: "92543", etapa: "Cobertura", se: { prop: "telha", valores: ["fibrocimento", "metalica", "termoacustica"] } },
       { chave: "telhamento", nome: "Telhamento", unidade: "M2", medida: "areaTelhado", etapa: "Cobertura", se: { prop: "forma", valores: ["uma", "duas"] },
-        porOpcao: { prop: "telha", codigos: { ceramica: "94195", colonial: "94201", concreto: "94189", fibrocimento: "94207", metalica: "94213" } } },
+        porOpcao: { prop: "telha", codigos: { ceramica: "94195", colonial: "94201", concreto: "94189", fibrocimento: "94207", metalica: "94213", termoacustica: "94216" } } },
       { chave: "telhamento4", nome: "Telhamento, mais de 2 águas", unidade: "M2", medida: "areaTelhado", etapa: "Cobertura", se: { prop: "forma", valores: ["quatro"] },
-        porOpcao: { prop: "telha", codigos: { ceramica: "94198", colonial: "94204", concreto: "94192", fibrocimento: "94207", metalica: "94213" } } },
+        porOpcao: { prop: "telha", codigos: { ceramica: "94198", colonial: "94204", concreto: "94192", fibrocimento: "94207", metalica: "94213", termoacustica: "94216" } } },
       { chave: "cumeeira", nome: "Cumeeira", unidade: "M", medida: "cumeeira", etapa: "Cobertura", se: { prop: "forma", valores: ["duas"] },
-        porOpcao: { prop: "telha", codigos: { ceramica: "94221", colonial: "94221", concreto: "94222", fibrocimento: "94223", metalica: "100326" } } },
+        porOpcao: { prop: "telha", codigos: { ceramica: "94221", colonial: "94221", concreto: "94222", fibrocimento: "94223", metalica: "100326", termoacustica: "100326" } } },
       { chave: "cumeeira4", nome: "Cumeeira e espigões", unidade: "M", medida: "cumeeira", etapa: "Cobertura", se: { prop: "forma", valores: ["quatro"] },
-        porOpcao: { prop: "telha", codigos: { ceramica: "94219", colonial: "94219", concreto: "94220", fibrocimento: "94223", metalica: "100326" } } },
+        porOpcao: { prop: "telha", codigos: { ceramica: "94219", colonial: "94219", concreto: "94220", fibrocimento: "94223", metalica: "100326", termoacustica: "100326" } } },
+      { chave: "rufoEncosto", nome: "Rufo no encontro com a parede, chapa galvanizada", unidade: "M", medida: "rufoEncosto", codigo: "100327", etapa: "Cobertura", se: { prop: "encostado", valores: ["sim"] } },
+      { chave: "frontal", nome: "Acabamento frontal da telha termoacústica", unidade: "M", medida: "beiral", codigo: "107146", etapa: "Cobertura", se: { prop: "telha", valores: ["termoacustica"] } },
       { chave: "calha", nome: "Calha em chapa galvanizada, 50 cm", unidade: "M", medida: "beiral", codigo: "94228", etapa: "Cobertura", se: { prop: "calha", valores: ["sim"] } },
       { chave: "condutor", nome: "Condutor vertical de águas pluviais, PVC DN 100", unidade: "M", medida: "condutorPluvial", codigo: "89578", etapa: "Cobertura", se: { prop: "calha", valores: ["sim"] } },
       { chave: "rincao", nome: "Calha de rincão em chapa galvanizada", unidade: "M", medida: "rincao", codigo: "94228", etapa: "Cobertura" },

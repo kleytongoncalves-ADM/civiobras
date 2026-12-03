@@ -103,8 +103,21 @@ describe("andares", () => {
     // Encosta no lado x0 (o pavimento de cima fica à esquerda): lado alto no início, sem beiral desse lado.
     expect(baixo[0].props.alto).toBe("inicio");
     expect(Math.min(...baixo[0].pontos!.map((p) => p[0]))).toBeCloseTo(6.075, 2);
-    // O lado alto fica abaixo das janelas do andar de cima: inclinação reduzida e telha que aceita.
-    expect(Number(baixo[0].props.inclinacao)).toBeLessThan(30);
+    // Sem janela nessa parede, a inclinação escolhida cabe e a telha continua cerâmica.
+    expect(Number(baixo[0].props.inclinacao)).toBe(30);
+    expect(baixo[0].props.telha).toBe("ceramica");
+    expect(Number(baixo[0].props["q:rufoEncosto"])).toBeCloseTo(8.15, 1);
+  });
+  it("com janela na parede de cima, o telhado encostado passa abaixo do peitoril", () => {
+    const janela: Elemento = { id: "j1", item: "janela", situacao: "executar", pavimentoId: "sup", hospedeiro: "p2", posicao: 10, props: { largura: 1.2, peitoril: 1 } };
+    const baixo = automaticosDo(casa([terreo, cima, escada, janela], { pavimentos: pav })).elementos.find((e) => e.id.startsWith("auto:telhado-baixo"))!;
+    const i = Number(baixo.props.inclinacao);
+    expect(i).toBeLessThan(30);
+    // Topo do telhado no máximo 10 cm abaixo do peitoril (2,92 + 1,00 − 0,10).
+    const vao = Math.max(...baixo.pontos!.map((p) => p[0])) - Math.min(...baixo.pontos!.map((p) => p[0])) - 0.5;
+    expect(Number(baixo.props.altura) + (vao * i) / 100).toBeLessThanOrEqual(3.82 + 1e-6);
+    expect(["colonial", "termoacustica"]).toContain(baixo.props.telha);
+    expect(String(baixo.props["m:rufoEncosto"])).toContain("peitoril");
   });
   it("cobre o último pavimento e a escada sobe até o andar de cima", () => {
     const telhados = automaticosDo(g).elementos.filter((e) => e.item === "telhado" && !e.id.startsWith("auto:telhado-baixo"));

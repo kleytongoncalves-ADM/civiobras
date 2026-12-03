@@ -6,12 +6,12 @@
 import type { Ponto } from "./geometria";
 
 export type FormaTelhado = "uma" | "duas" | "quatro";
-export type TelhaTipo = "ceramica" | "colonial" | "concreto" | "fibrocimento" | "metalica";
+export type TelhaTipo = "ceramica" | "colonial" | "concreto" | "fibrocimento" | "metalica" | "termoacustica";
 
 /** Inclinação mínima usual de cada telha, em % (catálogos dos fabricantes e NBR 15310 para cerâmicas). */
-export const INCLINACAO_MINIMA: Record<TelhaTipo, number> = { ceramica: 30, colonial: 25, concreto: 30, fibrocimento: 15, metalica: 5 };
+export const INCLINACAO_MINIMA: Record<TelhaTipo, number> = { ceramica: 30, colonial: 25, concreto: 30, fibrocimento: 15, metalica: 5, termoacustica: 5 };
 export const ROTULO_TELHA: Record<TelhaTipo, string> = {
-  ceramica: "Cerâmica portuguesa", colonial: "Cerâmica colonial", concreto: "Concreto", fibrocimento: "Fibrocimento 6 mm", metalica: "Aço 0,5 mm",
+  ceramica: "Cerâmica portuguesa", colonial: "Cerâmica colonial", concreto: "Concreto", fibrocimento: "Fibrocimento 6 mm", metalica: "Aço 0,5 mm", termoacustica: "Termoacústica 30 mm",
 };
 export const ROTULO_FORMA: Record<FormaTelhado, string> = { uma: "1 água", duas: "2 águas", quatro: "4 águas" };
 

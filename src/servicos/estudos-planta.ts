@@ -179,7 +179,7 @@ function configValida(c: unknown): Geometria["config"] {
   const estrutura = e && typeof e === "object" ? { ligada: typeof e.ligada === "boolean" ? e.ligada : undefined, fundacao: um(e.fundacao, ["estaca", "sapata"] as const), soleira: faixa(e.soleira, 0, 1.5) } : undefined;
   const cobertura = k && typeof k === "object" ? {
     modo: um(k.modo, ["automatica", "manual"] as const), estilo: um(k.estilo, ["telhado", "platibanda", "laje"] as const),
-    forma: um(k.forma, ["uma", "duas", "quatro"] as const), telha: um(k.telha, ["ceramica", "colonial", "concreto", "fibrocimento", "metalica"] as const),
+    forma: um(k.forma, ["uma", "duas", "quatro"] as const), telha: um(k.telha, ["ceramica", "colonial", "concreto", "fibrocimento", "metalica", "termoacustica"] as const),
     inclinacao: faixa(k.inclinacao, 5, 100), beiral: faixa(k.beiral, 0, 1.5), calha: um(k.calha, ["sim", "nao"] as const),
     lajeDeForro: typeof k.lajeDeForro === "boolean" ? k.lajeDeForro : undefined,
     partesBaixas: um(k.partesBaixas, ["telhado", "terraco"] as const),
