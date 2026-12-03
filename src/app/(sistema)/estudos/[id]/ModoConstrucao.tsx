@@ -4,15 +4,16 @@ import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, us
 import { createPortal } from "react-dom";
 import dynamic from "next/dynamic";
 import Link from "@/componentes/Ligacao";
-import { CONJUNTOS, montarConjunto } from "@/servicos/planta/conjuntos";
+import { montarConjunto } from "@/servicos/planta/conjuntos";
+import { ehLouca, encostarNaParede } from "@/servicos/planta/loucas";
 import {
-  ArrowLeft, Box, Building2, Check, Columns2, Copy, FileSpreadsheet, Hand, Layers, LayoutGrid, Magnet, Maximize2, Minimize2, MousePointer2, Palette, PanelRight, Printer, Redo2, RotateCw, Search, SquareDashed, Trash2, TriangleAlert, Undo2, X, ZoomIn, ZoomOut,
+  ArrowLeft, Box, Building2, Check, Columns2, Copy, Hand, Layers, LayoutGrid, Magnet, Maximize2, Minimize2, MousePointer2, Palette, PanelRight, Printer, Redo2, RotateCw, Search, SquareDashed, Trash2, TriangleAlert, Undo2, X, ZoomIn, ZoomOut,
   Map as IconeTerreno, Focus,
-  Plus,
+  Plus, Calculator, ChevronDown, ChevronLeft, ChevronRight,
 } from "lucide-react";
 import { CAMADAS_PADRAO, CotaLinear, DefsPlanta, PlantaTecnica, usaConvencaoDeReforma, type Camadas } from "./PlantaTecnica";
 import { Prancha } from "./Prancha";
-import { ajustarTelhados, cortada, escalaDaTela } from "@/servicos/planta/desenho";
+import { ajustarTelhados, cortada, escalaDaTela, espessuraDe } from "@/servicos/planta/desenho";
 import { comAutomaticos, configDe, pontoDentro, type ConfigAcabamento, type ConfigCobertura, type ConfigEstrutura } from "@/servicos/planta/automaticos";
 import { INCLINACAO_MINIMA, ROTULO_TELHA, geometriaDoTelhado, type TelhaTipo } from "@/servicos/planta/telhado";
 import { geometriaDaEscada } from "@/servicos/planta/escada";
@@ -21,7 +22,7 @@ import type { Andar, VistaAndares } from "./Vista3D";
 const Vista3D = dynamic(() => import("./Vista3D").then((m) => m.Vista3D), { ssr: false, loading: () => <div className="mc-3d-carregando">Montando a vista 3D…</div> });
 import { moeda, unidadeMedida } from "@/lib/formato";
 import {
-  ROTULO_SITUACAO, ROTULO_TIPO_ESTUDO, SITUACOES, catalogoDoTipo, corDaPintura, corValida, itemDoCatalogo,
+  ROTULO_SITUACAO, ROTULO_TIPO_ESTUDO, SITUACOES, catalogoDoTipo, categoriasDoTipo, corDaPintura, corValida, itemDoCatalogo,
   type ItemCatalogo, type Situacao, type TipoEstudo,
 } from "@/servicos/planta/catalogo";
 import {
@@ -75,36 +76,42 @@ const novoId = () => `e${Date.now().toString(36)}${(contador++).toString(36)}`;
 const fmtQ = (q: number, u: string) => `${n2(q)} ${unidadeMedida(u)}`;
 const sinal = (v: number) => (v > 0.004 ? `+ ${moeda(v)}` : v < -0.004 ? `− ${moeda(-v)}` : moeda(0));
 
-/** Catálogo em abas e, dentro de cada aba, em blocos na ordem em que a obra acontece. */
-const assuntos: { nome: string; blocos: { titulo: string; itens: string[] }[] }[] = [
-  { nome: "Ambientes prontos", blocos: [
-    { titulo: "Cômodos", itens: ["conj-sala", "conj-quarto", "conj-cozinha", "conj-banheiro", "conj-servico"] },
-    { titulo: "Áreas cobertas e lazer", itens: ["conj-garagem", "conj-varanda", "conj-piscina"] },
-  ] },
-  { nome: "Paredes e aberturas", blocos: [
-    { titulo: "Paredes", itens: ["parede"] },
-    { titulo: "Aberturas", itens: ["porta", "janela"] },
-  ] },
-  { nome: "Pintura e acabamentos", blocos: [
-    { titulo: "Paredes", itens: ["pintura", "revestimento", "impermeabilizacao"] },
-    { titulo: "Pisos e teto", itens: ["piso", "forro"] },
-  ] },
-  { nome: "Estrutura e cobertura", blocos: [
-    { titulo: "Estrutura", itens: ["laje", "pilar", "viga", "baldrame", "estaca", "sapata"] },
-    { titulo: "Escadas e rampas", itens: ["escada", "rampa"] },
-    { titulo: "Cobertura", itens: ["telhado", "platibanda", "guardacorpo"] },
-  ] },
-  { nome: "Área externa", blocos: [
-    { titulo: "Divisas", itens: ["muro", "cerca", "portao"] },
-    { titulo: "Lazer", itens: ["piscina", "deck"] },
-    { titulo: "Pavimentação e jardim", itens: ["calcada", "guia", "canteiro"] },
-  ] },
-  { nome: "Instalações", blocos: [
-    { titulo: "Louças e elétrica", itens: ["bacia", "lavatorio", "quadro"] },
-    { titulo: "Drenagem", itens: ["tubo", "caixa"] },
-  ] },
-  { nome: "Terreno", blocos: [{ titulo: "Movimento de terra", itens: ["escavacao", "aterro", "base"] }] },
-];
+/** Foto de cada material escolhido no cartão da parede (Material: bloco cerâmico com a imagem). */
+const FOTO_MATERIAL: Record<string, string> = {
+  "parede:bloco": "tijolo-ceramico", "parede:drywall": "drywall",
+  "muro:ceramico": "tijolo-ceramico", "muro:tijolo": "tijolo-macico", "muro:concreto": "bloco-concreto",
+};
+
+/** Lista de escolha com a foto de cada opção (o select nativo não mostra imagem). */
+function SeletorComFoto({ valor, opcoes, aoMudar }: { valor: string; opcoes: { valor: string; nome: string; foto?: string }[]; aoMudar: (v: string) => void }) {
+  const [aberto, setAberto] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!aberto) return;
+    const fora = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node)) setAberto(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setAberto(false); };
+    document.addEventListener("pointerdown", fora);
+    document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("pointerdown", fora); document.removeEventListener("keydown", esc); };
+  }, [aberto]);
+  const atual = opcoes.find((o) => o.valor === valor) ?? opcoes[0];
+  const foto = (f?: string) => f ? <span className="mc-seletor-foto" style={{ backgroundImage: `url(/fotos/obra/p/${f}.webp)` }} /> : <span className="mc-seletor-foto" />;
+  return (
+    <div className="mc-seletor" ref={ref}>
+      <button type="button" className="mc-seletor-atual" aria-haspopup="listbox" aria-expanded={aberto} onClick={() => setAberto((v) => !v)}>
+        {foto(atual?.foto)}<span>{atual?.nome}</span><ChevronDown />
+      </button>
+      {aberto && <ul role="listbox" className="mc-seletor-lista">
+        {opcoes.map((o) => (
+          <li key={o.valor} role="option" aria-selected={o.valor === valor}>
+            <button type="button" onClick={() => { setAberto(false); if (o.valor !== valor) aoMudar(o.valor); }}>{foto(o.foto)}<span>{o.nome}</span>{o.valor === valor && <Check />}</button>
+          </li>
+        ))}
+      </ul>}
+    </div>
+  );
+}
+
 const fotosItem: Record<string,string> = { "conj-garagem":"calcada", "conj-banheiro":"loucas", "conj-sala":"piso-ceramico", "conj-servico":"azulejo", "conj-quarto":"piso-ceramico", "conj-cozinha":"bancada", "conj-varanda":"telha-ceramica", "conj-piscina":"piscina", parede:"tijolo-ceramico", porta:"porta", janela:"janela", piso:"piso-ceramico", pintura:"pintura", revestimento:"azulejo", impermeabilizacao:"impermeabilizacao", forro:"forro", laje:"concreto", escada:"escada", rampa:"calcada", telhado:"telha-ceramica", deck:"deck", canteiro:"paisagismo", muro:"bloco-concreto", portao:"portao", calcada:"calcada", guia:"meio-fio", quadro:"eletrica", bacia:"loucas", lavatorio:"bancada", tubo:"tubo-pvc", caixa:"drenagem", escavacao:"escavacao", aterro:"aterro", base:"aterro", cerca:"cerca", piscina:"piscina", pilar:"concreto", viga:"concreto", baldrame:"fundacao", estaca:"fundacao", sapata:"fundacao", platibanda:"tijolo-ceramico", guardacorpo:"corrimao" };
 const normalizarBusca = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
 
@@ -147,8 +154,28 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
   const [giro, setGiro] = useState(0);
   const [precosExtras, setPrecosExtras] = useState<Record<string, Preco>>({});
   const precos = useMemo(() => ({ ...precosIniciais, ...precosExtras }), [precosIniciais, precosExtras]);
-  const [grupoAtivo, setGrupoAtivo] = useState(assuntos[0].nome);
   const [busca, setBusca] = useState("");
+  const [categoriaAtiva, setCategoriaAtiva] = useState<string | null>(null);
+  const [buscando, setBuscando] = useState(false);
+  const trilhoRef = useRef<HTMLDivElement>(null);
+  const [bordasTrilho, setBordasTrilho] = useState({ ini: true, fim: true });
+  // Setas do trilho do catálogo: aparecem só quando há mais cartões para aquele lado.
+  const medirTrilho = useCallback(() => {
+    const t = trilhoRef.current;
+    if (!t) return;
+    const ini = t.scrollLeft < 4, fim = t.scrollLeft + t.clientWidth > t.scrollWidth - 4;
+    setBordasTrilho((b) => (b.ini === ini && b.fim === fim ? b : { ini, fim }));
+  }, []);
+  const observadorTrilho = useRef<ResizeObserver | null>(null);
+  const prenderTrilho = useCallback((t: HTMLDivElement | null) => {
+    observadorTrilho.current?.disconnect();
+    trilhoRef.current = t;
+    if (!t) return;
+    observadorTrilho.current = new ResizeObserver(medirTrilho);
+    observadorTrilho.current.observe(t);
+    medirTrilho();
+  }, [medirTrilho]);
+  useEffect(() => { const q = requestAnimationFrame(medirTrilho); return () => cancelAnimationFrame(q); }, [categoriaAtiva, buscando, busca, medirTrilho]);
   const [vista, setVista] = useState<Vista>({ x: 40, y: 40, k: 20 });
   const [modoVista, setModoVista] = useState<"planta" | "dividida" | "3d" | "cortes">("planta");
   const vePlanta = modoVista !== "3d" && modoVista !== "cortes";
@@ -387,6 +414,28 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
   const ancorar = useCallback((p: Ponto, anterior?: Ponto, semIma = false): Snap => {
     if (semIma || !imanLigado) return { p, tipo: "livre" };
     const tol = 12 / vista.k;
+    // Piso, calçada, deck e canteiro encostam na FACE da parede (não no eixo): sem faixa de terra entre os dois.
+    const itemAtivo = ferramenta.tipo === "item" ? itemDoCatalogo(ferramenta.item) : undefined;
+    if (itemAtivo && itemAtivo.desenho === "area" && !itemAtivo.conjunto) {
+      const q: Ponto = [p[0], p[1]];
+      let ax = tol, ay = tol, pegou = false;
+      for (const e of geo.elementos) {
+        if ((e.item !== "parede" && e.item !== "muro") || (e.flechas ?? []).some((f) => Math.abs(f) > 1e-6)) continue;
+        const meia = espessuraDe(e) / 2;
+        const pts = e.pontos ?? [];
+        for (let i = 0; i + 1 < pts.length + (e.fechado ? 1 : 0); i++) {
+          const a = pts[i], b = pts[(i + 1) % pts.length];
+          if (Math.abs(a[1] - b[1]) < 1e-6) { // parede horizontal
+            if (p[0] < Math.min(a[0], b[0]) - meia - tol || p[0] > Math.max(a[0], b[0]) + meia + tol) continue;
+            for (const y of [a[1] - meia, a[1] + meia]) { const d = Math.abs(p[1] - y); if (d < ay) { ay = d; q[1] = y; pegou = true; } }
+          } else if (Math.abs(a[0] - b[0]) < 1e-6) { // parede vertical
+            if (p[1] < Math.min(a[1], b[1]) - meia - tol || p[1] > Math.max(a[1], b[1]) + meia + tol) continue;
+            for (const x of [a[0] - meia, a[0] + meia]) { const d = Math.abs(p[0] - x); if (d < ax) { ax = d; q[0] = x; pegou = true; } }
+          }
+        }
+      }
+      if (pegou) return { p: [ax < tol ? q[0] : naGrade(p[0], passo), ay < tol ? q[1] : naGrade(p[1], passo)], tipo: "parede" };
+    }
     let melhor: Snap | null = null, md = tol;
     for (const e of geo.elementos) {
       const pts = e.pontos ?? [];
@@ -452,7 +501,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
       }
     }
     return { p: [naGrade(p[0], passo), naGrade(p[1], passo)], tipo: "grade" };
-  }, [geo.elementos, gesto, imanLigado, passo, vista.k, inferior, projeto.elementos]);
+  }, [geo.elementos, gesto, imanLigado, passo, vista.k, inferior, projeto.elementos, ferramenta]);
 
   // ------------------------------------------------------------------ hospedeiros (encaixe e face)
   const hospedeiroPerto = useCallback((p: Ponto, item: ItemCatalogo) => {
@@ -483,7 +532,11 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
       const h = hospedeiroPerto(p, itemFerramenta);
       return h ? { ...base, id: "previa", hospedeiro: h.el.id, face: h.lado === 1 ? "A" : "B" } : null;
     }
-    if (itemFerramenta.desenho === "ponto") return { ...base, id: "previa", pontos: [p], rotacao: giro };
+    if (itemFerramenta.desenho === "ponto") {
+      // Bacia e lavatório encostam sozinhos na parede mais próxima, de frente para o cômodo.
+      const encosto = ehLouca(itemFerramenta.id) ? encostarNaParede(geo.elementos, itemFerramenta.id, p) : null;
+      return encosto ? { ...base, id: "previa", pontos: [encosto.ponto], rotacao: encosto.rotacao } : { ...base, id: "previa", pontos: [p], rotacao: giro };
+    }
     return null;
   };
   const faceAte = (g: Extract<Gesto, { tipo: "face" }>, p: Ponto): Elemento | null => {
@@ -867,7 +920,21 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
     }
     if (gesto.tipo === "face") {
       const el = faceAte(gesto, mundoSolto);
-      if (el) registrar({ ...geo, elementos: [...geo.elementos, { ...el, id: novoId() }] });
+      if (el) {
+        // A mesma face não recebe duas demãos do mesmo serviço sobrepostas: a nova troca a que já existe ali.
+        const host = geo.elementos.find((x) => x.id === el.hospedeiro);
+        const Lh = host ? comprimento(trechosDe(host)) : 0;
+        const faixa = (x: Elemento): [number, number] => x.intervalo ?? [0, Lh];
+        const alturas = (x: Elemento): [number, number] => { const q = propsDe(x); return [Number(q.de ?? 0), Number(q.ate ?? 0) || 99]; };
+        const cruza = (a: [number, number], b: [number, number]) => Math.min(a[1], b[1]) - Math.max(a[0], b[0]) > 0.05;
+        const ja = geo.elementos.find((x) => x.item === el.item && x.hospedeiro === el.hospedeiro && (x.face ?? "A") === el.face
+          && cruza(faixa(x), faixa(el)) && cruza(alturas(x), alturas(el)));
+        if (ja) {
+          registrar({ ...geo, elementos: geo.elementos.map((x) => x.id === ja.id ? { ...x, props: { ...x.props, ...el.props } } : x) });
+          setSelecionado(ja.id); setDestaque([ja.id]);
+          setAvisoDesenho(`${itemFerramenta?.nome ?? "Acabamento"} trocado nesta face (já havia um aplicado).`);
+        } else registrar({ ...geo, elementos: [...geo.elementos, { ...el, id: novoId() }] });
+      }
       setGesto(null);
       return;
     }
@@ -1137,20 +1204,22 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
   const destacados = new Set(destaque);
   const linhasOrcamento = (comparada ?? atual).linhas;
   const etapas = [...new Set(linhasOrcamento.map((l) => l.etapa))];
-  const doCatalogo = (ids: string[]) => ids.flatMap((id) => catalogo.filter((i) => i.id === id));
-  const listados = new Set(assuntos.flatMap((a) => a.blocos.flatMap((b) => b.itens)));
-  // Item do catálogo que não está em nenhuma aba entra em "Outros", para nada ficar escondido.
-  const fora = catalogo.filter((i) => !listados.has(i.id));
-  const categorias = [...assuntos, ...(fora.length ? [{ nome: "Outros", blocos: [{ titulo: "Outros", itens: fora.map((i) => i.id) }] }] : [])]
-    .map((a) => ({ nome: a.nome, blocos: a.blocos.map((b) => ({ titulo: b.titulo, ferramentas: doCatalogo(b.itens) })).filter((b) => b.ferramentas.length) }))
-    .filter((a) => a.blocos.length);
-  const todas = { nome: "Tudo", blocos: categorias.flatMap((a) => a.blocos.map((b) => ({ ...b, titulo: a.blocos.length > 1 ? `${a.nome} · ${b.titulo}` : a.nome }))) };
-  const abasCatalogo = [todas, ...categorias];
-  const categoria = abasCatalogo.find(a => a.nome === grupoAtivo) ?? categorias[0];
+  // Catálogo do tipo de obra: categorias em cartões; ao abrir uma, os itens dela no mesmo trilho.
+  const categorias = categoriasDoTipo(estudo.tipo).map((c) => ({ ...c, ferramentas: c.itens.flatMap((id) => catalogo.filter((i) => i.id === id)) }));
+  const categoria = categoriaAtiva ? categorias.find((c) => c.nome === categoriaAtiva) ?? null : null;
   const termo = normalizarBusca(busca);
-  const blocosVisiveis = termo
-    ? [{ titulo: "Resultado da busca", ferramentas: categorias.flatMap(a => a.blocos.flatMap(b => b.ferramentas.filter(i => normalizarBusca([i.nome,i.grupo,a.nome,b.titulo,...i.props.flatMap(p => p.opcoes?.map(o => o.nome) ?? [])].join(" ")).includes(termo)))) }].filter(b => b.ferramentas.length)
-    : categoria?.blocos ?? [];
+  const resultadoBusca = termo
+    ? categorias.flatMap((c) => c.ferramentas.filter((i) => normalizarBusca([i.nome, i.grupo, c.nome, ...i.props.flatMap((q) => q.opcoes?.map((o) => o.nome) ?? [])].join(" ")).includes(termo)))
+      .filter((i, k, l) => l.findIndex((x) => x.id === i.id) === k)
+    : [];
+  const cartaoItem = (i: (typeof catalogo)[number]) => (
+    <button key={i.id} type="button" disabled={somenteLeitura}
+      className={`mc-cartao-cat ${ferramenta.tipo === "item" && ferramenta.item === i.id ? "ativo" : ""}`}
+      onClick={() => { setFerramenta({ tipo: "item", item: i.id }); if (i.conjunto) setModoArea("retangulo"); if (i.id === "telhado" && geo.elementos.some((e) => e.item === "parede" && cortada(e))) setModoArea("preencher"); setGesto(null); setSelecionado(null); setPainel("elemento"); setEntrada(""); setGaveta(null); setModoVista("planta"); }}>
+      {fotosItem[i.id] ? <span className="mc-cartao-foto" style={{ backgroundImage: `url(/fotos/obra/p/${fotosItem[i.id]}.webp)` }} /> : <span className="mc-cartao-foto sem"><Box /></span>}
+      <span className="mc-cartao-nome">{i.nome}</span>
+    </button>
+  );
   const reforma = usaConvencaoDeReforma(estudo.tipo, geo);
   const precisaGerar = estudo.orcamentoId && estudo.geradoNaRevisao != null && revisao !== estudo.geradoNaRevisao;
 
@@ -1172,7 +1241,6 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
           <button type="button" className="mc-icone" onClick={refazer} disabled={!historico.depois.length} title="Refazer (Ctrl+Y)"><Redo2 /></button>
           <button type="button" className="mc-icone so-largo" onClick={async () => { if (await descarregar()) requestAnimationFrame(() => window.print()); }} title="Imprimir a planta (prancha com carimbo)"><Printer /></button>
           <button type="button" className="mc-icone so-largo" onClick={alternarTelaCheia} title={telaCheia ? "Sair da tela cheia" : "Tela cheia"}>{telaCheia ? <Minimize2 /> : <Maximize2 />}</button>
-          <button type="button" className="botao botao-neutro mc-botao so-largo" onClick={() => { setPainel("orcamento"); setGaveta("painel"); }}><FileSpreadsheet /> Ver orçamento</button>
           {podeEditar && <button type="button" className="botao botao-primario mc-botao" onClick={abrirGeracao}><span className="so-largo">Conferir e gerar orçamento</span><span className="so-estreito">Gerar</span></button>}
         </div>
       </header>
@@ -1216,32 +1284,46 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
       </div>
 
       <div className="mc-corpo">
-        <aside className="mc-catalogo" aria-label="Catálogo">
+        <aside className="mc-catalogo mc-doca-catalogo" aria-label="Catálogo">
           <div className="mc-gaveta-cabeca"><b>Catálogo</b><button type="button" className="mc-icone pequeno" onClick={() => setGaveta(null)} aria-label="Fechar"><X /></button></div>
-          <label className="mc-busca"><Search /><input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar no catálogo" aria-label="Buscar no catálogo" /></label>
-          <div className="mc-ferramentas">
-            <button type="button" className={ferramenta.tipo === "selecionar" ? "ativo" : ""} onClick={() => { setFerramenta({ tipo: "selecionar" }); setGesto(null); }}><MousePointer2 /> Selecionar</button>
-            <button type="button" className={ferramenta.tipo === "mao" ? "ativo" : ""} onClick={() => { setFerramenta({ tipo: "mao" }); setGesto(null); }}><Hand /> Mover vista</button>
+          <div className="mc-ferramentas" role="toolbar" aria-label="Ferramentas">
+            <button type="button" className={ferramenta.tipo === "selecionar" ? "ativo" : ""} onClick={() => { setFerramenta({ tipo: "selecionar" }); setGesto(null); }} title="Selecionar (Esc)" aria-label="Selecionar"><MousePointer2 /><span>Selecionar</span></button>
+            <button type="button" className={ferramenta.tipo === "mao" ? "ativo" : ""} onClick={() => { setFerramenta({ tipo: "mao" }); setGesto(null); }} title="Mover a vista" aria-label="Mover a vista"><Hand /><span>Mover vista</span></button>
+            <button type="button" onClick={desfazer} disabled={!historico.antes.length} title="Desfazer (Ctrl+Z)" aria-label="Desfazer"><Undo2 /><span>Desfazer</span></button>
+            <button type="button" className={buscando ? "ativo" : ""} onClick={() => { setBuscando((v) => !v); setBusca(""); }} title="Buscar no catálogo" aria-label="Buscar no catálogo" aria-pressed={buscando}><Search /><span>Buscar</span></button>
           </div>
-          <div className="mc-doca">
-            <nav className="mc-assuntos" aria-label="Assuntos da planta">{abasCatalogo.map(a => <button key={a.nome} type="button" aria-pressed={!termo && categoria?.nome === a.nome} onClick={() => {setBusca(""); setGrupoAtivo(a.nome);}}>{a.nome}</button>)}</nav>
-            <button type="button" className="mc-ver-custo" onClick={() => {setPainel("orcamento"); setGaveta("painel");}}><FileSpreadsheet/> Ver orçamento</button>
-          </div>
-          <div className="mc-escolhas" aria-label="Ferramentas disponíveis">
-              {!blocosVisiveis.length && <span>Nenhuma ferramenta encontrada.</span>}
-              {blocosVisiveis.map((b) => (
-                <div key={b.titulo} className="mc-bloco" role="group" aria-label={b.titulo}>
-                  <span className="mc-bloco-titulo">{b.titulo}</span>
-                  {b.ferramentas.map((i) => (
-                <button key={i.id} type="button" disabled={somenteLeitura}
-                  className={`mc-item ${ferramenta.tipo === "item" && ferramenta.item === i.id ? "ativo" : ""}`}
-                  onClick={() => { setFerramenta({ tipo: "item", item: i.id }); if (i.conjunto) setModoArea("retangulo"); if (i.id === "telhado" && geo.elementos.some((e) => e.item === "parede" && cortada(e))) setModoArea("preencher"); setGesto(null); setSelecionado(null); setPainel("elemento"); setEntrada(""); setGaveta(null); setModoVista("planta"); }}>
-                  {fotosItem[i.id] ? <span className="mc-foto-item" style={{backgroundImage:`url(/fotos/obra/p/${fotosItem[i.id]}.webp)`}} /> : <Box size={20} />}{i.nome}
+          <button type="button" className={`mc-maquete ${!categoria && !buscando ? "ativo" : ""}`} onClick={() => { setCategoriaAtiva(null); setBuscando(false); setBusca(""); }} title="Todas as categorias" aria-label="Todas as categorias">
+            <svg viewBox="0 0 120 92" aria-hidden="true">
+              <g fill="none" strokeLinejoin="round">
+                <path d="M60 4 98 22 60 40 22 22Z" fill="#5d6770" stroke="#3b444b" />
+                <path d="M22 22 60 40V46L22 28Z" fill="#46505a" /><path d="M98 22 60 40V46L98 28Z" fill="#525d66" />
+                <path d="M30 40 60 54 90 40 60 26Z" fill="#efe9df" stroke="#c9c0b2" />
+                <path d="M30 40V66L60 80V54Z" fill="#e7dfd2" stroke="#c9c0b2" /><path d="M90 40V66L60 80V54Z" fill="#f5f0e8" stroke="#c9c0b2" />
+                <path d="M38 52 48 57V66L38 61Z" fill="#7d8b93" /><path d="M70 60 80 55V71L70 76Z" fill="#a8743f" />
+                <path d="M30 76 60 90 90 76 60 62Z" fill="#d8cbb4" stroke="#b9a98d" />
+                <path d="M30 46V74M90 46V74M60 47V60M60 8V24" stroke="#f4a261" strokeDasharray="2 3" />
+              </g>
+            </svg>
+          </button>
+          <div className="mc-trilho">
+            {!bordasTrilho.ini && <button type="button" className="mc-seta esq" onClick={() => trilhoRef.current?.scrollBy({ left: -trilhoRef.current.clientWidth * 0.8, behavior: "smooth" })} aria-label="Ver anteriores"><ChevronLeft /></button>}
+            <div className="mc-cartoes" ref={prenderTrilho} onScroll={medirTrilho}>
+              {buscando ? <>
+                <label className="mc-busca"><Search /><input autoFocus value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar no catálogo" aria-label="Buscar no catálogo" /></label>
+                {termo && !resultadoBusca.length && <span className="mc-vazio-trilho">Nada encontrado.</span>}
+              </> : categoria && (
+                <button type="button" className="mc-cartao-voltar" onClick={() => setCategoriaAtiva(null)} aria-label="Voltar às categorias"><ChevronLeft /><span>{categoria.nome}</span></button>
+              )}
+              {buscando ? resultadoBusca.map((i) => cartaoItem(i)) : categoria ? categoria.ferramentas.map((i) => cartaoItem(i)) : categorias.map((c) => (
+                <button key={c.nome} type="button" className="mc-cartao-cat" onClick={() => { setCategoriaAtiva(c.nome); trilhoRef.current?.scrollTo({ left: 0 }); }}>
+                  <span className="mc-cartao-foto" style={{ backgroundImage: `url(/fotos/obra/p/${c.foto}.webp)` }} />
+                  <span className="mc-cartao-nome">{c.nome}</span>
                 </button>
-                  ))}
-                </div>
               ))}
+            </div>
+            {!bordasTrilho.fim && <button type="button" className="mc-seta dir" onClick={() => trilhoRef.current?.scrollBy({ left: trilhoRef.current.clientWidth * 0.8, behavior: "smooth" })} aria-label="Ver mais"><ChevronRight /></button>}
           </div>
+          <button type="button" className="mc-ver-custo" onClick={() => {setPainel("orcamento"); setGaveta("painel");}}><Calculator /> Ver orçamento</button>
         </aside>
 
         <section className={`mc-palco ${modoVista === "dividida" ? "dividida" : ""}`}>
@@ -1407,8 +1489,8 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
                         alterarElemento(el.id, (x) => ({ ...x, pontos: [a1, [a1[0] + (b1[0] - a1[0]) * f, a1[1] + (b1[1] - a1[1]) * f]] }), `Comprimento: ${n2(v)} m`);
                       }} /><em>m</em></label>}
                       <label><span>Altura</span><CampoNumero key={`h${el.id}${pr.altura}`} valor={Number(pr.altura ?? 2.8)} min={0.2} max={12} aoMudar={(v) => mudar("altura", v, `Altura: ${n2(v)} m`)} /><em>m</em></label>
-                      {material && <label><span>Material</span><select value={String(pr.material ?? material.padrao)} onChange={(e) => mudar("material", e.target.value, `Material: ${material.opcoes!.find((o) => o.valor === e.target.value)?.nome}`)}>
-                        {material.opcoes!.map((o) => <option key={o.valor} value={o.valor}>{o.nome}</option>)}</select></label>}
+                      {material && <div className="mc-cartao-campo"><span>Material</span><SeletorComFoto valor={String(pr.material ?? material.padrao)} opcoes={material.opcoes!.map((o) => ({ ...o, foto: FOTO_MATERIAL[`${el.item}:${o.valor}`] }))}
+                        aoMudar={(v) => mudar("material", v, `Material: ${material.opcoes!.find((o) => o.valor === v)?.nome}`)} /></div>}
                       {(el.item === "parede" || el.item === "muro") && <div className="mc-cartao-acoes">
                         {(["A", "B"] as const).map((f) => {
                           const ja = geo.elementos.find((x) => x.item === "pintura" && x.hospedeiro === el.id && (x.face ?? "A") === f);
@@ -1418,6 +1500,10 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
                           </button>;
                         })}
                       </div>}
+                      {(() => {
+                        const v = valorDoElemento((comparada ?? atual).lancamentos, precos, el.id);
+                        return <div className="mc-cartao-valor"><span>{el.situacao === "remover" ? "Custo da demolição" : "Acréscimo estimado"}</span><b>{v > 0 ? moeda(v) : "Sem preço"}</b></div>;
+                      })()}
                     </>}
                     {it.desenho === "encaixe" && <>
                       <label><span>Largura</span><CampoNumero key={`l${el.id}${pr.largura}`} valor={Number(pr.largura ?? 1)} min={0.3} max={8} aoMudar={(v) => mudar("largura", v, `Largura: ${n2(v)} m`)} /><em>m</em></label>

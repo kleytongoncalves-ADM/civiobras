@@ -1998,3 +1998,16 @@ main.painel:focus { outline: none; }
 .obra-numeros { grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); }
 .obra-numeros dd.num { white-space: nowrap; overflow-wrap: normal; font-size: 13.5px; }
 .indicador > b.num, .indicador > b .num, .dados dd.num, .rel-identificacao dd.num { overflow-wrap: normal; }
+
+/* Tipo de obra do estudo de planta: cartões com o que cada tipo cobre. */
+.tipos-estudo { border: 0; padding: 0; margin: 0; min-width: 0; }
+.tipos-estudo legend { font-size: 13px; font-weight: 650; margin-bottom: 6px; padding: 0; }
+.tipos-estudo-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
+.tipo-estudo { display: flex; gap: 10px; align-items: flex-start; border: 1px solid var(--linha); border-radius: 10px; padding: 10px 12px; cursor: pointer; background: var(--cartao-solido, #fff); }
+.tipo-estudo input { margin-top: 3px; accent-color: #e07a2e; flex: none; width: auto; }
+.tipo-estudo span { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.tipo-estudo b { font-size: 14px; }
+.tipo-estudo small { font-size: 12px; color: var(--texto-suave); line-height: 1.35; }
+.tipo-estudo:has(input:checked) { border-color: #e88942; box-shadow: 0 0 0 1px #e88942 inset; background: #fff7f0; }
+:root[data-tema="escuro"] .tipo-estudo:has(input:checked) { background: rgba(232,137,66,0.12); }
+.tipo-estudo small { font-weight: 400; }

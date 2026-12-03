@@ -3,6 +3,7 @@
  * a obra de verdade tem (piso, paredes, cobertura, portão, louças, acabamentos). Cada peça
  * gerada é um elemento comum: continua editável e tem a própria quantidade no orçamento.
  */
+import { FUNDO_DA_LOUCA, rotacaoComFundoPara } from "./loucas";
 import type { Ponto } from "./geometria";
 import type { Elemento } from "./quantitativos";
 
@@ -213,15 +214,18 @@ export function montarConjunto(id: string, pontos: Ponto[], props: Record<string
       break;
     }
     case "conj-banheiro": {
-      const { paredes } = comodo("banheiro", "Banheiro", 0.7, { largura: 0.6, altura: 0.6, peitoril: 1.6 });
+      const { paredes, esp } = comodo("banheiro", "Banheiro", 0.7, { largura: 0.6, altura: 0.6, peitoril: 1.6 });
       revestir(paredes, "Revestimento do banheiro", 0, props.revestimento === "meia" ? 1.5 : 0);
       // Louças encostadas na parede do fundo, a 40 cm do canto.
       const [fa, fb] = [fundo.a, fundo.b];
       const lf = comp(fa, fb), ux = (fb[0] - fa[0]) / lf, uy = (fb[1] - fa[1]) / lf;
       const nx = -uy, ny = ux; // para dentro do cômodo (sentido horário)
       const ponto = (t: number, d: number): Ponto => [fa[0] + ux * t + nx * d, fa[1] + uy * t + ny * d];
-      add({ item: "bacia", nome: "Bacia sanitária", pontos: [ponto(Math.min(0.45, lf / 3), 0.4)], props: {} });
-      add({ item: "lavatorio", nome: "Lavatório", pontos: [ponto(Math.max(lf - 0.45, lf * 2 / 3), 0.3)], props: ctx.padrao("lavatorio") });
+      // Fundo da peça na face interna da parede do fundo, frente para o cômodo.
+      const face = esp / 2;
+      const giro = rotacaoComFundoPara([-nx, -ny]);
+      add({ item: "bacia", nome: "Bacia sanitária", pontos: [ponto(Math.min(0.45, lf / 3), face + FUNDO_DA_LOUCA.bacia)], rotacao: giro, props: {} });
+      add({ item: "lavatorio", nome: "Lavatório", pontos: [ponto(Math.max(lf - 0.45, lf * 2 / 3), face + FUNDO_DA_LOUCA.lavatorio)], rotacao: giro, props: ctx.padrao("lavatorio") });
       for (const parede of paredes) add({ item: "impermeabilizacao", nome: "Impermeabilização do box", hospedeiro: parede.id, face: "A", props: ctx.padrao("impermeabilizacao") });
       // Acima da cerâmica a parede leva tinta acetinada (lavável); com cerâmica até o teto, só a face externa.
       pintar(paredes, "Banheiro", props.revestimento === "meia", "acetinado");

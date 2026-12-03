@@ -30,9 +30,18 @@ describe("telhado", () => {
   it("regras conforme forma e telha", () => {
     const item = itemDoCatalogo("telhado")!;
     const chaves = (p: Record<string, string>) => regrasAplicaveis(item, telhado(p)).map((r) => r.chave);
-    expect(chaves({ forma: "duas", telha: "ceramica" })).toEqual(["trama", "telhamento", "cumeeira", "rincao"]);
+    expect(chaves({ forma: "duas", telha: "ceramica" })).toEqual(["trama", "telhamento", "cumeeira", "rincao", "oitao", "oitaoChapisco", "oitaoMassa"]);
     expect(chaves({ forma: "quatro", telha: "ceramica", calha: "sim" })).toEqual(["trama4", "telhamento4", "cumeeira4", "calha", "condutor", "rincao"]);
-    expect(chaves({ forma: "uma", telha: "fibrocimento" })).toEqual(["tercas", "telhamento", "rincao"]);
+    expect(chaves({ forma: "uma", telha: "fibrocimento" })).toEqual(["tercas", "telhamento", "rincao", "oitao", "oitaoChapisco", "oitaoMassa"]);
+  });
+  it("mede os oitões das empenas e deixa de fora a ponta que entra em outro telhado", () => {
+    const el = telhado({ forma: "duas", telha: "ceramica" });
+    const duas = medir(geo(el), el, "areaOitao").q;
+    expect(duas).toBeGreaterThan(0);
+    const umaPonta = { ...el, props: { ...el.props, semEmpena: "fim" } };
+    expect(medir(geo(umaPonta), umaPonta, "areaOitao").q).toBeCloseTo(duas / 2, 6);
+    const livre = { ...el, props: { ...el.props, ajuste: "livre" } };
+    expect(medir(geo(livre), livre, "areaOitao").q).toBe(0);
   });
   it("avisa inclinação abaixo do mínimo da telha", () => {
     const el = telhado({ forma: "duas", telha: "ceramica", inclinacao: 20 });

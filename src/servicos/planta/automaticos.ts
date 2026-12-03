@@ -254,34 +254,39 @@ type RetM = { x0: number; y0: number; x1: number; y1: number };
 const emMetros = (g: Grade, r: Ret): RetM => ({ x0: r4(g.x0 + r.i0 * g.s), y0: r4(g.y0 + r.j0 * g.s), x1: r4(g.x0 + (r.i1 + 1) * g.s), y1: r4(g.y0 + (r.j1 + 1) * g.s) });
 const sobrepoe = (a: RetM, b: RetM) => Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) > 1e-6 && Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) > 1e-6;
 
-type Agua = { r: RetM; aoLongoDeX: boolean; aparada: { x0: boolean; x1: boolean; y0: boolean; y1: boolean }; encontros: { V: number; Vo: number }[] };
+type Agua = { r: RetM; aoLongoDeX: boolean; aparada: { x0: boolean; x1: boolean; y0: boolean; y1: boolean }; encontros: { V: number; Vo: number }[]; recuo: { inicio: number; fim: number } };
 
 /**
  * Telhado por retângulo: a cumeeira vai no sentido do lado maior. O braço que encontra outro retângulo
  * termina na cumeeira dele (o oitão some dentro do outro telhado) e forma dois rincões, como num L de verdade.
  */
 function aguas(rets: RetM[]): Agua[] {
-  const lista: Agua[] = rets.map((r) => ({ r: { ...r }, aoLongoDeX: r.x1 - r.x0 >= r.y1 - r.y0, aparada: { x0: false, x1: false, y0: false, y1: false }, encontros: [] }));
+  const lista: Agua[] = rets.map((r) => ({ r: { ...r }, aoLongoDeX: r.x1 - r.x0 >= r.y1 - r.y0, aparada: { x0: false, x1: false, y0: false, y1: false }, encontros: [], recuo: { inicio: 0, fim: 0 } }));
+  const vao = (x: Agua) => (x.aoLongoDeX ? x.r.y1 - x.r.y0 : x.r.x1 - x.r.x0);
+  // Apara o braço `a` na cumeeira de `b`. Só funciona quando `a` não é mais largo que `b`: o braço mais largo
+  // furaria o telhado mais estreito (oitão, testeiras e um buraco para dentro da casa aparecendo por cima).
+  const aparar = (a: Agua, b: Agua) => {
+    if (a.aoLongoDeX) {
+      const meio = (b.r.x0 + b.r.x1) / 2;
+      if (a.r.x0 >= b.r.x0 - 1e-6 && a.r.x0 < meio) { a.r.x0 = meio; a.aparada.x0 = true; a.recuo.inicio = vao(b) / 2; }
+      else if (a.r.x1 <= b.r.x1 + 1e-6 && a.r.x1 > meio) { a.r.x1 = meio; a.aparada.x1 = true; a.recuo.fim = vao(b) / 2; }
+      else return false;
+    } else {
+      const meio = (b.r.y0 + b.r.y1) / 2;
+      if (a.r.y0 >= b.r.y0 - 1e-6 && a.r.y0 < meio) { a.r.y0 = meio; a.aparada.y0 = true; a.recuo.inicio = vao(b) / 2; }
+      else if (a.r.y1 <= b.r.y1 + 1e-6 && a.r.y1 > meio) { a.r.y1 = meio; a.aparada.y1 = true; a.recuo.fim = vao(b) / 2; }
+      else return false;
+    }
+    a.encontros.push({ V: vao(a), Vo: vao(b) });
+    return true;
+  };
   for (let k = 1; k < lista.length; k++) {
-    const a = lista[k];
     for (let j = 0; j < k; j++) {
-      const b = lista[j];
+      const a = lista[k], b = lista[j];
       if (!sobrepoe(a.r, b.r) || a.aoLongoDeX === b.aoLongoDeX) continue;
-      const Va = a.aoLongoDeX ? a.r.y1 - a.r.y0 : a.r.x1 - a.r.x0;
-      const Vb = b.aoLongoDeX ? b.r.y1 - b.r.y0 : b.r.x1 - b.r.x0;
-      if (a.aoLongoDeX) {
-        // a corre em x; b corre em y com cumeeira em x = meio de b.
-        const meio = (b.r.x0 + b.r.x1) / 2;
-        if (a.r.x0 >= b.r.x0 - 1e-6 && a.r.x0 < meio) { a.r.x0 = meio; a.aparada.x0 = true; }
-        else if (a.r.x1 <= b.r.x1 + 1e-6 && a.r.x1 > meio) { a.r.x1 = meio; a.aparada.x1 = true; }
-        else continue;
-      } else {
-        const meio = (b.r.y0 + b.r.y1) / 2;
-        if (a.r.y0 >= b.r.y0 - 1e-6 && a.r.y0 < meio) { a.r.y0 = meio; a.aparada.y0 = true; }
-        else if (a.r.y1 <= b.r.y1 + 1e-6 && a.r.y1 > meio) { a.r.y1 = meio; a.aparada.y1 = true; }
-        else continue;
-      }
-      a.encontros.push({ V: Va, Vo: Vb });
+      // O mais estreito morre no mais largo; se não couber assim, tenta o outro sentido.
+      const [estreito, largo] = vao(a) <= vao(b) + 1e-6 ? [a, b] : [b, a];
+      if (!aparar(estreito, largo)) aparar(largo, estreito);
     }
   }
   return lista;
@@ -550,7 +555,14 @@ function calcular(projeto: Geometria): Automaticos {
           const props: Record<string, number | string> = {
             ajuste: "livre", forma: c.forma, telha: c.telha, inclinacao: c.inclinacao, cumeeira: a.aoLongoDeX ? "x" : "y",
             altura: base, beiral: b, calha: c.calha,
+            // Empenas fechadas em alvenaria (oitão), menos a ponta que morre dentro de outro telhado.
+            oitoes: "sim",
           };
+          const ini = a.aoLongoDeX ? a.aparada.x0 : a.aparada.y0, fim = a.aoLongoDeX ? a.aparada.x1 : a.aparada.y1;
+          if (ini || fim) props.semEmpena = ini && fim ? "ambas" : ini ? "inicio" : "fim";
+          // Distância da ponta aparada até o beiral do outro telhado: dali sai o rincão, e a água termina nele.
+          if (ini && a.recuo.inicio) props.recuoInicio = r4(a.recuo.inicio + b);
+          if (fim && a.recuo.fim) props.recuoFim = r4(a.recuo.fim + b);
           const pontos: Ponto[] = [[r.x0, r.y0], [r.x1, r.y0], [r.x1, r.y1], [r.x0, r.y1]];
           const geoT = geometriaDoTelhado(pontos, props);
           if (!geoT) return;
