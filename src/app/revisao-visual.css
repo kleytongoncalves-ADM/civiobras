@@ -2011,3 +2011,8 @@ main.painel:focus { outline: none; }
 .tipo-estudo:has(input:checked) { border-color: #e88942; box-shadow: 0 0 0 1px #e88942 inset; background: #fff7f0; }
 :root[data-tema="escuro"] .tipo-estudo:has(input:checked) { background: rgba(232,137,66,0.12); }
 .tipo-estudo small { font-weight: 400; }
+
+/* Nome de estudo que abre por formulário (planta pronta ainda não gravada): igual a um link da tabela. */
+.botao-linha { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: left; }
+.botao-linha:hover { text-decoration: underline; }
+.botao-linha:disabled { opacity: .6; cursor: progress; }
