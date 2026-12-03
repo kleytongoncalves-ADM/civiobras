@@ -474,7 +474,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
     const proprios = geoTela.elementos.map((e) => {
       const a = ajustados.get(e.id);
       if (!a || a.item !== e.item) return e;
-      return e.item === "escada" ? { ...e, props: { ...e.props, alturaAuto: a.props.alturaAuto } } : { ...e, pontos: a.pontos, props: { ...e.props, sobeAuto: a.props.sobeAuto, desnivelAuto: a.props.desnivelAuto, encostada: a.props.encostada } };
+      return e.item === "escada" ? { ...e, props: { ...e.props, alturaAuto: a.props.alturaAuto } } : { ...e, pontos: a.pontos, props: { ...e.props, sobeAuto: a.props.sobeAuto, desnivelAuto: a.props.desnivelAuto, baseAuto: a.props.baseAuto, encostada: a.props.encostada } };
     });
     return { ...geoTela, elementos: [...proprios, ...completo.elementos.filter((e) => e.id.startsWith("auto:") && pavimentoDo(e) === piso.id)] };
   }, [completo, geoTela, piso.id]);

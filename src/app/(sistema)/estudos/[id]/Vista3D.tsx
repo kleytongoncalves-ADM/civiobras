@@ -664,7 +664,7 @@ function telhado(el: Elemento, aoCarregar: () => void) {
     // Testeiras das empenas, do beiral à cumeeira.
     for (const s of [0, L]) { testeira(V3(s, 0, hb), V3(s, V / 2, topo)); testeira(V3(s, V, hb), V3(s, V / 2, topo)); }
     if (comParedes) for (const sg of [bei + esp / 2, L - bei - esp / 2]) {
-      g.add(oitao([V3(sg, bei, t.base), V3(sg, V - bei, t.base), V3(sg, V / 2, topo - 0.02)], esp, parede, el.id));
+      g.add(oitao([V3(sg, bei, t.base), V3(sg, V - bei, t.base), V3(sg, V / 2, topo - 0.02)], esp + 0.012, parede, el.id));
     }
   } else if (t.forma === "quatro") {
     const m = Math.min(V / 2, L / 2);
@@ -700,9 +700,9 @@ function telhado(el: Elemento, aoCarregar: () => void) {
     if (p.encostado === "sim") {
       // Telhado encostado no andar de cima: o lado alto não tem beiral; as paredes laterais sobem em oitão até a água.
       const altoNaParede = t.base + i * (V - bei);
-      for (const sg of [bei + esp / 2, L - bei - esp / 2]) g.add(oitao([V3m(sg, bei, t.base), V3m(sg, V, t.base), V3m(sg, V, altoNaParede - 0.02)], esp, parede, el.id));
+      for (const sg of [bei + esp / 2, L - bei - esp / 2]) g.add(oitao([V3m(sg, bei, t.base), V3m(sg, V, t.base), V3m(sg, V, altoNaParede - 0.02)], esp + 0.012, parede, el.id));
     } else if (comParedes) {
-      for (const sg of [bei + esp / 2, L - bei - esp / 2]) g.add(oitao([V3m(sg, bei, t.base), V3m(sg, V - bei, t.base), V3m(sg, V - bei, alto - 0.02)], esp, parede, el.id));
+      for (const sg of [bei + esp / 2, L - bei - esp / 2]) g.add(oitao([V3m(sg, bei, t.base), V3m(sg, V - bei, t.base), V3m(sg, V - bei, alto - 0.02)], esp + 0.012, parede, el.id));
       if (alto - t.base > 0.02) g.add(caixa(L - 2 * bei, alto - t.base - 0.02, esp, parede, V3m(bei, V - bei - esp / 2, 0), V3m(L - bei, V - bei - esp / 2, 0), t.base, el.id));
     }
   }
@@ -836,8 +836,20 @@ function laje(el: Elemento, aoCarregar: () => void) {
     if (pronta) {
       pronta.castShadow = true;
       // Borda da laje na fachada: recebe o mesmo acabamento das paredes.
-      if (typeof p.corBorda === "string") (pronta as unknown as THREE.Mesh<THREE.BufferGeometry, THREE.Material[]>).material = [pronta.material as THREE.Material, tinta("mat-reboco", false, corDaPintura(p.corBorda))];
       g.add(pronta);
+      if (typeof p.corBorda === "string") {
+        // Borda da laje na fachada: faixa rebocada e pintada, rente à pintura das paredes (5 mm para fora).
+        const mt = tinta("mat-reboco", false, corDaPintura(p.corBorda));
+        const pts = el.pontos ?? [];
+        for (let i = 0; i < pts.length; i++) {
+          const a = pts[i], b = pts[(i + 1) % pts.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+          if (L < 0.01) continue;
+          // A região fica à esquerda do contorno: para fora é a direita.
+          const nx = (b[1] - a[1]) / L, ny = -(b[0] - a[0]) / L, d = 0.003;
+          const A: Ponto = [a[0] + nx * d, a[1] + ny * d], B: Ponto = [b[0] + nx * d, b[1] + ny * d];
+          g.add(caixa(L + 0.012, lt + 0.02, 0.006, mt, P(A), P(B), nivel - 0.01, el.id));
+        }
+      }
     }
     return g;
   }
@@ -1137,41 +1149,61 @@ function escada3D(el: Elemento) {
   return g;
 }
 
+/** Peça reta entre dois pontos (caixa alinhada ao segmento, com a face de cima para cima). */
+function barraEntre(a: THREE.Vector3, b: THREE.Vector3, larg: number, alt: number, mat: THREE.Material, id: string) {
+  const d = new THREE.Vector3().subVectors(b, a), L = d.length();
+  const m = new THREE.Mesh(new THREE.BoxGeometry(L, alt, larg), mat);
+  m.position.copy(a).add(b).multiplyScalar(0.5);
+  const x = d.clone().normalize(), z = new THREE.Vector3(-x.z, 0, x.x).normalize(), y = new THREE.Vector3().crossVectors(z, x).normalize();
+  m.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
+  m.castShadow = true; m.receiveShadow = true; m.userData.id = id;
+  return m;
+}
+
+/**
+ * Rampa (NBR 9050): sobe do pé (no chão ou sobre a calçada) até a soleira da porta, com guia de balizamento
+ * de 5 cm nas laterais e corrimão a 0,92 m prolongado 0,30 m no pé, com a ponta voltada para baixo.
+ */
 function rampa3D(el: Elemento) {
   const grupo = new THREE.Group();
   const r = geometriaDaRampa(el.pontos ?? [], propsDe(el));
   if (!r) return grupo;
   const { x0, y0, L, W, aoLongoDeX } = r;
-  const h = Math.max(0.02, r.h);
-  // s: distância a partir do pé da rampa (0) até o lado alto (L); lat: na largura.
+  const b0 = r.base, h = Math.max(b0 + 0.02, r.h);
   const baixoNoInicio = r.sobe === "x1" || r.sobe === "y1";
   const V = (sx: number, z: number, lat: number) => {
     const d = baixoNoInicio ? sx : L - sx;
     return aoLongoDeX ? new THREE.Vector3(x0 + d, z, y0 + lat) : new THREE.Vector3(x0 + lat, z, y0 + d);
   };
-  const A0 = V(0, 0, 0), A1 = V(0, 0, W), B0 = V(L, h, 0), B1 = V(L, h, W), C0 = V(L, 0, 0), C1 = V(L, 0, W);
-  const tri = [A0, A1, B1, A0, B1, B0, C0, B0, B1, C0, B1, C1, A0, B0, C0, A1, C1, B1, A0, C0, C1, A0, C1, A1];
+  const A0 = V(0, b0, 0), A1 = V(0, b0, W), B0 = V(L, h, 0), B1 = V(L, h, W);
+  const a0 = V(0, 0, 0), a1 = V(0, 0, W), C0 = V(L, 0, 0), C1 = V(L, 0, W);
+  // Rampa maciça: tampo inclinado, laterais, frente do pé e fundo.
+  const quads = [[A0, A1, B1, B0], [a0, A0, B0, C0], [a1, C1, B1, A1], [a0, a1, A1, A0], [C0, B0, B1, C1], [a0, C0, C1, a1]];
+  const tri: THREE.Vector3[] = [];
+  for (const [p, q, s2, t] of quads) tri.push(p, q, s2, p, s2, t);
   const geo = new THREE.BufferGeometry().setFromPoints(tri);
   geo.computeVertexNormals();
   const uv: number[] = [];
-  for (const v of tri) uv.push(v.x, v.z);
+  for (const v of tri) uv.push(v.x + v.y, v.z + v.y);
   geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
-  const mat = superficie("calcada-concreto").clone();
+  const mat = superficie("calcada-concreto", { cor: 0xc9c2b4 }).clone();
   mat.side = THREE.DoubleSide;
   const m = new THREE.Mesh(geo, mat);
   m.castShadow = true; m.receiveShadow = true; m.userData.id = el.id;
   grupo.add(m);
+  const concreto = superficie("mat-concreto", { cor: 0xd6d2ca });
+  for (const lat of [0.025, W - 0.025]) grupo.add(barraEntre(V(0, b0 + 0.025, lat), V(L, h + 0.025, lat), 0.05, 0.05, concreto, el.id));
   if (propsDe(el).corrimao !== "nao") {
-    for (const lat of [0.05, W - 0.05]) {
-      // Corrimão a 0,92 m, prolongado 0,30 m no pé (NBR 9050); termina no lado que encosta na casa.
-      const a = V(-0.3, 0.92, lat), b = V(L, h + 0.92, lat);
-      const t = new THREE.Mesh(new THREE.TubeGeometry(new THREE.LineCurve3(a, b), 4, 0.02, 8, false), ACO_ESCADA());
+    for (const lat of [0.06, W - 0.06]) {
+      const curva = new THREE.CurvePath<THREE.Vector3>();
+      const pts = [V(-0.3, b0 + 0.8, lat), V(-0.3, b0 + 0.92, lat), V(0, b0 + 0.92, lat), V(L - 0.02, h + 0.92, lat)];
+      for (let k = 0; k < pts.length - 1; k++) curva.add(new THREE.LineCurve3(pts[k], pts[k + 1]));
+      const t = new THREE.Mesh(new THREE.TubeGeometry(curva, 64, 0.02, 10, false), ACO_ESCADA());
       t.userData.id = el.id; grupo.add(t);
       const n = Math.max(1, Math.ceil(L / 1.5));
       for (let k = 0; k <= n; k++) {
-        const sx = (L * k) / n, z = (h * k) / n;
-        const pe = V(sx, z, lat), topo = V(sx, z + 0.92, lat);
-        const mm = new THREE.Mesh(new THREE.TubeGeometry(new THREE.LineCurve3(pe, topo), 1, 0.017, 8, false), ACO_ESCADA());
+        const sx = Math.min(L - 0.05, Math.max(0.05, (L * k) / n)), z = b0 + ((h - b0) * sx) / L;
+        const mm = new THREE.Mesh(new THREE.TubeGeometry(new THREE.LineCurve3(V(sx, z + 0.05, lat), V(sx, z + 0.92, lat)), 1, 0.017, 8, false), ACO_ESCADA());
         mm.userData.id = el.id; grupo.add(mm);
       }
     }

@@ -7,7 +7,7 @@
 import { CATALOGO } from "./catalogo";
 import { ALTURA_PADRAO_ESCADA, geometriaDaEscada } from "./escada";
 import { amostrarPercurso, comprimento, comprimentoTrecho, maisProximo, pontoNaPosicao, type Ponto, type Trecho } from "./geometria";
-import { rampaEncostada } from "./rampa";
+import { geometriaDaRampa, rampaEncostada } from "./rampa";
 import { geometriaDoTelhado, INCLINACAO_MINIMA, type TelhaTipo } from "./telhado";
 import type { Aviso, Elemento, Geometria, Pavimento } from "./quantitativos";
 
@@ -414,7 +414,19 @@ export function comAutomaticos(projeto: Geometria): Geometria {
   const proprios = projeto.elementos.map((e) => {
     if (e.item === "escada" && alturas.has(e.id)) { mudou = true; return { ...e, props: { ...e.props, alturaAuto: alturas.get(e.id)! } }; }
     // Rampa do térreo: encosta na casa e vence a soleira.
-    if (e.item === "rampa" && nova(e) && doTerreo(e)) { mudou = true; const r = rampaEncostada(e, paredesTerreo, soleira); return { ...r, props: { ...r.props, desnivelAuto: soleira } }; }
+    if (e.item === "rampa" && nova(e) && doTerreo(e)) {
+      mudou = true;
+      const r = rampaEncostada(e, paredesTerreo, soleira);
+      // Pé da rampa sobre a calçada: começa na altura dela, sem degrau.
+      const gr = geometriaDaRampa(r.pontos ?? [], { ...r.props, desnivelAuto: soleira });
+      let base = 0;
+      if (gr) {
+        const meio: Ponto = gr.aoLongoDeX ? [gr.sobe === "x1" ? gr.x0 - 0.05 : gr.x1 + 0.05, (gr.y0 + gr.y1) / 2] : [(gr.x0 + gr.x1) / 2, gr.sobe === "y1" ? gr.y0 - 0.05 : gr.y1 + 0.05];
+        const c = projeto.elementos.find((x) => x.item === "calcada" && x.situacao !== "remover" && doTerreo(x) && (x.pontos?.length ?? 0) >= 3 && pontoDentro(meio, x.pontos!));
+        if (c) base = c.props.material === "intertravado" ? 0.08 : 0.06;
+      }
+      return { ...r, props: { ...r.props, desnivelAuto: soleira, baseAuto: base } };
+    }
     return e;
   });
   return elementos.length || mudou ? { ...projeto, elementos: [...proprios, ...elementos] } : projeto;

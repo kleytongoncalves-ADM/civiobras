@@ -6,7 +6,9 @@
 import type { Ponto } from "./geometria";
 
 export type LadoRampa = "x0" | "x1" | "y0" | "y1";
-export type GeometriaRampa = { x0: number; x1: number; y0: number; y1: number; sobe: LadoRampa; aoLongoDeX: boolean; L: number; W: number; h: number; i: number };
+export type GeometriaRampa = { x0: number; x1: number; y0: number; y1: number; sobe: LadoRampa; aoLongoDeX: boolean; L: number; W: number; h: number; i: number;
+  /** Altura do pé da rampa (sobre a calçada) e desnível vencido. */
+  base: number; desnivel: number };
 
 const lado = (v: unknown): LadoRampa | null => (v === "x0" || v === "x1" || v === "y0" || v === "y1" ? v : null);
 const num = (v: unknown) => { const x = typeof v === "number" ? v : Number(String(v ?? "").replace(",", ".")); return Number.isFinite(x) ? x : 0; };
@@ -20,7 +22,9 @@ export function geometriaDaRampa(pontos: Ponto[], props: Record<string, number |
   const L = aoLongoDeX ? x1 - x0 : y1 - y0, W = aoLongoDeX ? y1 - y0 : x1 - x0;
   const informado = num(props.desnivel);
   const h = informado > 0 ? informado : num(props.desnivelAuto) || 0.15;
-  return { x0, x1, y0, y1, sobe, aoLongoDeX, L, W, h, i: L > 0 ? h / L : 0 };
+  const base = Math.max(0, Math.min(h - 0.01, num(props.baseAuto)));
+  const desnivel = h - base;
+  return { x0, x1, y0, y1, sobe, aoLongoDeX, L, W, h, i: L > 0 ? desnivel / L : 0, base, desnivel };
 }
 
 /** Face reta de parede: eixo, espessura e intervalo ao longo do eixo. */

@@ -278,7 +278,7 @@ export function medir(geo: Geometria, el: Elemento, medida: Medida): Resultado {
 
   if (el.item === "rampa") {
     const gr = geometriaDaRampa(el.pontos ?? [], p);
-    const L = gr?.L ?? 0, h = gr?.h ?? 0, i = gr?.i ?? 0;
+    const L = gr?.L ?? 0, h = gr?.desnivel ?? 0, i = gr?.i ?? 0;
     const A = medidasDoContorno(el).area;
     const fator = Math.sqrt(1 + i * i);
     const aviso = i > 0.0833 + 1e-6 ? `Rampa com ${n2(i * 100)}% de inclinação: a NBR 9050 pede no máximo 8,33%. Aumente o comprimento para ${n2(h / 0.0833)} m.` : undefined;
