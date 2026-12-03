@@ -60,7 +60,8 @@ jobs:
   # nos 9 perfis. Falha se alguma página der erro, link quebrado ou texto quebrado na tela.
   robo-paginas:
     needs: testes
-    runs-on: ubuntu-latest
+    # O navegador do robô (Playwright) ainda não instala no Ubuntu mais novo.
+    runs-on: ubuntu-24.04
     timeout-minutes: 40
     services:
       postgres:
