@@ -423,3 +423,15 @@ html.mc-aberto, html.mc-aberto body { overflow: hidden; overscroll-behavior: non
   .mc-vistas button.ativo { background:#ffe0c6; color:#8b3900; }
 }
 @media(max-width:960px){.mc-marca{display:none}}
+
+.mc-assuntos,.mc-escolhas {display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.mc-assuntos button {font:inherit;font-size:13px;font-weight:600;border:1px solid #739398;border-radius:7px;color:#f6faf9;background:#19494f;padding:7px 10px;cursor:pointer}
+.mc-assuntos button[aria-pressed=true]{background:#ffe4ce;color:#593114;border-color:#f9a564}
+.mc-doca .mc-assuntos{flex:1}
+.mc-escolhas{grid-column:2;max-height:115px;overflow:auto;color:var(--texto);padding:4px}
+.mc-escolhas .mc-item{width:auto;background:var(--cartao-solido,#fff);color:var(--texto);border:1px solid var(--linha);border-radius:7px;display:flex;gap:7px;padding:4px 10px 4px 4px;font-weight:600}
+.mc-escolhas .mc-item.ativo{outline:2px solid #e88942}
+.mc-foto-item{width:39px;height:32px;border-radius:4px;background-size:cover;background-position:center}
+.mc-config-obra summary{cursor:pointer;font-weight:600;padding:10px 0}
+@media screen and (min-width:961px){.mc-escolhas{grid-row:2;background:#eff4f2;border-radius:8px}.mc-ver-custo{flex-shrink:0}}
+@media screen and (max-width:960px){.mc-doca{display:block}.mc-doca .mc-ver-custo{display:none}.mc-escolhas{max-height:none;overflow:visible}.mc-catalogo>*{flex-shrink:0}}
