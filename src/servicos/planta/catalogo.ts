@@ -6,18 +6,28 @@
 
 import { CONJUNTOS } from "./conjuntos";
 
-export type TipoEstudo = "edificacao" | "reforma" | "urbanizacao" | "drenagem" | "manutencao";
-export const TIPOS_ESTUDO: TipoEstudo[] = ["edificacao", "reforma", "urbanizacao", "drenagem", "manutencao"];
+export type TipoEstudo = "edificacao" | "reforma" | "urbanizacao" | "drenagem" | "manutencao" | "livre";
+export const TIPOS_ESTUDO: TipoEstudo[] = ["edificacao", "reforma", "manutencao", "urbanizacao", "drenagem", "livre"];
 export const ROTULO_TIPO_ESTUDO: Record<TipoEstudo, string> = {
   edificacao: "Edificação nova",
   reforma: "Reforma interna",
   urbanizacao: "Urbanização",
   drenagem: "Drenagem",
   manutencao: "Manutenção",
+  livre: "Construção livre",
+};
+/** O que cada tipo de obra cobre: aparece no cadastro do estudo para a escolha ficar clara. */
+export const DESCRICAO_TIPO_ESTUDO: Record<TipoEstudo, string> = {
+  edificacao: "Casa ou prédio do zero: terreno, fundação, paredes, aberturas, pisos, telhado e área externa.",
+  reforma: "Dentro de um imóvel existente: demolir e levantar paredes, trocar portas, janelas, pisos, louças e acabamentos.",
+  manutencao: "Conservação do que já existe: pintura, revestimento, impermeabilização, telhado, calçada e drenagem.",
+  urbanizacao: "Espaço público: calçadas, meio-fio, praças, jardins, muros, rampas e drenagem da via.",
+  drenagem: "Redes de águas pluviais: vala, tubos, caixas de passagem e recomposição do pavimento.",
+  livre: "Sem restrição: todos os itens do catálogo, para estudos que misturam tipos de obra.",
 };
 /** Tipo de obra do cadastro quando o estudo vira obra. */
 export const TIPO_OBRA_DO_ESTUDO: Record<TipoEstudo, "edificacao" | "reforma" | "urbanizacao" | "saneamento"> = {
-  edificacao: "edificacao", reforma: "reforma", urbanizacao: "urbanizacao", drenagem: "saneamento", manutencao: "reforma",
+  edificacao: "edificacao", reforma: "reforma", urbanizacao: "urbanizacao", drenagem: "saneamento", manutencao: "reforma", livre: "edificacao",
 };
 
 /** Como o elemento é desenhado no terreno. */
@@ -43,7 +53,7 @@ export const ROTULO_SITUACAO: Record<Situacao, string> = {
 /** Medidas que o motor de quantitativos sabe calcular. */
 export type Medida =
   | "areaParede" | "areaFaces" | "comprimento" | "comprimentoReto" | "comprimentoCurvo" | "volumeParede"
-  | "vaos" | "areaVao" | "larguraVao" | "areaFace"
+  | "vaos" | "areaOitao" | "areaVao" | "larguraVao" | "areaFace"
   | "area" | "perimetro" | "volume" | "perimetroReto" | "perimetroCurvo"
   | "valaVolume" | "reaterroVolume" | "unidade"
   | "areaTelhado" | "cumeeira" | "beiral" | "rincao"
@@ -327,6 +337,9 @@ export const CATALOGO: ItemCatalogo[] = [
       { chave: "calha", nome: "Calha em chapa galvanizada, 50 cm", unidade: "M", medida: "beiral", codigo: "94228", etapa: "Cobertura", se: { prop: "calha", valores: ["sim"] } },
       { chave: "condutor", nome: "Condutor vertical de águas pluviais, PVC DN 100", unidade: "M", medida: "condutorPluvial", codigo: "89578", etapa: "Cobertura", se: { prop: "calha", valores: ["sim"] } },
       { chave: "rincao", nome: "Calha de rincão em chapa galvanizada", unidade: "M", medida: "rincao", codigo: "94228", etapa: "Cobertura" },
+      { chave: "oitao", nome: "Alvenaria dos oitões", unidade: "M2", medida: "areaOitao", codigo: "103328", etapa: "Paredes e vedações", se: { prop: "forma", valores: ["uma", "duas"] } },
+      { chave: "oitaoChapisco", nome: "Chapisco dos oitões (face externa)", unidade: "M2", medida: "areaOitao", codigo: "87893", etapa: "Revestimentos", se: { prop: "forma", valores: ["uma", "duas"] } },
+      { chave: "oitaoMassa", nome: "Massa única dos oitões (face externa)", unidade: "M2", medida: "areaOitao", codigo: "104234", etapa: "Revestimentos", se: { prop: "forma", valores: ["uma", "duas"] } },
     ],
   },
   {
@@ -556,7 +569,73 @@ export function codigosDoCatalogo(): string[] {
   return [...s];
 }
 
-export const catalogoDoTipo = (t: TipoEstudo) => CATALOGO.filter((i) => i.tipos.includes(t) && !i.automatico);
+/**
+ * Categorias do catálogo por tipo de obra, na ordem em que a obra acontece. Cada tipo mostra só o que faz
+ * sentido para ele (manutenção não levanta casa nova; drenagem não tem pintura). A foto é de /fotos/obra/p.
+ */
+export type CategoriaCatalogo = { nome: string; foto: string; itens: string[] };
+const C = (nome: string, foto: string, itens: string[]): CategoriaCatalogo => ({ nome, foto, itens });
+const COMODOS = ["conj-sala", "conj-quarto", "conj-cozinha", "conj-banheiro", "conj-servico"];
+export const CATEGORIAS_DO_TIPO: Record<TipoEstudo, CategoriaCatalogo[]> = {
+  edificacao: [
+    C("Paredes", "tijolo-ceramico", ["parede"]),
+    C("Portas e janelas", "janela", ["porta", "janela"]),
+    C("Pisos e forros", "piso-ceramico", ["piso", "forro"]),
+    C("Telhados", "telha-ceramica", ["telhado"]),
+    C("Área externa", "paisagismo", ["muro", "portao", "cerca", "calcada", "guia", "canteiro", "piscina", "deck"]),
+    C("Pintura e revestimento", "pintura", ["pintura", "revestimento", "impermeabilizacao"]),
+    C("Ambientes prontos", "modo-assunto", [...COMODOS, "conj-garagem", "conj-varanda", "conj-piscina"]),
+    C("Lajes, escadas e rampas", "escada", ["laje", "escada", "rampa"]),
+    C("Louças e esgoto", "loucas", ["bacia", "lavatorio", "tubo", "caixa"]),
+    C("Terreno", "escavacao", ["escavacao", "aterro", "base"]),
+  ],
+  reforma: [
+    C("Paredes", "tijolo-ceramico", ["parede"]),
+    C("Portas e janelas", "janela", ["porta", "janela"]),
+    C("Pisos e forros", "piso-ceramico", ["piso", "forro"]),
+    C("Pintura e revestimento", "pintura", ["pintura", "revestimento", "impermeabilizacao"]),
+    C("Louças", "loucas", ["bacia", "lavatorio"]),
+    C("Ambientes prontos", "modo-assunto", COMODOS),
+    C("Escadas e rampas", "escada", ["escada", "rampa"]),
+  ],
+  manutencao: [
+    C("Paredes existentes", "reboco", ["parede"]),
+    C("Pintura e revestimento", "pintura", ["pintura", "revestimento", "impermeabilizacao"]),
+    C("Pisos e forros", "piso-ceramico", ["piso", "forro"]),
+    C("Portas e janelas", "janela", ["porta", "janela"]),
+    C("Telhados", "telha-ceramica", ["telhado"]),
+    C("Louças", "loucas", ["bacia", "lavatorio"]),
+    C("Calçadas e muros", "calcada", ["calcada", "guia", "muro", "portao", "cerca", "rampa"]),
+    C("Drenagem", "drenagem", ["tubo", "caixa"]),
+  ],
+  urbanizacao: [
+    C("Calçadas e meio-fio", "calcada", ["calcada", "guia"]),
+    C("Praças e jardins", "paisagismo", ["canteiro", "deck", "rampa"]),
+    C("Muros e cercas", "bloco-concreto", ["muro", "portao", "cerca"]),
+    C("Drenagem", "drenagem", ["tubo", "caixa"]),
+    C("Terreno", "escavacao", ["escavacao", "aterro", "base"]),
+  ],
+  drenagem: [
+    C("Tubos", "tubo-pvc", ["tubo"]),
+    C("Caixas de passagem", "drenagem", ["caixa"]),
+    C("Terreno", "escavacao", ["escavacao", "aterro", "base"]),
+    C("Recomposição", "calcada", ["calcada", "guia"]),
+  ],
+  livre: [],
+};
+// Construção livre: as categorias da edificação nova mais o que só aparece nos outros tipos.
+CATEGORIAS_DO_TIPO.livre = [
+  ...CATEGORIAS_DO_TIPO.edificacao.map((c) => c.nome === "Louças e esgoto" ? C("Louças", "loucas", ["bacia", "lavatorio"]) : c),
+  C("Drenagem", "drenagem", ["tubo", "caixa"]),
+];
+
+export const categoriasDoTipo = (t: TipoEstudo) => (CATEGORIAS_DO_TIPO[t] ?? CATEGORIAS_DO_TIPO.livre)
+  .map((c) => ({ ...c, itens: c.itens.filter((id) => CATALOGO.some((i) => i.id === id && !i.automatico)) }))
+  .filter((c) => c.itens.length);
+export const catalogoDoTipo = (t: TipoEstudo) => {
+  const ids = new Set(categoriasDoTipo(t).flatMap((c) => c.itens));
+  return CATALOGO.filter((i) => ids.has(i.id));
+};
 
 export const COR_PADRAO_PINTURA = "#f4efe6";
 export const corValida = (valor: unknown): valor is string => typeof valor === "string" && /^#[\da-f]{6}$/i.test(valor);

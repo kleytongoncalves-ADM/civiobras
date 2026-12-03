@@ -229,7 +229,7 @@ export async function excluirEstudo(a: Ator, id: string) {
 // Preços
 // ---------------------------------------------------------------------------
 export const TIPO_BDI_DO_ESTUDO: Record<TipoEstudo, TipoObraBdi> = {
-  edificacao: "edificacoes", reforma: "edificacoes", urbanizacao: "edificacoes", drenagem: "saneamento", manutencao: "edificacoes",
+  edificacao: "edificacoes", reforma: "edificacoes", urbanizacao: "edificacoes", drenagem: "saneamento", manutencao: "edificacoes", livre: "edificacoes",
 };
 
 export type PrecosDoEstudo = { precos: Record<string, Preco>; bdi: string; origemBdi: string };

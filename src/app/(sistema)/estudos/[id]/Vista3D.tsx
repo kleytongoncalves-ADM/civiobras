@@ -155,9 +155,11 @@ function tinta(relevoDe: string, acetinado: boolean, cor: string) {
   const chave = `tinta|${relevoDe}|${acetinado}|${cor}`;
   let m = superficies.get(chave);
   if (!m) {
-    m = new THREE.MeshStandardMaterial({ color: cor, roughness: acetinado ? 0.42 : 0.9, normalMap: mapa(relevoDe, "normal") });
-    // Textura acrílica tem grão de verdade (relevo forte); látex sobre reboco fica liso, só com o desempeno.
-    const r = relevoDe === "mat-textura-acrilica" ? 1.4 : relevoDe === "mat-reboco" ? 0.55 : 0.9;
+    // Látex fosco: superfície opaca e lisa, só o leve desempeno do reboco por baixo. Acetinado: um pouco de brilho.
+    // Textura acrílica: grão miúdo e uniforme, sem reflexo (o relevo é dado pelo mapa, não pelo brilho).
+    const textura = relevoDe === "mat-textura-acrilica";
+    m = new THREE.MeshStandardMaterial({ color: cor, roughness: acetinado ? 0.55 : textura ? 1 : 0.95, metalness: 0, envMapIntensity: acetinado ? 0.6 : 0.35, normalMap: mapa(relevoDe, "normal") });
+    const r = textura ? 0.6 : relevoDe === "mat-reboco" ? 0.3 : 0.45;
     m.normalScale.set(r, r);
     superficies.set(chave, m);
   }
@@ -616,6 +618,8 @@ function oitao(pts: THREE.Vector3[], esp: number, mat: THREE.Material, id: strin
 }
 
 const TESTEIRA = new THREE.MeshStandardMaterial({ color: 0xf2f0ec, roughness: 0.7 });
+/** Calha de rincão em chapa galvanizada. */
+const RINCAO = new THREE.MeshStandardMaterial({ color: 0x9aa3a8, roughness: 0.45, metalness: 0.6 });
 /** Forro do beiral, visto por baixo depois que as telhas assentam. */
 const FORRO = new THREE.MeshStandardMaterial({ color: 0xd8c6a8, roughness: 0.85, side: THREE.DoubleSide });
 
@@ -784,27 +788,42 @@ function telhado(el: Elemento, aoCarregar: () => void) {
   const uV: Ponto = [uS[1], uS[0]];
   const neg = (q: Ponto): Ponto => [-q[0], -q[1]];
   const esp = 0.15;
-  const comParedes = p.ajuste !== "livre";
+  // Empenas fechadas por oitão de alvenaria: telhado que acompanha as paredes e o telhado automático.
+  const comParedes = p.ajuste !== "livre" || p.oitoes === "sim";
+  // Ponta da cumeeira que morre dentro de outro telhado: sem oitão nem testeira (ficariam por cima do outro telhado).
+  const empenaAberta = (s: number) => p.semEmpena === "ambas" || (s === 0 ? p.semEmpena === "inicio" : p.semEmpena === "fim");
   // Oitões e paredes que sobem até o telhado: com a cor da fachada quando ela é automática.
   const parede = typeof p.corOitao === "string" ? tinta("mat-reboco", false, corDaPintura(p.corOitao)) : materialParede({ id: "", item: "parede", situacao: "executar" } as Elemento, false);
   const planosAgua: THREE.Mesh[] = [];
-  const addAgua = (m: THREE.Mesh) => { planosAgua.push(m); g.add(m); };
+  // As telhas ficam sobre ripas e caibros: um pouco acima do topo da parede, que assim não risca o telhado.
+  const addAgua = (m: THREE.Mesh) => { m.position.y += 0.03; planosAgua.push(m); g.add(m); };
   const testeira = (a: THREE.Vector3, b: THREE.Vector3) => g.add(pecaEntre(a.clone().add(new THREE.Vector3(0, -0.09, 0)), b.clone().add(new THREE.Vector3(0, -0.09, 0)), 0.025, 0.2, TESTEIRA, el.id));
   const aguas: Agua[] = [];
   const cumeeiras: [THREE.Vector3, THREE.Vector3][] = [];
   const espigoes: [THREE.Vector3, THREE.Vector3][] = [];
   const beirais: [THREE.Vector3, THREE.Vector3, Ponto][] = []; // pontas do beiral e direção para fora
   if (t.forma === "duas") {
-    addAgua(agua([P(0, 0), P(L, 0), P(L, V / 2), P(0, V / 2)], [hb, hb, topo, topo], [P(0, 0), P(L, 0)], fator, mat, tx.tw, tx.th, el.id));
-    addAgua(agua([P(0, V), P(0, V / 2), P(L, V / 2), P(L, V)], [hb, topo, topo, hb], [P(0, V), P(L, V)], fator, mat, tx.tw, tx.th, el.id));
-    aguas.push({ pts: [P(0, 0), P(L, 0), P(L, V / 2), P(0, V / 2)], o: P(0, 0), u: uS, w: uV, recortar: [false, true, true, true] });
-    aguas.push({ pts: [P(0, V), P(L, V), P(L, V / 2), P(0, V / 2)], o: P(0, V), u: uS, w: neg(uV), recortar: [false, true, true, true] });
-    cumeeiras.push([V3(0, V / 2, topo), V3(L, V / 2, topo)]);
-    beirais.push([V3(0, 0, hb), V3(L, 0, hb), neg(uV)], [V3(0, V, hb), V3(L, V, hb), uV]);
-    testeira(V3(0, 0, hb), V3(L, 0, hb)); testeira(V3(0, V, hb), V3(L, V, hb));
+    // Ponta que morre em outro telhado: a água termina no rincão (diagonal que sai do beiral do outro telhado),
+    // e não passa por baixo dele até a cumeeira, o que deixava o beiral aparecendo na frente do oitão vizinho.
+    const rec = (v: unknown) => { const n = Number(v); return Number.isFinite(n) && n > V / 2 && n < L ? n : 0; };
+    const e0 = empenaAberta(0) ? rec(p.recuoInicio) : 0, e1 = empenaAberta(L) ? rec(p.recuoFim) : 0;
+    const b0 = e0, b1 = L - e1; // beiral
+    const c0 = e0 ? e0 - V / 2 : 0, c1 = e1 ? L - e1 + V / 2 : L; // cumeeira
+    addAgua(agua([P(b0, 0), P(b1, 0), P(c1, V / 2), P(c0, V / 2)], [hb, hb, topo, topo], [P(b0, 0), P(b1, 0)], fator, mat, tx.tw, tx.th, el.id));
+    addAgua(agua([P(b0, V), P(c0, V / 2), P(c1, V / 2), P(b1, V)], [hb, topo, topo, hb], [P(b0, V), P(b1, V)], fator, mat, tx.tw, tx.th, el.id));
+    aguas.push({ pts: [P(b0, 0), P(b1, 0), P(c1, V / 2), P(c0, V / 2)], o: P(0, 0), u: uS, w: uV, recortar: [false, true, true, true] });
+    aguas.push({ pts: [P(b0, V), P(b1, V), P(c1, V / 2), P(c0, V / 2)], o: P(0, V), u: uS, w: neg(uV), recortar: [false, true, true, true] });
+    cumeeiras.push([V3(c0, V / 2, topo), V3(c1, V / 2, topo)]);
+    beirais.push([V3(b0, 0, hb), V3(b1, 0, hb), neg(uV)], [V3(b0, V, hb), V3(b1, V, hb), uV]);
+    testeira(V3(b0, 0, hb), V3(b1, 0, hb)); testeira(V3(b0, V, hb), V3(b1, V, hb));
+    // Calha de rincão: chapa no encontro das duas águas, do beiral até a cumeeira.
+    const rincao = (a: THREE.Vector3, b: THREE.Vector3) => g.add(pecaEntre(a.add(new THREE.Vector3(0, 0.035, 0)), b.add(new THREE.Vector3(0, 0.035, 0)), 0.3, 0.004, RINCAO, el.id));
+    if (e0) { rincao(V3(b0, 0, hb), V3(c0, V / 2, topo)); rincao(V3(b0, V, hb), V3(c0, V / 2, topo)); }
+    if (e1) { rincao(V3(b1, 0, hb), V3(c1, V / 2, topo)); rincao(V3(b1, V, hb), V3(c1, V / 2, topo)); }
     // Testeiras das empenas, do beiral à cumeeira.
-    for (const s of [0, L]) { testeira(V3(s, 0, hb), V3(s, V / 2, topo)); testeira(V3(s, V, hb), V3(s, V / 2, topo)); }
-    if (comParedes) for (const sg of [bei + esp / 2, L - bei - esp / 2]) {
+    for (const s of [0, L]) { if (empenaAberta(s)) continue; testeira(V3(s, 0, hb), V3(s, V / 2, topo)); testeira(V3(s, V, hb), V3(s, V / 2, topo)); }
+    if (comParedes) for (const [s, sg] of [[0, bei + esp / 2], [L, L - bei - esp / 2]]) {
+      if (empenaAberta(s)) continue;
       g.add(oitao([V3(sg, bei, t.base), V3(sg, V - bei, t.base), V3(sg, V / 2, topo - 0.02)], esp + 0.012, parede, el.id));
     }
   } else if (t.forma === "quatro") {
@@ -851,6 +870,7 @@ function telhado(el: Elemento, aoCarregar: () => void) {
   // Peças da biblioteca: telhas, cumeeira, espigões e, se houver, calhas e condutores.
   const pedidos: Promise<unknown>[] = [];
   const pronto = new THREE.Group();
+  pronto.position.y = 0.03; // mesma folga das ripas e caibros
   pedidos.push(peca(ref.telha).then((pc) => {
     const lotes = aguas.map((a) => telhasNaAgua(a, hb, i, fator, pc, ref));
     if (lotes.some((x) => !x)) return;
@@ -1638,7 +1658,17 @@ function montarElementos(geo: Geometria, reforma: boolean, cortar: boolean, aoCa
         const vaos = vaos3D(geo, host.id);
         // Mesma linha da planta: cantos em esquadria e pontas até a face da parede vizinha.
         // Camadas na ordem da obra: impermeabilização, pintura e, por cima, a cerâmica.
-        const camada = el.item === "impermeabilizacao" ? 0.003 : el.item === "pintura" ? 0.005 : 0.008;
+        // Duas demãos do mesmo serviço na mesma face (estudos antigos): a mais nova fica por cima, sem disputar
+        // a mesma profundidade (era isso que fazia a tinta aparecer em faixas brancas).
+        const mesmas = els.filter((x) => x.item === el.item && x.hospedeiro === el.hospedeiro && (x.face ?? "A") === (el.face ?? "A"));
+        const ordem = mesmas.indexOf(el);
+        const cobre = (x: Elemento) => {
+          const [a0, a1] = x.intervalo ?? [0, L], q = propsDe(x);
+          return a0 <= i0 + 0.01 && a1 >= i1 - 0.01 && Number(q.de ?? 0) <= de + 0.01 && (Math.min(H, Number(q.ate ?? 0) || H)) >= ate - 0.01;
+        };
+        // A demão de cima esconde a de baixo por inteiro: só a de cima aparece.
+        if (mesmas.slice(ordem + 1).some(cobre)) continue;
+        const camada = (el.item === "impermeabilizacao" ? 0.002 : el.item === "pintura" ? 0.004 : 0.008) + Math.min(3, Math.max(0, ordem)) * 0.0015;
         const linha = linhaDaFace(geo, host, lado * (esp / 2 + camada), [i0, i1]);
         const m = camadaNaFace(linha, ts, esp / 2 + camada, de, ate, vaos, mat, el.id);
         if (m) g.add(m);
@@ -1670,7 +1700,8 @@ function montarElementos(geo: Geometria, reforma: boolean, cortar: boolean, aoCa
     } else if (item.desenho === "ponto" && el.pontos?.[0]) {
       const [x, y] = el.pontos[0];
       g.position.set(x, el.item === "caixa" ? -0.6 : 0.03, y);
-      g.rotation.y = -((el.rotacao ?? 0) * Math.PI) / 180 + Math.PI;
+      // Louças: a peça da biblioteca já vem de frente para +y da planta (fundo na parede), como o símbolo da planta.
+      g.rotation.y = -((el.rotacao ?? 0) * Math.PI) / 180 + (el.item === "bacia" || el.item === "lavatorio" ? 0 : Math.PI);
       const ref = modeloDe(el);
       const prov = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.4, 0.5), new THREE.MeshStandardMaterial({ color: 0xf2f4f5 }));
       prov.position.y = 0.2; prov.userData.id = el.id; g.add(prov);
@@ -1753,13 +1784,13 @@ export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar, c
   const [apresentacao, setApresentacao] = useState(false);
   const [luzInterior, setLuzInterior] = useState(false);
   const [cortar, setCortar] = useState(false);
-  const [semTelhado, setSemTelhado] = useState(true);
+  const [semTelhado, setSemTelhado] = useState(false);
   const [vistaPropria, setVistaPropria] = useState<VistaAndares>("inferior");
   const vistaAndares = vistaControlada ?? vistaPropria;
   const setVistaAndares = (v: VistaAndares) => { setVistaPropria(v); aoMudarVistaAndares?.(v); };
   const [moveis, setMoveis] = useState(false);
   const [verEstrutura, setVerEstrutura] = useState(false);
-  const visRef = useRef<Visibilidade>({ semTelhado: true, andares: "inferior", verEstrutura: false, moveis: false });
+  const visRef = useRef<Visibilidade>({ semTelhado: false, andares: "inferior", verEstrutura: false, moveis: false });
   const temTelhado = geo.elementos.some((e) => e.item === "telhado");
   const temEstrutura = geo.elementos.some((e) => e.item === "pilar" || e.item === "viga" || e.item === "baldrame");
   const temAcima = !!andares?.some((a) => a.cota > cotaAtual + 1e-6);
@@ -1767,6 +1798,10 @@ export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar, c
   const temMoveis = [...geo.elementos].some((e) => e.item === "piso");
   const [semWebgl] = useState(() => { try { const c = document.createElement("canvas"); return !(c.getContext("webgl2") || c.getContext("webgl")); } catch { return true; } });
   const selRef = useRef<{ sel: string | null; dest: string[] }>({ sel: selecionado, dest: destacados });
+  // Etiqueta de medida da parede selecionada (comprimento · área), presa ao topo da parede na tela.
+  const etiquetaRef = useRef<HTMLDivElement>(null);
+  const alvoEtiqueta = useRef<THREE.Vector3 | null>(null);
+  const [textoEtiqueta, setTextoEtiqueta] = useState("");
   const aoSelecionarRef = useRef(aoSelecionar);
   useEffect(() => { aoSelecionarRef.current = aoSelecionar; }, [aoSelecionar]);
 
@@ -1797,7 +1832,7 @@ export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar, c
     sala.dispose();
     pmrem.dispose();
     cena.environmentIntensity = 0.26;
-    const camera = new THREE.PerspectiveCamera(42, 1, 0.05, 600);
+    const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 600);
     const controles = new OrbitControls(camera, renderer.domElement);
     controles.enableDamping = true;
     controles.dampingFactor = 0.09;
@@ -1818,7 +1853,18 @@ export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar, c
     cena.add(sol, sol.target);
 
     let pedido = 0;
-    const desenhar = () => { pedido = 0; const mudou = controles.update(); renderer.render(cena, camera); if (mudou) pedir(); };
+    const posicionarEtiqueta = () => {
+      const d = etiquetaRef.current;
+      if (!d) return;
+      const alvo = alvoEtiqueta.current;
+      if (!alvo) { d.style.visibility = "hidden"; return; }
+      const v = alvo.clone().project(camera);
+      const r = renderer.domElement;
+      const atras = v.z > 1 || Math.abs(v.x) > 1.1 || Math.abs(v.y) > 1.1;
+      d.style.visibility = atras ? "hidden" : "visible";
+      d.style.transform = `translate(${((v.x + 1) / 2) * r.clientWidth}px, ${((1 - v.y) / 2) * r.clientHeight}px) translate(-50%, -100%)`;
+    };
+    const desenhar = () => { pedido = 0; const mudou = controles.update(); renderer.render(cena, camera); posicionarEtiqueta(); if (mudou) pedir(); };
     const pedir = () => { if (!pedido) pedido = requestAnimationFrame(desenhar); };
     controles.addEventListener("change", pedir);
     const ajustar = () => {
@@ -1932,6 +1978,24 @@ export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar, c
   }, [cortar, soleira]);
 
   useEffect(() => { selRef.current = { sel: selecionado, dest: destacados }; realcar(motor.current?.modelo, selRef.current); motor.current?.pedir(); }, [selecionado, destacados]);
+  useEffect(() => {
+    // Espera o modelo remontar (a montagem roda logo depois da mudança do desenho).
+    const t = setTimeout(() => {
+      const el = selecionado ? geo.elementos.find((x) => x.id === selecionado) : undefined;
+      const modelo = motor.current?.modelo;
+      if (!el || (el.item !== "parede" && el.item !== "muro") || !modelo) { alvoEtiqueta.current = null; setTextoEtiqueta(""); motor.current?.pedir(); return; }
+      const caixaSel = new THREE.Box3();
+      modelo.traverse((n) => { if ((n as THREE.Mesh).isMesh && n.userData.id === el.id && n.visible) caixaSel.expandByObject(n); });
+      if (caixaSel.isEmpty()) { alvoEtiqueta.current = null; setTextoEtiqueta(""); return; }
+      const L = trechosDe(el).reduce((a, tr) => a + comprimentoTrecho(tr), 0);
+      const H = alturaDe(el);
+      const c = caixaSel.getCenter(new THREE.Vector3());
+      alvoEtiqueta.current = new THREE.Vector3(c.x, caixaSel.max.y + 0.15, c.z);
+      setTextoEtiqueta(`${L.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m · ${(L * H).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m²`);
+      motor.current?.pedir();
+    }, 260);
+    return () => clearTimeout(t);
+  }, [selecionado, geo, cortar, andares]);
 
   const vistaDeCima = () => {
     const m = motor.current;
@@ -1953,6 +2017,7 @@ export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar, c
   if (semWebgl) return <div className="mc-3d-carregando">Este aparelho não mostra 3D. A planta continua disponível.</div>;
   return (
     <div className="mc-3d" ref={caixaRef}>
+      <div ref={etiquetaRef} className="mc-3d-etiqueta" aria-hidden={!textoEtiqueta} style={{ visibility: "hidden", display: textoEtiqueta ? undefined : "none" }}>{textoEtiqueta}</div>
       <div className="mc-3d-acoes" role="toolbar" aria-label="Vista 3D">
         <button type="button" onClick={perspectiva}>Perspectiva</button>
         <button type="button" onClick={vistaDeCima}>De cima</button>

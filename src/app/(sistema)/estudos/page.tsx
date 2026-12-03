@@ -8,7 +8,8 @@ import { listarEstudos } from "@/servicos/estudos-planta";
 import { listarObras } from "@/servicos/obras";
 import { pode } from "@/servicos/permissoes";
 import { listarTabelas, ROTULO_FONTE, ROTULO_REGIME } from "@/servicos/precos";
-import { ROTULO_TIPO_ESTUDO, TIPOS_ESTUDO } from "@/servicos/planta/catalogo";
+import { DESCRICAO_TIPO_ESTUDO, ROTULO_TIPO_ESTUDO, TIPOS_ESTUDO } from "@/servicos/planta/catalogo";
+import { NOME_CASA_EXEMPLO } from "@/servicos/planta/casa-exemplo";
 import { acaoAbrirCasaExemplo, acaoCriarEstudo, acaoExcluirEstudo } from "./acoes";
 
 export const metadata: Metadata = { title: "Modo construção" };
@@ -26,6 +27,8 @@ export default async function Estudos({ searchParams }: { searchParams: Promise<
   ]);
   const sinapi = tabelas.filter((x) => x.fonte === "sinapi").sort((a, b) => b.mes.localeCompare(a.mes) || a.regime.localeCompare(b.regime));
   const daObra = obra ? obras.find((o) => o.id === obra) : undefined;
+  // A casa de teste fica na lista de estudos, como exemplo para analisar; só é criada quando aberta.
+  const ofereceExemplo = !obra && podeEditar && sinapi.length > 0 && !estudos.some((e) => e.nome === NOME_CASA_EXEMPLO);
 
   return (
     <>
@@ -37,16 +40,7 @@ export default async function Estudos({ searchParams }: { searchParams: Promise<
         </div>
       </div>
 
-      <div style={{ display: "grid", gap: 16 }}>
-      {!obra && podeEditar && sinapi.length > 0 && (
-        <FormAcao acao={acaoAbrirCasaExemplo} className="cartao">
-          <h2 className="cartao-titulo">Casa de teste com piscina e garagem</h2>
-          <p className="cartao-sub">Planta editável inspirada na referência. As medidas são estimadas. O estudo fica separado da obra do CREA.</p>
-          <input type="hidden" name="tabelaId" value={sinapi[0].id} />
-          <div className="nav-passos" style={{ marginTop: 14 }}><BotaoEnviar enviando="Abrindo…">Abrir casa de teste</BotaoEnviar></div>
-        </FormAcao>
-      )}
-
+      <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 16 }}>
       {podeEditar && sinapi.length > 0 && (
         <FormAcao acao={acaoCriarEstudo} className="cartao">
           <div className="passo-cabecalho">
@@ -57,17 +51,22 @@ export default async function Estudos({ searchParams }: { searchParams: Promise<
             </div>
           </div>
           <div className="grade-form">
-            <div className="campo c6">
+            <div className="campo c12">
               <label htmlFor="nome">Nome do estudo</label>
               <input id="nome" name="nome" className="entrada-texto" required defaultValue={daObra ? daObra.nome : ""} placeholder="Ex.: Reforma da recepção" />
             </div>
-            <div className="campo c6">
-              <label htmlFor="tipo">Tipo de obra</label>
-              <select id="tipo" name="tipo" className="entrada-texto" defaultValue={daObra?.tipo === "reforma" ? "reforma" : "edificacao"}>
-                {TIPOS_ESTUDO.map((x) => <option key={x} value={x}>{ROTULO_TIPO_ESTUDO[x]}</option>)}
-              </select>
-              <small className="ajuda">Define os itens do catálogo: paredes e acabamentos, calçadas, redes de drenagem.</small>
-            </div>
+            <fieldset className="campo c12 tipos-estudo">
+              <legend>Tipo de obra</legend>
+              <div className="tipos-estudo-grade">
+                {TIPOS_ESTUDO.map((x) => (
+                  <label key={x} className="tipo-estudo">
+                    <input type="radio" name="tipo" value={x} defaultChecked={x === (daObra?.tipo === "reforma" ? "reforma" : "edificacao")} />
+                    <span><b>{ROTULO_TIPO_ESTUDO[x]}</b><small>{DESCRICAO_TIPO_ESTUDO[x]}</small></span>
+                  </label>
+                ))}
+              </div>
+              <small className="ajuda">O catálogo do modo construção mostra só os itens do tipo escolhido.</small>
+            </fieldset>
             <div className="campo c4">
               <label htmlFor="largura">Largura do terreno ou sala (m)</label>
               <input id="largura" name="largura" className="entrada-texto" inputMode="decimal" required defaultValue="20" />
@@ -90,16 +89,32 @@ export default async function Estudos({ searchParams }: { searchParams: Promise<
 
       <div className="cartao">
         <h2 className="cartao-titulo">Estudos de planta</h2>
-        {estudos.length === 0 ? (
-          <p className="cartao-sub">Nenhum estudo ainda. Comece pela casa de teste ou monte uma planta acima.</p>
+        {estudos.length === 0 && !ofereceExemplo ? (
+          <p className="cartao-sub">Nenhum estudo ainda. Monte uma planta acima.</p>
         ) : (
           <div className="tabela-caixa" style={{ boxShadow: "none" }}>
             <table className="tabela">
               <thead><tr><th>Estudo</th><th>Tipo</th><th>Obra</th><th className="num">Elementos</th><th>Alterado</th><th>Orçamento</th>{podeEditar && <th aria-label="Excluir" />}</tr></thead>
               <tbody>
+                {ofereceExemplo && (
+                  <tr>
+                    <td>{NOME_CASA_EXEMPLO} <span className="etiqueta">Exemplo</span></td>
+                    <td>{ROTULO_TIPO_ESTUDO.edificacao}</td>
+                    <td>Sem obra</td>
+                    <td className="num">—</td>
+                    <td>—</td>
+                    <td>
+                      <FormAcao acao={acaoAbrirCasaExemplo} mostrarOk={false}>
+                        <input type="hidden" name="tabelaId" value={sinapi[0].id} />
+                        <BotaoEnviar className="botao botao-texto" enviando="Abrindo…">Abrir exemplo</BotaoEnviar>
+                      </FormAcao>
+                    </td>
+                    {podeEditar && <td />}
+                  </tr>
+                )}
                 {estudos.map((e) => (
                   <tr key={e.id}>
-                    <td><Link href={`/estudos/${e.id}`}>{e.nome}</Link></td>
+                    <td><Link href={`/estudos/${e.id}`}>{e.nome}</Link>{e.nome === NOME_CASA_EXEMPLO && !e.obra && <> <span className="etiqueta">Exemplo</span></>}</td>
                     <td>{ROTULO_TIPO_ESTUDO[e.tipo]}</td>
                     <td>{e.obra ?? "Sem obra"}</td>
                     <td className="num">{e.elementos}</td>

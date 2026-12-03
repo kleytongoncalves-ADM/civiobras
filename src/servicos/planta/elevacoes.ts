@@ -90,18 +90,24 @@ function recortar<T extends number[]>(pts: T[], f: (p: T) => number): T[] {
 }
 
 /** Faces do telhado em 3D: águas, oitões e testeiras. */
-export function facesDoTelhado(g: GeometriaTelhado): { tipo: "telhado" | "oitao" | "testeira"; pts: Ponto3[] }[] {
+export function facesDoTelhado(g: GeometriaTelhado, props: Record<string, unknown> = {}): { tipo: "telhado" | "oitao" | "testeira"; pts: Ponto3[] }[] {
   const { L, V, beiral: b, beiralAltura: bA, topo, i } = g;
   const P = (s: number, t: number, z: number): Ponto3 => (g.aoLongoDeX ? [g.x0 + s, g.y0 + t, z] : [g.x0 + t, g.y0 + s, z]);
   const e = 0.14; // altura da testeira
   const f: { tipo: "telhado" | "oitao" | "testeira"; pts: Ponto3[] }[] = [];
   const faixa = (pts: Ponto3[]) => [...pts, ...[...pts].reverse().map((p) => [p[0], p[1], p[2] + e] as Ponto3)];
   if (g.forma === "duas") {
-    f.push({ tipo: "telhado", pts: [P(0, 0, bA), P(L, 0, bA), P(L, V / 2, topo), P(0, V / 2, topo)] });
-    f.push({ tipo: "telhado", pts: [P(0, V, bA), P(L, V, bA), P(L, V / 2, topo), P(0, V / 2, topo)] });
-    for (const s of [b, L - b]) f.push({ tipo: "oitao", pts: [P(s, b, g.base), P(s, V - b, g.base), P(s, V / 2, topo)] });
-    for (const s of [0, L]) f.push({ tipo: "testeira", pts: faixa([P(s, 0, bA), P(s, V / 2, topo), P(s, V, bA)]) });
-    for (const t of [0, V]) f.push({ tipo: "testeira", pts: [P(0, t, bA - e), P(L, t, bA - e), P(L, t, bA), P(0, t, bA)] });
+    // Ponta que morre em outro telhado: sem oitão nem testeira, e a água termina no rincão (igual ao 3D).
+    const se = props.semEmpena;
+    const aberta = (fim: boolean) => se === "ambas" || se === (fim ? "fim" : "inicio");
+    const rec = (v: unknown) => { const n = Number(v); return Number.isFinite(n) && n > V / 2 && n < L ? n : 0; };
+    const e0 = aberta(false) ? rec(props.recuoInicio) : 0, e1 = aberta(true) ? rec(props.recuoFim) : 0;
+    const b0 = e0, b1 = L - e1, c0 = e0 ? e0 - V / 2 : 0, c1 = e1 ? L - e1 + V / 2 : L;
+    f.push({ tipo: "telhado", pts: [P(b0, 0, bA), P(b1, 0, bA), P(c1, V / 2, topo), P(c0, V / 2, topo)] });
+    f.push({ tipo: "telhado", pts: [P(b0, V, bA), P(b1, V, bA), P(c1, V / 2, topo), P(c0, V / 2, topo)] });
+    for (const [s, fim] of [[b, false], [L - b, true]] as const) if (!aberta(fim)) f.push({ tipo: "oitao", pts: [P(s, b, g.base), P(s, V - b, g.base), P(s, V / 2, topo)] });
+    for (const [s, fim] of [[0, false], [L, true]] as const) if (!aberta(fim)) f.push({ tipo: "testeira", pts: faixa([P(s, 0, bA), P(s, V / 2, topo), P(s, V, bA)]) });
+    for (const t of [0, V]) f.push({ tipo: "testeira", pts: [P(b0, t, bA - e), P(b1, t, bA - e), P(b1, t, bA), P(b0, t, bA)] });
   } else if (g.forma === "quatro") {
     const m = Math.min(V / 2, L / 2);
     const a = P(m, V / 2, topo), c = P(L - m, V / 2, topo);
@@ -258,7 +264,7 @@ function montar(geo: Geometria, pr: Projecao, corte: LinhaDeCorte | null): Omit<
   // Telhados
   for (const { el, g } of telhadosDe(geo)) {
     alturas.push(g.base, g.topo);
-    for (const fc of facesDoTelhado(g)) {
+    for (const fc of facesDoTelhado(g, propsDe(el))) {
       let pts = fc.pts;
       if (manter) {
         const f3 = (p: Ponto3) => lado([p[0], p[1]]);

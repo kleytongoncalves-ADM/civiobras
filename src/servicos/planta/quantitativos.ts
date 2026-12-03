@@ -431,6 +431,25 @@ export function medir(geo: Geometria, el: Elemento, medida: Medida): Resultado {
     return { q: n * h, memoria: `${n} condutor${n > 1 ? "es" : ""} (1 a cada 50 m² de ${n2(A)} m²) × ${n2(h)} m do beiral ao chão = ${n2(n * h)} m` };
   }
 
+  if (el.item === "telhado" && medida === "areaOitao") {
+    // Oitões: triângulos de alvenaria que fecham as empenas, da altura do apoio até a cumeeira.
+    const g = geometriaDoTelhado(el.pontos ?? [], p);
+    const fechaEmpenas = p.ajuste !== "livre" || p.oitoes === "sim";
+    if (!g || !fechaEmpenas || g.forma === "quatro" || p.encostado === "sim") return { q: 0, memoria: "" };
+    const larg = Math.max(0, g.V - 2 * g.beiral);
+    if (g.forma === "duas") {
+      const n = p.semEmpena === "ambas" ? 0 : p.semEmpena === "inicio" || p.semEmpena === "fim" ? 1 : 2;
+      const h = g.topo - g.base;
+      const q = n * 0.5 * larg * h;
+      return { q, memoria: `${n} oitão${n > 1 ? "ões" : ""} × ½ × ${n2(larg)} m × ${n2(h)} m = ${n2(q)} m²` };
+    }
+    const alto = g.base + g.i * larg;
+    const h = alto - g.base;
+    const frente = Math.max(0, g.L - 2 * g.beiral) * h;
+    const q = 2 * 0.5 * larg * h + frente;
+    return { q, memoria: `2 oitões × ½ × ${n2(larg)} m × ${n2(h)} m + parede do lado alto ${n2(Math.max(0, g.L - 2 * g.beiral))} m × ${n2(h)} m = ${n2(q)} m²` };
+  }
+
   if (el.item === "telhado" && (medida === "areaTelhado" || medida === "cumeeira" || medida === "beiral")) {
     const g = geometriaDoTelhado(el.pontos ?? [], p);
     if (!g) return { q: 0, memoria: "", aviso: "Desenhe o contorno do telhado" };
@@ -611,7 +630,7 @@ export function medidaPrincipal(geo: Geometria, el: Elemento): { valor: number; 
   const item = itemDoCatalogo(el.item);
   if (!item) return { valor: 0, unidade: "" };
   const m = medir(geo, el, item.principal);
-  const u: Record<string, string> = { volumeConcreto: "M3", areaRampa: "M2", areaTelhado: "M2", areaParede: "M2", areaFaces: "M2", areaFace: "M2", area: "M2", areaVao: "M2", volume: "M3", volumeParede: "M3", valaVolume: "M3", reaterroVolume: "M3", unidade: "UN" };
+  const u: Record<string, string> = { areaOitao: "M2", volumeConcreto: "M3", areaRampa: "M2", areaTelhado: "M2", areaParede: "M2", areaFaces: "M2", areaFace: "M2", area: "M2", areaVao: "M2", volume: "M3", volumeParede: "M3", valaVolume: "M3", reaterroVolume: "M3", unidade: "UN" };
   return { valor: m.q, unidade: u[item.principal] ?? "M" };
 }
 
