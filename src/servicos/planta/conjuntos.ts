@@ -13,6 +13,8 @@ export type ContextoConjunto = {
   /** Propriedades padrão (já com as escolhas guardadas na ferramenta) de um item do catálogo. */
   padrao: (item: string) => Record<string, string | number>;
   situacao: Elemento["situacao"];
+  /** Trechos retos das paredes que já existem no pavimento (com a posição inicial ao longo da parede), para o cômodo se ligar a elas. */
+  paredes?: { id: string; a: Ponto; b: Ponto; inicio: number }[];
 };
 
 const FRENTE = { chave: "frente", nome: "Frente (lado da entrada)", tipo: "opcao" as const, padrao: "baixo", opcoes: [
@@ -23,29 +25,51 @@ const FRENTE = { chave: "frente", nome: "Frente (lado da entrada)", tipo: "opcao
 /** Itens do catálogo do tipo conjunto: só opções, sem regras de preço próprias. */
 export const CONJUNTOS = [
   {
-    id: "conj-garagem", nome: "Garagem", resumo: "Piso, cobertura, muros e portão",
+    id: "conj-garagem", nome: "Garagem", resumo: "Piso, cobertura, muros pintados e portão",
     props: [
       { chave: "piso", nome: "Piso", tipo: "opcao" as const, padrao: "cimento", opcoes: [{ valor: "cimento", nome: "Concreto" }, { valor: "intertravado", nome: "Bloco intertravado" }] },
       { chave: "cobertura", nome: "Cobertura", tipo: "opcao" as const, padrao: "telhado", opcoes: [{ valor: "telhado", nome: "Telhado de 1 água" }, { valor: "nenhuma", nome: "Descoberta" }] },
       { chave: "fechamento", nome: "Fechamento", tipo: "opcao" as const, padrao: "muro", opcoes: [{ valor: "muro", nome: "Muro nos lados e no fundo" }, { valor: "aberta", nome: "Aberta" }] },
       { chave: "portao", nome: "Portão na frente", tipo: "opcao" as const, padrao: "sim", opcoes: [{ valor: "sim", nome: "Com portão" }, { valor: "nao", nome: "Sem portão" }] },
+      { chave: "pinturaMuro", nome: "Pintura dos muros", tipo: "opcao" as const, padrao: "textura", opcoes: [{ valor: "textura", nome: "Textura acrílica nas duas faces" }, { valor: "nao", nome: "Sem pintura" }] },
       FRENTE,
     ],
   },
   {
-    id: "conj-banheiro", nome: "Banheiro", resumo: "Paredes, piso, revestimento, porta, janela e louças",
+    id: "conj-banheiro", nome: "Banheiro", resumo: "Paredes, piso, revestimento, pintura, porta, janela e louças",
     props: [
       { chave: "revestimento", nome: "Revestimento das paredes", tipo: "opcao" as const, padrao: "inteira", opcoes: [{ valor: "inteira", nome: "Até o teto" }, { valor: "meia", nome: "Até 1,50 m" }] },
+      { chave: "pinturaExterna", nome: "Face externa das paredes", tipo: "opcao" as const, padrao: "textura", opcoes: [{ valor: "textura", nome: "Textura acrílica" }, { valor: "fosco", nome: "Pintura látex" }, { valor: "nao", nome: "Sem pintura (parede compartilhada)" }] },
       FRENTE,
     ],
   },
   {
-    id: "conj-quarto", nome: "Quarto", resumo: "Paredes, piso, pintura, porta e janela",
-    props: [FRENTE],
+    id: "conj-quarto", nome: "Quarto", resumo: "Paredes, piso, pintura por dentro e por fora, porta e janela",
+    props: [
+      { chave: "pinturaExterna", nome: "Face externa das paredes", tipo: "opcao" as const, padrao: "textura", opcoes: [{ valor: "textura", nome: "Textura acrílica" }, { valor: "fosco", nome: "Pintura látex" }, { valor: "nao", nome: "Sem pintura (parede compartilhada)" }] },
+      FRENTE,
+    ],
+  },
+  {
+    id: "conj-sala", nome: "Sala", resumo: "Paredes, piso, pintura por dentro e por fora, porta e janela larga",
+    props: [
+      { chave: "pinturaExterna", nome: "Face externa das paredes", tipo: "opcao" as const, padrao: "textura", opcoes: [{ valor: "textura", nome: "Textura acrílica" }, { valor: "fosco", nome: "Pintura látex" }, { valor: "nao", nome: "Sem pintura (parede compartilhada)" }] },
+      FRENTE,
+    ],
   },
   {
     id: "conj-cozinha", nome: "Cozinha", resumo: "Paredes, piso, revestimento, pintura, porta e janela",
-    props: [FRENTE],
+    props: [
+      { chave: "pinturaExterna", nome: "Face externa das paredes", tipo: "opcao" as const, padrao: "textura", opcoes: [{ valor: "textura", nome: "Textura acrílica" }, { valor: "fosco", nome: "Pintura látex" }, { valor: "nao", nome: "Sem pintura (parede compartilhada)" }] },
+      FRENTE,
+    ],
+  },
+  {
+    id: "conj-servico", nome: "Área de serviço", resumo: "Paredes, piso, revestimento, pintura, porta e janela",
+    props: [
+      { chave: "pinturaExterna", nome: "Face externa das paredes", tipo: "opcao" as const, padrao: "textura", opcoes: [{ valor: "textura", nome: "Textura acrílica" }, { valor: "fosco", nome: "Pintura látex" }, { valor: "nao", nome: "Sem pintura (parede compartilhada)" }] },
+      FRENTE,
+    ],
   },
   {
     id: "conj-varanda", nome: "Varanda coberta", resumo: "Piso e telhado de 1 água",
@@ -61,6 +85,15 @@ export const CONJUNTOS = [
 ] as const;
 
 export const ehConjunto = (id: string) => id.startsWith("conj-");
+
+/** Ponto sobre o trecho reto a–b (até 3 cm do eixo, dentro das pontas). */
+function noTrecho(p: Ponto, a: Ponto, b: Ponto, tol = 0.03): boolean {
+  const dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy;
+  if (L2 < 1e-6) return false;
+  const t = ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L2;
+  if (t < -tol / Math.sqrt(L2) || t > 1 + tol / Math.sqrt(L2)) return false;
+  return Math.hypot(a[0] + dx * t - p[0], a[1] + dy * t - p[1]) <= tol;
+}
 
 const caixa = (pts: Ponto[]) => {
   const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
@@ -96,30 +129,81 @@ export function montarConjunto(id: string, pontos: Ponto[], props: Record<string
   const fundo = outros.find((l) => l.lado === oposto[frente])!;
 
   // Cômodo fechado: parede contínua, piso pela face interna, porta na frente e janela no fundo.
+  // Lado que cai em cima de uma parede existente não ganha parede nova: o cômodo se liga à que já está lá.
   const comodo = (uso: string, nome: string, porta: number, janela: { largura: number; altura: number; peitoril: number } | null, acabamento = "ceramico") => {
     const pp = ctx.padrao("parede");
     const esp = Number(pp.espessura ?? 0.15);
-    const w = add({ item: "parede", nome: `Paredes · ${nome}`, props: pp, pontos: ret, fechado: true });
-    add({ item: "piso", nome, props: { ...ctx.padrao("piso"), uso, acabamento }, pontos: ret, fechado: true, recuo: esp / 2 });
-    // Posição ao longo do contorno fechado: soma dos lados anteriores + meio do lado.
     const ordem: Frente[] = ["cima", "direita", "baixo", "esquerda"];
-    const inicio = (lado: Frente) => ordem.slice(0, ordem.indexOf(lado)).reduce((t, l) => t + (l === "cima" || l === "baixo" ? L : P), 0);
-    const meio = (lado: Frente) => inicio(lado) + (lado === "cima" || lado === "baixo" ? L : P) / 2;
-    add({ item: "porta", nome: "Porta", hospedeiro: w.id, posicao: meio(frente), props: { ...ctx.padrao("porta"), largura: porta } });
-    if (janela) add({ item: "janela", nome: "Janela", hospedeiro: w.id, posicao: meio(oposto[frente]), props: { ...ctx.padrao("janela"), ...janela } });
+    const ladoPts: Record<Frente, [Ponto, Ponto]> = { cima: [ret[0], ret[1]], direita: [ret[1], ret[2]], baixo: [ret[2], ret[3]], esquerda: [ret[3], ret[0]] };
+    const tamanho = (l: Frente) => (l === "cima" || l === "baixo" ? L : P);
+    const existente = (l: Frente) => {
+      const [a, b] = ladoPts[l];
+      return (ctx.paredes ?? []).find((t) => noTrecho(a, t.a, t.b) && noTrecho(b, t.a, t.b)) ?? null;
+    };
+    const compartilhado = Object.fromEntries(ordem.map((l) => [l, existente(l)])) as Record<Frente, ReturnType<typeof existente>>;
+    add({ item: "piso", nome, props: { ...ctx.padrao("piso"), uso, acabamento }, pontos: ret, fechado: true, recuo: esp / 2 });
+    // Paredes novas: um elemento por sequência de lados livres, no mesmo sentido do contorno (face A para dentro).
+    const novas: { el: Elemento; lados: Frente[] }[] = [];
+    if (ordem.every((l) => !compartilhado[l])) {
+      novas.push({ el: add({ item: "parede", nome: `Paredes · ${nome}`, props: pp, pontos: ret, fechado: true }), lados: ordem });
+    } else {
+      const k0 = ordem.findIndex((l) => compartilhado[l]);
+      let atual: Frente[] = [];
+      for (let i = 1; i <= 4; i++) {
+        const l = ordem[(k0 + i) % 4];
+        if (compartilhado[l]) { if (atual.length) novas.push({ el: null as unknown as Elemento, lados: atual }); atual = []; }
+        else atual.push(l);
+      }
+      if (atual.length) novas.push({ el: null as unknown as Elemento, lados: atual });
+      for (const n of novas) {
+        const pts: Ponto[] = [ladoPts[n.lados[0]][0], ...n.lados.map((l) => ladoPts[l][1])];
+        n.el = add({ item: "parede", nome: `Paredes · ${nome}`, props: pp, pontos: pts });
+      }
+    }
+    const ondeFica = (lado: Frente): { hospedeiro: string; posicao: number } | null => {
+      const c = compartilhado[lado];
+      if (c) {
+        const [a, b] = ladoPts[lado];
+        const m: Ponto = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+        return { hospedeiro: c.id, posicao: c.inicio + Math.hypot(m[0] - c.a[0], m[1] - c.a[1]) };
+      }
+      const n = novas.find((x) => x.lados.includes(lado));
+      if (!n) return null;
+      const antes = n.lados.slice(0, n.lados.indexOf(lado)).reduce((t, l) => t + tamanho(l), 0);
+      return { hospedeiro: n.el.id, posicao: antes + tamanho(lado) / 2 };
+    };
+    const pf = ondeFica(frente);
+    if (pf) add({ item: "porta", nome: "Porta", ...pf, props: { ...ctx.padrao("porta"), largura: porta } });
+    const pj = janela ? ondeFica(oposto[frente]) : null;
+    if (janela && pj && !compartilhado[oposto[frente]]) add({ item: "janela", nome: "Janela", ...pj, props: { ...ctx.padrao("janela"), ...janela } });
     // Contorno no sentido de x0,y0 → x1,y0 → x1,y1: a face interna é a A (mesma regra do cômodo pronto).
-    return { parede: w, esp };
+    return { parede: novas[0]?.el ?? null, paredes: novas.map((n) => n.el), esp, ligado: ordem.filter((l) => compartilhado[l]).length };
+  };
+  // Pintura interna (face A, a cerâmica da mesma face é descontada na conta) e externa (face B).
+  const pintar = (paredes: Elemento[], nome: string, interna = true, materialInterno = "fosco") => {
+    const ext = String(props.pinturaExterna ?? "textura");
+    for (const parede of paredes) {
+      if (interna) add({ item: "pintura", nome: `Pintura interna · ${nome}`, hospedeiro: parede.id, face: "A", props: { ...ctx.padrao("pintura"), material: materialInterno } });
+      if (ext !== "nao") add({ item: "pintura", nome: `Pintura externa · ${nome}`, hospedeiro: parede.id, face: "B", props: { ...ctx.padrao("pintura"), material: ext, cor: ext === "textura" ? "#e9e2d4" : String(ctx.padrao("pintura").cor ?? "#f4efe6") } });
+    }
+  };
+  const revestir = (paredes: Elemento[], nome: string, de: number, ate: number) => {
+    for (const parede of paredes) add({ item: "revestimento", nome, hospedeiro: parede.id, face: "A", props: { ...ctx.padrao("revestimento"), de, ate } });
   };
 
   switch (id) {
     case "conj-garagem": {
       add({ item: "calcada", nome: "Piso da garagem", props: { ...ctx.padrao("calcada"), material: String(props.piso ?? "cimento") }, pontos: ret, fechado: true });
-      if (props.fechamento === "muro") for (const l of outros) add({ item: "muro", nome: `Muro da garagem (${l.lado})`, props: ctx.padrao("muro"), pontos: [l.a, l.b] });
+      const muros: Elemento[] = [];
+      if (props.fechamento === "muro") for (const l of outros) muros.push(add({ item: "muro", nome: `Muro da garagem (${l.lado})`, props: ctx.padrao("muro"), pontos: [l.a, l.b] }));
       if (props.portao === "sim") {
         const m = add({ item: "muro", nome: "Muro da frente da garagem", props: ctx.padrao("muro"), pontos: [ladoFrente.a, ladoFrente.b] });
+        muros.push(m);
         const Lf = comp(ladoFrente.a, ladoFrente.b);
         add({ item: "portao", nome: "Portão da garagem", hospedeiro: m.id, posicao: Lf / 2, props: { ...ctx.padrao("portao"), largura: Math.max(0.8, Math.min(Lf - 0.3, 5)) } });
       }
+      if (String(props.pinturaMuro ?? "textura") === "textura") for (const m of muros) for (const f of ["A", "B"] as const)
+        add({ item: "pintura", nome: `Textura · ${m.nome} (face ${f})`, hospedeiro: m.id, face: f, props: { ...ctx.padrao("pintura"), material: "textura", cor: "#e9e2d4" } });
       if (props.cobertura === "telhado") {
         // Lado alto no fundo, caimento para a frente.
         const aoLongoDeX = frente === "baixo" || frente === "cima";
@@ -129,8 +213,8 @@ export function montarConjunto(id: string, pontos: Ponto[], props: Record<string
       break;
     }
     case "conj-banheiro": {
-      const { parede } = comodo("banheiro", "Banheiro", 0.7, { largura: 0.6, altura: 0.6, peitoril: 1.6 });
-      add({ item: "revestimento", nome: "Revestimento do banheiro", hospedeiro: parede.id, face: "A", props: { ...ctx.padrao("revestimento"), de: 0, ate: props.revestimento === "meia" ? 1.5 : 0 } });
+      const { paredes } = comodo("banheiro", "Banheiro", 0.7, { largura: 0.6, altura: 0.6, peitoril: 1.6 });
+      revestir(paredes, "Revestimento do banheiro", 0, props.revestimento === "meia" ? 1.5 : 0);
       // Louças encostadas na parede do fundo, a 40 cm do canto.
       const [fa, fb] = [fundo.a, fundo.b];
       const lf = comp(fa, fb), ux = (fb[0] - fa[0]) / lf, uy = (fb[1] - fa[1]) / lf;
@@ -138,18 +222,31 @@ export function montarConjunto(id: string, pontos: Ponto[], props: Record<string
       const ponto = (t: number, d: number): Ponto => [fa[0] + ux * t + nx * d, fa[1] + uy * t + ny * d];
       add({ item: "bacia", nome: "Bacia sanitária", pontos: [ponto(Math.min(0.45, lf / 3), 0.4)], props: {} });
       add({ item: "lavatorio", nome: "Lavatório", pontos: [ponto(Math.max(lf - 0.45, lf * 2 / 3), 0.3)], props: ctx.padrao("lavatorio") });
-      add({ item: "impermeabilizacao", nome: "Impermeabilização do box", hospedeiro: parede.id, face: "A", props: ctx.padrao("impermeabilizacao") });
+      for (const parede of paredes) add({ item: "impermeabilizacao", nome: "Impermeabilização do box", hospedeiro: parede.id, face: "A", props: ctx.padrao("impermeabilizacao") });
+      // Acima da cerâmica a parede leva tinta acetinada (lavável); com cerâmica até o teto, só a face externa.
+      pintar(paredes, "Banheiro", props.revestimento === "meia", "acetinado");
       break;
     }
     case "conj-quarto": {
-      const { parede } = comodo("quarto", "Quarto", 0.8, { largura: 1.5, altura: 1.2, peitoril: 1.0 });
-      add({ item: "pintura", nome: "Pintura do quarto", hospedeiro: parede.id, face: "A", props: ctx.padrao("pintura") });
+      const { paredes } = comodo("quarto", "Quarto", 0.8, { largura: 1.5, altura: 1.2, peitoril: 1.0 });
+      pintar(paredes, "Quarto");
+      break;
+    }
+    case "conj-sala": {
+      const { paredes } = comodo("sala", "Sala", 0.9, { largura: 2.0, altura: 1.2, peitoril: 1.0 });
+      pintar(paredes, "Sala");
+      break;
+    }
+    case "conj-servico": {
+      const { paredes } = comodo("servico", "Área de serviço", 0.8, { largura: 1.0, altura: 1.0, peitoril: 1.2 });
+      revestir(paredes, "Revestimento da área de serviço", 0, 1.5);
+      pintar(paredes, "Área de serviço", true, "acetinado");
       break;
     }
     case "conj-cozinha": {
-      const { parede } = comodo("cozinha", "Cozinha", 0.8, { largura: 1.2, altura: 1.0, peitoril: 1.2 });
-      add({ item: "revestimento", nome: "Revestimento da cozinha", hospedeiro: parede.id, face: "A", props: { ...ctx.padrao("revestimento"), de: 0.9, ate: 1.6 } });
-      add({ item: "pintura", nome: "Pintura da cozinha", hospedeiro: parede.id, face: "A", props: ctx.padrao("pintura") });
+      const { paredes } = comodo("cozinha", "Cozinha", 0.8, { largura: 1.2, altura: 1.0, peitoril: 1.2 });
+      revestir(paredes, "Revestimento da cozinha", 0.9, 1.6);
+      pintar(paredes, "Cozinha", true, "acetinado");
       break;
     }
     case "conj-varanda": {
