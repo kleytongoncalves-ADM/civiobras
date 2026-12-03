@@ -11,7 +11,8 @@ import { validarGeometria } from "./estudos-planta";
 import { elementosDaLeitura, mesclarNaGeometria, type Decisoes, type ResumoAplicacao } from "./planta/leitura-pdf/converter";
 import type { Leitura } from "./planta/leitura-pdf/reconhecer";
 import type { Geometria } from "./planta/quantitativos";
-import { plantaAplicavel } from "./plantas-importadas-rotulos";
+import { CATALOGO, type TipoEstudo } from "./planta/catalogo";
+import type { Levantamento } from "./planta/leitura-pdf/levantamento";
 
 const ctx = (a: Ator): Contexto => ({ usuarioId: a.id, orgaoId: a.orgaoId });
 const uuid = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f-]{36}$/i.test(v);
@@ -60,6 +61,48 @@ const lista = <T>(v: unknown, max: number, nome: string): T[] => {
   return v as T[];
 };
 const ID = /^[a-z]\d{1,4}$/;
+const SITUACOES = new Set(["executar", "existente", "remover", "substituir"]);
+const sit = (v: unknown) => (typeof v === "string" && SITUACOES.has(v) ? (v as "executar") : undefined);
+const opc = <T>(ok: boolean, v: T) => (ok ? v : undefined);
+const ETQ = /^[A-Z]{1,3}(?:-?\d{1,3})?$/;
+
+/** Levantamento (áreas, traçados, símbolos) vindo do navegador: estrutura e limites. */
+function validarLevantamento(v: unknown): Levantamento | undefined {
+  if (!v || typeof v !== "object") return undefined;
+  const x = v as Levantamento;
+  const pts = (ps: unknown, max: number) => { const l = lista<[number, number]>(ps, max, "pontos"); if (!l.every(pto)) throw new ErroDeRegra("Leitura inválida (levantamento)."); return l; };
+  const etq = (e: unknown) => (typeof e === "string" && ETQ.test(e) ? e : undefined);
+  return {
+    areas: lista<Levantamento["areas"][number]>(x.areas, 2000, "áreas").map((a) => {
+      if (!ID.test(a.id) || !num(a.area, 0, 1e7)) throw new ErroDeRegra("Leitura inválida (área).");
+      return { id: a.id, nome: txt(a.nome, 80) || "Área", etiqueta: etq(a.etiqueta), descricao: txt(a.descricao, 160) || undefined, area: a.area, perimetro: num(a.perimetro, 0, 1e6) ? a.perimetro : 0,
+        contorno: pts(a.contorno, 2000), dentro: opc(typeof a.dentro === "string" && ID.test(a.dentro), a.dentro), contem: lista<string>(a.contem, 500, "áreas").filter((i) => typeof i === "string" && ID.test(i)),
+        liquida: num(a.liquida, -1e7, 1e7) ? a.liquida : a.area, cor: opc(typeof a.cor === "string" && /^#[0-9a-f]{6}$/i.test(a.cor), a.cor),
+        tracos: lista<number>(a.tracos, 50, "traços").filter((t) => num(t, 0, 1e7)), textoIds: lista<number>(a.textoIds, 20, "textos").filter((t) => num(t, 0, 1e7)) };
+    }),
+    trechos: lista<Levantamento["trechos"][number]>(x.trechos, 3000, "traçados").map((t) => {
+      if (!ID.test(t.id) || !num(t.comprimento, 0, 1e6)) throw new ErroDeRegra("Leitura inválida (traçado).");
+      return { id: t.id, nome: txt(t.nome, 80) || "Traçado", etiqueta: etq(t.etiqueta), descricao: txt(t.descricao, 160) || undefined, dn: opc(num(t.dn, 10, 5000), t.dn),
+        pontos: pts(t.pontos, 2000), comprimento: t.comprimento, partes: lista<number>(t.partes, 2000, "partes").filter((n) => num(n, 0, 1e6)),
+        de: opc(typeof t.de === "string" && ID.test(t.de), t.de), ate: opc(typeof t.ate === "string" && ID.test(t.ate), t.ate),
+        declividade: opc(num(t.declividade, -1, 1), t.declividade), declarado: opc(num(t.declarado, 0, 1e6), t.declarado), cor: opc(typeof t.cor === "string" && /^#[0-9a-f]{6}$/i.test(t.cor), t.cor),
+        espessura: num(t.espessura, 0, 10) ? t.espessura : 0, tracos: lista<number>(t.tracos, 400, "traços").filter((n) => num(n, 0, 1e7)), textoId: opc(num(t.textoId, 0, 1e7), t.textoId) };
+    }),
+    simbolos: lista<Levantamento["simbolos"][number]>(x.simbolos, 5000, "símbolos").map((m) => {
+      if (!ID.test(m.id) || !pto(m.centro) || !["circulo", "quadrado", "retangulo"].includes(m.forma)) throw new ErroDeRegra("Leitura inválida (símbolo).");
+      return { id: m.id, forma: m.forma, marca: opc(["x", "ponto", "cruz"].includes(m.marca as string), m.marca), nomeForma: txt(m.nomeForma, 40), etiqueta: etq(m.etiqueta), descricao: txt(m.descricao, 160) || undefined,
+        situacao: sit(m.situacao), potencia: opc(num(m.potencia, 0, 1e6), m.potencia), nivel: opc(num(m.nivel, -1e4, 1e4), m.nivel), profundidade: opc(num(m.profundidade, -100, 100), m.profundidade),
+        pendente: txt(m.pendente, 400) || undefined, centro: m.centro, largura: num(m.largura, 0, 100) ? m.largura : 0, altura: num(m.altura, 0, 100) ? m.altura : 0,
+        vista: txt(m.vista, 80) || undefined, tracos: lista<number>(m.tracos, 50, "traços").filter((n) => num(n, 0, 1e7)), textoId: opc(num(m.textoId, 0, 1e7), m.textoId), origemDescricao: txt(m.origemDescricao, 400) || undefined };
+    }),
+    camadas: lista<Levantamento["camadas"][number]>(x.camadas, 50, "camadas").filter((c) => num(c.espessura, 0, 5) && num(c.area, 0, 1e7) && num(c.volume, 0, 1e8))
+      .map((c) => ({ nome: txt(c.nome, 60), espessura: c.espessura, area: c.area, volume: c.volume, areaId: txt(c.areaId, 6), frase: txt(c.frase, 300) })),
+    vistas: lista<string>(x.vistas, 50, "vistas").map((t) => txt(t, 80)),
+    resumo: lista<Levantamento["resumo"][number]>(x.resumo, 2000, "resumo").filter((r) => num(r.quantidade, -1e9, 1e9))
+      .map((r) => ({ grupo: txt(r.grupo, 40), descricao: txt(r.descricao, 200), quantidade: r.quantidade, unidade: (["m²", "m", "m³", "un", "W", "%"].includes(r.unidade) ? r.unidade : "un") as "un", criterio: txt(r.criterio, 400), ids: lista<string>(r.ids, 2000, "ids").filter((i) => typeof i === "string" && ID.test(i)) })),
+    pendencias: lista(x.pendencias, 200, "pendências"), avisos: lista<string>(x.avisos, 200, "avisos").map((t) => txt(t, 600)), tracosUsados: [], textosUsados: [],
+  };
+}
 
 /** Confere a estrutura da leitura (feita no navegador) antes de guardar. Medidas fora do razoável são recusadas. */
 export function validarLeitura(v: unknown): LeituraDoArquivo {
@@ -70,7 +113,10 @@ export function validarLeitura(v: unknown): LeituraDoArquivo {
       if (!f || typeof f !== "object" || !f.folha || !num(f.folha.numero, 1, 500)) throw new ErroDeRegra("Leitura inválida (folha).");
       const paredes = lista<Leitura["paredes"][number]>(f.paredes, 3000, "paredes").map((p) => {
         if (!ID.test(p.id) || !pto(p.a) || !pto(p.b) || !num(p.espessura, 0.01, 2)) throw new ErroDeRegra("Leitura inválida (parede).");
-        return { id: p.id, a: p.a, b: p.b, espessura: p.espessura, tracos: lista<number>(p.tracos, 400, "traços").filter((x) => num(x, 0, 1e7)), nome: txt(p.nome, 80) || "Parede" };
+        return {
+          id: p.id, a: p.a, b: p.b, espessura: p.espessura, tracos: lista<number>(p.tracos, 400, "traços").filter((x) => num(x, 0, 1e7)), nome: txt(p.nome, 80) || "Parede",
+          situacao: sit(p.situacao), convencao: txt(p.convencao, 200) || undefined, altura: opc(num(p.altura, 0.5, 20), p.altura), fonteAltura: txt(p.fonteAltura, 200) || undefined, tracoSimples: p.tracoSimples === true || undefined,
+        };
       });
       const idsParedes = new Set(paredes.map((p) => p.id));
       const aberturas = lista<Leitura["aberturas"][number]>(f.aberturas, 3000, "aberturas").map((o) => {
@@ -80,6 +126,8 @@ export function validarLeitura(v: unknown): LeituraDoArquivo {
           lado: o.lado === "direita" ? "direita" as const : o.lado === "esquerda" ? "esquerda" as const : undefined,
           sentido: o.sentido === "B" ? "B" as const : o.sentido === "A" ? "A" as const : undefined,
           tracos: lista<number>(o.tracos, 100, "traços").filter((x) => num(x, 0, 1e7)),
+          etiqueta: typeof o.etiqueta === "string" && ETQ.test(o.etiqueta) ? o.etiqueta : undefined, altura: opc(num(o.altura, 0.2, 6), o.altura), peitoril: opc(num(o.peitoril, 0, 5), o.peitoril),
+          fonte: txt(o.fonte, 300) || undefined, situacao: sit(o.situacao),
         };
       });
       const ambientes = lista<Leitura["ambientes"][number]>(f.ambientes, 2000, "ambientes").map((r) => {
@@ -95,6 +143,17 @@ export function validarLeitura(v: unknown): LeituraDoArquivo {
         ...f, paredes, aberturas, ambientes, pecas,
         cotas: lista(f.cotas, 2000, "cotas"), avisos: lista<string>(f.avisos, 200, "avisos").map((s) => txt(s, 600)), notas: lista<string>(f.notas, 400, "notas").map((s) => txt(s, 400)),
         naoUsados: lista<number>(f.naoUsados, 200000, "traços"), pendencias: lista(f.pendencias, 200, "pendências"),
+        levantamento: validarLevantamento(f.levantamento), semParedes: f.semParedes === true || undefined,
+        legenda: f.legenda && typeof f.legenda === "object" ? {
+          convencoes: lista<NonNullable<Leitura["legenda"]>["convencoes"][number]>(f.legenda.convencoes, 50, "convenções").map((c) => ({ padrao: (c.padrao && typeof c.padrao === "object" ? c.padrao : {}), significado: txt(c.significado, 200), situacao: sit(c.situacao), frase: txt(c.frase, 300) })),
+          alturaParedes: f.legenda.alturaParedes && num(f.legenda.alturaParedes.valor, 0.5, 20) ? { valor: f.legenda.alturaParedes.valor, frase: txt(f.legenda.alturaParedes.frase, 300) } : undefined,
+          alturaDivisorias: f.legenda.alturaDivisorias && num(f.legenda.alturaDivisorias.valor, 0.5, 20) ? { valor: f.legenda.alturaDivisorias.valor, frase: txt(f.legenda.alturaDivisorias.frase, 300) } : undefined,
+          terreno: f.legenda.terreno && num(f.legenda.terreno.cota, -1e4, 1e4) ? { cota: f.legenda.terreno.cota, frase: txt(f.legenda.terreno.frase, 300) } : undefined,
+          ausencias: lista<string>(f.legenda.ausencias, 50, "frases").map((t) => txt(t, 400)),
+          camadas: lista<NonNullable<Leitura["legenda"]>["camadas"][number]>(f.legenda.camadas, 50, "camadas").filter((c) => num(c.espessura, 0, 5)).map((c) => ({ nome: txt(c.nome, 60), espessura: c.espessura, frase: txt(c.frase, 300) })),
+          frases: lista<string>(f.legenda.frases, 200, "frases").map((t) => txt(t, 400)),
+          etiquetas: Object.fromEntries(Object.entries(f.legenda.etiquetas ?? {}).slice(0, 500).filter(([k]) => ETQ.test(k)).map(([k, e]) => [k, { descricao: txt(e?.descricao, 160) || undefined, situacao: sit(e?.situacao) }])),
+        } : undefined,
       } as Leitura;
     }),
   };
@@ -110,6 +169,9 @@ function decisoesValidas(d: unknown, folhas: number): Decisoes & { folha: number
     materialParedes: x.materialParedes === "drywall" ? "drywall" : x.materialParedes === "bloco" ? "bloco" : undefined,
     pavimentoId: typeof x.pavimentoId === "string" && /^[A-Za-z0-9_-]{1,40}$/.test(x.pavimentoId) ? x.pavimentoId : undefined,
     situacao: x.situacao === "existente" ? "existente" : undefined,
+    mapa: x.mapa && typeof x.mapa === "object"
+      ? Object.fromEntries(Object.entries(x.mapa).slice(0, 5000).filter(([k, v]) => ID.test(k) && typeof v === "string" && (v === "" || CATALOGO.some((i) => i.id === v && !i.automatico))))
+      : undefined,
   };
 }
 
@@ -197,14 +259,14 @@ export async function aplicarImportacao(a: Ator, id: string, d: { revisao: numbe
     const leitura = imp.leitura as LeituraDoArquivo;
     const decisoes = decisoesValidas(d.decisoes ?? imp.decisoes, leitura.folhas.length);
     const folha = leitura.folhas[decisoes.folha];
-    if (!folha.paredes.length && !folha.ambientes.length) throw new ErroDeRegra("Esta folha não tem paredes nem ambientes reconhecidos para aplicar.");
     const est = (await c.query("select geometria, revisao, tipo from estudo_planta where id = $1 for update", [imp.estudo_id])).rows[0];
     if (!est) throw new ErroDeRegra("Estudo não encontrado.");
-    if (!plantaAplicavel(est.tipo)) throw new ErroDeRegra("O leitor reconhece plantas de edificação. Neste tipo de obra o PDF fica anexado para consulta e as medidas são lançadas no modo construção.");
+    decisoes.tipo = est.tipo as TipoEstudo;
     if (est.revisao !== d.revisao) throw new ErroDeRegra("O desenho foi alterado em outra janela. Recarregue a página para aplicar a planta.");
     const geo = est.geometria as Geometria;
     if (decisoes.pavimentoId && decisoes.pavimentoId !== "terreo" && !(geo.pavimentos ?? []).some((p) => p.id === decisoes.pavimentoId)) throw new ErroDeRegra("Pavimento não encontrado.");
     const { elementos } = elementosDaLeitura(folha, imp.hash, decisoes);
+    if (!elementos.length) throw new ErroDeRegra("Nada desta folha tem item no catálogo deste tipo de obra. O PDF fica anexado para consulta; escolha os itens no levantamento ou desenhe no modo construção.");
     const { geometria, resumo } = mesclarNaGeometria(geo, elementos, imp.elementos_aplicados ?? []);
     const valida = validarGeometria(geometria);
     let revisao = est.revisao as number;

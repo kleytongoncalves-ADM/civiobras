@@ -703,3 +703,17 @@ html.mc-aberto, html.mc-aberto body { overflow: hidden; overscroll-behavior: non
 .mc-cartao-confirmar { display: block; color: #a24d14; font-size: 11.5px; font-weight: 600; margin: -2px 0 4px; }
 .mc-origem-pdf { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--texto-suave, #5b6b70); }
 .ip-pendencias input, .ip-pendencias select, .ip-calibrar input, .ip-pav select { border: 1px solid rgba(14, 76, 92, 0.3); border-radius: 6px; padding: 3px 6px; background: var(--fundo-cartao-modal, #fff); color: inherit; font: inherit; }
+
+/* Anexar planta: levantamento (áreas, traçados e símbolos) */
+.ip-lev-area polygon { fill: rgba(14, 116, 144, 0.12); stroke: #0e7490; stroke-width: 0.9; cursor: pointer; }
+.ip-lev-area.dentro polygon { fill: rgba(31, 135, 84, 0.2); stroke: #1f8754; }
+.ip-lev-area text { font-size: 7px; fill: #0b4f5f; font-weight: 600; pointer-events: none; }
+.ip-lev-trecho { fill: none; stroke: rgba(37, 99, 235, 0.7); stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round; cursor: pointer; }
+.ip-lev-simb { fill: rgba(232, 119, 46, 0.18); stroke: #e8772e; stroke-width: 1; cursor: pointer; }
+.ip-lev-simb.s-existente { fill: rgba(91, 107, 112, 0.15); stroke: #5b6b70; }
+.ip-lev-simb.pendente { stroke-dasharray: 2 1.5; stroke: #b42318; }
+.ip-lev .fora { opacity: 0.25; }
+.ip-lev .sel polygon, .ip-lev polyline.sel, .ip-lev circle.sel { stroke: #ff00a8; stroke-width: 1.8; }
+.ip-elementos li select.ip-item { margin-left: auto; max-width: 46%; font-size: 12px; }
+.ip-grupo { display: block; color: var(--texto-suave, #5b6b70); font-size: 11px; }
+.ip-link { background: none; border: 0; padding: 0; color: var(--primaria, #0e4c5c); text-decoration: underline; cursor: pointer; font: inherit; }

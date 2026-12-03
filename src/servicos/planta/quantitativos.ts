@@ -532,6 +532,7 @@ export const pendentesDe = (el: Elemento) => new Set(String(el.props?.aConfirmar
 const DEPENDE: Partial<Record<Medida, string[]>> = {
   areaParede: ["altura"], areaFaces: ["altura"], volumeParede: ["altura", "espessura"], areaOitao: ["altura"],
   areaVao: ["largura", "altura"], larguraVao: ["largura"], peitorilJanela: ["largura"], areaFace: ["altura"],
+  valaVolume: ["profundidade", "largura"], reaterroVolume: ["profundidade", "largura"],
 };
 const MEDIDAS_COM_VAOS = new Set<Medida>(["areaParede", "areaFaces", "volumeParede"]);
 const propsDaRegra = (r: Regra) => [

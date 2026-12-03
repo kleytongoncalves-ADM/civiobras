@@ -8,14 +8,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { AlertTriangle, Check, FileUp, Minus, Plus, Ruler, X } from "lucide-react";
 import type { Importacao, LeituraDoArquivo } from "@/servicos/plantas-importadas";
-import { ROTULO_SITUACAO_IMPORTACAO, plantaAplicavel } from "@/servicos/plantas-importadas-rotulos";
-import type { TipoEstudo } from "@/servicos/planta/catalogo";
+import { ROTULO_SITUACAO_IMPORTACAO } from "@/servicos/plantas-importadas-rotulos";
+import { catalogoDoTipo, type TipoEstudo } from "@/servicos/planta/catalogo";
 import type { Geometria } from "@/servicos/planta/quantitativos";
-import type { ResumoAplicacao } from "@/servicos/planta/leitura-pdf/converter";
 import { reconhecer, type Leitura, type P } from "@/servicos/planta/leitura-pdf/reconhecer";
 import type { FolhaPdf } from "@/servicos/planta/leitura-pdf/extrair";
 import { acaoAplicarPlanta, acaoGuardarPdf, acaoListarPlantas, acaoObterPlanta, acaoRegistrarPlanta, acaoSubstituirLeitura } from "../acoes-planta";
-import { origemDoElemento } from "@/servicos/planta/leitura-pdf/converter";
+import { elementosDaLeitura, itemSugerido, itensDoLevantamento, origemDoElemento, type ResumoAplicacao } from "@/servicos/planta/leitura-pdf/converter";
 import { abrirPdf, desenharFolha, hashDoArquivo, lerFolhas } from "./lerPdf";
 
 const LIMITE = 40 * 1024 * 1024;
@@ -26,7 +25,12 @@ const TIPO_COTA: Record<string, string> = { livre: "Livre", eixo: "Eixo", extern
 const SITUACAO_COTA: Record<string, string> = { confere: "Confere", pequena: "Pequena diferença", diverge: "Diverge", "sem-associacao": "Sem trecho no desenho" };
 
 type Aberta = { id: string; jaExistia: boolean; situacao: Importacao["situacao"]; resumo: ResumoAplicacao | null; aplicadoEm: Date | null; aplicada: boolean; folhasAplicadas: number[] };
-type Aba = "resumo" | "escala" | "elementos" | "areas" | "pendencias" | "folhas";
+type Aba = "resumo" | "escala" | "elementos" | "levantamento" | "areas" | "pendencias" | "folhas";
+const SITUACAO_LIDA: Record<string, string> = { existente: "existente", executar: "a executar", remover: "a remover", substituir: "a substituir" };
+/** Itens do catálogo que podem receber cada tipo de peça do levantamento. */
+const DESENHO_COMPATIVEL = { area: ["area"], trecho: ["linha", "percurso"], simbolo: ["ponto"] } as const;
+
+const temDesenho = (l: Leitura) => l.paredes.length > 0 || (!!l.levantamento && l.levantamento.areas.length + l.levantamento.trechos.length + l.levantamento.simbolos.length > 0);
 
 export type ResultadoAplicacao = { revisao: number; geometria: Geometria; resumo: ResumoAplicacao };
 
@@ -50,7 +54,7 @@ export function ImportarPlanta({ estudoId, tipoEstudo, podeEditar, pavimentos, p
   const [folhaIdx, setFolhaIdx] = useState(0);
   const [zoom, setZoom] = useState(1);
   const [opacidade, setOpacidade] = useState(0.75);
-  const [camadas, setCamadas] = useState({ paredes: true, aberturas: true, ambientes: true, cotas: true, pecas: true });
+  const [camadas, setCamadas] = useState({ paredes: true, aberturas: true, ambientes: true, cotas: true, pecas: true, levantamento: true });
   const [sel, setSel] = useState<string | null>(abrir?.candidato ?? null);
   const [excluir, setExcluir] = useState<Set<string>>(new Set());
   const [altura, setAltura] = useState("");
@@ -58,7 +62,7 @@ export function ImportarPlanta({ estudoId, tipoEstudo, podeEditar, pavimentos, p
   const [pavimentoId, setPavimentoId] = useState(pavimentoAtual);
   // Reforma e manutenção: a planta costuma mostrar o que já existe.
   const [existente, setExistente] = useState(tipoEstudo === "reforma" || tipoEstudo === "manutencao");
-  const aplicavel = plantaAplicavel(tipoEstudo);
+  const [mapa, setMapa] = useState<Record<string, string>>({});
   const [aba, setAba] = useState<Aba>(abrir?.candidato ? "elementos" : "resumo");
   const [calib, setCalib] = useState<{ pontos: P[]; distancia: string } | null>(null);
   const [ocupado, setOcupado] = useState(false);
@@ -103,10 +107,12 @@ export function ImportarPlanta({ estudoId, tipoEstudo, podeEditar, pavimentos, p
     setArquivo({ nome: imp.arquivo, tamanho: imp.tamanho, hash: imp.hash });
     setAberta({ id: imp.id, jaExistia, situacao: imp.situacao, resumo: imp.resumo, aplicadoEm: imp.aplicadoEm, aplicada: imp.elementosAplicados.length > 0,
       folhasAplicadas: [...new Set(imp.elementosAplicados.map((x) => origemDoElemento(x)?.folha ?? 0))] });
-    setFolhaIdx(abrir?.folha ?? imp.decisoes.folha ?? Math.max(0, leit.findIndex((f) => f.paredes.length > 0)));
+    setFolhaIdx(abrir?.folha ?? imp.decisoes.folha ?? Math.max(0, leit.findIndex(temDesenho)));
+    if (!abrir?.candidato && !leit[imp.decisoes.folha ?? 0]?.paredes.length && leit.some((f) => f.levantamento)) setAba("levantamento");
     setExcluir(new Set(imp.decisoes.excluir ?? []));
     setAltura(imp.decisoes.alturaParedes ? String(imp.decisoes.alturaParedes).replace(".", ",") : "");
     setMaterial(imp.decisoes.materialParedes ?? "");
+    setMapa(imp.decisoes.mapa ?? {});
     if (imp.decisoes.pavimentoId) setPavimentoId(imp.decisoes.pavimentoId);
     // Busca o original para mostrar por baixo do traçado.
     if (imp.partes > 0) {
@@ -123,7 +129,7 @@ export function ImportarPlanta({ estudoId, tipoEstudo, podeEditar, pavimentos, p
       } catch { setAviso("O original não pôde ser carregado. A conferência mostra só o traçado reconhecido."); }
     } else setAviso("O original deste PDF não foi guardado (armazenamento de arquivos desligado). A conferência mostra só o traçado reconhecido.");
     setEtapa("conferencia");
-  }, [estudoId, abrir?.folha]);
+  }, [estudoId, abrir?.folha, abrir?.candidato]);
 
   // eslint-disable-next-line react-hooks/set-state-in-effect -- abre a planta pedida ao montar
   useEffect(() => { if (abrir?.importacaoId) void abrirExistente(abrir.importacaoId); }, [abrir?.importacaoId, abrirExistente]);
@@ -161,9 +167,11 @@ export function ImportarPlanta({ estudoId, tipoEstudo, podeEditar, pavimentos, p
       setArquivo({ nome: f.name, tamanho: f.size, hash });
       setFolhasPdf(lidas.map((x) => x.folha));
       setLeituras(lidas.map((x) => x.leitura));
-      setFolhaIdx(Math.max(0, lidas.findIndex((x) => x.leitura.paredes.length > 0)));
+      const primeira = Math.max(0, lidas.findIndex((x) => temDesenho(x.leitura)));
+      setFolhaIdx(primeira);
+      setAba(!lidas[primeira]?.leitura.paredes.length && lidas[primeira]?.leitura.levantamento ? "levantamento" : "resumo");
       setAberta({ id: reg.id, jaExistia: false, situacao: "aguardando_revisao", resumo: null, aplicadoEm: null, aplicada: false, folhasAplicadas: [] });
-      setExcluir(new Set()); setAltura(""); setMaterial("");
+      setExcluir(new Set()); setAltura(""); setMaterial(""); setMapa({});
       setEtapa("conferencia");
       void carregarLista();
     } catch (e) {
@@ -183,7 +191,7 @@ export function ImportarPlanta({ estudoId, tipoEstudo, podeEditar, pavimentos, p
       if (revisao == null) throw new Error("Não foi possível salvar o desenho antes de aplicar. Tente de novo.");
       const alt = Number(altura.replace(",", "."));
       const r = await acaoAplicarPlanta(aberta.id, revisao, {
-        folha: folhaIdx, excluir: [...excluir], pavimentoId, situacao: existente ? "existente" : undefined,
+        folha: folhaIdx, excluir: [...excluir], pavimentoId, situacao: existente && !legendaDefineSituacao ? "existente" : undefined, mapa: mapaDaFolha,
         alturaParedes: altura && alt >= 2 && alt <= 12 ? alt : undefined, materialParedes: material || undefined,
       });
       if ("erro" in r && r.erro) throw new Error(r.erro);
@@ -225,12 +233,36 @@ export function ImportarPlanta({ estudoId, tipoEstudo, podeEditar, pavimentos, p
       loucas: conta(leitura.pecas.filter((p) => p.aplicavel).map((p) => p.id)), referencias: leitura.pecas.filter((p) => !p.aplicavel).length,
     };
   }, [leitura, excluir]);
+  // Levantamento (áreas, traçados e símbolos): item do catálogo de cada um, sugerido ou escolhido.
+  const lev = leitura?.levantamento;
+  const itensLev = useMemo(() => (leitura ? itensDoLevantamento(leitura) : []), [leitura]);
+  const opcoesLev = useMemo(() => {
+    const cat = catalogoDoTipo(tipoEstudo).filter((i) => !i.automatico && !i.conjunto && i.id !== "parede");
+    return Object.fromEntries((Object.keys(DESENHO_COMPATIVEL) as (keyof typeof DESENHO_COMPATIVEL)[]).map((k) => [k, cat.filter((i) => (DESENHO_COMPATIVEL[k] as readonly string[]).includes(i.desenho))])) as Record<keyof typeof DESENHO_COMPATIVEL, typeof cat>;
+  }, [tipoEstudo]);
+  const idsLev = new Set(itensLev.map((i) => i.x.id));
+  const mapaDaFolha = Object.fromEntries(Object.entries(mapa).filter(([k]) => idsLev.has(k)));
+  const itemDe = (it: (typeof itensLev)[number]) => mapaDaFolha[it.x.id] ?? (leitura ? itemSugerido(leitura, it, tipoEstudo) : "");
+  // Com a situação na legenda (contorno mantido, tracejado a remover...), a escolha geral não se aplica.
+  const legendaDefineSituacao = !!leitura?.paredes.some((p) => p.situacao);
+  const previa = (() => {
+    if (!leitura?.escala.ptPorMetro) return 0;
+    try {
+      return elementosDaLeitura(leitura, arquivo?.hash ?? "0".repeat(64), {
+        excluir: [...excluir], tipo: tipoEstudo, mapa: mapaDaFolha, folha: folhaIdx, situacao: existente && !legendaDefineSituacao ? "existente" : undefined,
+      }).elementos.length;
+    } catch { return 0; }
+  })();
   const tracosDestacados = useMemo(() => {
     if (!sel || !leitura) return new Set<number>();
-    const c = [...leitura.paredes, ...leitura.aberturas, ...leitura.pecas].find((x) => x.id === sel) as { tracos?: number[] } | undefined;
+    const c = [...leitura.paredes, ...leitura.aberturas, ...leitura.pecas, ...itensLev.map((i) => i.x)].find((x) => x.id === sel) as { tracos?: number[] } | undefined;
     return new Set(c?.tracos ?? []);
-  }, [sel, leitura]);
-  const textosDestacados = useMemo(() => new Set(leitura?.ambientes.find((a) => a.id === sel)?.textoIds ?? []), [sel, leitura]);
+  }, [sel, leitura, itensLev]);
+  const textosDestacados = useMemo(() => {
+    const a = leitura?.ambientes.find((x) => x.id === sel)?.textoIds ?? lev?.areas.find((x) => x.id === sel)?.textoIds ?? [];
+    const t = [...(lev?.trechos ?? []), ...(lev?.simbolos ?? [])].find((x) => x.id === sel)?.textoId;
+    return new Set(t != null ? [...a, t] : a);
+  }, [sel, leitura, lev]);
 
   // ------------------------------------------------------------------ tela
   return (
@@ -282,7 +314,7 @@ export function ImportarPlanta({ estudoId, tipoEstudo, podeEditar, pavimentos, p
                 <button type="button" className="mc-icone pequeno" onClick={() => setZoom((z) => Math.min(6, z * 1.25))} aria-label="Aproximar"><Plus /></button>
                 <button type="button" className="botao botao-neutro botao-pequeno" onClick={ajustar}>Ajustar</button>
                 <label className="ip-opacidade">Traçado <input type="range" min={0} max={1} step={0.05} value={opacidade} onChange={(e) => setOpacidade(Number(e.target.value))} aria-label="Transparência do traçado reconhecido" /></label>
-                {(["paredes", "aberturas", "ambientes", "cotas", "pecas"] as const).map((k) => (
+                {(["paredes", "aberturas", "ambientes", "cotas", "pecas", "levantamento"] as const).filter((k) => k !== "levantamento" || lev).map((k) => (
                   <label key={k} className="ip-camada"><input type="checkbox" checked={camadas[k]} onChange={(e) => setCamadas({ ...camadas, [k]: e.target.checked })} />{k === "pecas" ? "peças" : k}</label>
                 ))}
                 {podeEditar && !estaAplicada && leitura.origem !== "escaneada" && <button type="button" className={`botao botao-neutro botao-pequeno ${calib ? "ativo" : ""}`} onClick={() => setCalib(calib ? null : { pontos: [], distancia: "" })}><Ruler aria-hidden="true" /> Calibrar por dois pontos</button>}
@@ -332,6 +364,28 @@ export function ImportarPlanta({ estudoId, tipoEstudo, podeEditar, pavimentos, p
                         <rect key={x.id} className={`ip-peca ${x.aplicavel ? "aplicavel" : ""} ${sel === x.id ? "sel" : ""}`} x={pt(x.centro)[0] - (x.largura * s) / 2} y={pt(x.centro)[1] - (x.profundidade * s) / 2} width={x.largura * s} height={x.profundidade * s}
                           onClick={(e) => { e.stopPropagation(); setSel(x.id); setAba("elementos"); }} />
                       ))}
+                      {s && lev && camadas.levantamento && (
+                        <g className="ip-lev">
+                          {lev.areas.map((a) => {
+                            const ps = a.contorno.map(pt);
+                            const c = ps.reduce((m, p) => [m[0] + p[0] / ps.length, m[1] + p[1] / ps.length], [0, 0]);
+                            return (
+                              <g key={a.id} className={`ip-lev-area ${a.dentro ? "dentro" : ""} ${excluir.has(a.id) ? "fora" : ""} ${sel === a.id ? "sel" : ""}`} onClick={(e) => { e.stopPropagation(); setSel(a.id); setAba("levantamento"); }}>
+                                <polygon points={ps.map((p) => p.join(",")).join(" ")} />
+                                <text x={c[0]} y={c[1] + (a.dentro ? 0 : 14)} textAnchor="middle">{fmt(a.area)} m²</text>
+                              </g>
+                            );
+                          })}
+                          {lev.trechos.map((t) => (
+                            <polyline key={t.id} className={`ip-lev-trecho ${excluir.has(t.id) ? "fora" : ""} ${sel === t.id ? "sel" : ""}`} points={t.pontos.map((p) => pt(p).join(",")).join(" ")}
+                              onClick={(e) => { e.stopPropagation(); setSel(t.id); setAba("levantamento"); }} />
+                          ))}
+                          {lev.simbolos.map((x) => (
+                            <circle key={x.id} className={`ip-lev-simb s-${x.situacao ?? "nd"} ${x.pendente ? "pendente" : ""} ${excluir.has(x.id) ? "fora" : ""} ${sel === x.id ? "sel" : ""}`} cx={pt(x.centro)[0]} cy={pt(x.centro)[1]} r={Math.max(4, (Math.max(x.largura, x.altura) * s) / 2 + 2)}
+                              onClick={(e) => { e.stopPropagation(); setSel(x.id); setAba("levantamento"); }} />
+                          ))}
+                        </g>
+                      )}
                       {camadas.cotas && leitura.cotas.map((c) => c.de && c.ate && (
                         <g key={c.textoId} className={`ip-cota c-${c.situacao} ${sel === `c${c.textoId}` ? "sel" : ""}`} onClick={(e) => { e.stopPropagation(); setSel(`c${c.textoId}`); setAba("escala"); }}>
                           <line x1={c.de[0]} y1={c.de[1]} x2={c.ate[0]} y2={c.ate[1]} />
@@ -357,7 +411,7 @@ export function ImportarPlanta({ estudoId, tipoEstudo, podeEditar, pavimentos, p
 
             <aside className="ip-lado">
               <div className="mc-abas ip-abas" role="tablist">
-                {([["resumo", "Resumo"], ["escala", "Escala"], ["elementos", "Elementos"], ["areas", "Áreas"], ["pendencias", "A confirmar"], ["folhas", "Folhas"]] as [Aba, string][]).map(([k, t]) => (
+                {([["resumo", "Resumo"], ["escala", "Escala"], ["elementos", "Elementos"], ["levantamento", "Levantamento"], ["areas", "Áreas"], ["pendencias", "A confirmar"], ["folhas", "Folhas"]] as [Aba, string][]).filter(([k]) => k !== "levantamento" || lev).map(([k, t]) => (
                   <button key={k} type="button" role="tab" aria-selected={aba === k} className={aba === k ? "ativo" : ""} onClick={() => setAba(k)}>{t}</button>
                 ))}
               </div>
@@ -368,7 +422,9 @@ export function ImportarPlanta({ estudoId, tipoEstudo, podeEditar, pavimentos, p
                     <ul className="ip-numeros">
                       <li><b>{contagem.paredes}</b> paredes</li><li><b>{contagem.portas}</b> portas</li><li><b>{contagem.janelas}</b> janelas</li>
                       <li><b>{contagem.ambientes}</b> ambientes</li><li><b>{contagem.loucas}</b> louças</li><li><b>{contagem.referencias}</b> referências</li>
+                      {lev && <><li><b>{lev.areas.length}</b> áreas</li><li><b>{lev.trechos.length}</b> traçados</li><li><b>{lev.simbolos.length}</b> símbolos</li></>}
                     </ul>
+                    {lev && lev.resumo.length > 0 && <p>Levantamento da folha com {lev.resumo.length} {lev.resumo.length === 1 ? "linha" : "linhas"}. <button type="button" className="ip-link" onClick={() => setAba("levantamento")}>Ver levantamento</button></p>}
                     {leitura.escala.ptPorMetro ? (
                       <p>Escala pelas cotas: <b>{leitura.escala.cotasUsadas} de {leitura.cotas.length}</b> conferem.{leitura.escala.distorcao != null && <> Horizontal × vertical: <b>{pct(leitura.escala.distorcao)}</b>.</>}</p>
                     ) : leitura.origem !== "escaneada" && <p className="ip-alerta"><AlertTriangle aria-hidden="true" /> Escala não determinada. Use “Calibrar por dois pontos”.</p>}
@@ -405,8 +461,8 @@ export function ImportarPlanta({ estudoId, tipoEstudo, podeEditar, pavimentos, p
                 {aba === "elementos" && (
                   <div className="ip-elementos">
                     {[
-                      { t: "Paredes", itens: leitura.paredes.map((p) => ({ id: p.id, nome: p.nome, det: `${fmt(Math.hypot(p.b[0] - p.a[0], p.b[1] - p.a[1]))} m · espessura ${fmt(p.espessura)} m` })) },
-                      { t: "Portas e janelas", itens: leitura.aberturas.map((o) => ({ id: o.id, nome: o.nome ?? o.tipo, det: `${o.tipo === "porta" ? "Porta" : "Janela"} de ${fmt(o.largura)} m · na ${leitura.paredes.find((p) => p.id === o.paredeId)?.nome.toLocaleLowerCase("pt-BR") ?? "parede"}` })) },
+                      { t: "Paredes", itens: leitura.paredes.map((p) => ({ id: p.id, nome: p.nome, det: `${fmt(Math.hypot(p.b[0] - p.a[0], p.b[1] - p.a[1]))} m · espessura ${fmt(p.espessura)} m${p.tracoSimples ? " (traço simples, a confirmar)" : ""}${p.altura ? ` · altura ${fmt(p.altura)} m pela legenda` : ""}${p.situacao ? ` · ${SITUACAO_LIDA[p.situacao] ?? p.situacao}${p.convencao ? ` (${p.convencao})` : ""}` : ""}` })) },
+                      { t: "Portas e janelas", itens: leitura.aberturas.map((o) => ({ id: o.id, nome: o.nome ?? o.tipo, det: `${o.tipo === "porta" ? "Porta" : "Janela"} de ${fmt(o.largura)}${o.altura ? ` × ${fmt(o.altura)}` : ""} m${o.peitoril ? `, peitoril ${fmt(o.peitoril)} m` : ""}${o.situacao ? ` · ${SITUACAO_LIDA[o.situacao] ?? o.situacao}` : ""} · na ${leitura.paredes.find((p) => p.id === o.paredeId)?.nome.toLocaleLowerCase("pt-BR") ?? "parede"}` })) },
                       { t: "Ambientes", itens: leitura.ambientes.map((a) => ({ id: a.id, nome: a.nome, det: `${fmt(a.area)} m² · ${fmt(a.largura)} × ${fmt(a.profundidade)} m${a.externo ? " · externo" : ""}${a.hachura ? " · hachura de piso" : ""}` })) },
                       { t: "Peças e símbolos", itens: leitura.pecas.map((x) => ({ id: x.id, nome: x.descricao, det: x.aplicavel ? "Entra no desenho" : "Referência (sem ferramenta no catálogo)", ref: !x.aplicavel })) },
                     ].map((g) => g.itens.length > 0 && (
@@ -422,6 +478,63 @@ export function ImportarPlanta({ estudoId, tipoEstudo, podeEditar, pavimentos, p
                         </ul>
                       </section>
                     ))}
+                  </div>
+                )}
+
+                {aba === "levantamento" && lev && (
+                  <div className="ip-elementos">
+                    <table className="ip-tabela">
+                      <thead><tr><th>Levantamento</th><th className="num">Quantidade</th></tr></thead>
+                      <tbody>{lev.resumo.map((x, i) => (
+                        <tr key={i} className={x.ids.includes(sel ?? "") ? "sel" : ""} onClick={() => x.ids[0] && setSel(x.ids[0])}>
+                          <td><small className="ip-grupo">{x.grupo}</small>{x.descricao}<small className="ip-criterio">{x.criterio}</small></td>
+                          <td className="num">{fmt(x.quantidade, x.unidade === "un" || x.unidade === "W" ? 0 : 2)} {x.unidade}</td>
+                        </tr>
+                      ))}</tbody>
+                    </table>
+                    {lev.camadas.length > 0 && (
+                      <table className="ip-tabela">
+                        <thead><tr><th>Camada</th><th className="num">Espessura</th><th className="num">Área</th><th className="num">Volume</th></tr></thead>
+                        <tbody>{lev.camadas.map((c) => <tr key={c.nome} title={c.frase}><td>{c.nome}</td><td className="num">{fmt(c.espessura)} m</td><td className="num">{fmt(c.area)} m²</td><td className="num">{fmt(c.volume)} m³</td></tr>)}</tbody>
+                      </table>
+                    )}
+                    {lev.vistas.length > 0 && <p className="mc-nota">Vistas auxiliares, conferidas mas não somadas de novo: {lev.vistas.join("; ")}.</p>}
+                    <p className="mc-nota">Escolha o item do modo construção de cada peça. “Só referência” não entra no orçamento.</p>
+                    {([["area", "Áreas"], ["trecho", "Traçados"], ["simbolo", "Símbolos"]] as const).map(([k, t]) => {
+                      const grupo = itensLev.filter((i) => i.tipo === k);
+                      if (!grupo.length) return null;
+                      return (
+                        <section key={k}>
+                          <h4 className="mc-sub">{t} <span className="num">{grupo.length}</span></h4>
+                          <ul>
+                            {grupo.map((it) => {
+                              const x = it.x, item = itemDe(it), pend = it.tipo === "simbolo" && it.x.pendente;
+                              const nome = it.tipo === "simbolo" ? `${it.x.etiqueta ? `${it.x.etiqueta} · ` : ""}${it.x.descricao ?? it.x.nomeForma}` : `${it.x.nome}${it.x.descricao && it.x.descricao !== it.x.nome ? ` · ${it.x.descricao}` : ""}`;
+                              const det = it.tipo === "area" ? `${fmt(it.x.area)} m²${it.x.contem.length ? ` · ${fmt(it.x.liquida)} m² descontando o que está dentro` : ""}${it.x.dentro ? " · dentro de outra área" : ""}`
+                                : it.tipo === "trecho" ? `${fmt(it.x.comprimento)} m${it.x.declarado != null ? ` (nota: ${fmt(it.x.declarado)} m)` : ""}${it.x.dn ? ` · DN ${it.x.dn}` : ""}${it.x.declividade != null ? ` · ${fmt(it.x.declividade * 100, 1)}%` : ""}`
+                                : `${it.x.nomeForma}${it.x.situacao ? ` · ${SITUACAO_LIDA[it.x.situacao] ?? it.x.situacao}` : ""}${it.x.potencia ? ` · ${it.x.potencia} W` : ""}${it.x.profundidade != null ? ` · prof. ${fmt(it.x.profundidade)} m` : ""}${it.x.vista ? ` · ${it.x.vista.toLocaleLowerCase("pt-BR")}` : ""}${pend ? ` · ${pend}` : ""}`;
+                              return (
+                                <li key={x.id} className={`${sel === x.id ? "sel" : ""} ${excluir.has(x.id) ? "fora" : ""}`} ref={(el) => { if (el && sel === x.id) el.scrollIntoView({ block: "nearest" }); }}>
+                                  <input type="checkbox" checked={!excluir.has(x.id)} disabled={!podeEditar || !!estaAplicada} onChange={() => alternar(x.id)} aria-label={`Aplicar ${nome}`} />
+                                  <button type="button" onClick={() => setSel(x.id)}><b>{nome}</b><small>{det}</small></button>
+                                  <select className="ip-item" value={item} disabled={!podeEditar || !!estaAplicada || !!pend} onChange={(e) => setMapa((m) => ({ ...m, [x.id]: e.target.value }))} aria-label={`Item do catálogo para ${nome}`}>
+                                    <option value="">Só referência</option>
+                                    {opcoesLev[it.tipo].map((o) => <option key={o.id} value={o.id}>{o.nome}</option>)}
+                                  </select>
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        </section>
+                      );
+                    })}
+                    {leitura.legenda && (leitura.legenda.convencoes.length > 0 || leitura.legenda.frases.length > 0) && (
+                      <details>
+                        <summary>Dados lidos da legenda e das notas</summary>
+                        {leitura.legenda.convencoes.length > 0 && <ul className="ip-notas">{leitura.legenda.convencoes.map((c, i) => <li key={i}><b>{c.significado}</b>{c.situacao ? ` · ${SITUACAO_LIDA[c.situacao] ?? c.situacao}` : ""}<small> “{c.frase}”</small></li>)}</ul>}
+                        <ul className="ip-notas">{leitura.legenda.frases.map((f, i) => <li key={i}>{f}</li>)}</ul>
+                      </details>
+                    )}
                   </div>
                 )}
 
@@ -472,7 +585,7 @@ export function ImportarPlanta({ estudoId, tipoEstudo, podeEditar, pavimentos, p
                   <table className="ip-tabela">
                     <thead><tr><th>Folha</th><th>Origem</th><th className="num">Paredes</th><th className="num">Ambientes</th><th>Situação</th></tr></thead>
                     <tbody>{leituras.map((l, i) => (
-                      <tr key={i} className={i === folhaIdx ? "sel" : ""} onClick={() => { if (i !== folhaIdx) { setFolhaIdx(i); setExcluir(new Set()); setResultado(null); setSel(null); } }}>
+                      <tr key={i} className={i === folhaIdx ? "sel" : ""} onClick={() => { if (i !== folhaIdx) { setFolhaIdx(i); setExcluir(new Set()); setMapa({}); setResultado(null); setSel(null); } }}>
                         <td>{l.folha.numero}</td><td>{l.origem}</td><td className="num">{l.paredes.length}</td><td className="num">{l.ambientes.length}</td>
                         <td>{i === folhaIdx ? "Em conferência" : l.paredes.length ? "Pode ser aplicada" : l.origem === "escaneada" ? "Escaneada: traçado assistido" : "Sem planta reconhecida"}</td>
                       </tr>
@@ -492,13 +605,14 @@ export function ImportarPlanta({ estudoId, tipoEstudo, podeEditar, pavimentos, p
                 ) : (
                   <>
                     {pavimentos.length > 1 && <label className="ip-pav">Pavimento <select value={pavimentoId} onChange={(e) => setPavimentoId(e.target.value)} disabled={!!estaAplicada}>{pavimentos.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}</select></label>}
-                    {!aplicavel && <p className="mc-nota">O leitor reconhece plantas de edificação (paredes, portas, janelas e ambientes). Neste tipo de obra o PDF fica anexado para consulta e as medidas são lançadas no modo construção.</p>}
-                    {aplicavel && (tipoEstudo === "reforma" || tipoEstudo === "manutencao") && <label className="ip-pav">A planta mostra <select value={existente ? "existente" : "executar"} onChange={(e) => setExistente(e.target.value === "existente")} disabled={estaAplicada}>
+                    {legendaDefineSituacao && <p className="mc-nota">A situação de cada parede (existente, a remover, a executar) vem da legenda da prancha.</p>}
+                    {!legendaDefineSituacao && (tipoEstudo === "reforma" || tipoEstudo === "manutencao") && <label className="ip-pav">A planta mostra <select value={existente ? "existente" : "executar"} onChange={(e) => setExistente(e.target.value === "existente")} disabled={estaAplicada}>
                       <option value="existente">O que já existe (sem custo)</option><option value="executar">O que será construído</option></select></label>}
                     {estaAplicada && aberta && <p className="mc-nota">Já aplicada{aberta.aplicadoEm ? ` em ${new Date(aberta.aplicadoEm).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}` : ""}. Aplicar de novo não duplica: só entra o que ainda não está no desenho.</p>}
-                    {podeEditar && <button type="button" className="botao botao-primario mc-botao" disabled={ocupado || !aplicavel || !leitura.escala.ptPorMetro || (!leitura.paredes.length && !leitura.ambientes.length)} onClick={() => void aplicar()}>
-                      {ocupado ? "Aplicando…" : estaAplicada ? "Aplicar de novo" : "Aplicar ao estudo"}
+                    {podeEditar && <button type="button" className="botao botao-primario mc-botao" disabled={ocupado || !leitura.escala.ptPorMetro || previa === 0} onClick={() => void aplicar()}>
+                      {ocupado ? "Aplicando…" : estaAplicada ? "Aplicar de novo" : previa ? `Aplicar ao estudo (${previa} ${previa === 1 ? "elemento" : "elementos"})` : "Aplicar ao estudo"}
                     </button>}
+                    {podeEditar && leitura.escala.ptPorMetro && previa === 0 && <p className="mc-nota">Nada desta folha tem item no catálogo deste tipo de obra. Escolha um item no levantamento ou deixe a planta só para consulta.</p>}
                   </>
                 )}
               </div>

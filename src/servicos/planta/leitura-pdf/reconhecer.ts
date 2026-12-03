@@ -60,7 +60,11 @@ export type Pendencia = { id: string; campo: string; alvo: string; afeta: string
 export type Destino = "parede" | "abertura" | "contorno de área" | "hachura de piso" | "pilar" | "louça ou símbolo" | "fundo de texto" | "linha de cota"
   | "vista auxiliar" | "moldura e escala" | "levantamento" | "não usado";
 /** Resumo da legenda guardado com a leitura (para a conferência mostrar o que foi lido da prancha). */
-export type LegendaLida = Pick<Legenda, "convencoes" | "alturaParedes" | "alturaDivisorias" | "terreno" | "ausencias" | "camadas"> & { etiquetas: Record<string, { descricao?: string; situacao?: SituacaoLida }> };
+export type LegendaLida = Pick<Legenda, "convencoes" | "alturaParedes" | "alturaDivisorias" | "terreno" | "ausencias" | "camadas"> & {
+  etiquetas: Record<string, { descricao?: string; situacao?: SituacaoLida }>;
+  /** Frases da prancha (notas e legenda), para materiais citados ("piso intertravado"). */
+  frases: string[];
+};
 
 export type Leitura = {
   versao: string;
@@ -574,6 +578,7 @@ function lerFolha(folha: FolhaPdf, opcoes: OpcoesLeitura): Leitura {
     areaConstruida: null, contornoConstruido: [], pendencias: [], avisos, notas, destinos: contarDestinos(folha.tracos, destino), naoUsados: [],
     legenda: {
       convencoes: legenda.convencoes, alturaParedes: legenda.alturaParedes, alturaDivisorias: legenda.alturaDivisorias, terreno: legenda.terreno, ausencias: legenda.ausencias, camadas: legenda.camadas,
+      frases: legenda.frases.map((f) => f.texto).filter((f) => f.length > 12).slice(0, 80),
       etiquetas: Object.fromEntries(Object.entries(legenda.etiquetas).filter(([, e]) => e.descricao || e.situacao).map(([k, e]) => [k, { descricao: e.descricao, situacao: e.situacao }])),
     },
     ...(sem ? { semParedes: true } : {}),
