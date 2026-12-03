@@ -4,6 +4,8 @@
  * Um mesmo desenho pode gerar vários serviços, cada um com a sua memória de cálculo.
  */
 
+import { CONJUNTOS } from "./conjuntos";
+
 export type TipoEstudo = "edificacao" | "reforma" | "urbanizacao" | "drenagem" | "manutencao";
 export const TIPOS_ESTUDO: TipoEstudo[] = ["edificacao", "reforma", "urbanizacao", "drenagem", "manutencao"];
 export const ROTULO_TIPO_ESTUDO: Record<TipoEstudo, string> = {
@@ -51,7 +53,7 @@ export type Medida =
   | "condutorPluvial" | "rufoEncosto"
   | "tomadas" | "interruptores" | "pontosLuz" | "caixas4x2" | "eletroduto" | "caboEletrico"
   | "volumeConcreto" | "areaForma" | "acoLongitudinal" | "acoEstribo" | "escavacaoVolume"
-  | "piscinaEscavacao" | "piscinaSuperficie" | "piscinaConcreto" | "piscinaTubos";
+  | "piscinaEscavacao" | "piscinaSuperficie" | "piscinaConcreto" | "piscinaTubos" | "piscinaForma" | "piscinaAco";
 
 export type Regra = {
   chave: string;
@@ -95,6 +97,8 @@ export type ItemCatalogo = {
   principal: Medida;
   /** Gerado pelo sistema a partir do desenho (estrutura, laje e cobertura automáticas): não aparece na paleta. */
   automatico?: boolean;
+  /** Ambiente pronto: ao desenhar, vira vários elementos comuns. */
+  conjunto?: boolean;
 };
 
 const TODOS: TipoEstudo[] = [...TIPOS_ESTUDO];
@@ -336,24 +340,24 @@ export const CATALOGO: ItemCatalogo[] = [
     ],
     regras: [
       { chave: "escavar", nome: "Escavação manual da piscina", codigo: "93358", unidade: "M3", medida: "piscinaEscavacao", etapa: "Movimento de terra" },
-      { chave: "descarte", nome: "Carga, transporte e descarte de material da piscina", unidade: "M3", medida: "piscinaEscavacao", etapa: "Movimento de terra", se: { prop: "descarte", valores: ["sim"] } },
-      { chave: "lastro", nome: "Preparo e regularização da base da piscina", unidade: "M2", medida: "area", etapa: "Piscinas" },
-      { chave: "concreto", nome: "Concretagem da piscina", unidade: "M3", medida: "piscinaConcreto", etapa: "Piscinas", se: { prop: "sistema", valores: ["concreto"] } },
-      { chave: "formas", nome: "Formas e armadura da piscina conforme projeto estrutural", unidade: "UN", medida: "unidade", etapa: "Piscinas", se: { prop: "sistema", valores: ["concreto"] } },
-      { chave: "impermeabilizar", nome: "Impermeabilização interna da piscina", unidade: "M2", medida: "piscinaSuperficie", etapa: "Piscinas", se: { prop: "sistema", valores: ["concreto"] } },
-      { chave: "revestir", nome: "Revestimento interno da piscina", unidade: "M2", medida: "piscinaSuperficie", etapa: "Piscinas", se: { prop: "sistema", valores: ["concreto"] } },
+      { chave: "descarte", nome: "Carga e descarga do solo da piscina em caminhão basculante", codigo: "100974", unidade: "M3", medida: "piscinaEscavacao", etapa: "Movimento de terra", se: { prop: "descarte", valores: ["sim"] } },
+      { chave: "lastro", nome: "Lastro de concreto magro no fundo da piscina, 5 cm", codigo: "95241", unidade: "M2", medida: "area", etapa: "Piscinas" },
+      { chave: "concreto", nome: "Concretagem do fundo e das paredes da piscina", codigo: "100349", unidade: "M3", medida: "piscinaConcreto", etapa: "Piscinas", se: { prop: "sistema", valores: ["concreto"] } },
+      { chave: "formas", nome: "Fôrma das paredes da piscina, compensado plastificado", codigo: "100341", unidade: "M2", medida: "piscinaForma", etapa: "Piscinas", se: { prop: "sistema", valores: ["concreto"] } },
+      { chave: "armacao", nome: "Armação da piscina, aço CA-50 8 mm", codigo: "100343", unidade: "KG", medida: "piscinaAco", etapa: "Piscinas", se: { prop: "sistema", valores: ["concreto"] } },
+      { chave: "impermeabilizar", nome: "Impermeabilização interna com argamassa polimérica e véu de poliéster", codigo: "98556", unidade: "M2", medida: "piscinaSuperficie", etapa: "Piscinas", se: { prop: "sistema", valores: ["concreto"] } },
+      { chave: "revestir", nome: "Revestimento interno em pastilha 5 x 5 cm", codigo: "104615", unidade: "M2", medida: "piscinaSuperficie", etapa: "Piscinas", se: { prop: "sistema", valores: ["concreto"] } },
       { chave: "casco", nome: "Fornecimento e instalação do casco de fibra", unidade: "UN", medida: "unidade", etapa: "Piscinas", se: { prop: "sistema", valores: ["fibra"] } },
-      { chave: "borda", nome: "Borda da piscina", unidade: "M", medida: "perimetro", etapa: "Piscinas" },
-      { chave: "tubos", nome: "Tubulação da piscina conforme traçado", unidade: "M", medida: "piscinaTubos", etapa: "Piscinas" },
-      { chave: "equipamentos", nome: "Conjunto de filtragem, acessórios e instalação", unidade: "UN", medida: "unidade", etapa: "Piscinas" },
-      { chave: "testes", nome: "Teste de estanqueidade e partida da piscina", unidade: "UN", medida: "unidade", etapa: "Piscinas" },
+      { chave: "borda", nome: "Borda da piscina em granito", codigo: "101965", unidade: "M", medida: "perimetro", etapa: "Piscinas" },
+      { chave: "tubos", nome: "Tubulação da piscina, PVC soldável 50 mm", codigo: "103979", unidade: "M", medida: "piscinaTubos", etapa: "Piscinas" },
+      { chave: "equipamentos", nome: "Motobomba de 0,5 cv para filtragem", codigo: "102111", unidade: "UN", medida: "unidade", etapa: "Piscinas" },
     ],
   },
   {
     id: "deck", nome: "Deck", grupo: "Área de lazer", desenho: "area", tipos: TODOS, cor: "#916046", principal: "area",
     props: [{ chave: "material", nome: "Material", tipo: "opcao", padrao: "madeira", opcoes: [{ valor: "madeira", nome: "Madeira" }, { valor: "wpc", nome: "Compósito WPC" }] }],
     regras: [
-      { chave: "madeira", nome: "Deck de madeira com estrutura de apoio e fixações", unidade: "M2", medida: "area", etapa: "Pavimentação", se: { prop: "material", valores: ["madeira"] } },
+      { chave: "madeira", nome: "Deck em réguas de madeira sobre barrotes", codigo: "101746", unidade: "M2", medida: "area", etapa: "Pavimentação", se: { prop: "material", valores: ["madeira"] } },
       { chave: "wpc", nome: "Deck de WPC com estrutura de apoio e fixações", unidade: "M2", medida: "area", etapa: "Pavimentação", se: { prop: "material", valores: ["wpc"] } },
     ],
   },
@@ -532,6 +536,12 @@ export const CATALOGO: ItemCatalogo[] = [
       { chave: "torneira_inox", nome: "Torneira de mesa para lavatório", unidade: "UN", medida: "unidade", codigo: "86906", etapa: "Louças e metais", se: { prop: "material", valores: ["inox"] } }],
   },
 ];
+
+// Ambientes e conjuntos: só opções; ao desenhar, viram os elementos comuns (ver conjuntos.ts).
+for (const c of CONJUNTOS) CATALOGO.push({
+  id: c.id, nome: c.nome, grupo: "Ambientes e conjuntos", desenho: "area", tipos: c.id === "conj-garagem" || c.id === "conj-piscina" ? TODOS : PREDIAL,
+  cor: "#e58a3c", props: JSON.parse(JSON.stringify(c.props)) as Propriedade[], regras: [], principal: "area", conjunto: true,
+});
 
 export const itemDoCatalogo = (id: string) => CATALOGO.find((i) => i.id === id);
 

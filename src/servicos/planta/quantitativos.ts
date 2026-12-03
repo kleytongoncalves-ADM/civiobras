@@ -312,6 +312,8 @@ export function medir(geo: Geometria, el: Elemento, medida: Medida): Resultado {
       case "piscinaEscavacao": return { q: A > 0 ? escavacao : 0, memoria: `Estimativa com ${n2(margem)} m de acréscimo lateral e ${n2(D + E)} m de profundidade. Conferir terreno, taludes e folgas.` };
       case "piscinaSuperficie": return { q: superficie, memoria: `Fundo ${n2(A)} m² + laterais ${n2(P)} m × ${n2(D)} m` };
       case "piscinaConcreto": return { q: superficie * E, memoria: `Área interna ${n2(superficie)} m² × espessura ${n2(E)} m. Estimativa a conferir no projeto estrutural.` };
+      case "piscinaForma": return { q: 2 * P * D, memoria: `Paredes: ${n2(P)} m de perímetro × ${n2(D)} m de altura × 2 faces = ${n2(2 * P * D)} m²` };
+      case "piscinaAco": return { q: superficie * E * 90, memoria: `${n2(superficie * E)} m³ de concreto × 90 kg/m³ (taxa usual de reservatório enterrado; conferir no projeto) = ${n2(superficie * E * 90)} kg` };
       case "piscinaTubos": return { q: num(p.rede, 10), memoria: "Comprimento preliminar informado. Conferir o traçado da rede." };
     }
   }

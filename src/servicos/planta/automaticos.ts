@@ -614,7 +614,8 @@ function calcular(projeto: Geometria): Automaticos {
       const hv = (L: number) => Math.min(0.6, Math.max(VIGA_ALTURA, Math.ceil(L / 12 / 0.05 - 1e-9) * 0.05));
       const vaosViga = vaosEntrePilares(estruturais, nos);
       const hMax = vaosViga.length ? Math.max(...vaosViga.map(hv)) : VIGA_ALTURA;
-      const hp = Math.max(0.5, Hs - hMax);
+      // Pilar até o fundo da viga usual: uma viga mais alta num vão só não encurta todos os pilares.
+      const hp = Math.max(0.5, Hs - VIGA_ALTURA);
       // Pilares
       const props: Record<string, number | string> = { altura: Hs, secao: C, giros: nos.map((n) => Math.round(n.giro)).join(";"), larguras: nos.map((n) => n.b).join(";") };
       const vol = nos.reduce((s, n) => s + n.b * C * hp, 0);
