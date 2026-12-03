@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import dynamic from "next/dynamic";
 import Link from "@/componentes/Ligacao";
@@ -10,6 +10,10 @@ import {
 import { CAMADAS_PADRAO, CotaLinear, DefsPlanta, PlantaTecnica, usaConvencaoDeReforma, type Camadas } from "./PlantaTecnica";
 import { Prancha } from "./Prancha";
 import { ajustarTelhados, cortada, escalaDaTela } from "@/servicos/planta/desenho";
+import { comAutomaticos, configDe, pontoDentro, type ConfigAcabamento, type ConfigCobertura, type ConfigEstrutura } from "@/servicos/planta/automaticos";
+import { ROTULO_TELHA, type TelhaTipo } from "@/servicos/planta/telhado";
+import { geometriaDaEscada } from "@/servicos/planta/escada";
+import type { Andar } from "./Vista3D";
 
 const Vista3D = dynamic(() => import("./Vista3D").then((m) => m.Vista3D), { ssr: false, loading: () => <div className="mc-3d-carregando">Montando a vista 3D…</div> });
 import { moeda, unidadeMedida } from "@/lib/formato";
@@ -26,7 +30,7 @@ import {
   agrupar, atualizarPavimento, copiarElementosDoPavimento, geometriaDoPavimento, pavimentoDo, pavimentosDe, TERREO, medidaPrincipal, n2, propsDe, quantitativos, r2, totalDe, trechosDe, valorDoElemento,
   type Elemento, type Geometria, type Lancamento, type Linha, type Pavimento, type Preco,
 } from "@/servicos/planta/quantitativos";
-import { cronogramaDoEstudo } from "@/servicos/planta/cronograma";
+import { cronogramaPorAndar } from "@/servicos/planta/cronograma";
 import { cortesAutomaticos } from "@/servicos/planta/elevacoes";
 import { MarcaDeCorte, PainelCortes } from "./Elevacoes";
 import type { PlanoGeracao, ResultadoGeracao } from "@/servicos/estudos-planta";
@@ -47,7 +51,7 @@ type Props = {
 };
 
 type ModoLinha = "reta" | "arco" | "composto";
-type ModoArea = "retangulo" | "contorno" | "preencher";
+type ModoArea = "retangulo" | "contorno" | "preencher" | "comodo";
 type Ferramenta = { tipo: "selecionar" } | { tipo: "mao" } | { tipo: "item"; item: string };
 type Snap = { p: Ponto; tipo: "ponta" | "meio" | "grade" | "angulo" | "livre" | "parede" | "alinhamento"; guia?: GuiaDeAlinhamento };
 type Gesto =
@@ -60,7 +64,7 @@ type Vista = { x: number; y: number; k: number };
 type Pendente = { geo: Geometria; descricao: string; ids: string[] };
 
 const ROTULO_MODO_LINHA: Record<ModoLinha, string> = { reta: "Reta", arco: "Arco", composto: "Traçado composto" };
-const ROTULO_MODO_AREA: Record<ModoArea, string> = { retangulo: "Retângulo", contorno: "Contorno", preencher: "Preencher área fechada" };
+const ROTULO_MODO_AREA: Record<ModoArea, string> = { retangulo: "Retângulo", contorno: "Contorno", preencher: "Preencher área fechada", comodo: "Cômodo pronto" };
 const PASSOS = [0.01, 0.05, 0.1, 0.5];
 let contador = 0;
 const novoId = () => `e${Date.now().toString(36)}${(contador++).toString(36)}`;
@@ -81,11 +85,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
   const piso = pavimentos.find((p) => p.id === pisoId) ?? TERREO;
   const geo = useMemo(() => ajustarTelhados(geometriaDoPavimento(projeto, piso.id)), [projeto, piso.id]);
   const inferior = pavimentos.filter((p) => p.cota < piso.cota).at(-1);
-  const [mostrarInferior, setMostrarInferior] = useState(false);
-  const referenciaInferior = useMemo(() => !mostrarInferior || !inferior ? [] :
-    projeto.elementos.filter((el) => pavimentoDo(el) === inferior.id && (el.item === "parede" || el.item === "muro") && el.situacao !== "remover")
-      .map((el) => ({ id: el.id, pontos: amostrarPercurso(trechosDe(el)).map((p) => p.join(",")).join(" ") })),
-    [projeto.elementos, inferior, mostrarInferior]);
+  const [mostrarInferior, setMostrarInferior] = useState(true);
   const [historico, setHistorico] = useState<{ antes: Geometria[]; depois: Geometria[] }>({ antes: [], depois: [] });
   const [ferramenta, setFerramenta] = useState<Ferramenta>({ tipo: "selecionar" });
   const [modoLinha, setModoLinha] = useState<ModoLinha>("reta");
@@ -257,7 +257,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
     setGesto(null);
     setSelecionado(null);
   }, [historico, projeto]);
-  const criarPavimento = (copiar: boolean) => {
+  const criarPavimento = (copiar: boolean | "paredes") => {
     const ultimo = pavimentos[pavimentos.length - 1];
     if (somenteLeitura || pendente || gesto || pavimentos.length >= 50 || ultimo.cota > 997) return;
     const novosElementos = copiar ? geo.elementos.length : 0;
@@ -265,9 +265,13 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
       setSalvo("A cópia ultrapassa o limite de 3.000 elementos.");
       return;
     }
-    const novo = { id: novoId(), nome: `Pavimento ${pavimentos.length}`, cota: ultimo.cota + 3 };
+    // Cota do novo andar: topo das paredes do último + laje de 12 cm (a laje se gera sozinha entre os dois).
+    const paredesUltimo = projeto.elementos.filter((e) => pavimentoDo(e) === ultimo.id && e.item === "parede" && cortada(e));
+    const pe = paredesUltimo.length ? Math.max(...paredesUltimo.map((e) => Number(propsDe(e).altura ?? 2.8))) : 2.8;
+    const novo = { id: novoId(), nome: pavimentos.length === 1 ? "Superior" : `Pavimento ${pavimentos.length}`, cota: Math.round((ultimo.cota + pe + 0.12) * 100) / 100 };
+    const copia = copiar ? copiarElementosDoPavimento(projeto, piso.id, novo.id, novoId) : [];
     registrarProjeto({ ...projeto, pavimentos: [...pavimentos, novo], elementos: [
-      ...projeto.elementos, ...(copiar ? copiarElementosDoPavimento(projeto, piso.id, novo.id, novoId) : []),
+      ...projeto.elementos, ...(copiar === "paredes" ? copia.filter((e) => e.item === "parede") : copia),
     ] });
     trocarPavimento(novo.id);
   };
@@ -460,16 +464,48 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
   const atual = useMemo(() => { const q = quantitativos(projeto); return { ...q, linhas: agrupar(q.lancamentos, precos) }; }, [projeto, precos]);
   const totalConfirmado = totalDe(atual.linhas);
   const geoComparada = pendente?.geo ?? previaAlca ?? previa?.geo ?? null;
+  // Estrutura e cobertura automáticas custam alguns milissegundos: durante o arraste, a conta acompanha sem travar o traço.
+  const geoComparadaAdiada = useDeferredValue(geoComparada);
   const comparada = useMemo(() => {
-    if (!geoComparada) return null;
-    const q = quantitativos(atualizarPavimento(projeto, piso.id, geoComparada));
+    if (!geoComparadaAdiada) return null;
+    const q = quantitativos(atualizarPavimento(projeto, piso.id, geoComparadaAdiada));
     return { ...q, linhas: agrupar(q.lancamentos, precos) };
-  }, [geoComparada, piso.id, precos, projeto]);
+  }, [geoComparadaAdiada, piso.id, precos, projeto]);
   const totalPrevisto = comparada ? totalDe(comparada.linhas) : totalConfirmado;
   const custoAcao = r2(totalPrevisto - totalConfirmado);
   const geoTela = geoComparada ?? geo;
+  // O que se vê: o desenho do pavimento mais o que o sistema gera (laje, cobertura, estrutura).
+  const geoTelaAdiada = useDeferredValue(geoTela);
+  const completo = useMemo(() => comAutomaticos(atualizarPavimento(projeto, piso.id, geoTelaAdiada)), [projeto, piso.id, geoTelaAdiada]);
+  const geoVista = useMemo(() => {
+    // O desenho do pavimento vem sempre do traço atual; só o que é gerado pode chegar um quadro depois.
+    // Escada com a altura até o andar de cima e rampa já encostada na casa: vêm prontas da conta automática.
+    const ajustados = new Map(completo.elementos.filter((e) => e.item === "escada" || e.item === "rampa").map((e) => [e.id, e]));
+    const proprios = geoTela.elementos.map((e) => {
+      const a = ajustados.get(e.id);
+      if (!a || a.item !== e.item) return e;
+      return e.item === "escada" ? { ...e, props: { ...e.props, alturaAuto: a.props.alturaAuto } } : { ...e, pontos: a.pontos, props: { ...e.props, sobeAuto: a.props.sobeAuto, desnivelAuto: a.props.desnivelAuto, baseAuto: a.props.baseAuto, encostada: a.props.encostada } };
+    });
+    return { ...geoTela, elementos: [...proprios, ...completo.elementos.filter((e) => e.id.startsWith("auto:") && pavimentoDo(e) === piso.id)] };
+  }, [completo, geoTela, piso.id]);
+  const andares = useMemo<Andar[] | undefined>(() => (pavimentos.length > 1
+    ? pavimentos.map((p) => ({ id: p.id, cota: p.cota, geo: p.id === piso.id ? geoVista : { ...geoTela, elementos: completo.elementos.filter((e) => pavimentoDo(e) === p.id) } }))
+    : undefined), [completo, geoTela, geoVista, pavimentos, piso.id]);
+  const indicePiso = pavimentos.findIndex((p) => p.id === piso.id);
+  const pisoAbaixo = indicePiso > 0 ? pavimentos[indicePiso - 1] : null;
+  const fantasma = useMemo(() => (pisoAbaixo && mostrarInferior ? projeto.elementos.filter((e) => pavimentoDo(e) === pisoAbaixo.id && (e.item === "parede" || e.item === "escada") && e.pontos?.length) : []), [projeto, pisoAbaixo, mostrarInferior]);
+  const config = configDe(projeto);
+  const mudarConfig = (mudanca: { estrutura?: Partial<ConfigEstrutura>; cobertura?: Partial<ConfigCobertura>; acabamento?: Partial<ConfigAcabamento> }) => {
+    if (somenteLeitura) return;
+    registrarProjeto({ ...projeto, config: {
+      estrutura: { ...(projeto.config?.estrutura ?? {}), ...(mudanca.estrutura ?? {}) },
+      cobertura: { ...(projeto.config?.cobertura ?? {}), ...(mudanca.cobertura ?? {}) },
+      acabamento: { ...(projeto.config?.acabamento ?? {}), ...(mudanca.acabamento ?? {}) },
+    } });
+  };
+  const [copiado, setCopiado] = useState<Elemento[] | null>(null);
 
-  const cortesDaPlanta = useMemo(() => cortesAutomaticos(geoTela), [geoTela]);
+  const cortesDaPlanta = useMemo(() => cortesAutomaticos(geoVista), [geoVista]);
   // ------------------------------------------------------------------ ações de desenho
   const finalizarTraco = useCallback((g: Extract<Gesto, { tipo: "traco" }>, fechar = false) => {
     if (!itemFerramenta) return;
@@ -596,7 +632,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
       setEntrada("");
       return;
     }
-    if (d === "area" && modoArea === "retangulo") {
+    if (d === "area" && (modoArea === "retangulo" || (modoArea === "comodo" && itemFerramenta.id === "piso"))) {
       if (gesto?.tipo === "retangulo") { confirmarRetangulo(gesto.a, p); return; }
       setGesto({ tipo: "retangulo", a: p, tela });
       return;
@@ -644,6 +680,21 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
   const confirmarRetangulo = (a: Ponto, b: Ponto) => {
     if (!itemFerramenta) return;
     if (Math.abs(b[0] - a[0]) < 0.05 || Math.abs(b[1] - a[1]) < 0.05) { setGesto(null); return; }
+    if (itemFerramenta.id === "piso" && modoArea === "comodo") {
+      // Cômodo pronto: paredes no eixo do retângulo, piso pela face interna, rodapé e pintura por dentro.
+      const pontos: Ponto[] = [a, [b[0], a[1]], b, [a[0], b[1]]];
+      const area2 = pontos.reduce((s2, q, i) => { const r = pontos[(i + 1) % 4]; return s2 + q[0] * r[1] - r[0] * q[1]; }, 0);
+      const paredeItem = itemDoCatalogo("parede")!, pinturaItem = itemDoCatalogo("pintura")!;
+      const propsParede = propsDaFerramenta(paredeItem);
+      const esp = Number(propsParede.espessura ?? 0.15);
+      const n = geo.elementos.filter((e) => e.item === "piso").length + 1;
+      const w: Elemento = { id: novoId(), item: "parede", situacao, props: propsParede, pontos, fechado: true };
+      const piso: Elemento = { id: novoId(), item: "piso", situacao, nome: `Cômodo ${n}`, props: propsDaFerramenta(itemFerramenta), pontos, fechado: true, recuo: esp / 2 };
+      const tinta: Elemento = { id: novoId(), item: "pintura", situacao, props: propsDaFerramenta(pinturaItem), hospedeiro: w.id, face: area2 >= 0 ? "A" : "B" };
+      registrar({ ...geo, elementos: [...geo.elementos, w, piso, tinta] });
+      setGesto(null);
+      return;
+    }
     const el: Elemento = { id: novoId(), item: itemFerramenta.id, situacao, props: propsDaFerramenta(itemFerramenta), pontos: [a, [b[0], a[1]], b, [a[0], b[1]]], fechado: true };
     registrar({ ...geo, elementos: [...geo.elementos, el] });
     setGesto(null);
@@ -743,6 +794,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
     const lista = [...geo.elementos].sort((a, b) => ordem(a) - ordem(b));
     for (const e of lista) {
       const d = itemDoCatalogo(e.item)!.desenho;
+      if (e.item === "escada" && e.pontos && pontoDentro(p, geometriaDaEscada(e.pontos[0], e.rotacao ?? 0, propsDe(e)).contorno)) return e.id;
       if (d === "ponto" && e.pontos && distancia(p, e.pontos[0]) < Math.max(0.45, tol)) return e.id;
       if (d === "encaixe") {
         const pos = posicaoDoEncaixe(geo, e);
@@ -788,10 +840,37 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
     registrar({ ...geo, elementos: [...geo.elementos, copia] });
     setSelecionado(copia.id);
   };
-  const girar = (id: string) => {
+  const girar = (id: string, passoGraus = 90) => {
     const el = geo.elementos.find((e) => e.id === id);
     if (!el || itemDoCatalogo(el.item)!.desenho !== "ponto") return;
-    registrar({ ...geo, elementos: geo.elementos.map((e) => (e.id === id ? { ...e, rotacao: ((e.rotacao ?? 0) + 90) % 360 } : e)) });
+    registrar({ ...geo, elementos: geo.elementos.map((e) => (e.id === id ? { ...e, rotacao: (((e.rotacao ?? 0) + passoGraus) % 360 + 360) % 360 } : e)) });
+  };
+  /** F: troca o lado da dobradiça; Shift+F: troca a face para onde abre. */
+  const espelhar = (id: string, face: boolean) => {
+    const el = geo.elementos.find((e) => e.id === id);
+    if (!el || !["porta", "portao", "janela"].includes(el.item)) return;
+    const p = propsDe(el);
+    const props = face ? { ...el.props, sentido: p.sentido === "B" ? "A" : "B" } : { ...el.props, lado: p.lado === "direita" ? "esquerda" : "direita" };
+    registrar({ ...geo, elementos: geo.elementos.map((e) => (e.id === id ? { ...e, props } : e)) });
+  };
+  const copiar = (id: string) => {
+    const el = geo.elementos.find((e) => e.id === id);
+    if (!el) return;
+    setCopiado([el, ...geo.elementos.filter((e) => e.hospedeiro === id)]);
+    setSalvo("Copiado. Ctrl+V cola neste ou em outro pavimento.");
+  };
+  const colar = () => {
+    if (!copiado?.length) return;
+    const ids = new Map(copiado.map((e) => [e.id, novoId()]));
+    const mesmoPiso = copiado.every((e) => geo.elementos.some((x) => x.id === e.id));
+    const d = mesmoPiso ? 0.5 : 0;
+    const novos = copiado.map((e) => ({
+      ...e, id: ids.get(e.id)!, pavimentoId: piso.id,
+      hospedeiro: e.hospedeiro ? ids.get(e.hospedeiro) ?? e.hospedeiro : undefined,
+      pontos: e.pontos?.map((q) => [q[0] + d, q[1] + d] as Ponto),
+    })).filter((e) => !e.hospedeiro || ids.has(copiado.find((x) => ids.get(x.id) === e.hospedeiro)?.id ?? "") || geo.elementos.some((x) => x.id === e.hospedeiro));
+    registrar({ ...geo, elementos: [...geo.elementos, ...novos] });
+    setSelecionado(novos[0]?.id ?? null);
   };
   const alterarElemento = (id: string, mudar: (e: Elemento) => Elemento, descricao: string) => {
     const nova = { ...geo, elementos: geo.elementos.map((e) => (e.id === id ? mudar(e) : e)) };
@@ -854,14 +933,26 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
         }
         if (ev.key.toLowerCase() === "a") { setArcoProximo((v) => !v); return; }
       }
+      if (ev.key === "PageUp" || ev.key === "PageDown") {
+        const alvo = pavimentos[indicePiso + (ev.key === "PageUp" ? 1 : -1)];
+        if (alvo && !pendente && !gesto) trocarPavimento(alvo.id);
+        ev.preventDefault();
+        return;
+      }
+      if (selecionado?.startsWith("auto:")) return;
+      if (ctrl && ev.key.toLowerCase() === "c" && selecionado) { ev.preventDefault(); copiar(selecionado); return; }
+      if (ctrl && ev.key.toLowerCase() === "v" && copiado) { ev.preventDefault(); colar(); return; }
+      if (!ctrl && ev.key.toLowerCase() === "f" && selecionado) { ev.preventDefault(); espelhar(selecionado, ev.shiftKey); return; }
       if ((ev.key === "Delete" || ev.key === "Backspace") && selecionado) { ev.preventDefault(); excluir(selecionado); return; }
       if (ctrl && ev.key.toLowerCase() === "d" && selecionado) { ev.preventDefault(); duplicar(selecionado); return; }
       if (!ctrl && (ev.key === "+" || ev.key === "=")) { zoom(1.25); return; }
       if (!ctrl && (ev.key === "-" || ev.key === "_")) { zoom(0.8); return; }
       if (!ctrl && ev.key === "0") { ajustarVista(); return; }
       if (ev.key.toLowerCase() === "r") {
-        if (ferramenta.tipo === "item" && itemFerramenta?.desenho === "ponto") setGiro((g) => (g + 90) % 360);
-        else if (selecionado) girar(selecionado);
+        // R gira 90°; Shift+R gira 15° (ajuste fino).
+        const passoGiro = ev.shiftKey ? 15 : 90;
+        if (ferramenta.tipo === "item" && itemFerramenta?.desenho === "ponto") setGiro((g) => (g + passoGiro) % 360);
+        else if (selecionado) girar(selecionado, passoGiro);
       }
     };
     window.addEventListener("keydown", tecla);
@@ -890,7 +981,8 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
   };
 
   // ------------------------------------------------------------------ painel do elemento
-  const elementoPainel = selecionado ? geoTela.elementos.find((e) => e.id === selecionado) : previa?.el;
+  const elementoPainel = selecionado ? geoVista.elementos.find((e) => e.id === selecionado) : previa?.el;
+  const automatico = !!elementoPainel && elementoPainel.id.startsWith("auto:");
   const itemPainel = elementoPainel ? itemDoCatalogo(elementoPainel.item) : itemFerramenta;
   const lancamentosDoPainel = elementoPainel ? (comparada ?? atual).lancamentos.filter((l) => l.elementoId === elementoPainel.id) : [];
   const valorDoPainel = r2(lancamentosDoPainel.reduce((s, l) => s + r2(l.quantidade) * ((l.codigo && precos[l.codigo]?.unitario) || 0), 0));
@@ -949,6 +1041,10 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
       </header>
 
       <div className="mc-pavimentos" aria-label="Pavimentos do projeto">
+        <span className="mc-andar-setas">
+          <button type="button" className="mc-icone pequeno" disabled={!!pendente || !!gesto || indicePiso >= pavimentos.length - 1} onClick={() => trocarPavimento(pavimentos[indicePiso + 1].id)} title="Subir um pavimento (Page Up)" aria-label="Subir um pavimento">▲</button>
+          <button type="button" className="mc-icone pequeno" disabled={!!pendente || !!gesto || indicePiso <= 0} onClick={() => trocarPavimento(pavimentos[indicePiso - 1].id)} title="Descer um pavimento (Page Down)" aria-label="Descer um pavimento">▼</button>
+        </span>
           <div className="mc-vistas" role="tablist" aria-label="Vista">
             <button type="button" role="tab" aria-selected={modoVista === "planta"} className={modoVista === "planta" ? "ativo" : ""} onClick={() => setModoVista("planta")}><SquareDashed /> Planta</button>
             <button type="button" role="tab" aria-selected={modoVista === "dividida"} className={`so-largo ${modoVista === "dividida" ? "ativo" : ""}`} onClick={() => setModoVista("dividida")} title="Editar na planta e ver o 3D ao mesmo tempo"><Columns2 /> Planta + 3D</button>
@@ -968,6 +1064,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
           <label>Cota (m) <CampoNumero key={piso.id + piso.cota} valor={piso.cota} min={-1000} max={1000} disabled={!!pendente || !!gesto}
             aoMudar={(cota) => { if (cota !== piso.cota) editarPavimento({ cota }); }} /></label>
           <button type="button" className="botao botao-neutro" disabled={!!pendente || !!gesto || pavimentos.length >= 50} onClick={() => criarPavimento(false)}>Novo pavimento</button>
+          <button type="button" className="botao botao-neutro" disabled={!!pendente || !!gesto || pavimentos.length >= 50 || !geo.elementos.some((e) => e.item === "parede")} onClick={() => criarPavimento("paredes")} title="Novo pavimento em cima, com as mesmas paredes">Repetir paredes acima</button>
           <button type="button" className="botao botao-neutro" disabled={!!pendente || !!gesto || pavimentos.length >= 50 || !geo.elementos.length} onClick={() => criarPavimento(true)}>Duplicar pavimento</button>
         </>}
       </div>
@@ -1009,7 +1106,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
               {itemFerramenta.desenho === "linha" && (["reta", "arco", "composto"] as ModoLinha[]).map((m) => (
                 <button key={m} type="button" className={modoLinha === m ? "ativo" : ""} onClick={() => { setModoLinha(m); setGesto(null); }}>{ROTULO_MODO_LINHA[m]}</button>
               ))}
-              {itemFerramenta.desenho === "area" && (["retangulo", "contorno", "preencher"] as ModoArea[]).map((m) => (
+              {itemFerramenta.desenho === "area" && (["retangulo", "contorno", "preencher", ...(itemFerramenta.id === "piso" ? ["comodo" as const] : [])] as ModoArea[]).map((m) => (
                 <button key={m} type="button" className={modoArea === m ? "ativo" : ""} onClick={() => { setModoArea(m); setGesto(null); }}>{m === "preencher" && itemFerramenta.id === "telhado" ? "Cobrir a edificação" : ROTULO_MODO_AREA[m]}</button>
               ))}
               {(itemFerramenta.desenho === "percurso" || modoLinha === "composto" || (itemFerramenta.desenho === "area" && modoArea === "contorno")) && (
@@ -1019,9 +1116,9 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
           )}
 
           {modoVista === "cortes" ? (
-            <PainelCortes geo={geoTela} />
+            <PainelCortes geo={geoVista} />
           ) : modoVista === "3d" ? (
-            <Vista3D geo={geoTela} selecionado={selecionado} destacados={destaque} reforma={reforma}
+            <Vista3D geo={geoVista} andares={andares} cotaAtual={piso.cota} soleira={config.estrutura.soleira} selecionado={selecionado} destacados={destaque} reforma={reforma}
               aoSelecionar={(id) => { setSelecionado(id); setDestaque([]); if (id) setPainel("elemento"); }} />
           ) : (
           <div className={`mc-linha-palco ${modoVista === "dividida" ? "dividida" : ""}`}>
@@ -1050,15 +1147,19 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
               <text x={geo.terreno.largura / 2} y={-7 / k} className="mc-divisa-texto" style={{ fontSize: 10 / k }} textAnchor="middle">Divisa {n2(geo.terreno.largura)} m</text>
               <text x={-7 / k} y={geo.terreno.profundidade / 2} className="mc-divisa-texto" style={{ fontSize: 10 / k }} textAnchor="middle" transform={`rotate(-90 ${-7 / k} ${geo.terreno.profundidade / 2})`}>Divisa {n2(geo.terreno.profundidade)} m</text>
 
-              <g pointerEvents="none" aria-hidden="true" fill="none" stroke="#547582" opacity="0.65" strokeWidth={1.5 / k} strokeDasharray={`${5/k} ${4/k}`}>
-                {referenciaInferior.map((el) => <polyline key={el.id} points={el.pontos} />)}
-              </g>
-              <PlantaTecnica geo={geoTela} u={1 / k} camadas={camadas} reforma={reforma} humanizada={colorida} sobre={sobre} selecionado={selecionado} destacados={destacados}
+              {fantasma.length > 0 && (
+                <g className="mc-fantasma" pointerEvents="none" aria-label={`Paredes do ${pisoAbaixo?.nome}`}>
+                  {fantasma.map((e) => e.item === "escada"
+                    ? <path key={e.id} d={`M ${geometriaDaEscada(e.pontos![0], e.rotacao ?? 0, propsDe(e)).contorno.map((q) => q.join(" ")).join(" L ")} Z`} fill="none" stroke="#9aa3aa" strokeWidth={1 / k} strokeDasharray={`${4 / k} ${3 / k}`} />
+                    : <path key={e.id} d={`M ${amostrarPercurso(trechosDe(e)).map((q) => q.join(" ")).join(" L ")}${e.fechado ? " Z" : ""}`} fill="none" stroke="#b9c0c6" strokeOpacity={0.55} strokeWidth={Number(propsDe(e).espessura ?? 0.15)} strokeLinejoin="miter" />)}
+                </g>
+              )}
+              <PlantaTecnica geo={geoVista} u={1 / k} camadas={camadas} reforma={reforma} humanizada={colorida} sobre={sobre} selecionado={selecionado} destacados={destacados}
                 previas={new Set(["previa", ...(pendente?.ids ?? []), ...(gesto?.tipo === "alca" ? [gesto.id] : [])])} />
               {!colorida && camadas.cotas && cortesDaPlanta.map((c) => <MarcaDeCorte key={c.letra} c={c} u={1 / k} />)}
 
               {selecionado && !gesto && (() => {
-                const el = geoTela.elementos.find((x) => x.id === selecionado);
+                const el = geoTela.elementos.find((x) => x.id === selecionado) ?? geoVista.elementos.find((x) => x.id === selecionado && x.item === "escada");
                 if (!el?.pontos || itemDoCatalogo(el.item)!.desenho === "ponto") return null;
                 return (
                   <g className="mc-alcas">
@@ -1093,7 +1194,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
           </svg>
           {modoVista === "dividida" && (
             <div className="mc-3d-lado">
-              <Vista3D geo={geoTela} selecionado={selecionado} destacados={destaque} reforma={reforma} compacto
+              <Vista3D geo={geoVista} andares={andares} cotaAtual={piso.cota} soleira={config.estrutura.soleira} selecionado={selecionado} destacados={destaque} reforma={reforma} compacto
                 aoSelecionar={(id) => { setSelecionado(id); setDestaque([]); if (id) setPainel("elemento"); }} />
             </div>
           )}
@@ -1206,22 +1307,113 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
             {painel === "elemento" && (
               <div className="mc-secao">
                 {!itemPainel ? (
-                  <p className="mc-vazio">Escolha um item no catálogo para construir, ou clique num elemento da planta.</p>
+                  <>
+                    <p className="mc-vazio">Escolha um item no catálogo para construir, ou clique num elemento da planta.</p>
+                    <h4 className="mc-sub">Estrutura e cobertura</h4>
+                    <div className="mc-props">
+                      <label><span>Estrutura de concreto</span>
+                        <select disabled={somenteLeitura} value={config.estrutura.ligada ? "sim" : "nao"} onChange={(e) => mudarConfig({ estrutura: { ligada: e.target.value === "sim" } })}>
+                          <option value="sim">Calcular pelas paredes</option><option value="nao">Não incluir</option>
+                        </select>
+                      </label>
+                      {config.estrutura.ligada && <label><span>Fundação</span>
+                        <select disabled={somenteLeitura} value={config.estrutura.fundacao} onChange={(e) => mudarConfig({ estrutura: { fundacao: e.target.value as ConfigEstrutura["fundacao"] } })}>
+                          <option value="estaca">Baldrame sobre estacas</option><option value="sapata">Sapata corrida</option>
+                        </select>
+                      </label>}
+                      <label><span>Piso acima do terreno (m)</span>
+                        <CampoNumero key={`sol-${config.estrutura.soleira}`} disabled={somenteLeitura} valor={config.estrutura.soleira} min={0} max={1.5} aoMudar={(v) => mudarConfig({ estrutura: { soleira: Number(v) } })} />
+                      </label>
+                      <label><span>Fachada</span>
+                        <select disabled={somenteLeitura} value={config.acabamento.externo} onChange={(e) => mudarConfig({ acabamento: { externo: e.target.value as ConfigAcabamento["externo"] } })}>
+                          <option value="textura">Textura acrílica</option><option value="pintura">Pintura látex</option><option value="nenhum">Não incluir</option>
+                        </select>
+                      </label>
+                      {config.acabamento.externo !== "nenhum" && <label><span>Cor da fachada</span>
+                        <input type="color" disabled={somenteLeitura} value={config.acabamento.cor} onChange={(e) => mudarConfig({ acabamento: { cor: e.target.value } })} />
+                      </label>}
+                      <label><span>Cobertura</span>
+                        <select disabled={somenteLeitura} value={config.cobertura.modo === "manual" ? "manual" : config.cobertura.estilo}
+                          onChange={(e) => { const v = e.target.value; mudarConfig({ cobertura: v === "manual" ? { modo: "manual" } : { modo: "automatica", estilo: v as ConfigCobertura["estilo"] } }); }}>
+                          <option value="telhado">Telhado aparente</option><option value="platibanda">Telhado com platibanda</option>
+                          <option value="laje">Laje impermeabilizada</option><option value="manual">Desenhar à mão</option>
+                        </select>
+                      </label>
+                      {config.cobertura.modo !== "manual" && config.cobertura.estilo === "telhado" && <>
+                        <label><span>Águas</span>
+                          <select disabled={somenteLeitura} value={config.cobertura.forma} onChange={(e) => mudarConfig({ cobertura: { forma: e.target.value as ConfigCobertura["forma"] } })}>
+                            <option value="uma">1 água</option><option value="duas">2 águas</option><option value="quatro">4 águas</option>
+                          </select>
+                        </label>
+                        <label><span>Telha</span>
+                          <select disabled={somenteLeitura} value={config.cobertura.telha} onChange={(e) => mudarConfig({ cobertura: { telha: e.target.value } })}>
+                            {(Object.keys(ROTULO_TELHA) as TelhaTipo[]).map((t) => <option key={t} value={t}>{ROTULO_TELHA[t]}</option>)}
+                          </select>
+                        </label>
+                        <label><span>Inclinação (%)</span>
+                          <CampoNumero key={`incl-${config.cobertura.inclinacao}`} disabled={somenteLeitura} valor={config.cobertura.inclinacao} min={5} max={100} aoMudar={(v) => mudarConfig({ cobertura: { inclinacao: Number(v) } })} />
+                        </label>
+                        <label><span>Beiral (m)</span>
+                          <CampoNumero key={`beiral-${config.cobertura.beiral}`} disabled={somenteLeitura} valor={config.cobertura.beiral} min={0} max={1.5} aoMudar={(v) => mudarConfig({ cobertura: { beiral: Number(v) } })} />
+                        </label>
+                        <label><span>Calha nos beirais</span>
+                          <select disabled={somenteLeitura} value={config.cobertura.calha} onChange={(e) => mudarConfig({ cobertura: { calha: e.target.value as ConfigCobertura["calha"] } })}>
+                            <option value="nao">Sem calha</option><option value="sim">Calha galvanizada 50 cm</option>
+                          </select>
+                        </label>
+                      </>}
+                      {config.cobertura.modo !== "manual" && pavimentos.length > 1 && <label><span>Parte do andar de baixo sem andar em cima</span>
+                        <select disabled={somenteLeitura} value={config.cobertura.partesBaixas} onChange={(e) => mudarConfig({ cobertura: { partesBaixas: e.target.value as ConfigCobertura["partesBaixas"] } })}>
+                          <option value="telhado">Telhado encostado na parede</option><option value="terraco">Terraço (laje impermeabilizada)</option>
+                        </select>
+                      </label>}
+                      {config.cobertura.modo !== "manual" && config.cobertura.estilo !== "laje" && <label><span>Laje sob o telhado</span>
+                        <select disabled={somenteLeitura} value={config.cobertura.lajeDeForro ? "sim" : "nao"} onChange={(e) => mudarConfig({ cobertura: { lajeDeForro: e.target.value === "sim" } })}>
+                          <option value="nao">Sem laje (forro)</option><option value="sim">Com laje de forro</option>
+                        </select>
+                      </label>}
+                    </div>
+                  </>
                 ) : (
                   <>
                     <div className="mc-item-cabeca">
                       <span className="mc-amostra grande" style={{ background: itemPainel.cor }} />
                       <div><b>{elementoPainel?.nome ?? itemPainel.nome}</b><small>{itemPainel.grupo}</small></div>
-                      {selecionado && !somenteLeitura && (
+                      {selecionado && !somenteLeitura && !automatico && (
                         <span className="mc-item-acoes">
-                          {itemPainel.desenho === "ponto" && <button type="button" className="mc-icone pequeno" onClick={() => girar(selecionado)} title="Girar 90° (R)"><RotateCw /></button>}
+                          {itemPainel.desenho === "ponto" && <button type="button" className="mc-icone pequeno" onClick={() => girar(selecionado)} title="Girar 90° (R) · 15° (Shift+R)"><RotateCw /></button>}
                           <button type="button" className="mc-icone pequeno" onClick={() => duplicar(selecionado)} title="Duplicar (Ctrl+D)"><Copy /></button>
                           <button type="button" className="mc-icone pequeno perigo" onClick={() => excluir(selecionado)} title="Excluir (Delete)"><Trash2 /></button>
                         </span>
                       )}
                     </div>
   
-                    <div className="mc-props">
+                    {automatico && <p className="mc-vazio">Calculado pelas paredes. Mude as paredes ou a estrutura e cobertura (clique fora de tudo) para ajustar.</p>}
+                    {!automatico && <div className="mc-props">
+                      {selecionado && elementoPainel && (() => {
+                        // Medida digitada: parede reta (comprimento, a partir do primeiro ponto) e retângulo (largura e profundidade).
+                        const pts = elementoPainel.pontos ?? [];
+                        const reta = (itemPainel.desenho === "linha" || itemPainel.desenho === "percurso") && pts.length === 2 && !elementoPainel.fechado && !(elementoPainel.flechas ?? []).some((f) => Math.abs(f) > 1e-8);
+                        const xs = pts.map((q) => q[0]), ys = pts.map((q) => q[1]);
+                        const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+                        const ret = itemPainel.desenho === "area" && pts.length === 4 && pts.every((q) => (Math.abs(q[0] - x0) < 1e-6 || Math.abs(q[0] - x1) < 1e-6) && (Math.abs(q[1] - y0) < 1e-6 || Math.abs(q[1] - y1) < 1e-6));
+                        if (reta) {
+                          const L = distancia(pts[0], pts[1]);
+                          return <label><span>Comprimento (m)</span>
+                            <CampoNumero key={`L-${selecionado}-${L}`} disabled={somenteLeitura} valor={Math.round(L * 1000) / 1000} min={0.05} max={500}
+                              aoMudar={(v) => { const n = Number(v); if (!(n > 0) || Math.abs(n - L) < 1e-6) return; const [a, b] = pts; const f = n / L;
+                                alterarElemento(selecionado, (x) => ({ ...x, pontos: [a, [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]] }), "Comprimento"); }} />
+                          </label>;
+                        }
+                        if (ret) {
+                          const muda = (lx: number, ly: number, rotulo: string) => alterarElemento(selecionado, (x) => ({ ...x, pontos: x.pontos!.map((q) => [Math.abs(q[0] - x0) < 1e-6 ? x0 : x0 + lx, Math.abs(q[1] - y0) < 1e-6 ? y0 : y0 + ly] as Ponto) }), rotulo);
+                          return <>
+                            <label><span>Largura (m)</span><CampoNumero key={`W-${selecionado}-${x1 - x0}`} disabled={somenteLeitura} valor={Math.round((x1 - x0) * 1000) / 1000} min={0.1} max={500} aoMudar={(v) => { const n = Number(v); if (n > 0) muda(n, y1 - y0, "Largura"); }} /></label>
+                            <label><span>Profundidade (m)</span><CampoNumero key={`D-${selecionado}-${y1 - y0}`} disabled={somenteLeitura} valor={Math.round((y1 - y0) * 1000) / 1000} min={0.1} max={500} aoMudar={(v) => { const n = Number(v); if (n > 0) muda(x1 - x0, n, "Profundidade"); }} /></label>
+                          </>;
+                        }
+                        return null;
+                      })()}
                       {selecionado && elementoPainel && <label>
                         <span>Origem da medida</span>
                         <select disabled={somenteLeitura} value={elementoPainel.origemMedida ?? ""} onChange={(evento) => {
@@ -1277,7 +1469,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
                           <CampoTexto key={`${selecionado}-${elementoPainel.nome ?? ""}`} disabled={somenteLeitura} valor={elementoPainel.nome ?? ""} aoMudar={(v) => registrar({ ...geo, elementos: geo.elementos.map((x) => (x.id === selecionado ? { ...x, nome: v || undefined } : x)) })} />
                         </label>
                       )}
-                    </div>
+                    </div>}
   
                     {elementoPainel && (
                       <>
@@ -1292,7 +1484,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
                                   <div><b>{l.nome}</b>{l.codigo && <small className="codigo">SINAPI {l.codigo}</small>}</div>
                                   <div className="num">{fmtQ(l.quantidade, l.unidade)} {temPreco && p?.unitario != null ? <>× {moeda(p.unitario)} = <b>{moeda(r2(r2(l.quantidade) * p.unitario))}</b></> : <span className="mc-precificar">Vincular composição</span>}</div>
                                   <small className="mc-memoria">{l.memoria}</small>
-                                {!somenteLeitura && selecionado && !pendente && !temPreco && (
+                                {!somenteLeitura && selecionado && !automatico && !pendente && !temPreco && (
                                   <VincularPreco key={l.elementoId + l.regra + (l.codigoPadrao ?? "")} estudoId={estudo.id} servico={l} aoVincular={(preco) => {
                                     setPrecosExtras((anteriores) => ({ ...anteriores, [preco.codigo]: preco }));
                                     alterarElemento(selecionado, (x) => ({
@@ -1345,7 +1537,9 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
                   );
                 })()}
                 {linhasOrcamento.length > 0 && (() => {
-                  const cr = cronogramaDoEstudo(linhasOrcamento, precos);
+                  const ordemAndar = new Map(pavimentos.map((pv, k) => [pv.id, k]));
+                  const andarDoEl = new Map(completo.elementos.map((e) => [e.id, ordemAndar.get(pavimentoDo(e)) ?? 0]));
+                  const cr = cronogramaPorAndar((comparada ?? atual).lancamentos, precos, (id) => andarDoEl.get(id) ?? (ordemAndar.get(piso.id) ?? 0), pavimentos.map((pv) => pv.nome));
                   if (!cr.etapas.length) return null;
                   const total = Math.max(1, cr.prazo);
                   return (
@@ -1354,7 +1548,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
                       <p>Jornada de {cr.jornada} h. O cálculo considera os serviços da mesma etapa em paralelo.</p>
                       {cr.semMaoDeObra > 0 && <p>{cr.semMaoDeObra} serviço(s) sem duração calculada. Revise a mão de obra antes de assumir um prazo.</p>}
                       {cr.etapas.map((e) => {
-                        const els = [...new Set(linhasOrcamento.filter((l) => l.etapa === e.etapa).flatMap((l) => l.elementos))];
+                        const els = e.elementos;
                         const ativo = els.length > 0 && els.every((id) => destacados.has(id));
                         const dica = [
                           `${e.etapa}: dia ${e.inicio} ao ${e.termino}${e.critica ? " (caminho crítico)" : e.folga > 0 ? ` (folga de ${e.folga} dias)` : ""}`,

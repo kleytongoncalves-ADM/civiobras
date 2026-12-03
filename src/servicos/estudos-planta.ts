@@ -129,7 +129,7 @@ export function validarGeometria(g: unknown): Geometria {
     if (!e || typeof e.id !== "string" || !/^[A-Za-z0-9_-]{1,40}$/.test(e.id) || ids.has(e.id)) throw new ErroDeRegra("Elemento com identificação inválida.");
     ids.add(e.id);
     if (pavimentoDo(e) !== TERREO.id && !idsPavimentos.has(pavimentoDo(e))) throw new ErroDeRegra("Elemento vinculado a um pavimento inexistente.");
-    if (!itemDoCatalogo(e.item)) throw new ErroDeRegra("Elemento fora do catálogo.");
+    if (!itemDoCatalogo(e.item) || itemDoCatalogo(e.item)!.automatico) throw new ErroDeRegra("Elemento fora do catálogo.");
     if (!SITUACOES.includes(e.situacao)) throw new ErroDeRegra("Situação do elemento inválida.");
     if (e.pontos && (!Array.isArray(e.pontos) || e.pontos.length > 500 || !e.pontos.every(ponto))) throw new ErroDeRegra("Pontos inválidos no desenho.");
     if (e.flechas && (!Array.isArray(e.flechas) || !e.flechas.every(finito))) throw new ErroDeRegra("Curvas inválidas no desenho.");
@@ -167,7 +167,27 @@ export function validarGeometria(g: unknown): Geometria {
     if (!m || typeof m.id !== "string" || typeof m.nome !== "string" || !finito(m.quantidade) || m.quantidade <= 0) throw new ErroDeRegra("Item manual inválido.");
     return { id: m.id.slice(0, 40), codigo: String(m.codigo ?? "").slice(0, 20), nome: m.nome.slice(0, 200), unidade: String(m.unidade ?? "UN").slice(0, 6).toUpperCase(), quantidade: m.quantidade, etapa: String(m.etapa || "Serviços complementares").slice(0, 80) };
   });
-  return { versao: 1, pavimentos: pavimentos?.map(({ id, nome, cota }) => ({ id, nome: nome.trim(), cota })), terreno: { largura: x.terreno.largura, profundidade: x.terreno.profundidade, nome: x.terreno.nome?.slice(0, 80), ...(finito(x.terreno.norte) ? { norte: ((Math.round(x.terreno.norte as number) % 360) + 360) % 360 } : {}) }, elementos, manuais };
+  return { versao: 1, config: configValida(x.config), pavimentos: pavimentos?.map(({ id, nome, cota }) => ({ id, nome: nome.trim(), cota })), terreno: { largura: x.terreno.largura, profundidade: x.terreno.profundidade, nome: x.terreno.nome?.slice(0, 80), ...(finito(x.terreno.norte) ? { norte: ((Math.round(x.terreno.norte as number) % 360) + 360) % 360 } : {}) }, elementos, manuais };
+}
+
+/** Opções da estrutura e da cobertura automáticas: só o que o sistema conhece, com limites. */
+function configValida(c: unknown): Geometria["config"] {
+  if (!c || typeof c !== "object") return undefined;
+  const { estrutura: e, cobertura: k, acabamento: a } = c as { estrutura?: Record<string, unknown>; cobertura?: Record<string, unknown>; acabamento?: Record<string, unknown> };
+  const um = <T extends string>(v: unknown, ok: readonly T[]) => (ok.includes(v as T) ? (v as T) : undefined);
+  const faixa = (v: unknown, min: number, max: number) => (finito(v) && (v as number) >= min && (v as number) <= max ? (v as number) : undefined);
+  const estrutura = e && typeof e === "object" ? { ligada: typeof e.ligada === "boolean" ? e.ligada : undefined, fundacao: um(e.fundacao, ["estaca", "sapata"] as const), soleira: faixa(e.soleira, 0, 1.5) } : undefined;
+  const cobertura = k && typeof k === "object" ? {
+    modo: um(k.modo, ["automatica", "manual"] as const), estilo: um(k.estilo, ["telhado", "platibanda", "laje"] as const),
+    forma: um(k.forma, ["uma", "duas", "quatro"] as const), telha: um(k.telha, ["ceramica", "colonial", "concreto", "fibrocimento", "metalica"] as const),
+    inclinacao: faixa(k.inclinacao, 5, 100), beiral: faixa(k.beiral, 0, 1.5), calha: um(k.calha, ["sim", "nao"] as const),
+    lajeDeForro: typeof k.lajeDeForro === "boolean" ? k.lajeDeForro : undefined,
+    partesBaixas: um(k.partesBaixas, ["telhado", "terraco"] as const),
+  } : undefined;
+  const limpo = <T extends object>(o?: T) => (o ? (Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as Partial<T>) : undefined);
+  const acabamento = a && typeof a === "object" ? { externo: um(a.externo, ["textura", "pintura", "nenhum"] as const), cor: typeof a.cor === "string" && /^#[0-9a-f]{6}$/i.test(a.cor) ? a.cor : undefined } : undefined;
+  const r = { estrutura: limpo(estrutura), cobertura: limpo(cobertura), acabamento: limpo(acabamento) };
+  return r.estrutura || r.cobertura || r.acabamento ? r : undefined;
 }
 
 /** Grava o desenho. A revisão evita que duas abas apaguem o trabalho uma da outra. */
