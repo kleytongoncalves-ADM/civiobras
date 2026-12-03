@@ -435,3 +435,43 @@ html.mc-aberto, html.mc-aberto body { overflow: hidden; overscroll-behavior: non
 .mc-config-obra summary{cursor:pointer;font-weight:600;padding:10px 0}
 @media screen and (min-width:961px){.mc-escolhas{grid-row:2;background:#eff4f2;border-radius:8px}.mc-ver-custo{flex-shrink:0}}
 @media screen and (max-width:960px){.mc-doca{display:block}.mc-doca .mc-ver-custo{display:none}.mc-escolhas{max-height:none;overflow:visible}.mc-catalogo>*{flex-shrink:0}}
+
+/* Pendências de composição: separadas do subtotal, clicáveis. */
+.mc-totais > .mc-total-pendente { background: #fff4e8; border: 0; padding: 10px; display: flex; flex-direction: column; gap: 2px; text-align: left; font: inherit; color: #8b3900; cursor: pointer; }
+.mc-totais > .mc-total-pendente:hover { background: #ffe6cc; }
+.mc-totais > .mc-total-pendente small { color: #8b3900; }
+:root[data-tema="escuro"] .mc-totais > .mc-total-pendente { background: #3a2412; color: #ffc89a; }
+.mc-subtitulo { margin: 10px 0 4px; font-size: 13px; }
+.mc-link-pendente { display: block; margin: 4px 0 0 auto; border: 0; background: none; color: #a24a0a; font: inherit; font-size: 12.5px; cursor: pointer; text-decoration: underline; }
+
+/* Sem nada selecionado, o painel encolhe e a planta ganha espaço. */
+@media screen and (min-width: 961px) {
+  .mc.painel-compacto .mc-corpo { grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) 236px; }
+  .mc.painel-compacto .mc-totais { grid-template-columns: 1fr; }
+  .mc.painel-compacto .mc-totais > div:first-child { display: none; }
+}
+
+/* Cartão de ajuste junto do elemento selecionado na planta. */
+.mc-cartao-planta { position: absolute; z-index: 4; width: 228px; display: grid; gap: 6px; padding: 10px; border-radius: 10px; background: var(--cartao-solido, #fff); border: 1px solid var(--linha); box-shadow: 0 10px 24px -12px rgba(0,0,0,0.45); font-size: 12.5px; color: var(--texto); }
+:root[data-tema="escuro"] .mc-cartao-planta { background: #0d2a33; }
+.mc-cartao-planta > b { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mc-cartao-planta label { display: grid; grid-template-columns: 80px minmax(0, 1fr) auto; align-items: center; gap: 6px; }
+.mc-cartao-planta label span { color: var(--texto-suave); }
+.mc-cartao-planta label em { font-style: normal; color: var(--texto-suave); }
+.mc-cartao-planta input, .mc-cartao-planta select { width: 100%; min-width: 0; font: inherit; padding: 4px 6px; border: 1px solid var(--linha); border-radius: 6px; background: transparent; color: inherit; }
+.mc-cartao-planta label:has(select) { grid-template-columns: 80px minmax(0, 1fr); }
+.mc-cartao-acoes { display: grid; gap: 4px; }
+.mc-cartao-acoes > span { color: var(--texto-suave); }
+.mc-cartao-acoes button { display: flex; align-items: center; gap: 6px; border: 1px solid var(--linha); background: transparent; border-radius: 6px; padding: 5px 8px; font: inherit; color: inherit; cursor: pointer; text-align: left; }
+.mc-cartao-acoes button:hover { background: #fff1e4; }
+.mc-cartao-acoes svg { width: 14px; height: 14px; flex: none; }
+@media (max-width: 960px) { .mc-cartao-planta { display: none; } }
+.mc-cartao-info { margin: 0; font-size: 12px; line-height: 1.4; color: var(--texto-suave, #5b6770); max-width: 250px; }
+.mc-cartao-info b { color: var(--texto); }
+.mc-cartao-info.alerta { color: #b4541e; }
+.mc-3d-andares { display: inline-flex; gap: 2px; padding: 0 4px; margin: 0 2px; border-left: 1px solid var(--linha); border-right: 1px solid var(--linha); }
+.mc-dif { table-layout: fixed; }
+.mc-dif th:nth-child(1) { width: 34%; } .mc-dif th:nth-child(2) { width: 18%; } .mc-dif th:nth-child(3) { width: 21%; } .mc-dif th:nth-child(4) { width: 27%; }
+.mc-dif td { font-size: 11.5px; }
+.mc-dif td { overflow-wrap: anywhere; }
+.mc-dif td.num { font-variant-numeric: tabular-nums; }

@@ -27,7 +27,11 @@ type Props = {
   andares?: Andar[]; cotaAtual?: number;
   /** Altura do piso do térreo acima do terreno: a edificação sobe sobre um embasamento; o terreno e o que é externo ficam no chão. */
   soleira?: number;
+  /** Andares visíveis: só o atual, o atual com o de baixo, ou o edifício completo. Controlado pelo modo construção quando informado. */
+  vistaAndares?: VistaAndares; aoMudarVistaAndares?: (v: VistaAndares) => void;
 };
+export type VistaAndares = "andar" | "inferior" | "edificio";
+type Visibilidade = { semTelhado: boolean; andares: VistaAndares; verEstrutura: boolean; moveis: boolean };
 
 // ------------------------------------------------------------------ biblioteca 3D
 /** Peça da biblioteca para cada item, com a medida nominal que o modelo representa (para escalar à medida desenhada). */
@@ -351,6 +355,138 @@ function placa(el: Elemento, base: number, esp: number, mat: THREE.Material) {
   m.receiveShadow = true; m.castShadow = esp > 0.03;
   m.userData.id = el.id;
   return m;
+}
+
+/** Pastilha de vidro 5×5 cm com rejunte claro: textura em metros (as UVs de caixa e placa já estão em metros). */
+let texPastilha: THREE.CanvasTexture | null = null;
+function pastilha() {
+  if (texPastilha) return texPastilha;
+  const c = document.createElement("canvas");
+  c.width = c.height = 256;
+  const g = c.getContext("2d")!;
+  g.fillStyle = "#e8eef0"; g.fillRect(0, 0, 256, 256);
+  // 0,5 m por textura: 10 × 10 pastilhas de 5 cm, rejunte de 2 mm.
+  const passo = 25.6, rej = 1.1;
+  let semente = 7;
+  const acaso = () => ((semente = (semente * 9301 + 49297) % 233280) / 233280);
+  for (let i = 0; i < 10; i++) for (let j = 0; j < 10; j++) {
+    const l = 46 + acaso() * 14, s = 55 + acaso() * 20;
+    g.fillStyle = `hsl(${192 + acaso() * 10}, ${s}%, ${l}%)`;
+    g.fillRect(i * passo + rej, j * passo + rej, passo - 2 * rej, passo - 2 * rej);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(2, 2);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  texPastilha = t;
+  return t;
+}
+
+/** Trechos de uma reta (na direção "u") que ficam dentro do polígono: pares de entrada e saída. */
+function cortesNaReta(pts: Ponto[], v: number, eixo: 0 | 1): [number, number][] {
+  const u = eixo === 0 ? 1 : 0;
+  const xs: number[] = [];
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i], b = pts[(i + 1) % pts.length];
+    if ((a[eixo] <= v && b[eixo] > v) || (b[eixo] <= v && a[eixo] > v)) xs.push(a[u] + ((v - a[eixo]) / (b[eixo] - a[eixo])) * (b[u] - a[u]));
+  }
+  xs.sort((p, q) => p - q);
+  const r: [number, number][] = [];
+  for (let i = 0; i + 1 < xs.length; i += 2) r.push([xs[i], xs[i + 1]]);
+  return r;
+}
+
+/** Deck em tábuas reais (cor = tom sobre a textura da madeira): 14 cm de largura, 6 mm de junta, sobre barrotes a cada 50 cm. */
+function deckEmTabuas(el: Elemento, cor: number) {
+  const g = new THREE.Group();
+  const pts = amostrarPercurso(trechosDe(el));
+  if (pts.length < 3) return g;
+  const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  // Tábuas no sentido do lado maior; barrotes no sentido contrário.
+  const aoLongoX = x1 - x0 >= y1 - y0;
+  const eixo: 0 | 1 = aoLongoX ? 1 : 0;
+  const [v0, v1] = aoLongoX ? [y0, y1] : [x0, x1];
+  const larg = 0.14, junta = 0.006, alt = 0.025, apoio = 0.03;
+  const tons = [0, 1, 2, 3].map((i) => superficie("mat-madeira-de-lei", { cor: new THREE.Color(cor).offsetHSL(0, 0, -i * 0.035).getHex(), rug: 0.75 }));
+  const barrote = new THREE.MeshStandardMaterial({ color: 0x4a3a2c, roughness: 0.95 });
+  const ponto = (u: number, v: number) => (aoLongoX ? P([u, v]) : P([v, u]));
+  let n = 0;
+  for (let v = v0 + junta / 2; v + 0.02 < v1; v += larg + junta, n++) {
+    const meio = Math.min(v + larg / 2, (v + Math.min(v1, v + larg)) / 2);
+    const w = Math.min(larg, v1 - v);
+    for (const [a, b] of cortesNaReta(pts, meio, eixo)) {
+      if (b - a < 0.02) continue;
+      const t = caixa(b - a, alt, w, tons[(n * 7) % 4], ponto(a, meio), ponto(b, meio), apoio, el.id);
+      g.add(t);
+    }
+  }
+  // Barrotes (sarrafos de apoio) aparecem nas pontas e pelas juntas.
+  const [u0, u1] = aoLongoX ? [x0, x1] : [y0, y1];
+  for (let u = u0 + 0.05; u < u1 - 0.02; u += 0.5) {
+    for (const [a, b] of cortesNaReta(pts, u, eixo === 0 ? 1 : 0)) {
+      if (b - a < 0.05) continue;
+      const pa = aoLongoX ? P([u, a]) : P([a, u]), pb = aoLongoX ? P([u, b]) : P([b, u]);
+      const m = caixa(b - a, apoio, 0.05, barrote, pa, pb, 0, el.id);
+      m.castShadow = false;
+      g.add(m);
+    }
+  }
+  return g;
+}
+
+/** Móveis de referência por uso do cômodo: só para dar escala, não entram no orçamento. */
+function moveisDeReferencia(el: Elemento, uso: string, base: number) {
+  const g = new THREE.Group();
+  g.userData.movel = true;
+  g.visible = false;
+  const pts = amostrarPercurso(trechosDe(el));
+  if (pts.length < 3) return g;
+  const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const L = x1 - x0, Pf = y1 - y0;
+  const tecido = new THREE.MeshStandardMaterial({ color: 0x8a96a3, roughness: 0.95 });
+  const claro = new THREE.MeshStandardMaterial({ color: 0xeeebe4, roughness: 0.8 });
+  const madeira = new THREE.MeshStandardMaterial({ color: 0x9b7653, roughness: 0.7 });
+  const pedra = new THREE.MeshStandardMaterial({ color: 0x3d3f42, roughness: 0.35 });
+  const vidro = new THREE.MeshPhysicalMaterial({ color: 0xdfeff2, roughness: 0.05, transmission: 0.85, transparent: true, opacity: 0.35, depthWrite: false });
+  // Bloco com medidas reais (largura × profundidade × altura), canto em (x, y) da planta.
+  const bloco = (x: number, y: number, w: number, d: number, h: number, mat: THREE.Material, z = 0) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    m.position.set(x + w / 2, base + z + h / 2, y + d / 2);
+    m.castShadow = true; m.receiveShadow = true;
+    g.add(m);
+  };
+  const folga = 0.1;
+  if (uso === "quarto" && L >= 2 && Pf >= 2.2) {
+    // Cama de casal 1,38 × 1,88 m encostada no lado de cima, mesas de cabeceira 45 cm.
+    const cx = x0 + L / 2 - 0.69;
+    bloco(cx, y0 + folga, 1.38, 1.88, 0.3, madeira);
+    bloco(cx + 0.02, y0 + folga + 0.02, 1.34, 1.84, 0.22, claro, 0.3);
+    bloco(cx, y0 + folga - 0.04, 1.38, 0.06, 0.95, madeira);
+    if (L >= 2.5) { bloco(cx - 0.5, y0 + folga, 0.45, 0.4, 0.55, madeira); bloco(cx + 1.43, y0 + folga, 0.45, 0.4, 0.55, madeira); }
+  } else if (uso === "sala" && L >= 2.4 && Pf >= 2.4) {
+    // Sofá 2,0 × 0,9 m, mesa de centro e rack.
+    const cx = x0 + L / 2 - 1;
+    bloco(cx, y1 - folga - 0.9, 2, 0.9, 0.42, tecido);
+    bloco(cx, y1 - folga - 0.2, 2, 0.2, 0.85, tecido);
+    bloco(cx + 0.6, y1 - folga - 1.55, 0.8, 0.5, 0.4, madeira);
+    bloco(cx + 0.2, y0 + folga, 1.6, 0.4, 0.5, madeira);
+  } else if ((uso === "cozinha" || uso === "servico") && L >= 1.6) {
+    // Bancada 60 cm × 90 cm de altura no lado de cima, tampo de granito.
+    const w = Math.min(L - 2 * folga, 3);
+    bloco(x0 + folga, y0 + folga, w, 0.58, 0.87, claro);
+    bloco(x0 + folga, y0 + folga, w, 0.6, 0.03, pedra, 0.87);
+    if (uso === "cozinha" && Pf >= 2.6 && L >= 1.4) { bloco(x0 + L / 2 - 0.45, y0 + Pf / 2, 0.9, 0.8, 0.75, madeira); }
+  } else if (uso === "banheiro" && L >= 1.2 && Pf >= 1.2) {
+    // Box de vidro 90 × 90 cm no canto oposto à porta.
+    const bx = x1 - folga - 0.9, by = y0 + folga;
+    bloco(bx, by, 0.9, 0.9, 0.05, claro);
+    bloco(bx, by + 0.88, 0.9, 0.01, 1.9, vidro);
+    bloco(bx - 0.01, by, 0.01, 0.9, 1.9, vidro);
+  }
+  return g;
 }
 
 function tuboAoLongo(pts: Ponto[], raio: number, y: number, mat: THREE.Material, id: string) {
@@ -1367,12 +1503,16 @@ function montarElementos(geo: Geometria, reforma: boolean, cortar: boolean, aoCa
       if (contra) { const c = placa(el, 0, 0.03, superficie("mat-cimentado", { cor: 0xd8d4cc })); if (c) g.add(c); }
       const nome = p.acabamento === "porcelanato" ? "porcelanato-60" : "piso-ceramico-45";
       const m = placa(el, contra ? 0.03 : 0, 0.01, superficie(nome, el.situacao === "remover" ? { cor: 0xe8c96a } : {})); if (m) g.add(m);
+      if (el.situacao !== "remover") g.add(moveisDeReferencia(el, String(p.uso ?? "ambiente"), contra ? 0.04 : 0.01));
     } else if (el.item === "piscina" && el.pontos?.length) {
       const profundidade = Number(p.profundidade ?? 1.4);
       const espessura = Number(p.espessura ?? 0.2);
       const fibra = p.sistema === "fibra";
-      const acabamento = new THREE.MeshStandardMaterial({ color: fibra ? 0x75bdcf : 0x66a6ba, roughness: fibra ? 0.33 : 0.5, side: THREE.DoubleSide });
-      const agua = new THREE.MeshPhysicalMaterial({ color: 0x087e99, roughness: 0.19, metalness: 0.1, clearcoat: 1, transparent: true, opacity: 0.66, side: THREE.DoubleSide, depthWrite: false });
+      // Alvenaria/concreto revestido de pastilha; fibra é lisa. A água é rasa na cor e deixa ver o fundo.
+      const acabamento = fibra
+        ? new THREE.MeshStandardMaterial({ color: 0x75bdcf, roughness: 0.33, side: THREE.DoubleSide })
+        : new THREE.MeshStandardMaterial({ color: 0xffffff, map: pastilha(), roughness: 0.28, side: THREE.DoubleSide });
+      const agua = new THREE.MeshPhysicalMaterial({ color: 0x2aa7c4, roughness: 0.06, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.08, transparent: true, opacity: 0.42, side: THREE.DoubleSide, depthWrite: false });
       const fundo = placa(el, -profundidade - espessura, espessura, acabamento);
       const superficie = placa(el, -0.08, 0, agua);
       if (fundo) g.add(fundo);
@@ -1386,9 +1526,7 @@ function montarElementos(geo: Geometria, reforma: boolean, cortar: boolean, aoCa
         g.add(caixa(comp + 0.025, 0.045, 0.24, borda, a, b, 0, el.id));
       }
     } else if (el.item === "deck" && el.pontos?.length) {
-      const mat = superficie("mat-madeira-de-lei", { cor: p.material === "wpc" ? 0xa18979 : 0xb38058 });
-      const m = placa(el, 0, 0.055, mat);
-      if (m) g.add(m);
+      g.add(deckEmTabuas(el, p.material === "wpc" ? 0xc4bab0 : 0xffffff));
     } else if (el.item === "calcada" && el.pontos?.length) {
       const inter = p.material === "intertravado";
       const m = placa(el, 0, inter ? 0.08 : 0.06, superficie(inter ? "intertravado" : "calcada-concreto")); if (m) g.add(m);
@@ -1580,11 +1718,13 @@ const TRANSLUCIDO = new THREE.MeshStandardMaterial({ color: 0xe9e4dc, transparen
 const VEDACAO = new Set(["parede", "muro", "pintura", "revestimento", "impermeabilizacao", "platibanda", "piso"]);
 
 /** Visibilidade sem remontar: andares de cima, estrutura e paredes translúcidas para ver a estrutura. */
-function aplicarVisibilidade(modelo: THREE.Group | undefined, o: { semTelhado: boolean; verTudo: boolean; verEstrutura: boolean }) {
+function aplicarVisibilidade(modelo: THREE.Group | undefined, o: Visibilidade) {
   modelo?.traverse((n) => {
     if (n.userData.telhado) n.visible = !o.semTelhado;
-    if (n.userData.andar === "acima") n.visible = o.verTudo;
-    if (n.userData.teto) n.visible = o.verTudo;
+    if (n.userData.andar === "acima") n.visible = o.andares === "edificio";
+    if (n.userData.andar === "abaixo") n.visible = o.andares !== "andar";
+    if (n.userData.teto) n.visible = o.andares === "edificio";
+    if (n.userData.movel) n.visible = o.moveis;
     if (n.userData.estrutura) n.visible = o.verEstrutura;
     const m = n as THREE.Mesh;
     if (m.isMesh) {
@@ -1603,7 +1743,7 @@ function aplicarVisibilidade(modelo: THREE.Group | undefined, o: { semTelhado: b
   });
 }
 
-export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar, compacto, andares, cotaAtual = 0, soleira = 0 }: Props) {
+export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar, compacto, andares, cotaAtual = 0, soleira = 0, vistaAndares: vistaControlada, aoMudarVistaAndares }: Props) {
   const caixaRef = useRef<HTMLDivElement>(null);
   const motor = useRef<{
     renderer: THREE.WebGLRenderer; cena: THREE.Scene; camera: THREE.PerspectiveCamera; controles: OrbitControls; sol: THREE.DirectionalLight;
@@ -1613,12 +1753,17 @@ export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar, c
   const [luzInterior, setLuzInterior] = useState(false);
   const [cortar, setCortar] = useState(false);
   const [semTelhado, setSemTelhado] = useState(true);
-  const [verTudo, setVerTudo] = useState(false);
+  const [vistaPropria, setVistaPropria] = useState<VistaAndares>("inferior");
+  const vistaAndares = vistaControlada ?? vistaPropria;
+  const setVistaAndares = (v: VistaAndares) => { setVistaPropria(v); aoMudarVistaAndares?.(v); };
+  const [moveis, setMoveis] = useState(false);
   const [verEstrutura, setVerEstrutura] = useState(false);
-  const visRef = useRef({ semTelhado: true, verTudo: false, verEstrutura: false });
+  const visRef = useRef<Visibilidade>({ semTelhado: true, andares: "inferior", verEstrutura: false, moveis: false });
   const temTelhado = geo.elementos.some((e) => e.item === "telhado");
   const temEstrutura = geo.elementos.some((e) => e.item === "pilar" || e.item === "viga" || e.item === "baldrame");
   const temAcima = !!andares?.some((a) => a.cota > cotaAtual + 1e-6);
+  const temAbaixo = !!andares?.some((a) => a.cota < cotaAtual - 1e-6);
+  const temMoveis = [...geo.elementos].some((e) => e.item === "piso");
   const [semWebgl] = useState(() => { try { const c = document.createElement("canvas"); return !(c.getContext("webgl2") || c.getContext("webgl")); } catch { return true; } });
   const selRef = useRef<{ sel: string | null; dest: string[] }>({ sel: selecionado, dest: destacados });
   const aoSelecionarRef = useRef(aoSelecionar);
@@ -1771,11 +1916,11 @@ export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar, c
 
   // Telhado oculto, andares de cima e estrutura: muda sem remontar a cena.
   useEffect(() => {
-    visRef.current = { semTelhado, verTudo, verEstrutura };
+    visRef.current = { semTelhado, andares: vistaAndares, verEstrutura, moveis };
     const m = motor.current;
     aplicarVisibilidade(m?.modelo, visRef.current);
     m?.pedir();
-  }, [semTelhado, verTudo, verEstrutura]);
+  }, [semTelhado, vistaAndares, verEstrutura, moveis]);
 
   // Paredes baixas: corta tudo no plano da planta (1,50 m), inclusive portas e louças altas.
   useEffect(() => {
@@ -1811,9 +1956,13 @@ export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar, c
         <button type="button" onClick={perspectiva}>Perspectiva</button>
         <button type="button" onClick={vistaDeCima}>De cima</button>
         {temTelhado && <button type="button" className={semTelhado ? "ativo" : ""} onClick={() => setSemTelhado((v) => !v)} title="Esconde o telhado para ver o interior">Sem telhado</button>}
-        {temAcima && <button type="button" aria-pressed={verTudo} className={verTudo ? "ativo" : ""} onClick={() => setVerTudo((v) => !v)} title="Mostra também os pavimentos de cima">Ver todos os pavimentos</button>}
+        {(temAcima || temAbaixo) && <span className="mc-3d-andares" role="group" aria-label="Andares visíveis">
+          {([["andar", "Só este andar"], ["inferior", "Com o andar de baixo"], ["edificio", "Edifício completo"]] as const).filter(([v]) => v !== "inferior" || temAbaixo).map(([v, rotulo]) => (
+            <button key={v} type="button" aria-pressed={vistaAndares === v} className={vistaAndares === v ? "ativo" : ""} onClick={() => setVistaAndares(v)}>{rotulo}</button>))}
+        </span>}
         {temEstrutura && <button type="button" aria-pressed={verEstrutura} className={verEstrutura ? "ativo" : ""} onClick={() => setVerEstrutura((v) => !v)} title="Mostra pilares, vigas, baldrame e fundação; as paredes ficam transparentes">Estrutura</button>}
         {reforma && <button type="button" aria-pressed={apresentacao} className={apresentacao ? "ativo" : ""} onClick={() => setApresentacao((v) => !v)}>Vista final da reforma</button>}
+        {temMoveis && <button type="button" aria-pressed={moveis} className={moveis ? "ativo" : ""} onClick={() => setMoveis((v) => !v)} title="Cama, sofá, bancada e box nas medidas reais, só para dar escala. Não entram no orçamento.">Móveis de referência</button>}
         <button type="button" aria-pressed={luzInterior} className={luzInterior ? "ativo" : ""} onClick={() => setLuzInterior((v) => !v)}>Luz de interior</button>
         <button type="button" className={cortar ? "ativo" : ""} onClick={() => setCortar((v) => !v)} title="Mostra as paredes cortadas na altura da planta (1,50 m)">Paredes baixas</button>
       </div>
