@@ -40,6 +40,11 @@ function decidir(request: NextRequest): NextResponse | null {
   if (caminho.startsWith("/cotacao/") || caminho.startsWith("/convite/")) return null;
   // Recuperação de senha do fornecedor: o link do e-mail é conferido no servidor.
   if (caminho === "/fornecedor/esqueci" || caminho.startsWith("/fornecedor/nova-senha/")) return null;
+  // Monitor de erros: só aceita quem tem sessão em uma das três áreas; sem sessão, descarta em silêncio.
+  if (caminho === "/api/erros") {
+    const comSessao = ["civiobra_sessao", "civiobra_fornecedor", "civiobra_plataforma"].some((c) => request.cookies.has(c));
+    return comSessao ? null : new NextResponse(null, { status: 204 });
+  }
   // Tarefas agendadas: conferidas pela chave no servidor.
   if (caminho.startsWith("/api/tarefas/")) return null;
   // Área do fornecedor: sessão própria, separada da do contratante.

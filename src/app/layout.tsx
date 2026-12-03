@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
+import { MonitorDeErros } from "@/componentes/MonitorDeErros";
 import "./globals.css";
 import "./revisao-visual.css";
 
@@ -34,6 +35,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <span className="bolha bolha-3" />
         </div>
         {children}
+        <MonitorDeErros />
       </body>
     </html>
   );

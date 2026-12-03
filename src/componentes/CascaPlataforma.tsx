@@ -1,7 +1,7 @@
 "use client";
 
 import Link, { ManterRolagem } from "@/componentes/Ligacao";
-import { KeyRound, LogOut, Moon, ShieldCheck, Sun } from "lucide-react";
+import { Bug, KeyRound, LogOut, Moon, ShieldCheck, Sun } from "lucide-react";
 import { acaoSairPlataforma } from "@/app/plataforma/acoes";
 import { LogoHorizontal } from "./Logo";
 import { BotaoVoltar } from "./BotaoVoltar";
@@ -31,6 +31,9 @@ export function CascaPlataforma({ nome, children }: { nome: string; children: Re
           <Sun className="so-tema-escuro" />
           <Moon className="so-tema-claro" />
         </button>
+        <Link href="/plataforma/erros" className="redondo" aria-label="Erros vistos pelos usuários" title="Erros do sistema">
+          <Bug />
+        </Link>
         <Link href="/plataforma/minha-conta" className="redondo" aria-label="Minha conta e troca de senha" title="Alterar senha">
           <KeyRound />
         </Link>

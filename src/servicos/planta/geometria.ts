@@ -269,7 +269,29 @@ export function areaFechada(percursos: Trecho[][], p: Ponto): { pontos: Ponto[];
   return { pontos: melhor.pontos, flechas: melhor.flechas };
 }
 
-export type GuiaDeAlinhamento = { p: Ponto; tipo: "perpendicular" | "retangulo" | "quadrado" | "eixo"; origem: Ponto; fechar?: Ponto };
+export type GuiaDeAlinhamento = { p: Ponto; tipo: "perpendicular" | "retangulo" | "quadrado" | "eixo" | "pontas"; origem: Ponto; fechar?: Ponto; refs?: Ponto[] };
+
+/**
+ * Alinha o ponto com pontas de outras peças (mesmo x ou mesmo y), como as guias de objeto dos programas de CAD.
+ * `travado` é o eixo que não pode mudar (o da direção em que a parede está sendo puxada).
+ * Devolve o ponto ajustado e as pontas de referência, para a tela mostrar com quem ele está alinhado.
+ */
+export function alinharComPontas(p: Ponto, pontos: Ponto[], tolerancia: number, travado?: 0 | 1): { p: Ponto; refs: Ponto[] } | null {
+  const q: Ponto = [p[0], p[1]];
+  const refs: Ponto[] = [];
+  for (const eixo of [0, 1] as const) {
+    if (eixo === travado) continue;
+    const outro = eixo === 0 ? 1 : 0;
+    let melhor: Ponto | null = null, md = tolerancia;
+    for (const r of pontos) {
+      const d = Math.abs(p[eixo] - r[eixo]);
+      // A referência precisa estar afastada no outro sentido: senão é a própria ponta, não um alinhamento.
+      if (d < md && Math.abs(r[outro] - p[outro]) > 0.05) { md = d; melhor = r; }
+    }
+    if (melhor) { q[eixo] = melhor[eixo]; refs.push(melhor); }
+  }
+  return refs.length ? { p: q, refs } : null;
+}
 
 /** Sugestões em metros, com tolerância fornecida pelo zoom da tela. */
 export function guiaOrtogonal(p: Ponto, pontos: Ponto[], tolerancia: number): GuiaDeAlinhamento | null {
