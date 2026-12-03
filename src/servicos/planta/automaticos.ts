@@ -527,6 +527,20 @@ function calcular(projeto: Geometria): Automaticos {
     if (k > 0 && paredes.length && !porPiso.slice(0, k).some((q) => q.els.some((e) => e.item === "escada")))
       avisos.push({ texto: `${piso.nome}: não há escada chegando a este pavimento. Coloque uma escada no pavimento de baixo.` });
 
+    // ---------- guarda-corpo no vão da escada que chega de baixo e não continua (último andar servido por ela)
+    if (k > 0 && paredes.length) {
+      const daqui = els.filter((e) => e.item === "escada" && e.pontos?.[0]);
+      for (const e of porPiso[k - 1].els.filter((x) => x.item === "escada" && x.pontos?.[0])) {
+        const p0 = e.pontos![0];
+        if (daqui.some((d) => Math.hypot(d.pontos![0][0] - p0[0], d.pontos![0][1] - p0[1]) < 0.3)) continue;
+        const ge = geometriaDaEscada(p0, e.rotacao ?? 0, { ...propsPadrao("escada"), ...e.props, alturaAuto: alturasEsc.get(e.id) ?? ALTURA_PADRAO_ESCADA });
+        bordasDoVaoDaEscada(ge, p0, e.rotacao ?? 0, paredes).forEach((pts, i) => elementos.push({
+          id: `auto:guardacorpo:escada:${e.id}:${i}`, item: "guardacorpo", situacao: "executar", pavimentoId: piso.id,
+          nome: "Guarda-corpo do vão da escada (automático)", pontos: pts, fechado: false, props: { altura: 1.1 },
+        }));
+      }
+    }
+
     // Laje pelo maior vão livre dos cômodos (lado menor de cada ambiente).
     const vao = m && g ? vaoDaLaje(g, m, els) : 0;
     const lt = vao <= 4 ? 12 : vao <= 5 ? 16 : vao <= 6 ? 20 : 25;
@@ -638,7 +652,8 @@ function calcular(projeto: Geometria): Automaticos {
         // Platibanda em volta e telhado de fibrocimento escondido (ou só a laje impermeabilizada).
         const esp = 0.15;
         const maxV = Math.max(0, ...retangulos(g, m).map((r) => { const q = emMetros(g, r); return Math.min(q.x1 - q.x0, q.y1 - q.y0); }));
-        const hp = c.estilo === "platibanda" ? Math.max(0.8, Math.round((maxV * 0.1 + 0.35) * 20) / 20) : 0.5;
+        // Telhado de fibrocimento de 1 água a 15% (mínimo do fabricante) escondido: sobe 15% do vão e sobra 35 cm de borda.
+        const hp = c.estilo === "platibanda" ? Math.max(0.8, Math.round((maxV * INCLINACAO_MINIMA.fibrocimento / 100 + 0.35) * 20) / 20) : 0.5;
         externos.forEach((p, i) => {
           const eixo = recuar(p, esp / 2);
           const L = perimetroDoPoligono(eixo), interno = perimetroDoPoligono(recuar(p, esp));
@@ -655,7 +670,7 @@ function calcular(projeto: Geometria): Automaticos {
             if (r.x1 - r.x0 < 0.6 || r.y1 - r.y0 < 0.6) return;
             const pontos: Ponto[] = [[r.x0, r.y0], [r.x1, r.y0], [r.x1, r.y1], [r.x0, r.y1]];
             elementos.push({ id: `auto:telhado:${piso.id}:${i}`, item: "telhado", situacao: "executar", pavimentoId: piso.id, nome: `Telhado embutido ${i + 1} (automático)`, pontos, fechado: true,
-              props: { ajuste: "livre", forma: "uma", telha: "fibrocimento", inclinacao: 10, cumeeira: r.x1 - r.x0 >= r.y1 - r.y0 ? "x" : "y", altura: base, beiral: 0, calha: "nao", embutido: "sim" } });
+              props: { ajuste: "livre", forma: "uma", telha: "fibrocimento", inclinacao: INCLINACAO_MINIMA.fibrocimento, cumeeira: r.x1 - r.x0 >= r.y1 - r.y0 ? "x" : "y", altura: base, beiral: 0, calha: "nao", embutido: "sim" } });
           });
         }
       }
@@ -747,9 +762,15 @@ function calcular(projeto: Geometria): Automaticos {
     if (e.item === "laje") e.props.corBorda = cfg.acabamento.cor;
     if (e.item === "telhado") e.props.corOitao = cfg.acabamento.cor;
   }
-  // Quadro de distribuição: um por edificação quando há cômodos com elétrica.
+  // Quadro de distribuição: um por edificação quando há cômodos com elétrica; num prédio, um por unidade
+  // (cômodos marcados com a mesma unidade, como os de cada apartamento).
   const comodos = projeto.elementos.filter((e) => e.item === "piso" && nova(e) && e.props.eletrica !== "nao" && (e.pontos?.length ?? 0) >= 3);
-  if (comodos.length) elementos.push({ id: "auto:quadro", item: "quadro", situacao: "executar", pavimentoId: pisos[0].id, nome: "Quadro de distribuição (automático)", pontos: [centroide(comodos[0].pontos!)], props: {} });
+  const unidades = new Map<string, Elemento>();
+  for (const c of comodos) { const u = String(c.props.unidade ?? ""); if (!unidades.has(u)) unidades.set(u, c); }
+  [...unidades].forEach(([u, c], i) => elementos.push({
+    id: i === 0 ? "auto:quadro" : `auto:quadro:${i}`, item: "quadro", situacao: "executar", pavimentoId: c.pavimentoId ?? pisos[0].id,
+    nome: u ? `Quadro de distribuição · ${u} (automático)` : "Quadro de distribuição (automático)", pontos: [centroide(c.pontos!)], props: {},
+  }));
   return { elementos: elementos.filter((e) => itemExiste(e.item)), avisos };
 }
 
@@ -916,6 +937,41 @@ const distSeg = (p: Ponto, a: Ponto, b: Ponto) => {
   const t = L2 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L2)) : 0;
   return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
 };
+/**
+ * Bordas livres do vão da escada no andar onde ela chega: tudo menos a saída do último lance e os lados
+ * encostados numa parede. Volta as linhas do guarda-corpo (NBR 9077: 1,10 m).
+ */
+function bordasDoVaoDaEscada(ge: ReturnType<typeof geometriaDaEscada>, centro: Ponto, rotacao: number, paredes: Elemento[]): Ponto[][] {
+  if (ge.forma === "helicoidal") return [];
+  const [U, V] = ge.dimensoes, w = ge.largura;
+  const rad = (rotacao * Math.PI) / 180, c = Math.cos(rad), s = Math.sin(rad);
+  const mundo = (u: number, v: number): Ponto => [r4(centro[0] + u * c - v * s), r4(centro[1] + u * s + v * c)];
+  // Lados do contorno em (u, v) e o trecho de cada um por onde se chega ao andar.
+  type Lado = { a: [number, number]; b: [number, number]; livre?: [number, number] };
+  const lados: Lado[] = [
+    { a: [-U / 2, -V / 2], b: [U / 2, -V / 2] }, { a: [U / 2, -V / 2], b: [U / 2, V / 2] },
+    { a: [U / 2, V / 2], b: [-U / 2, V / 2] }, { a: [-U / 2, V / 2], b: [-U / 2, -V / 2] },
+  ];
+  const L = (l: Lado) => Math.hypot(l.b[0] - l.a[0], l.b[1] - l.a[1]);
+  if (ge.forma === "reta") lados[1].livre = [0, V];
+  else if (ge.forma === "L") lados[2].livre = [0, w];
+  else lados[3].livre = [0, V - w - 0.1];
+  const perto = (q: Ponto) => paredes.some((pw) => trechosDe(pw).some((t) => distSeg(q, t.a, t.b) <= espessura(pw) / 2 + 0.06));
+  const saida: Ponto[][] = [];
+  for (const l of lados) {
+    const comp = L(l);
+    const partes: [number, number][] = l.livre ? [[0, l.livre[0]], [l.livre[1], comp]] : [[0, comp]];
+    for (const [t0, t1] of partes) {
+      if (t1 - t0 < 0.1) continue;
+      const em = (t: number) => mundo(l.a[0] + ((l.b[0] - l.a[0]) * t) / comp, l.a[1] + ((l.b[1] - l.a[1]) * t) / comp);
+      const a = em(t0), b = em(t1), m = em((t0 + t1) / 2);
+      if (perto(a) && perto(b) && perto(m)) continue;
+      saida.push([a, b]);
+    }
+  }
+  return saida;
+}
+
 /** Polígono encolhido em direção ao centroide (aproximação suficiente para a conferência). */
 const encolher = (pts: Ponto[], d: number): Ponto[] => {
   const c = centroide(pts);

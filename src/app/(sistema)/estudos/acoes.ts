@@ -30,11 +30,11 @@ export async function acaoCriarEstudo(_: Estado, f: FormData): Promise<Estado> {
   redirect(`/estudos/${id}`);
 }
 
-export async function acaoAbrirCasaExemplo(_: Estado, f: FormData): Promise<Estado> {
+/** Abre um dos estudos de exemplo; na primeira vez ele é criado com o desenho pronto. */
+export async function acaoAbrirExemplo(_: Estado, f: FormData): Promise<Estado> {
   let id: string;
   try {
-    id = await criarEstudo(await ator(), { casaExemplo: true, nome: "Casa de teste com piscina e garagem", tipo: "edificacao",
-      tabelaId: t(f, "tabelaId"), largura: 16, profundidade: 30 });
+    id = await criarEstudo(await ator(), { exemplo: t(f, "exemplo"), nome: "", tipo: "", tabelaId: t(f, "tabelaId"), largura: 0, profundidade: 0 });
   } catch (e) { return falha(e); }
   redirect(`/estudos/${id}`);
 }

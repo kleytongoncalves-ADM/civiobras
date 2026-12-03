@@ -14,7 +14,7 @@ import { CATALOGO, corValida, codigosDoCatalogo, itemDoCatalogo, SITUACOES, TIPO
 import { agrupar, n2, quantitativos, r2, totalDe, TERREO, pavimentoDo, type Geometria, type Linha, type Preco } from "./planta/quantitativos";
 
 const ctx = (a: Ator): Contexto => ({ usuarioId: a.id, orgaoId: a.orgaoId });
-import { casaExemplo, NOME_CASA_EXEMPLO } from "./planta/casa-exemplo";
+import { exemploPorId } from "./planta/exemplos";
 
 const uuid = (v: string | null | undefined) => !!v && /^[0-9a-f-]{36}$/i.test(v);
 
@@ -47,31 +47,39 @@ export async function listarEstudos(a: Ator, f: { obraId?: string } = {}): Promi
   });
 }
 
-export type NovoEstudo = { casaExemplo?: boolean; nome: string; tipo: string; tabelaId: string; largura: number; profundidade: number; obraId?: string | null };
+/** `exemplo`: id de um dos estudos de exemplo; o desenho, o tipo e o terreno vêm dele. */
+export type NovoEstudo = { exemplo?: string; nome: string; tipo: string; tabelaId: string; largura: number; profundidade: number; obraId?: string | null };
 
 export async function criarEstudo(a: Ator, d: NovoEstudo): Promise<string> {
   exigir(a, "orcamento.editar");
-  const nome = d.nome.trim();
+  const exemplo = d.exemplo ? exemploPorId(d.exemplo) : undefined;
+  if (d.exemplo && !exemplo) throw new ErroDeRegra("Exemplo não encontrado.");
+  const geoExemplo = exemplo ? validarGeometria(exemplo.gerar()) : null;
+  const nome = (exemplo ? exemplo.nome : d.nome).trim();
+  const tipo = exemplo ? exemplo.tipo : d.tipo;
+  const largura = geoExemplo ? geoExemplo.terreno.largura : d.largura;
+  const profundidade = geoExemplo ? geoExemplo.terreno.profundidade : d.profundidade;
   if (!nome) throw new ErroDeRegra("Dê um nome ao estudo.");
-  if (!TIPOS_ESTUDO.includes(d.tipo as TipoEstudo)) throw new ErroDeRegra("Escolha o tipo de obra.");
+  if (!TIPOS_ESTUDO.includes(tipo as TipoEstudo)) throw new ErroDeRegra("Escolha o tipo de obra.");
   if (!uuid(d.tabelaId)) throw new ErroDeRegra("Escolha a base de preços.");
-  if (!(d.largura >= 2 && d.largura <= 2000 && d.profundidade >= 2 && d.profundidade <= 2000)) throw new ErroDeRegra("O terreno deve ter de 2 m a 2.000 m em cada lado.");
+  if (!(largura >= 2 && largura <= 2000 && profundidade >= 2 && profundidade <= 2000)) throw new ErroDeRegra("O terreno deve ter de 2 m a 2.000 m em cada lado.");
   return comContexto(ctx(a), async (c) => {
     const t = (await c.query("select situacao from tabela_preco where id = $1", [d.tabelaId])).rows[0];
     if (!t) throw new ErroDeRegra("Base de preços não encontrada.");
     if (t.situacao !== "liberada") throw new ErroDeRegra("Esta base de preços ainda está em conferência.");
-    if (d.obraId) {
+    if (d.obraId && !exemplo) {
       if (!uuid(d.obraId) || !(await c.query("select 1 from obra where id = $1", [d.obraId])).rowCount) throw new ErroDeRegra("Obra não encontrada.");
     }
-    if (d.casaExemplo) {
-      await c.query("select pg_advisory_xact_lock(hashtext($1), hashtext($2))", [a.orgaoId, NOME_CASA_EXEMPLO]);
-      const anterior = await c.query("select id from estudo_planta where orgao_id = $1 and geometria->'terreno'->>'nome' = $2 and obra_id is null order by criado_em limit 1", [a.orgaoId, NOME_CASA_EXEMPLO]);
+    // Cada exemplo existe uma vez por órgão: abrir de novo leva ao mesmo estudo.
+    if (exemplo) {
+      await c.query("select pg_advisory_xact_lock(hashtext($1), hashtext($2))", [a.orgaoId, exemplo.nome]);
+      const anterior = await c.query("select id from estudo_planta where orgao_id = $1 and geometria->'terreno'->>'nome' = $2 and obra_id is null order by criado_em limit 1", [a.orgaoId, exemplo.nome]);
       if (anterior.rowCount) return anterior.rows[0].id as string;
     }
-    const geo: Geometria = d.casaExemplo ? validarGeometria(casaExemplo()) : { versao: 1, terreno: { largura: d.largura, profundidade: d.profundidade }, elementos: [], manuais: [] };
+    const geo: Geometria = geoExemplo ?? { versao: 1, terreno: { largura, profundidade }, elementos: [], manuais: [] };
     const r = await c.query(
       "insert into estudo_planta (orgao_id, obra_id, nome, tipo, tabela_id, geometria) values ($1,$2,$3,$4,$5,$6) returning id",
-      [a.orgaoId, d.obraId || null, nome.slice(0, 160), d.tipo, d.tabelaId, JSON.stringify(geo)]);
+      [a.orgaoId, exemplo ? null : d.obraId || null, nome.slice(0, 160), tipo, d.tabelaId, JSON.stringify(geo)]);
     return r.rows[0].id as string;
   });
 }
