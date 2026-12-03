@@ -1,0 +1,49 @@
+diff --git a/scripts/atualizar-sco.ts b/scripts/atualizar-sco.ts
+index 782678a..f427859 100644
+--- a/scripts/atualizar-sco.ts
++++ b/scripts/atualizar-sco.ts
+@@ -91,11 +91,11 @@ async function principal() {
+ 
+   // Itens de serviço de cada categoria, página a página.
+   const itens: ItemDaLista[] = [];
+-  for (const cat of categorias) {
++  const listar = async (categoria: string, cla: string) => {
+     let n = 1, total = Infinity, lidos = 0;
+     while (lidos < total) {
+       const corpo = new URLSearchParams({
+-        pagina: String(n), fgv_ref: i0s, categoria: cat.codigo, cla: "", familia: "", coditem: "", fgvserv_descr: "",
++        pagina: String(n), fgv_ref: i0s, categoria, cla, familia: "", coditem: "", fgvserv_descr: "",
+         filtrodescr: "C", coditemsco: "", FGVParaSCO: "", RealizaPesqServ: "Pesquisar",
+       });
+       const l = lerLista(await pagina("resultservsco.cfm", corpo));
+@@ -105,6 +105,16 @@ async function principal() {
+       total = l.total ?? lidos;
+       n++;
+     }
++    return lidos;
++  };
++  for (const cat of categorias) {
++    let lidos = await listar(cat.codigo, "");
++    // Algumas categorias (ex.: FD) não respondem à pesquisa só por categoria: lê clã a clã.
++    if (!lidos) {
++      const clas = arvore.find((a) => a.codigo === cat.codigo)?.clas ?? [];
++      for (const c of clas) lidos += await listar(cat.codigo, String(Number(c.codigo)));
++      if (lidos) console.log(`${cat.codigo}: lido por clã (${clas.length} clãs).`);
++    }
+     console.log(`${cat.codigo} ${cat.nome}: ${lidos} itens.`);
+   }
+   const unicos = [...new Map(itens.map((i) => [i.codigo, i])).values()];
+diff --git a/src/servicos/importador-sco.ts b/src/servicos/importador-sco.ts
+index ea2547a..7ef156e 100644
+--- a/src/servicos/importador-sco.ts
++++ b/src/servicos/importador-sco.ts
+@@ -89,7 +89,8 @@ export function lerLista(html: string): { itens: ItemDaLista[]; total: number |
+     itens.push({ codigo, descricao, unidade: unidade ?? "", custo: custo ? numeroBr(custo) : null, endereco: href ? href.replace(/&amp;/g, "&") : null });
+   }
+   const texto = textoDe(html);
+-  const total = texto.match(/total de\s*([\d.]+)/i)?.[1];
++  // "em um total de N" — evita pegar "área total de 6m2" da descrição de um item.
++  const total = (texto.match(/em um total de\s*([\d.]+)/i) ?? texto.match(/total de\s*([\d.]+)\.?\s*Esta/i))?.[1];
+   const ate = texto.match(/ao item\s*([\d.]+)/i)?.[1];
+   const mes = texto.match(/Refer[eê]ncia:?\s*(\d{1,2})\/(\d{4})/i);
+   return {
