@@ -97,6 +97,7 @@ jobs:
       - run: npm ci
       - name: Migrar e carregar a demonstração
         run: |
+          touch .env # os scripts leem .env; aqui as variáveis vêm do ambiente
           npm run migrar
           npm run semear
           NOME="Dono de teste" EMAIL="dono@teste.civiobras.com.br" SENHA="$SENHA_DEMO" npm run criar-dono
