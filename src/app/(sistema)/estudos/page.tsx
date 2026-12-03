@@ -37,17 +37,18 @@ export default async function Estudos({ searchParams }: { searchParams: Promise<
         </div>
       </div>
 
+      <div style={{ display: "grid", gap: 16 }}>
       {!obra && podeEditar && sinapi.length > 0 && (
         <FormAcao acao={acaoAbrirCasaExemplo} className="cartao">
           <h2 className="cartao-titulo">Casa de teste com piscina e garagem</h2>
           <p className="cartao-sub">Planta editável inspirada na referência. As medidas são estimadas. O estudo fica separado da obra do CREA.</p>
           <input type="hidden" name="tabelaId" value={sinapi[0].id} />
-          <BotaoEnviar enviando="Abrindo…">Abrir casa de teste</BotaoEnviar>
+          <div className="nav-passos" style={{ marginTop: 14 }}><BotaoEnviar enviando="Abrindo…">Abrir casa de teste</BotaoEnviar></div>
         </FormAcao>
       )}
 
       {podeEditar && sinapi.length > 0 && (
-        <FormAcao acao={acaoCriarEstudo} className="cartao" style={{ maxWidth: 1000 }}>
+        <FormAcao acao={acaoCriarEstudo} className="cartao">
           <div className="passo-cabecalho">
             <span className="passo-icone"><PencilRuler /></span>
             <div>
@@ -83,14 +84,14 @@ export default async function Estudos({ searchParams }: { searchParams: Promise<
             </div>
             {daObra && <input type="hidden" name="obraId" value={daObra.id} />}
           </div>
-          <div className="nav-passos"><BotaoEnviar enviando="Abrindo…">Abrir no terreno <ArrowRight /></BotaoEnviar></div>
+          <div className="nav-passos" style={{ marginTop: 16 }}><BotaoEnviar enviando="Abrindo…">Abrir no terreno <ArrowRight /></BotaoEnviar></div>
         </FormAcao>
       )}
 
       <div className="cartao">
         <h2 className="cartao-titulo">Estudos de planta</h2>
         {estudos.length === 0 ? (
-          <p className="cartao-sub">Nenhum estudo ainda.</p>
+          <p className="cartao-sub">Nenhum estudo ainda. Comece pela casa de teste ou monte uma planta acima.</p>
         ) : (
           <div className="tabela-caixa" style={{ boxShadow: "none" }}>
             <table className="tabela">
@@ -119,6 +120,7 @@ export default async function Estudos({ searchParams }: { searchParams: Promise<
             </table>
           </div>
         )}
+      </div>
       </div>
     </>
   );

@@ -6,11 +6,12 @@ import { ErroDeRegra } from "@/lib/db";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
 import { criarEstudo, excluirEstudo, gerarOrcamento, obterEstudo, planoDeGeracao, precosDoEstudo, renomearEstudo, salvarGeometria, type PlanoGeracao, type ResultadoGeracao } from "@/servicos/estudos-planta";
 import { SemPermissao } from "@/servicos/permissoes";
+import { numeroDigitado } from "@/lib/decimal";
 
 export type Estado = { erro?: string; ok?: string };
 
 const t = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
-const n = (f: FormData, k: string) => Number(t(f, k).replace(/\./g, "").replace(",", "."));
+const n = (f: FormData, k: string) => numeroDigitado(t(f, k));
 const ator = async () => comoAtor(await exigirUsuario());
 function falha(e: unknown): { erro: string } {
   if (e instanceof ErroDeRegra || e instanceof SemPermissao) return { erro: e.message };

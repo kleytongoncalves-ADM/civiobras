@@ -156,7 +156,8 @@ function tinta(relevoDe: string, acetinado: boolean, cor: string) {
   let m = superficies.get(chave);
   if (!m) {
     m = new THREE.MeshStandardMaterial({ color: cor, roughness: acetinado ? 0.42 : 0.9, normalMap: mapa(relevoDe, "normal") });
-    const r = relevoDe === "mat-reboco" ? 0.55 : 0.9;
+    // Textura acrílica tem grão de verdade (relevo forte); látex sobre reboco fica liso, só com o desempeno.
+    const r = relevoDe === "mat-textura-acrilica" ? 1.4 : relevoDe === "mat-reboco" ? 0.55 : 0.9;
     m.normalScale.set(r, r);
     superficies.set(chave, m);
   }
@@ -1633,7 +1634,7 @@ function montarElementos(geo: Geometria, reforma: boolean, cortar: boolean, aoCa
         const mat = el.item === "revestimento"
           ? superficie(`azulejo-${String(p.placa ?? "33x45")}` in SUPERFICIES ? `azulejo-${String(p.placa ?? "33x45")}` : "azulejo-33x45")
           : el.item === "impermeabilizacao" ? IMPERMEABILIZACAO(String(p.sistema ?? "polimerica"))
-          : tinta(rebocada ? "mat-reboco" : alvenariaDe(host), p.material === "acetinado", corDaPintura(p.cor));
+          : tinta(p.material === "textura" ? "mat-textura-acrilica" : rebocada ? "mat-reboco" : alvenariaDe(host), p.material === "acetinado", corDaPintura(p.cor));
         const vaos = vaos3D(geo, host.id);
         // Mesma linha da planta: cantos em esquadria e pontas até a face da parede vizinha.
         // Camadas na ordem da obra: impermeabilização, pintura e, por cima, a cerâmica.

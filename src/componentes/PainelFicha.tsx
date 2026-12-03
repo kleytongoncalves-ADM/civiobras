@@ -40,7 +40,7 @@ function LinhaTarefa({ t, aqui }: { t: TarefaVista; aqui?: string }) {
  * identificação, a próxima ação de quem está logado, pendências, o que corre em paralelo e o histórico.
  */
 export function PainelFicha({
-  identificacao, quadro, pendencias = [], historico = [], emAndamento = true, rotuloAndamento = "Em andamento nesta obra", semTarefa, aqui, outras,
+  identificacao, quadro, pendencias = [], historico = [], emAndamento = true, rotuloAndamento = "Em andamento nesta obra", semTarefa, semTarefaAcao, aqui, outras,
 }: {
   identificacao: ItemIdentificacao[];
   quadro: QuadroDeTarefas;
@@ -54,6 +54,8 @@ export function PainelFicha({
   rotuloAndamento?: string;
   /** Texto quando não há nada em aberto. */
   semTarefa?: string;
+  /** Atalho mostrado junto do texto quando não há tarefa (o próximo passo da página). */
+  semTarefaAcao?: { href: string; rotulo: string } | null;
 }) {
   const [principal, ...outrasMinhas] = quadro.minhas;
   const o = quadro.orientacao;
@@ -78,7 +80,10 @@ export function PainelFicha({
             <span><b>{o.aguardando}</b>{o.consultar && <> · <Link href={naPagina(o.consultar.href, aqui)}>{o.consultar.rotulo}</Link></>}</span>
           </div>
         ) : (
-          <p className="fp-sub">{semTarefa ?? "Nada em aberto agora."}</p>
+          <>
+            <p className="fp-sub">{semTarefa ?? "Nada em aberto agora."}</p>
+            {semTarefaAcao && <Link href={naPagina(semTarefaAcao.href, aqui)} className="botao botao-neutro fp-botao" style={{ marginTop: 10 }}>{semTarefaAcao.rotulo} <ArrowRight /></Link>}
+          </>
         )}
       </div>
 

@@ -400,5 +400,35 @@
     "licenca": "Imagem gerada com inteligência artificial para o CiviObras",
     "origem": "ChatGPT (OpenAI), 30/11/2026",
     "titulo": "Materiais no canteiro de obra"
+  },
+  "piscina": {
+    "autor": "Arthur Shuraev",
+    "licenca": "Licença Pexels (uso livre)",
+    "origem": "https://www.pexels.com/photo/a-swimming-pool-in-the-backyard-19451367/",
+    "titulo": "Piscina em quintal"
+  },
+  "cerca": {
+    "autor": "Duy Le Duc",
+    "licenca": "Licença Pexels (uso livre)",
+    "origem": "https://www.pexels.com/photo/close-up-of-a-chicken-wire-fence-25284622/",
+    "titulo": "Cerca de tela de arame"
+  },
+  "deck": {
+    "autor": "Alfredo Marco Pradil",
+    "licenca": "Licença Pexels (uso livre)",
+    "origem": "https://www.pexels.com/photo/wood-green-foliage-slats-19073668/",
+    "titulo": "Deck de madeira"
+  },
+  "portao": {
+    "autor": "David Brown",
+    "licenca": "Licença Pexels (uso livre)",
+    "origem": "https://www.pexels.com/photo/a-gate-in-front-of-a-house-18905809/",
+    "titulo": "Portão de duas folhas"
+  },
+  "escada": {
+    "autor": "Jakub Zerdzicki",
+    "licenca": "Licença Pexels (uso livre)",
+    "origem": "https://www.pexels.com/photo/minimalist-industrial-stairwell-interior-design-33335187/",
+    "titulo": "Escada de concreto"
   }
 }

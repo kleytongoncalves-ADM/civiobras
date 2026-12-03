@@ -6,6 +6,8 @@ import type { Obra } from "@/servicos/obras";
 import { ROTULO_FASE, type Fase } from "@/servicos/panorama-obras";
 import { contarPorAba, type AbaObra, type PendenciasDaObra } from "@/servicos/pendencias-obra";
 import { ROTULO_FORMA, ROTULO_TIPO } from "@/servicos/rotulos";
+import { pode, type Acao } from "@/servicos/permissoes";
+import { comoAtor, usuarioAtual } from "@/lib/sessao";
 
 type Aba = AbaObra | "linha";
 
@@ -24,9 +26,18 @@ const ABAS: { aba: Aba; rotulo: string; caminho: string }[] = [
   { aba: "linha", rotulo: "Linha do tempo", caminho: "/linha-do-tempo" },
 ];
 
+/** Abas que só aparecem para quem consegue abrir a página. */
+const ACAO_DA_ABA: Partial<Record<Aba, Acao>> = {
+  orcamento: "orcamento.ver", contrato: "contrato.ver", cronograma: "cronograma.ver", medicoes: "medicao.ver", diario: "diario.ver",
+  qualidade: "qualidade.ver", seguranca: "seguranca.ver", suprimentos: "suprimentos.ver", equipes: "equipes.ver", documentos: "documentos.ver",
+};
+
 type ObraCab = Obra & { fase?: { chave: Fase; proximo: { rotulo: string; href: string } | null } | null; pendencias?: PendenciasDaObra };
 
-export function CabecalhoObra({ obra, aba, podeEditar }: { obra: ObraCab; aba: Aba; podeEditar: boolean }) {
+export async function CabecalhoObra({ obra, aba, podeEditar }: { obra: ObraCab; aba: Aba; podeEditar: boolean }) {
+  const u = await usuarioAtual();
+  const ator = u ? comoAtor(u) : null;
+  const abas = ABAS.filter((x) => x.aba === aba || !ator || !ACAO_DA_ABA[x.aba] || pode(ator, ACAO_DA_ABA[x.aba]!));
   const contagem = contarPorAba(obra.pendencias ?? {});
   const daAba = aba === "linha" ? [] : (obra.pendencias?.[aba] ?? []);
   const aqui = `/obras/${obra.id}${ABAS.find((x) => x.aba === aba)?.caminho ?? ""}`;
@@ -51,7 +62,7 @@ export function CabecalhoObra({ obra, aba, podeEditar }: { obra: ObraCab; aba: A
         </div>
       </div>
       <AbasRolagem rotulo="Seções da obra">
-        {ABAS.map((x) => {
+        {abas.map((x) => {
           const n = x.aba === "linha" ? undefined : contagem[x.aba];
           return (
             <Link key={x.aba} href={`/obras/${obra.id}${x.caminho}`} className={`aba ${aba === x.aba ? "aba-ativa" : ""}`}
@@ -61,7 +72,7 @@ export function CabecalhoObra({ obra, aba, podeEditar }: { obra: ObraCab; aba: A
           );
         })}
       </AbasRolagem>
-      {aba !== "linha" && obra.pendencias && <FaixaPendencias pendencias={daAba} />}
+      {aba !== "linha" && aba !== "resumo" && obra.pendencias && <FaixaPendencias pendencias={daAba} />}
     </>
   );
 }

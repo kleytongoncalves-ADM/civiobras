@@ -399,6 +399,24 @@ export function medir(geo: Geometria, el: Elemento, medida: Medida): Resultado {
       const vt = Math.max(0, Math.min(ate, v.base + v.altura) - Math.max(de, v.base));
       if (hz * vt > 0) { desc += hz * vt; txt.push(` − ${v.nome} ${n2(hz)} × ${n2(vt)}`); }
     }
+    // Pintura não passa por trás da cerâmica: desconta a faixa da mesma face já revestida.
+    if (el.item === "pintura") {
+      for (const r of geo.elementos) {
+        if (r.item !== "revestimento" || r.hospedeiro !== host.id || (r.face ?? "A") !== face) continue;
+        const rp = propsDe(r);
+        const [r0, r1] = r.intervalo ?? [0, L];
+        const rIni = Math.max(ini, Math.min(r0, r1)), rFim = Math.min(fim, Math.max(r0, r1));
+        const rDe = Math.max(de, num(rp.de, 0)), rAte = Math.min(ate, num(rp.ate, 0) > 0 ? Math.min(H, num(rp.ate)) : H);
+        if (rFim <= rIni || rAte <= rDe) continue;
+        let a = (L > 0 ? fLen * (rFim - rIni) / L : 0) * (rAte - rDe);
+        for (const v of vaosDe(geo, host.id)) {
+          const hz = Math.max(0, Math.min(rFim, v.posicao + v.largura / 2) - Math.max(rIni, v.posicao - v.largura / 2));
+          const vt = Math.max(0, Math.min(rAte, v.base + v.altura) - Math.max(rDe, v.base));
+          a -= hz * vt;
+        }
+        if (a > 0.005) { desc += a; txt.push(` − revestimento ${n2(rDe)} a ${n2(rAte)} m ${n2(a)} m²`); }
+      }
+    }
     const q = Math.max(0, compr * faixa - desc);
     const parte = de > 0 || ate < H ? ` (de ${n2(de)} a ${n2(ate)} m)` : "";
     return { q, memoria: `Face ${face}: ${n2(compr)} m × ${n2(faixa)} m${parte}${txt.join("")} = ${n2(q)} m²` };

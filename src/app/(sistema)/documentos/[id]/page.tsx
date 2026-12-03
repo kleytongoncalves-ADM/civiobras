@@ -35,7 +35,7 @@ export default async function PaginaDocumento({ params, searchParams }: { params
   const ficha: [string, React.ReactNode][] = [
     ["Categoria", ROTULO_CATEGORIA[d.categoria]], ["Tipo", d.tipo], ["Número", d.numero ?? "—"], ["Emissor", d.emissor ?? "—"],
     ["Emissão", d.emissao ? dataCurta(d.emissao) : "—"], ["Validade", d.validade ? dataCurta(d.validade) : "Sem validade"],
-    ["Contrato", d.contratoNumero ? <Link href={`/contratos/${d.contratoId}`}>{d.contratoNumero}</Link> : "Da obra"],
+    ["Contrato", d.contratoNumero ? (pode(ator, "contrato.ver") ? <Link href={`/contratos/${d.contratoId}`}>{d.contratoNumero}</Link> : d.contratoNumero) : "Da obra"],
     ["Exigência atendida", d.exigencia ? EXIGENCIAS[d.exigencia].rotulo : "—"],
   ];
   if (art) ficha.push(["Conselho", d.conselho ?? "—"], ["Profissional", d.profissional ?? "—"], ["Registro", d.registro ?? "—"], ["Atividade técnica", d.atividade ?? "—"],

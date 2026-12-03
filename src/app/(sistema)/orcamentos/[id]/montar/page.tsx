@@ -28,7 +28,7 @@ export default async function Montar({ params, searchParams }: { params: Promise
   const base = `/orcamentos/${id}/montar`;
 
   if (!editavel) {
-    return <div className="cartao vazio"><b>Orçamento fechado</b>Este orçamento não está em elaboração. Para alterar, crie uma nova versão.</div>;
+    return <div className="cartao vazio"><b>Orçamento fechado</b>Este orçamento não está em elaboração. Para alterar, crie uma nova versão.<Link href={`/orcamentos/${id}/nota`} className="botao botao-texto">Criar nova versão</Link></div>;
   }
 
   const bases = await basesDisponiveis(ator, id);
