@@ -65,7 +65,8 @@ function iniciar() {
 }
 
 const usarStorage = () => { process.env.SUPABASE_URL = url; process.env.SUPABASE_SECRET_KEY = CHAVE; };
-const usarBanco = () => { delete process.env.SUPABASE_URL; delete process.env.SUPABASE_SECRET_KEY; };
+// A pasta local (ARMAZENAMENTO_PASTA do .env de desenvolvimento) também desviaria do banco: o teste não depende dela.
+const usarBanco = () => { delete process.env.SUPABASE_URL; delete process.env.SUPABASE_SECRET_KEY; delete process.env.ARMAZENAMENTO_PASTA; };
 const sha = (b: Buffer) => createHash("sha256").update(b).digest("hex");
 
 let orgao: string, eng: Ator, direcao: Ator, campo: Ator, outro: Ator;
