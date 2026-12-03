@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { BaseReoneracao } from "@/servicos/reoneracao";
+import { numeroDigitado } from "@/lib/decimal";
 
 export type ValoresReequilibrio = {
   percentual?: string | null; inicio?: string | null; evento?: string | null; risco?: string | null;
@@ -89,9 +90,8 @@ export function CamposReequilibrio({ valores = {}, fixo = false, eventoPadrao, p
 }
 
 const num = (v: string) => {
-  const t = v.trim().replace(/\./g, "").replace(",", ".");
-  const n = Number(t);
-  return t === "" || !Number.isFinite(n) ? null : n;
+  const n = numeroDigitado(v);
+  return Number.isFinite(n) ? n : null;
 };
 const br = (n: number, casas = 2) => n.toLocaleString("pt-BR", { minimumFractionDigits: casas, maximumFractionDigits: casas });
 const campoBr = (v: string | null | undefined) => (v == null ? "" : br(Number(v), 2));

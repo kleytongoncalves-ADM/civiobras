@@ -35,13 +35,13 @@ export default function Privacidade() {
       <h2>4. Com quem os dados são compartilhados</h2>
       <p>Os dados ficam separados por órgão ou empresa contratante: um contratante não vê os dados de outro. Para o sistema funcionar, são usados estes prestadores de serviço:</p>
       <ul>
-        <li>Hospedagem do site: Netlify.</li>
+        <li>Hospedagem do site: Vercel.</li>
         <li>Banco de dados e guarda de arquivos: Supabase, em servidores na região de São Paulo.</li>
         <li>Envio de e-mails (quando ativado pelo contratante): Resend.</li>
         <li>Envio de mensagens por WhatsApp (quando ativado pelo contratante): Meta.</li>
         <li>Imagens de satélite do mapa: Esri. Ao abrir o mapa, o navegador busca as imagens direto nesse serviço.</li>
       </ul>
-      <p>Netlify, Resend, Meta e Esri são empresas com sede fora do Brasil, e parte do tráfego passa por servidores no exterior.</p>
+      <p>Vercel, Resend, Meta e Esri são empresas com sede fora do Brasil, e parte do tráfego passa por servidores no exterior.</p>
 
       <h2>5. Por quanto tempo os dados são guardados</h2>
       <p>Os registros de obra, medições, contratos e documentos não são apagados pelo sistema, porque formam o histórico da obra pública. Os lançamentos do diário de campo guardados no aparelho são apagados depois de enviados, quando a pessoa sai do sistema. Ainda não há prazo definido para descarte dos demais dados.</p>

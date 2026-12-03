@@ -39,6 +39,17 @@ export function lerNumeroBr(t: string): Dec | null {
 }
 
 /**
+ * Número digitado num campo de medida ou percentual, como number. Vírgula é a casa decimal (pontos antes dela
+ * são de milhar: "1.234,5"); sem vírgula, o ponto é a casa decimal ("12.5" vale 12,5, não 125). NaN se inválido.
+ */
+export function numeroDigitado(t: string): number {
+  const s = t.trim().replace(/\s/g, "");
+  if (s === "") return NaN;
+  const normal = s.includes(",") ? s.replace(/\./g, "").replace(",", ".") : s;
+  return /^[+-]?(\d+\.?\d*|\.\d+)$/.test(normal) ? Number(normal) : NaN;
+}
+
+/**
  * Lê valor em reais. Igual a lerNumeroBr, mas "1.500" e "12.345.678" (pontos de milhar, sem vírgula)
  * valem 1500 e 12345678. Só para campos de dinheiro; quantidades continuam com lerNumeroBr.
  */

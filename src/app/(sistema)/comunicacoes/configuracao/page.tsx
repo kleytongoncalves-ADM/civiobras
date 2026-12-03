@@ -26,7 +26,7 @@ export default async function Configuracao() {
         <section className="cartao">
           <div className="config-cabeca"><span className="convidar-icone"><Mail /></span><div><h2 className="cartao-titulo">E-mail automático</h2><Estado ligado={c.emailAutomatico} texto={c.emailAutomatico ? "Ligado" : "Desligado"} /></div></div>
           <p className="cartao-sub">Convites e lembretes de prazo saem pelo CiviObras em nome do órgão. A resposta do fornecedor vai para o e-mail corporativo validado.</p>
-          {!c.servicoEmail && <div className="aviso aviso-info" style={{ marginTop: 10 }}><span>O serviço de e-mail da plataforma ainda não está ligado. Quem administra o CiviObras precisa cadastrar a chave do Resend no Netlify.</span></div>}
+          {!c.servicoEmail && <div className="aviso aviso-info" style={{ marginTop: 10 }}><span>O serviço de e-mail da plataforma ainda não está ligado. Quem administra o CiviObras precisa cadastrar a chave do Resend nas configurações da hospedagem.</span></div>}
           <ol className="config-passos">
             <li className={c.emailCorporativo ? "feito" : ""}>
               <b>E-mail corporativo</b>

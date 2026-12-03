@@ -47,7 +47,7 @@ export default async function Contratos({ searchParams }: { searchParams: Promis
         <div className="indicador surgir" style={{ "--i": 0 } as React.CSSProperties}><span>Contratos vigentes</span><b className="num">{vigentes.length}</b></div>
         <div className="indicador surgir" style={{ "--i": 1 } as React.CSSProperties}><span>Valor contratado</span><b className="num">{moeda(soma((k) => k.valorAtual))}</b></div>
         <div className="indicador indicador-destaque surgir" style={{ "--i": 2 } as React.CSSProperties}><span>Saldo a executar</span><b className="num">{moeda(soma((k) => k.saldo))}</b></div>
-        <div className="indicador surgir" style={{ "--i": 3 } as React.CSSProperties}><span>Vigência em até 90 dias</span><b className="num">{vencendo}</b></div>
+        <div className="indicador surgir" style={{ "--i": 3 } as React.CSSProperties}><span>Vencem em até 90 dias</span><b className="num">{vencendo}</b></div>
       </div>
 
       <div className="chips" style={{ marginBottom: 16 }}>

@@ -53,7 +53,7 @@ export default async function OrcamentoDaObra({ params }: { params: Promise<{ id
                     {lista.map((o) => (
                       <tr key={o.id} className={o.situacao === "substituido" || o.situacao === "cancelado" ? "linha-apagada" : undefined}>
                         <td><Link href={`/orcamentos/${o.id}`}><span className="forte">{o.nome}</span><br /><span className="fraco num">{rotuloOrcamento(o)}</span></Link></td>
-                        <td>{ROTULO_FONTE[o.fonte]} {o.uf} {mesAno(o.mes)} · {ROTULO_REGIME[o.regime]}</td>
+                        <td>{ROTULO_FONTE[o.fonte]} {o.uf} · data-base {mesAno(o.mes)} · {ROTULO_REGIME[o.regime]}</td>
                         <td className="dir num">{o.itens}</td>
                         <td className="num">{dataHora(o.alteradoEm)}</td>
                         <td><EtiquetaOrcamento situacao={o.situacao} />{o === vigente && <small className="fraco"> referência da obra</small>}</td>

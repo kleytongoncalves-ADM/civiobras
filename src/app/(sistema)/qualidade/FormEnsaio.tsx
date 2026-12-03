@@ -4,11 +4,12 @@ import { useState } from "react";
 import { FlaskConical } from "lucide-react";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
 import { acaoEnsaio } from "./acoes";
+import { numeroDigitado } from "@/lib/decimal";
 
 type Tipo = { tipo: string; unidade: string; criterio: "minimo" | "maximo" };
 type Item = { id: string; numero: string; descricao: string };
 
-const num = (v: string) => Number(v.replace(/\./g, "").replace(",", "."));
+const num = (v: string) => numeroDigitado(v);
 /** fck escrito na descrição do item ("fck 25 MPa", "FCK=30MPA"), para sugerir o especificado. */
 const fckDe = (descricao: string) => descricao.match(/fck\s*[=>≥]*\s*(\d+(?:[.,]\d+)?)\s*mpa/i)?.[1] ?? "";
 
