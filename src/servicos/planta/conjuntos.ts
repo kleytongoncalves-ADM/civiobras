@@ -16,6 +16,10 @@ export type ContextoConjunto = {
   situacao: Elemento["situacao"];
   /** Trechos retos das paredes que já existem no pavimento (com a posição inicial ao longo da parede), para o cômodo se ligar a elas. */
   paredes?: { id: string; a: Ponto; b: Ponto; inicio: number }[];
+  /** Trechos retos dos muros que já existem: a garagem usa o muro existente em vez de levantar outro no mesmo lugar. */
+  muros?: { id: string; a: Ponto; b: Ponto; inicio: number }[];
+  /** Pisos e calçadas que já existem (contorno), para "usar o piso existente". */
+  pisos?: { id: string; contorno: Ponto[] }[];
 };
 
 const FRENTE = { chave: "frente", nome: "Frente (lado da entrada)", tipo: "opcao" as const, padrao: "baixo", opcoes: [
@@ -28,9 +32,10 @@ export const CONJUNTOS = [
   {
     id: "conj-garagem", nome: "Garagem", resumo: "Piso, cobertura, muros pintados e portão",
     props: [
-      { chave: "piso", nome: "Piso", tipo: "opcao" as const, padrao: "cimento", opcoes: [{ valor: "cimento", nome: "Concreto" }, { valor: "intertravado", nome: "Bloco intertravado" }] },
-      { chave: "cobertura", nome: "Cobertura", tipo: "opcao" as const, padrao: "telhado", opcoes: [{ valor: "telhado", nome: "Telhado de 1 água" }, { valor: "nenhuma", nome: "Descoberta" }] },
-      { chave: "fechamento", nome: "Fechamento", tipo: "opcao" as const, padrao: "muro", opcoes: [{ valor: "muro", nome: "Muro nos lados e no fundo" }, { valor: "aberta", nome: "Aberta" }] },
+      { chave: "piso", nome: "Piso", tipo: "opcao" as const, padrao: "cimento", opcoes: [{ valor: "cimento", nome: "Concreto" }, { valor: "intertravado", nome: "Bloco intertravado" }, { valor: "existente", nome: "Usar o piso existente" }] },
+      { chave: "cobertura", nome: "Cobertura", tipo: "opcao" as const, padrao: "telhado", opcoes: [{ valor: "telhado", nome: "Coberta, telhado de 1 água" }, { valor: "parcial", nome: "Parcialmente coberta" }, { valor: "nenhuma", nome: "Aberta, sem cobertura" }] },
+      { chave: "coberta", nome: "Profundidade coberta (parcial)", tipo: "numero" as const, unidade: "m", padrao: 3, min: 1, max: 30, passo: 0.1 },
+      { chave: "fechamento", nome: "Fechamento", tipo: "opcao" as const, padrao: "muro", opcoes: [{ valor: "muro", nome: "Muro nos lados e no fundo" }, { valor: "aberta", nome: "Sem muro" }] },
       { chave: "portao", nome: "Portão na frente", tipo: "opcao" as const, padrao: "sim", opcoes: [{ valor: "sim", nome: "Com portão" }, { valor: "nao", nome: "Sem portão" }] },
       { chave: "pinturaMuro", nome: "Pintura dos muros", tipo: "opcao" as const, padrao: "textura", opcoes: [{ valor: "textura", nome: "Textura acrílica nas duas faces" }, { valor: "nao", nome: "Sem pintura" }] },
       FRENTE,
@@ -194,22 +199,40 @@ export function montarConjunto(id: string, pontos: Ponto[], props: Record<string
 
   switch (id) {
     case "conj-garagem": {
-      add({ item: "calcada", nome: "Piso da garagem", props: { ...ctx.padrao("calcada"), material: String(props.piso ?? "cimento") }, pontos: ret, fechado: true });
+      // Piso existente: não lança outro piso. Sem piso desenhado no lugar, a garagem fica sem piso e o painel avisa.
+      if (props.piso !== "existente") add({ item: "calcada", nome: "Piso da garagem", props: { ...ctx.padrao("calcada"), material: String(props.piso ?? "cimento") }, pontos: ret, fechado: true });
+      const muroExistente = (a: Ponto, b: Ponto) => (ctx.muros ?? []).find((t) => noTrecho(a, t.a, t.b) && noTrecho(b, t.a, t.b)) ?? null;
       const muros: Elemento[] = [];
-      if (props.fechamento === "muro") for (const l of outros) muros.push(add({ item: "muro", nome: `Muro da garagem (${l.lado})`, props: ctx.padrao("muro"), pontos: [l.a, l.b] }));
+      if (props.fechamento === "muro") for (const l of outros) if (!muroExistente(l.a, l.b)) muros.push(add({ item: "muro", nome: `Muro da garagem (${l.lado})`, props: ctx.padrao("muro"), pontos: [l.a, l.b] }));
       if (props.portao === "sim") {
-        const m = add({ item: "muro", nome: "Muro da frente da garagem", props: ctx.padrao("muro"), pontos: [ladoFrente.a, ladoFrente.b] });
-        muros.push(m);
         const Lf = comp(ladoFrente.a, ladoFrente.b);
-        add({ item: "portao", nome: "Portão da garagem", hospedeiro: m.id, posicao: Lf / 2, props: { ...ctx.padrao("portao"), largura: Math.max(0.8, Math.min(Lf - 0.3, 5)) } });
+        const largura = Math.max(0.8, Math.min(Lf - 0.3, 5));
+        const ja = muroExistente(ladoFrente.a, ladoFrente.b);
+        if (ja) {
+          // Portão no muro que já existe na frente, no meio do lado da garagem.
+          const meio: Ponto = [(ladoFrente.a[0] + ladoFrente.b[0]) / 2, (ladoFrente.a[1] + ladoFrente.b[1]) / 2];
+          add({ item: "portao", nome: "Portão da garagem", hospedeiro: ja.id, posicao: ja.inicio + comp(ja.a, meio), props: { ...ctx.padrao("portao"), largura } });
+        } else {
+          const m = add({ item: "muro", nome: "Muro da frente da garagem", props: ctx.padrao("muro"), pontos: [ladoFrente.a, ladoFrente.b] });
+          muros.push(m);
+          add({ item: "portao", nome: "Portão da garagem", hospedeiro: m.id, posicao: Lf / 2, props: { ...ctx.padrao("portao"), largura } });
+        }
       }
       if (String(props.pinturaMuro ?? "textura") === "textura") for (const m of muros) for (const f of ["A", "B"] as const)
         add({ item: "pintura", nome: `Textura · ${m.nome} (face ${f})`, hospedeiro: m.id, face: f, props: { ...ctx.padrao("pintura"), material: "textura", cor: "#e9e2d4" } });
-      if (props.cobertura === "telhado") {
-        // Lado alto no fundo, caimento para a frente.
+      // Garagem aberta não ganha telhado. Parcial: só a faixa do fundo, com a profundidade informada.
+      if (props.cobertura === "telhado" || props.cobertura === "parcial") {
         const aoLongoDeX = frente === "baixo" || frente === "cima";
         const alto = frente === "baixo" || frente === "direita" ? "inicio" : "fim";
-        add({ item: "telhado", nome: "Telhado da garagem", props: { ...ctx.padrao("telhado"), ajuste: "livre", forma: "uma", cumeeira: aoLongoDeX ? "x" : "y", alto, altura: 2.6, beiral: 0.3 }, pontos: ret, fechado: true });
+        let area = ret;
+        if (props.cobertura === "parcial") {
+          const prof = Math.min(Number(props.coberta ?? 3), aoLongoDeX ? P : L);
+          area = frente === "baixo" ? [[x0, y0], [x1, y0], [x1, y0 + prof], [x0, y0 + prof]]
+            : frente === "cima" ? [[x0, y1 - prof], [x1, y1 - prof], [x1, y1], [x0, y1]]
+            : frente === "direita" ? [[x0, y0], [x0 + prof, y0], [x0 + prof, y1], [x0, y1]]
+            : [[x1 - prof, y0], [x1, y0], [x1, y1], [x1 - prof, y1]];
+        }
+        add({ item: "telhado", nome: props.cobertura === "parcial" ? "Telhado da garagem (parte coberta)" : "Telhado da garagem", props: { ...ctx.padrao("telhado"), ajuste: "livre", forma: "uma", cumeeira: aoLongoDeX ? "x" : "y", alto, altura: 2.6, beiral: 0.3 }, pontos: area, fechado: true });
       }
       break;
     }

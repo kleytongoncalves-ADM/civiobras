@@ -7,6 +7,9 @@ import { comoAtor, exigirUsuario } from "@/lib/sessao";
 import { criarEstudo, excluirEstudo, gerarOrcamento, obterEstudo, planoDeGeracao, precosDoEstudo, renomearEstudo, salvarGeometria, type PlanoGeracao, type ResultadoGeracao } from "@/servicos/estudos-planta";
 import { SemPermissao } from "@/servicos/permissoes";
 import { numeroDigitado } from "@/lib/decimal";
+import { basesDisponiveis, basesParaEstudo, buscarNoCatalogo, conferirDuplicidade, fichaDoRegistro, type BaseUsada, type FiltroCatalogo } from "@/servicos/catalogo-bases";
+import { mesmaUnidade, refValida } from "@/servicos/planta/referencias";
+import type { BasesDoEstudo } from "@/servicos/planta/quantitativos";
 
 export type Estado = { erro?: string; ok?: string };
 
@@ -67,15 +70,70 @@ export async function acaoGerarOrcamento(id: string, obraId: string | null, revi
   } catch (e) { return falha(e); }
 }
 
-export async function acaoConsultarPreco(id: string, codigo: string, unidade: string) {
+/** Bases do estudo: a principal e uma de cada outra fonte (a escolhida na tela vale antes de salvar). */
+async function basesDoEstudo(id: string, escolhidas?: BasesDoEstudo) {
+  const a = await ator();
+  const estudo = await obterEstudo(a, id);
+  const sel = { ...(estudo.geometria.bases ?? {}), ...(escolhidas ?? {}) };
+  return { a, estudo, sel, bases: await basesParaEstudo(a, estudo.tabelaId, sel) };
+}
+const refOk = (ref: string) => { if (!refValida(ref)) throw new ErroDeRegra("Referência inválida."); };
+
+export type FiltroTela = Omit<FiltroCatalogo, "bases">;
+export async function acaoBuscarCatalogo(id: string, filtro: FiltroTela, escolhidas?: BasesDoEstudo) {
   try {
-    const a = await ator();
-    if (!/^[A-Za-z0-9][A-Za-z0-9.\/-]{0,19}$/.test(codigo)) throw new ErroDeRegra("Informe um código de composição válido.");
-    const estudo = await obterEstudo(a, id);
-    const { precos } = await precosDoEstudo(a, estudo, [codigo]);
+    const { a, bases } = await basesDoEstudo(id, escolhidas);
+    const termo = String(filtro.termo ?? "").slice(0, 120);
+    return { resultado: await buscarNoCatalogo(a, { ...filtro, termo, bases }), bases };
+  } catch (e) { return falha(e); }
+}
+
+/** Versões disponíveis de cada fonte (competência e regime) para a escolha no painel. */
+export async function acaoBasesDisponiveis(id: string) {
+  try { const { a, estudo, bases } = await basesDoEstudo(id); return { bases, disponiveis: await basesDisponiveis(a, estudo.tabelaId) }; } catch (e) { return falha(e); }
+}
+
+export async function acaoFichaReferencia(id: string, ref: string, escolhidas?: BasesDoEstudo) {
+  try {
+    refOk(ref);
+    const { a, estudo, sel, bases } = await basesDoEstudo(id, escolhidas);
+    const ficha = await fichaDoRegistro(a, ref, bases);
+    const { precos } = await precosDoEstudo(a, { ...estudo, geometria: { ...estudo.geometria, bases: sel } }, [ref], { apenasExtras: true });
+    return { ficha, comBdi: precos[ref]?.unitario ?? null };
+  } catch (e) { return falha(e); }
+}
+
+export async function acaoConferirDuplicidade(id: string, ref: string, existentes: { ref: string; rotulo: string }[], escolhidas?: BasesDoEstudo) {
+  try {
+    refOk(ref);
+    const lista = existentes.filter((x) => refValida(x.ref)).slice(0, 60);
+    const { a, bases } = await basesDoEstudo(id, escolhidas);
+    return { duplicidades: await conferirDuplicidade(a, ref, lista, bases) };
+  } catch (e) { return falha(e); }
+}
+
+/**
+ * Preço com BDI de uma referência para usar num serviço do desenho ou num item avulso.
+ * Sem `unidade`, aceita qualquer unidade (item avulso escolhe a medida pela unidade da referência).
+ */
+export async function acaoConsultarPreco(id: string, codigo: string, unidade: string | null, escolhidas?: BasesDoEstudo): Promise<{ preco?: import("@/servicos/planta/quantitativos").Preco; bases?: BaseUsada[]; erro?: string }> {
+  try {
+    refOk(codigo);
+    const { a, estudo, sel } = await basesDoEstudo(id, escolhidas);
+    const { precos, bases } = await precosDoEstudo(a, { ...estudo, geometria: { ...estudo.geometria, bases: sel } }, [codigo], { apenasExtras: true });
     const p = precos[codigo];
-    if (p?.unitario == null || p.unitario <= 0) throw new ErroDeRegra("Esse código não tem preço na base deste estudo.");
-    if (p.unidade.toUpperCase() !== unidade.toUpperCase()) throw new ErroDeRegra("A unidade da composição difere da unidade do serviço.");
-    return { preco: p };
+    if (!p) throw new ErroDeRegra("Nenhuma referência compatível encontrada nas bases carregadas.");
+    if (p.unitario == null || p.unitario <= 0) throw new ErroDeRegra(`Encontrada sem preço válido nesta competência${p.motivo ? `: ${p.motivo.toLowerCase()}` : ""}.`);
+    if (unidade && !mesmaUnidade(p.unidade, unidade)) throw new ErroDeRegra(`A referência está em ${p.unidade} e o serviço é medido em ${unidade}.`);
+    return { preco: p, bases };
+  } catch (e) { return falha(e); }
+}
+
+/** Preços de várias referências depois de trocar a competência de uma fonte (antes de salvar). */
+export async function acaoPrecosDasRefs(id: string, refs: string[], escolhidas?: BasesDoEstudo) {
+  try {
+    const { a, estudo, sel } = await basesDoEstudo(id, escolhidas);
+    const lista = refs.filter(refValida).slice(0, 600);
+    return await precosDoEstudo(a, { ...estudo, geometria: { ...estudo.geometria, bases: sel } }, lista);
   } catch (e) { return falha(e); }
 }

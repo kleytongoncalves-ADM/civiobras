@@ -5,6 +5,7 @@
  */
 import { comprimentoDeBeiral, comprimentoDeCumeeira, geometriaDoTelhado, INCLINACAO_MINIMA, ROTULO_TELHA, type TelhaTipo } from "./telhado";
 import { CATALOGO, itemDoCatalogo, type ItemCatalogo, type Medida, type Regra, type Situacao } from "./catalogo";
+import { mesmaUnidade } from "./referencias";
 import { automaticosDo, comAutomaticos, configDe, type ConfigProjeto } from "./automaticos";
 import { geometriaDaEscada } from "./escada";
 import { geometriaDaRampa } from "./rampa";
@@ -39,10 +40,20 @@ export type Elemento = {
 };
 
 export type Terreno = { largura: number; profundidade: number; nome?: string; norte?: number };
-export type ItemManual = { id: string; codigo: string; nome: string; unidade: string; quantidade: number; etapa: string };
+/**
+ * Item lançado a partir do catálogo das bases (ou à mão): `codigo` guarda a referência (ver referencias.ts).
+ * Vinculado a um elemento, a quantidade sai da medida escolhida dele e acompanha o desenho;
+ * sem vínculo (mobilização, ensaio, hora de equipamento), vale a quantidade informada.
+ */
+export type ItemManual = {
+  id: string; codigo: string; nome: string; unidade: string; quantidade: number; etapa: string;
+  elementoId?: string; medida?: Medida; fator?: number; descricao?: string;
+};
 export type Pavimento = { id: string; nome: string; cota: number };
 export const TERREO: Pavimento = { id: "terreo", nome: "Térreo", cota: 0 };
-export type Geometria = { versao: 1; pavimentos?: Pavimento[]; terreno: Terreno; elementos: Elemento[]; manuais?: ItemManual[]; config?: ConfigProjeto };
+/** Versão de preço escolhida para cada fonte além da principal (tabela da competência), guardada no estudo. */
+export type BasesDoEstudo = Partial<Record<"sinapi" | "sicro" | "sco", string>>;
+export type Geometria = { versao: 1; pavimentos?: Pavimento[]; terreno: Terreno; elementos: Elemento[]; manuais?: ItemManual[]; config?: ConfigProjeto; bases?: BasesDoEstudo };
 
 export const GEOMETRIA_VAZIA = (terreno: Terreno = { largura: 20, profundidade: 30 }): Geometria => ({ versao: 1, terreno, elementos: [], manuais: [] });
 
@@ -222,7 +233,8 @@ function canteirosDentro(geo: Geometria, el: Elemento) {
   return geo.elementos.filter((c) => c.item === "canteiro" && c.situacao !== "remover" && c.pontos?.length && dentro(ts, centro(trechosDe(c))));
 }
 
-const DIAMETRO_EXTERNO: Record<string, number> = { "400": 0.5, "600": 0.74 };
+/** Diâmetro externo aproximado dos tubos de concreto (DN + duas paredes, NBR 8890), para descontar do reaterro. */
+const DIAMETRO_EXTERNO: Record<string, number> = { "300": 0.4, "400": 0.5, "500": 0.62, "600": 0.74, "700": 0.86, "800": 0.98, "900": 1.1, "1000": 1.22 };
 
 // ------------------------------------------------------------------ medidas
 type Resultado = { q: number; memoria: string; aviso?: string };
@@ -302,16 +314,25 @@ export function medir(geo: Geometria, el: Elemento, medida: Medida): Resultado {
 
   if (el.item === "piscina") {
     const A = area(ts), P = comprimento(ts);
-    const D = num(p.profundidade, 1.4), E = num(p.espessura, 0.2);
+    const Dmax = num(p.profundidade, 1.4), E = num(p.espessura, 0.2);
+    // Perfil do fundo: a profundidade média muda escavação, paredes, concreto e acabamento; espelho d'água, borda e equipamentos não mudam.
+    const perfil = String(p.perfil ?? "plano");
+    const xs = (el.pontos ?? [[0, 0]]).map((q) => q[0]), ys = (el.pontos ?? [[0, 0]]).map((q) => q[1]);
+    const cx = { L: Math.max(...xs) - Math.min(...xs), P: Math.max(...ys) - Math.min(...ys) };
+    const menorLado = Math.max(0.01, Math.min(cx.L, cx.P));
+    const Ap = perfil === "prainha" ? Math.min(A, num(p.prainha, 1.2) * menorLado) : 0;
+    const rasa = Math.min(num(p.rasa, 0.9), Dmax);
+    const D = perfil === "rampa" ? (rasa + Dmax) / 2 : perfil === "prainha" && A > 0 ? ((A - Ap) * Dmax + Ap * 0.4) / A : Dmax;
+    const txtPerfil = perfil === "rampa" ? ` (média entre ${n2(rasa)} m e ${n2(Dmax)} m)` : perfil === "prainha" ? ` (prainha de ${n2(Ap)} m² com 0,40 m)` : "";
     const margem = E + num(p.folga, 0.5);
     const escavacao = (A + P * margem + Math.PI * margem ** 2) * (D + E);
     const superficie = A + P * D;
     switch (medida) {
-      case "area": return { q: A, memoria: `Espelho d’água ${n2(A)} m² · volume útil geométrico ${n2(A * D)} m³` };
+      case "area": return { q: A, memoria: `Espelho d’água ${n2(A)} m² · profundidade média ${n2(D)} m${txtPerfil} · volume útil ${n2(A * D)} m³` };
       case "unidade": return { q: A > 0 ? 1 : 0, memoria: "1 conjunto conforme especificação da piscina" };
       case "perimetro": return { q: P, memoria: `Perímetro do contorno: ${n2(P)} m` };
       case "piscinaEscavacao": return { q: A > 0 ? escavacao : 0, memoria: `Estimativa com ${n2(margem)} m de acréscimo lateral e ${n2(D + E)} m de profundidade. Conferir terreno, taludes e folgas.` };
-      case "piscinaSuperficie": return { q: superficie, memoria: `Fundo ${n2(A)} m² + laterais ${n2(P)} m × ${n2(D)} m` };
+      case "piscinaSuperficie": return { q: superficie, memoria: `Fundo ${n2(A)} m² + laterais ${n2(P)} m × ${n2(D)} m${txtPerfil}` };
       case "piscinaConcreto": return { q: superficie * E, memoria: `Área interna ${n2(superficie)} m² × espessura ${n2(E)} m. Estimativa a conferir no projeto estrutural.` };
       case "piscinaForma": return { q: 2 * P * D, memoria: `Paredes: ${n2(P)} m de perímetro × ${n2(D)} m de altura × 2 faces = ${n2(2 * P * D)} m²` };
       case "piscinaAco": return { q: superficie * E * 90, memoria: `${n2(superficie * E)} m³ de concreto × 90 kg/m³ (taxa usual de reservatório enterrado; conferir no projeto) = ${n2(superficie * E * 90)} kg` };
@@ -487,6 +508,11 @@ export function medir(geo: Geometria, el: Elemento, medida: Medida): Resultado {
         const prof = el.item === "calcada" ? num(p.lastro, 0.05) : num(p.profundidade, 0.3);
         return { q: A * prof, memoria: `${n2(A)} m² × ${n2(prof)} m = ${n2(A * prof)} m³` };
       }
+      case "volumeRevestimento": case "volumeBase": case "volumeSubbase": {
+        const [chave, nome] = medida === "volumeRevestimento" ? ["espRevestimento", "revestimento"] : medida === "volumeBase" ? ["espBase", "base"] : ["espSubbase", "sub-base"];
+        const e = num(p[chave], 0);
+        return { q: A * e, memoria: `Camada de ${nome}: ${n2(A)} m² × ${n2(e)} m = ${n2(A * e)} m³` };
+      }
     }
   }
 
@@ -533,6 +559,8 @@ const DEPENDE: Partial<Record<Medida, string[]>> = {
   areaParede: ["altura"], areaFaces: ["altura"], volumeParede: ["altura", "espessura"], areaOitao: ["altura"],
   areaVao: ["largura", "altura"], larguraVao: ["largura"], peitorilJanela: ["largura"], areaFace: ["altura"],
   valaVolume: ["profundidade", "largura"], reaterroVolume: ["profundidade", "largura"],
+  volumeRevestimento: ["espRevestimento"], volumeBase: ["espBase"], volumeSubbase: ["espSubbase"],
+  piscinaEscavacao: ["profundidade"], piscinaSuperficie: ["profundidade"], piscinaConcreto: ["profundidade"], piscinaForma: ["profundidade"], piscinaAco: ["profundidade"],
 };
 const MEDIDAS_COM_VAOS = new Set<Medida>(["areaParede", "areaFaces", "volumeParede"]);
 const propsDaRegra = (r: Regra) => [
@@ -565,10 +593,13 @@ export function quantitativosDe(geo: Geometria): { lancamentos: Lancamento[]; av
     const resultado = { lancamentos: [] as Lancamento[], avisos: [] as Aviso[] };
     for (const piso of pisos) {
       const desenho = geometriaDoPavimento(geo, piso.id);
-      const parcial = quantitativosDe({ ...desenho, manuais: piso.id === TERREO.id ? desenho.manuais : [] });
-      resultado.lancamentos.push(...parcial.lancamentos.map((l) => l.item === "manual" ? l : { ...l, memoria: `${piso.nome}: ${l.memoria}` }));
+      const parcial = quantitativosDe({ ...desenho, manuais: [] });
+      resultado.lancamentos.push(...parcial.lancamentos.map((l) => ({ ...l, memoria: `${piso.nome}: ${l.memoria}` })));
       resultado.avisos.push(...parcial.avisos);
     }
+    const manuais = lancamentosDosManuais(geo);
+    resultado.lancamentos.push(...manuais.lancamentos);
+    resultado.avisos.push(...manuais.avisos);
     return resultado;
   }
   const lancamentos: Lancamento[] = [];
@@ -590,6 +621,8 @@ export function quantitativosDe(geo: Geometria): { lancamentos: Lancamento[]; av
     let avisou = false;
     const bloqueadas: { regra: string; falta: string[] }[] = [];
     for (const r of aplicaveis) {
+      // Parte retirada do conjunto pela pessoa: fica listada como retirada, sem quantidade.
+      if (el.props[`omitir:${r.chave}`]) continue;
       const falta = faltaParaRegra(geo, el, r, item);
       if (falta.length) { bloqueadas.push({ regra: r.nome.toLowerCase(), falta }); continue; }
       let m = medidas.get(r.medida);
@@ -616,8 +649,58 @@ export function quantitativosDe(geo: Geometria): { lancamentos: Lancamento[]; av
       avisos.push({ elementoId: el.id, texto: `${el.nome ?? item.nome}: sem medida (desenho incompleto)` });
     }
   }
+  const manuais = lancamentosDosManuais(geo);
+  lancamentos.push(...manuais.lancamentos);
+  avisos.push(...manuais.avisos);
+  return { lancamentos, avisos };
+}
+
+/** Medidas que um item avulso pode tomar de um elemento, conforme a unidade da referência. */
+export const MEDIDAS_POR_CLASSE: Record<string, Medida[]> = {
+  comprimento: ["comprimento", "perimetro", "comprimentoReto", "comprimentoCurvo", "larguraVao", "beiral", "cumeeira"],
+  area: ["area", "areaParede", "areaFaces", "areaFace", "areaTelhado", "areaVao", "piscinaSuperficie", "areaRampa", "areaExposta"],
+  volume: ["volume", "valaVolume", "reaterroVolume", "volumeParede", "piscinaEscavacao", "piscinaConcreto", "volumeConcreto", "escavacaoVolume", "volumeRevestimento", "volumeBase", "volumeSubbase"],
+  contagem: ["unidade", "vaos"],
+  massa: ["piscinaAco", "acoLongitudinal", "acoEstribo"],
+};
+export const ROTULO_MEDIDA: Partial<Record<Medida, string>> = {
+  comprimento: "Comprimento", perimetro: "Perímetro", comprimentoReto: "Comprimento em reta", comprimentoCurvo: "Comprimento em curva", larguraVao: "Largura do vão",
+  beiral: "Beiral", cumeeira: "Cumeeira", area: "Área", areaParede: "Área da parede (descontados os vãos)", areaFaces: "Área das faces revestidas", areaFace: "Área da face",
+  areaTelhado: "Área do telhado", areaVao: "Área do vão", piscinaSuperficie: "Superfície interna da piscina", areaRampa: "Área da rampa", areaExposta: "Área exposta",
+  volume: "Volume", valaVolume: "Volume de escavação da vala", reaterroVolume: "Volume de reaterro", volumeParede: "Volume da parede", piscinaEscavacao: "Volume de escavação da piscina",
+  piscinaConcreto: "Volume de concreto da piscina", volumeConcreto: "Volume de concreto", escavacaoVolume: "Volume de escavação", unidade: "Unidade", vaos: "Quantidade de vãos",
+  piscinaAco: "Aço da piscina", acoLongitudinal: "Aço longitudinal", acoEstribo: "Aço dos estribos",
+  volumeRevestimento: "Volume do revestimento", volumeBase: "Volume da base", volumeSubbase: "Volume da sub-base",
+};
+
+/** Quantidade de um item avulso vinculado: a medida escolhida do elemento, com a memória dele. */
+export function medidaDoVinculo(geo: Geometria, m: Pick<ItemManual, "elementoId" | "medida" | "fator">): (Resultado & { el: Elemento }) | null {
+  if (!m.elementoId || !m.medida) return null;
+  const el = geo.elementos.find((e) => e.id === m.elementoId);
+  if (!el) return null;
+  const r = medir(geo, el, m.medida);
+  const f = m.fator && m.fator > 0 ? m.fator : 1;
+  return { ...r, q: r.q * f, memoria: f !== 1 ? `${r.memoria} × ${String(f).replace(".", ",")}` : r.memoria, el };
+}
+
+function lancamentosDosManuais(geo: Geometria): { lancamentos: Lancamento[]; avisos: Aviso[] } {
+  const lancamentos: Lancamento[] = [];
+  const avisos: Aviso[] = [];
   for (const m of geo.manuais ?? []) {
-    lancamentos.push({ elementoId: `manual:${m.id}`, item: "manual", regra: "manual", nome: m.nome, codigo: m.codigo || null, unidade: m.unidade, etapa: m.etapa, situacao: "executar", quantidade: r4(m.quantidade), memoria: `Item manual: ${n2(m.quantidade)} ${un(m.unidade)}` });
+    if (m.elementoId) {
+      const v = medidaDoVinculo(geo, m);
+      if (!v) { avisos.push({ texto: `${m.nome}: o elemento de origem saiu do desenho. Vincule de novo ou informe a quantidade.` }); continue; }
+      if (v.el.situacao === "existente") continue;
+      const falta = pendentesDe(v.el).size ? [...new Set((DEPENDE[m.medida!] ?? []).filter((c) => pendentesDe(v.el).has(c)))] : [];
+      if (falta.length) { avisos.push({ elementoId: v.el.id, texto: `${m.nome}: confirme ${juntar(falta)} de ${v.el.nome ?? itemDoCatalogo(v.el.item)?.nome ?? "elemento"} para calcular a quantidade.` }); continue; }
+      if (v.q <= 1e-9) { avisos.push({ elementoId: v.el.id, texto: `${m.nome}: a medida escolhida está zerada neste elemento.` }); continue; }
+      lancamentos.push({
+        elementoId: v.el.id, item: v.el.item, regra: `manual:${m.id}`, nome: m.nome, codigo: m.codigo || null, unidade: m.unidade, etapa: m.etapa,
+        situacao: "executar", quantidade: r4(v.q), memoria: `${v.el.nome ?? itemDoCatalogo(v.el.item)?.nome ?? "Elemento"}: ${v.memoria}`,
+      });
+      continue;
+    }
+    lancamentos.push({ elementoId: `manual:${m.id}`, item: "manual", regra: "manual", nome: m.nome, codigo: m.codigo || null, unidade: m.unidade, etapa: m.etapa, situacao: "executar", quantidade: r4(m.quantidade), memoria: `Quantidade informada: ${n2(m.quantidade)} ${un(m.unidade)}` });
   }
   return { lancamentos, avisos };
 }
@@ -625,6 +708,10 @@ export function quantitativosDe(geo: Geometria): { lancamentos: Lancamento[]; av
 // ------------------------------------------------------------------ preços
 export type Preco = {
   codigo: string; descricao: string; unidade: string; unitario: number | null; composicaoId: string;
+  /** Identidade e versão da referência (fonte, natureza, tabela da competência). Ausentes em preços antigos: SINAPI da base do estudo. */
+  fonte?: string; tipo?: "composicao" | "insumo"; insumoId?: string; tabelaId?: string; mes?: string; regime?: string; localidade?: string; natureza?: string;
+  /** Sem preço válido na competência, com o motivo (separado de "referência não encontrada"). */
+  motivo?: string | null;
   /** Horas do ofício principal por unidade (maior coeficiente de mão de obra em H) e o nome dele. */
   horas?: number | null; oficio?: string | null;
 };
@@ -638,7 +725,7 @@ export function agrupar(lancamentos: Lancamento[], precos: Record<string, Preco>
   const mapa = new Map<string, Linha>();
   for (const l of lancamentos) {
     const p = l.codigo ? precos[l.codigo] : undefined;
-    const unidadeDiferente = !!p && p.unidade.toUpperCase() !== l.unidade;
+    const unidadeDiferente = !!p && !mesmaUnidade(p.unidade, l.unidade);
     const chave = `${l.etapa}|${l.codigo ?? `sem:${l.nome}`}${unidadeDiferente ? `|${l.unidade}` : ""}`;
     let linha = mapa.get(chave);
     if (!linha) {

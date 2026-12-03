@@ -50,6 +50,7 @@ export default async function Precos({ searchParams }: { searchParams: Promise<B
         {[["composicoes", "Composições"], ["insumos", "Insumos"], ["proprias", "Próprias"], ["cargas", "Cargas"]].map(([v, r]) => (
           <Link key={v} href={link(v)} className={`aba ${ver === v ? "aba-ativa" : ""}`} aria-current={ver === v ? "page" : undefined}>{r}</Link>
         ))}
+        <Link href="/precos/cobertura" className="aba">Cobertura</Link>
       </nav>
 
       {(ver === "composicoes" || ver === "insumos") && tabela && (

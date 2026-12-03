@@ -41,7 +41,14 @@ import { cronogramaPorAndar } from "@/servicos/planta/cronograma";
 import { cortesAutomaticos } from "@/servicos/planta/elevacoes";
 import { MarcaDeCorte, PainelCortes } from "./Elevacoes";
 import type { PlanoGeracao, ResultadoGeracao } from "@/servicos/estudos-planta";
-import { acaoConsultarPreco, acaoGerarOrcamento, acaoPlanoDeGeracao, acaoSalvarGeometria } from "../acoes";
+import { acaoConsultarPreco, acaoGerarOrcamento, acaoPlanoDeGeracao, acaoPrecosDasRefs, acaoSalvarGeometria } from "../acoes";
+import { CatalogoBases, type Troca } from "./CatalogoBases";
+import type { BaseUsada } from "@/servicos/catalogo-bases";
+import { rotuloRef } from "@/servicos/planta/referencias";
+import { ETAPA_DA_DISCIPLINA } from "@/servicos/planta/contextos";
+import { CATALOGO } from "@/servicos/planta/catalogo";
+import { medir, type BasesDoEstudo } from "@/servicos/planta/quantitativos";
+import { mesmaUnidade as mesmaUnidadeTela } from "@/servicos/planta/referencias";
 import { numeroDigitado } from "@/lib/decimal";
 
 type Props = {
@@ -50,7 +57,7 @@ type Props = {
     obra: { codigo: string; nome: string } | null; orcamentoId: string | null;
     orcamento: { numero: number; versao: number; situacao: string } | null; geradoNaRevisao: number | null;
   };
-  precos: Record<string, Preco>; bdi: string; origemBdi: string; base: string;
+  precos: Record<string, Preco>; bdi: string; origemBdi: string; base: string; bases: BaseUsada[];
   obras: { id: string; rotulo: string }[];
   revisoes: { revisao: number; total: number }[];
   podeEditar: boolean;
@@ -122,7 +129,30 @@ function SeletorComFoto({ valor, opcoes, aoMudar }: { valor: string; opcoes: { v
 const fotosItem: Record<string,string> = { "conj-garagem":"calcada", "conj-banheiro":"loucas", "conj-sala":"piso-ceramico", "conj-servico":"azulejo", "conj-quarto":"piso-ceramico", "conj-cozinha":"bancada", "conj-varanda":"telha-ceramica", "conj-piscina":"piscina", parede:"tijolo-ceramico", porta:"porta", janela:"janela", piso:"piso-ceramico", pintura:"pintura", revestimento:"azulejo", impermeabilizacao:"impermeabilizacao", forro:"forro", laje:"concreto", escada:"escada", rampa:"calcada", telhado:"telha-ceramica", deck:"deck", canteiro:"paisagismo", muro:"bloco-concreto", portao:"portao", calcada:"calcada", guia:"meio-fio", quadro:"eletrica", bacia:"loucas", lavatorio:"bancada", tubo:"tubo-pvc", caixa:"drenagem", escavacao:"escavacao", aterro:"aterro", base:"aterro", cerca:"cerca", piscina:"piscina", pilar:"concreto", viga:"concreto", baldrame:"fundacao", estaca:"fundacao", sapata:"fundacao", platibanda:"tijolo-ceramico", guardacorpo:"corrimao" };
 const normalizarBusca = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
 
-export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi, base, obras, revisoes, podeEditar, destacar: destacarInicial, orgao, autor }: Props) {
+/** Etapas oferecidas para o item lançado do catálogo: as do catálogo do modo construção e as das disciplinas. */
+const ETAPAS_DO_CATALOGO = [...new Set([...CATALOGO.flatMap((i) => i.regras.map((r) => r.etapa)), ...Object.values(ETAPA_DA_DISCIPLINA)])].sort((a, b) => a.localeCompare(b, "pt-BR"));
+
+/** Corte da pista: as camadas desenhadas na espessura real (exagerada), com o volume de cada uma. */
+function CortePista({ props, area }: { props: Record<string, string | number>; area: number }) {
+  const camadas = [
+    { nome: props.revestimento === "pmf" ? "Pré-misturado a frio" : "Concreto asfáltico", e: Number(props.espRevestimento ?? 0.05), cor: "#3b3b3a", ativa: true },
+    { nome: props.base === "bgtc" ? "Base BGTC" : "Base BGS", e: Number(props.espBase ?? 0.15), cor: "#9a9488", ativa: props.base !== "nenhuma" },
+    { nome: props.subbase === "bgs" ? "Sub-base BGS" : "Sub-base de macadame", e: Number(props.espSubbase ?? 0.2), cor: "#b7a98c", ativa: props.subbase !== "nenhuma" },
+  ].filter((c) => c.ativa && c.e > 0);
+  const total = camadas.reduce((t, c) => t + c.e, 0) || 1;
+  let y = 6;
+  return (
+    <figure className="mc-corte-pista" aria-label="Corte das camadas da pista">
+      <svg viewBox="0 0 230 120" role="img">
+        {camadas.map((c) => { const h = (c.e / total) * 96; const r = <g key={c.nome}><rect x="6" y={y} width="90" height={h} fill={c.cor} /><text x="104" y={y + h / 2 - 2} fontSize="10.5" fill="currentColor"><tspan fontWeight="600">{c.nome}</tspan><tspan x="104" dy="12">{n2(c.e * 100)} cm · {n2(area * c.e)} m³</tspan></text></g>; y += h; return r; })}
+        <rect x="6" y={y} width="90" height={8} fill="#7a5f3f" opacity="0.5" /><text x="104" y={y + 8} fontSize="10.5" fill="currentColor">Subleito</text>
+      </svg>
+      <figcaption>O corte explica a pista desenhada: não cria outra pista. Área {n2(area)} m².</figcaption>
+    </figure>
+  );
+}
+
+export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi, base, bases: basesIniciais, obras, revisoes, podeEditar, destacar: destacarInicial, orgao, autor }: Props) {
   const [projeto, setProjeto] = useState<Geometria>(() => ({ ...estudo.geometria, manuais: estudo.geometria.manuais ?? [] }));
   const [pisoId, setPisoId] = useState(TERREO.id);
   const [vistaAndares, setVistaAndares] = useState<VistaAndares>("inferior");
@@ -164,7 +194,10 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
   // Anexar planta: modal de importação (lista, conferência) e enquadramento do que acabou de entrar.
   const [importar, setImportar] = useState<null | { importacaoId?: string; candidato?: string; folha?: number }>(null);
   const [aEnquadrar, setAEnquadrar] = useState<string[] | null>(null);
-  const [painel, setPainel] = useState<"elemento" | "orcamento" | "avisos">(destacarInicial.length ? "orcamento" : "elemento");
+  const [painel, setPainel] = useState<"elemento" | "catalogo" | "orcamento" | "avisos">(destacarInicial.length ? "orcamento" : "elemento");
+  const [basesEmUso, setBasesEmUso] = useState<BaseUsada[]>(basesIniciais);
+  const [troca, setTroca] = useState<Troca | null>(null);
+  const fontePrincipal = basesEmUso.find((b) => b.principal)?.fonte ?? "sinapi";
   const [passo, setPasso] = useState(0.05);
   const [imanLigado, setImanLigado] = useState(true);
   const [entrada, setEntrada] = useState("");
@@ -433,25 +466,42 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
     setPainel("elemento");
   };
 
+  /** Outra competência para uma fonte: guarda no estudo e recalcula os preços das referências dela. */
+  const trocarBase = async (fonte: "sinapi" | "sicro" | "sco", tabelaId: string) => {
+    const escolhidas = { ...(projeto.bases ?? {}), [fonte]: tabelaId };
+    registrarProjeto({ ...projeto, bases: escolhidas });
+    const refs = [...new Set(quantitativos({ ...projeto, bases: escolhidas }).lancamentos.map((l) => l.codigo).filter((c): c is string => !!c))];
+    const r = await acaoPrecosDasRefs(estudo.id, refs, escolhidas);
+    if ("precos" in r && r.precos) { setPrecosExtras((anteriores) => ({ ...anteriores, ...r.precos })); setBasesEmUso(r.bases); }
+    else if ("erro" in r && r.erro) setSalvo(r.erro);
+  };
+
   /** Ambiente pronto: vira os elementos comuns, todos selecionáveis e com quantidade própria. */
   const registrarConjunto = (pontos: Ponto[]) => {
     if (!itemFerramenta) return;
     // Trechos retos das paredes do pavimento: lado do cômodo que cair sobre um deles usa a parede que já existe.
     const paredes: { id: string; a: Ponto; b: Ponto; inicio: number }[] = [];
+    const muros: typeof paredes = [];
     for (const e of geo.elementos) {
-      if (e.item !== "parede" || !cortada(e)) continue;
+      const lista = e.item === "parede" && cortada(e) ? paredes : e.item === "muro" ? muros : null;
+      if (!lista) continue;
       let ini = 0;
-      for (const t of trechosDe(e)) { if (Math.abs(t.flecha) < 1e-6) paredes.push({ id: e.id, a: t.a, b: t.b, inicio: ini }); ini += comprimentoTrecho(t); }
+      for (const t of trechosDe(e)) { if (Math.abs(t.flecha) < 1e-6) lista.push({ id: e.id, a: t.a, b: t.b, inicio: ini }); ini += comprimentoTrecho(t); }
     }
-    const novos = montarConjunto(itemFerramenta.id, pontos, propsDaFerramenta(itemFerramenta), {
-      novoId, situacao, padrao: (id) => { const it = itemDoCatalogo(id); return it ? propsDaFerramenta(it) : {}; }, paredes,
+    const pisos = geo.elementos.filter((e) => (e.item === "calcada" || e.item === "piso" || e.item === "pista") && e.pontos?.length).map((e) => ({ id: e.id, contorno: e.pontos! }));
+    const props = propsDaFerramenta(itemFerramenta);
+    const novos = montarConjunto(itemFerramenta.id, pontos, props, {
+      novoId, situacao, padrao: (id) => { const it = itemDoCatalogo(id); return it ? propsDaFerramenta(it) : {}; }, paredes, muros, pisos,
     });
     if (!novos.length) { setSalvo("Área pequena demais para este ambiente."); return; }
     registrar({ ...geo, elementos: [...geo.elementos, ...novos] });
     setDestaque(novos.map((e) => e.id));
-    const usouExistente = novos.some((e) => (e.item === "porta" || e.item === "janela") && paredes.some((t) => t.id === e.hospedeiro))
+    const usouExistente = novos.some((e) => (e.item === "porta" || e.item === "janela" || e.item === "portao") && [...paredes, ...muros].some((t) => t.id === e.hospedeiro))
       || (novos.some((e) => e.item === "parede") && !novos.some((e) => e.item === "parede" && e.fechado));
-    setSalvo(`${itemFerramenta.nome}: ${novos.length} elementos incluídos${usouExistente ? ", ligados às paredes que já existiam" : ""}. Clique em cada um para ajustar.`);
+    // Garagem com "usar o piso existente": confere se há mesmo um piso no lugar.
+    const centro: Ponto = [pontos.reduce((t, q) => t + q[0], 0) / pontos.length, pontos.reduce((t, q) => t + q[1], 0) / pontos.length];
+    const semPiso = itemFerramenta.id === "conj-garagem" && props.piso === "existente" && !pisos.some((x) => pontoDentro(centro, x.contorno));
+    setSalvo(`${itemFerramenta.nome}: ${novos.length} elementos incluídos${usouExistente ? ", ligados aos elementos que já existiam" : ""}.${semPiso ? " Não há piso desenhado no lugar: desenhe o piso ou escolha um material." : " Clique em cada um para ajustar."}`);
   };
 
   // ------------------------------------------------------------------ ímã
@@ -1239,9 +1289,19 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
   };
   const pontaLivreSob = (p: Ponto) => pontasLivres(geo.elementos.find((x) => x.id === selecionado)).find((x) => distancia(x.alca, p) < 9 * fd / vista.k);
 
+  /** Apagar passa pela conferência: lista as peças que saem (inclusive as encaixadas) e a diferença de custo. */
   const excluir = (id: string) => {
-    const filhos = geo.elementos.filter((e) => e.hospedeiro === id).map((e) => e.id);
-    registrar({ ...geo, elementos: geo.elementos.filter((e) => e.id !== id && !filhos.includes(e.id)) });
+    const el = geo.elementos.find((e) => e.id === id);
+    const filhos = geo.elementos.filter((e) => e.hospedeiro === id);
+    const nome = (e: Elemento) => e.nome ?? itemDoCatalogo(e.item)?.nome ?? "Elemento";
+    const lista = el ? [nome(el), ...filhos.map(nome)] : [];
+    const fora = new Set([id, ...filhos.map((f) => f.id)]);
+    const ligados = (geo.manuais ?? []).filter((m) => m.elementoId && fora.has(m.elementoId));
+    if (ligados.length) lista.push(...ligados.map((m) => m.nome));
+    setPendente({
+      geo: { ...geo, elementos: geo.elementos.filter((e) => !fora.has(e.id)), manuais: (geo.manuais ?? []).filter((m) => !(m.elementoId && fora.has(m.elementoId))) },
+      descricao: lista.length > 1 ? `Sai: ${lista.slice(0, 4).join(", ")}${lista.length > 4 ? ` e mais ${lista.length - 4}` : ""}` : `Sai: ${lista[0] ?? "elemento"}`, ids: [],
+    });
     setSelecionado(null);
   };
   const excluirVarios = (ids: string[]) => {
@@ -1527,7 +1587,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
   const precisaGerar = estudo.orcamentoId && estudo.geradoNaRevisao != null && revisao !== estudo.geradoNaRevisao;
 
   const ui = (
-    <div className={`mc ${gaveta ? `gaveta-${gaveta}` : ""} ${!elementoPainel && !itemFerramenta && !pendente && painel === "elemento" ? "painel-compacto" : ""}`}>
+    <div className={`mc ${gaveta ? `gaveta-${gaveta}` : ""} ${!elementoPainel && !itemFerramenta && !pendente && painel === "elemento" ? "painel-compacto" : ""} ${painel === "catalogo" ? "painel-catalogo" : ""}`}>
       <header className="mc-topo">
         <Link href="/estudos" className="mc-voltar" aria-label="Voltar aos estudos"><ArrowLeft /></Link>
         <strong className="mc-marca">CiviObras</strong>
@@ -2073,6 +2133,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
   
             <div className="mc-abas" role="tablist">
               <button type="button" role="tab" aria-selected={painel === "elemento"} className={painel === "elemento" ? "ativo" : ""} onClick={() => setPainel("elemento")}>Elemento</button>
+              <button type="button" role="tab" aria-selected={painel === "catalogo"} className={painel === "catalogo" ? "ativo" : ""} onClick={() => { setTroca(null); setPainel("catalogo"); }}>Catálogo</button>
               <button type="button" role="tab" aria-selected={painel === "orcamento"} className={painel === "orcamento" ? "ativo" : ""} onClick={() => setPainel("orcamento")}>Orçamento</button>
               <button type="button" role="tab" aria-selected={painel === "avisos"} className={painel === "avisos" ? "ativo" : ""} onClick={() => setPainel("avisos")}>
                 Pendências{atual.avisos.length + semComposicao.length > 0 && <span className="mc-contagem">{atual.avisos.length + semComposicao.length}</span>}
@@ -2266,14 +2327,35 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
                           <ul className="mc-servicos">
                             {lancamentosDoPainel.map((l) => {
                               const p = l.codigo ? precos[l.codigo] : undefined;
-                              const temPreco = p?.unitario != null && p.unitario > 0 && p.unidade.toUpperCase() === l.unidade;
+                              const temPreco = p?.unitario != null && p.unitario > 0 && mesmaUnidadeTela(p.unidade, l.unidade);
+                              const avulso = l.regra.startsWith("manual:");
+                              const editavel = !somenteLeitura && selecionado && !automatico && !pendente;
                               return (
                                 <li key={l.regra}>
-                                  <div><b>{l.nome}</b>{l.codigo && <small className="codigo">SINAPI {l.codigo}</small>}</div>
-                                  <div className="num">{fmtQ(l.quantidade, l.unidade)} {temPreco && p?.unitario != null ? <>× {moeda(p.unitario)} = <b>{moeda(r2(r2(l.quantidade) * p.unitario))}</b></> : <span className="mc-precificar">Vincular composição</span>}</div>
-                                  <small className="mc-memoria">{l.memoria}</small>
-                                {!somenteLeitura && selecionado && !automatico && !pendente && !temPreco && (
-                                  <VincularPreco key={l.elementoId + l.regra + (l.codigoPadrao ?? "")} estudoId={estudo.id} servico={l} aoVincular={(preco) => {
+                                  <div><b>{l.nome}</b>{l.codigo && <small className="codigo" title={p?.descricao}>{rotuloRef(l.codigo, fontePrincipal)}{p?.mes ? ` · ${p.mes.slice(5)}/${p.mes.slice(0, 4)}` : ""}</small>}</div>
+                                  <div className="num">{fmtQ(l.quantidade, l.unidade)} {temPreco && p?.unitario != null ? <>× {moeda(p.unitario)} = <b>{moeda(r2(r2(l.quantidade) * p.unitario))}</b></> : <span className="mc-precificar">{p && p.unitario == null ? "Sem preço nesta competência" : p ? "Unidade diferente" : "Vincular composição"}</span>}</div>
+                                  <small className="mc-memoria">{l.memoria}{avulso ? " · item do catálogo" : ""}</small>
+                                  {editavel && (
+                                    <div className="mc-servico-acoes">
+                                      {!avulso && <button type="button" className="mc-cat-link" onClick={() => {
+                                        setTroca({ rotulo: l.nome, unidade: l.unidade, codigoAtual: l.codigo, aoUsar: (preco) => {
+                                          setPrecosExtras((anteriores) => ({ ...anteriores, [preco.codigo]: preco }));
+                                          alterarElemento(selecionado, (x) => ({ ...x, props: { ...x.props, [`composicao:${l.regra}:${l.codigoPadrao ?? ""}`]: preco.codigo } }), `${l.nome}: ${rotuloRef(preco.codigo, fontePrincipal)}`);
+                                          setTroca(null); setPainel("elemento");
+                                        } });
+                                        setPainel("catalogo");
+                                      }}>Trocar referência</button>}
+                                      {!avulso && l.codigoPadrao && l.codigo !== l.codigoPadrao && <button type="button" className="mc-cat-link" onClick={() => alterarElemento(selecionado, (x) => {
+                                        const props = { ...x.props }; delete props[`composicao:${l.regra}:${l.codigoPadrao ?? ""}`]; return { ...x, props };
+                                      }, `${l.nome}: volta para ${rotuloRef(l.codigoPadrao!, fontePrincipal)}`)}>Voltar à original</button>}
+                                      <button type="button" className="mc-cat-link" onClick={() => {
+                                        if (avulso) { const id = l.regra.slice(7); registrarProjeto({ ...projeto, manuais: (projeto.manuais ?? []).filter((m) => m.id !== id) }); setSalvo(`${l.nome} retirado.`); }
+                                        else alterarElemento(selecionado, (x) => ({ ...x, props: { ...x.props, [`omitir:${l.regra}`]: 1 } }), `Retirar: ${l.nome}`);
+                                      }}>Retirar</button>
+                                    </div>
+                                  )}
+                                {!somenteLeitura && selecionado && !automatico && !pendente && !temPreco && !avulso && (
+                                  <VincularPreco key={l.elementoId + l.regra + (l.codigoPadrao ?? "")} estudoId={estudo.id} servico={l} escolhidas={projeto.bases} aoVincular={(preco) => {
                                     setPrecosExtras((anteriores) => ({ ...anteriores, [preco.codigo]: preco }));
                                     alterarElemento(selecionado, (x) => ({
                                       ...x, props: { ...x.props, [`composicao:${l.regra}:${l.codigoPadrao ?? ""}`]: preco.codigo },
@@ -2284,6 +2366,24 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
                               );
                             })}
                           </ul>
+                        )}
+                        {(() => {
+                          const retiradas = (itemPainel?.regras ?? []).filter((r) => elementoPainel.props?.[`omitir:${r.chave}`]);
+                          if (!retiradas.length) return null;
+                          return (
+                            <div className="mc-retiradas">
+                              <h5>Retirados deste elemento</h5>
+                              <ul>{retiradas.map((r) => (
+                                <li key={r.chave}><span>{r.nome}</span>{!somenteLeitura && selecionado && !automatico && !pendente && (
+                                  <button type="button" className="mc-cat-link" onClick={() => alterarElemento(selecionado, (x) => { const props = { ...x.props }; delete props[`omitir:${r.chave}`]; return { ...x, props }; }, `Incluir de novo: ${r.nome}`)}>Incluir de novo</button>
+                                )}</li>
+                              ))}</ul>
+                            </div>
+                          );
+                        })()}
+                        {itemPainel?.id === "pista" && <CortePista props={propsDe(elementoPainel)} area={medir(projeto, elementoPainel, "area").q} />}
+                        {!somenteLeitura && selecionado && !automatico && !pendente && (
+                          <button type="button" className="botao botao-neutro mc-botao mc-incluir-componente" onClick={() => { setTroca(null); setPainel("catalogo"); }}><Plus /> Incluir componente do catálogo</button>
                         )}
                       </>
                     )}
@@ -2299,6 +2399,23 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
               </div>
             )}
   
+            {painel === "catalogo" && (
+              <CatalogoBases key={troca ? `troca:${troca.rotulo}:${troca.codigoAtual ?? ""}` : "catalogo"}
+                estudoId={estudo.id} tipoEstudo={estudo.tipo} bdi={bdi} somenteLeitura={somenteLeitura}
+                bases={basesEmUso} escolhidas={projeto.bases ?? {}} aoEscolherBase={trocarBase}
+                elemento={selecionado && elementoPainel && !automatico ? { id: elementoPainel.id, nome: elementoPainel.nome ?? itemPainel?.nome ?? "Elemento", medir: (m) => { const r = medir(projeto, elementoPainel, m); return r.aviso ? null : r.q; } } : null}
+                troca={troca} aoCancelarTroca={() => { setTroca(null); setPainel("elemento"); }}
+                existentes={(selecionado && elementoPainel ? lancamentosDoPainel : (comparada ?? atual).lancamentos.filter((l) => l.item === "manual"))
+                  .filter((l) => l.codigo).map((l) => ({ ref: l.codigo!, rotulo: l.nome }))}
+                etapas={ETAPAS_DO_CATALOGO}
+                aoLancar={(item, preco) => {
+                  setPrecosExtras((anteriores) => ({ ...anteriores, [preco.codigo]: preco }));
+                  registrarProjeto({ ...projeto, manuais: [...(projeto.manuais ?? []), item] });
+                  if (item.elementoId) setDestaque([item.elementoId]);
+                }}
+              />
+            )}
+
             {painel === "orcamento" && (
               <div className="mc-secao">
                 {linhasOrcamento.length > 0 && (() => {
@@ -2362,13 +2479,25 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
                     {linhasOrcamento.filter((l) => l.etapa === et).map((l) => (
                       <button key={l.chave} type="button" className={`mc-linha ${l.elementos.some((x) => destacados.has(x)) ? "ativo" : ""}`}
                         onClick={() => { if (l.total == null) resolverPendencia(l.elementos); else { setDestaque(l.elementos); setSelecionado(null); } }} title={l.memorias.join("\n")}>
-                        <span className="mc-linha-nome">{l.descricao ? l.nome : l.nome}{l.codigo && <small className="codigo"> {l.codigo}</small>}</span>
+                        <span className="mc-linha-nome">{l.nome}{l.codigo && <small className="codigo"> {rotuloRef(l.codigo, fontePrincipal)}</small>}</span>
                         <span className="num">{fmtQ(l.quantidade, l.unidade)}</span>
                         <span className="num">{l.total != null ? moeda(l.total) : <span className="mc-precificar">Vincular composição</span>}</span>
                       </button>
                     ))}
                   </div>
                 ))}
+                {(projeto.manuais ?? []).some((m) => !m.elementoId) && (
+                  <div className="mc-etapa">
+                    <h4>Itens com quantidade informada</h4>
+                    {(projeto.manuais ?? []).filter((m) => !m.elementoId).map((m) => (
+                      <div key={m.id} className="mc-avulso">
+                        <span>{m.nome} <small className="codigo">{rotuloRef(m.codigo, fontePrincipal)}</small></span>
+                        <span className="num">{fmtQ(m.quantidade, m.unidade)}</span>
+                        {!somenteLeitura && <button type="button" className="mc-cat-link" onClick={() => registrarProjeto({ ...projeto, manuais: (projeto.manuais ?? []).filter((x) => x.id !== m.id) })}>Retirar</button>}
+                      </div>
+                    ))}
+                  </div>
+                )}
                 <div className="mc-total-linha"><span>{semComposicao.length ? "Subtotal dos itens com preço" : "Total"}</span><b className="num">{moeda(totalDe(linhasOrcamento))}</b></div>
                 {semComposicao.length > 0 && <button type="button" className="mc-link-pendente" onClick={() => setPainel("avisos")}>+ {semComposicao.length} {semComposicao.length === 1 ? "serviço pendente" : "serviços pendentes"} de composição</button>}
                 {estudo.orcamentoId && (
@@ -2617,7 +2746,7 @@ function CampoTexto({ valor, aoMudar, disabled }: { valor: string; aoMudar: (v: 
 }
 
 
-function VincularPreco({ estudoId, servico, aoVincular }: { estudoId: string; servico: Lancamento; aoVincular: (p: Preco) => void }) {
+function VincularPreco({ estudoId, servico, escolhidas, aoVincular }: { estudoId: string; servico: Lancamento; escolhidas?: BasesDoEstudo; aoVincular: (p: Preco) => void }) {
   const [codigo, setCodigo] = useState("");
   const [erro, setErro] = useState("");
   const [ocupado, setOcupado] = useState(false);
@@ -2627,7 +2756,7 @@ function VincularPreco({ estudoId, servico, aoVincular }: { estudoId: string; se
     setErro("");
     setPreco(null);
     try {
-      const r = await acaoConsultarPreco(estudoId, codigo.trim(), servico.unidade);
+      const r = await acaoConsultarPreco(estudoId, codigo.trim(), servico.unidade, escolhidas);
       if ("preco" in r && r.preco) setPreco(r.preco);
       else if ("erro" in r) setErro(r.erro ?? "Composição indisponível.");
     } catch {
@@ -2638,8 +2767,8 @@ function VincularPreco({ estudoId, servico, aoVincular }: { estudoId: string; se
   };
   return (
     <div className="mc-vincular-preco">
-      <label>Código da composição
-        <input value={codigo} maxLength={20} disabled={ocupado} onChange={(evento) => { setCodigo(evento.target.value); setPreco(null); }} />
+      <label>Código (SINAPI, ou sicro:código, sco:código)
+        <input value={codigo} maxLength={60} disabled={ocupado} onChange={(evento) => { setCodigo(evento.target.value); setPreco(null); }} />
       </label>
       <button type="button" className="botao botao-neutro" onClick={consultar} disabled={ocupado || !codigo.trim()}>{ocupado ? "Consultando…" : "Consultar"}</button>
       {erro && <small role="alert">{erro}</small>}

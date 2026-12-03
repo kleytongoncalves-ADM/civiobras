@@ -181,6 +181,6 @@ describe("Quantitativos e preço durante o desenho", () => {
   });
 
   it("o catálogo tem os códigos de todas as regras", () => {
-    expect(codigosDoCatalogo()).toEqual(expect.arrayContaining(["103328", "87878", "104642", "91332", "94992", "95568", "97902"]));
+    expect(codigosDoCatalogo()).toEqual(expect.arrayContaining(["103328", "87878", "104642", "91332", "94992", "92210", "99253"]));
   });
 });
