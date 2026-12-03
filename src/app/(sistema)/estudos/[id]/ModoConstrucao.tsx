@@ -14,7 +14,7 @@ import {
 import { CAMADAS_PADRAO, CotaLinear, DefsPlanta, PlantaTecnica, usaConvencaoDeReforma, type Camadas } from "./PlantaTecnica";
 import { Prancha } from "./Prancha";
 import { ajustarTelhados, cortada, escalaDaTela, espessuraDe } from "@/servicos/planta/desenho";
-import { comAutomaticos, configDe, pontoDentro, type ConfigAcabamento, type ConfigCobertura, type ConfigEstrutura } from "@/servicos/planta/automaticos";
+import { comAutomaticos, configDe, pontoDentro, trechosSemApoio, type ConfigAcabamento, type ConfigCobertura, type ConfigEstrutura } from "@/servicos/planta/automaticos";
 import { INCLINACAO_MINIMA, ROTULO_TELHA, geometriaDoTelhado, type TelhaTipo } from "@/servicos/planta/telhado";
 import { geometriaDaEscada } from "@/servicos/planta/escada";
 import type { Andar, VistaAndares } from "./Vista3D";
@@ -58,15 +58,19 @@ type Props = {
 type ModoLinha = "reta" | "arco" | "composto";
 type ModoArea = "retangulo" | "contorno" | "preencher" | "comodo";
 type Ferramenta = { tipo: "selecionar" } | { tipo: "mao" } | { tipo: "item"; item: string };
-type Snap = { p: Ponto; tipo: "ponta" | "meio" | "grade" | "angulo" | "livre" | "parede" | "alinhamento"; guia?: GuiaDeAlinhamento };
+type Snap = { p: Ponto; tipo: "ponta" | "meio" | "grade" | "angulo" | "livre" | "parede" | "alinhamento"; guia?: GuiaDeAlinhamento; nota?: string };
 type Gesto =
   | { tipo: "traco"; pontos: Ponto[]; flechas: number[]; fase: "arrasto" | "clique" | "curvatura"; tela: [number, number]; fechar: boolean }
   | { tipo: "retangulo"; a: Ponto; tela: [number, number] }
   | { tipo: "face"; hospedeiro: string; face: "A" | "B"; inicio: number }
   | { tipo: "alca"; id: string; alca: { tipo: "ponto" | "curva" | "lado"; i: number } | { tipo: "mover"; origem: Ponto } | { tipo: "encaixe" } }
-  | { tipo: "pan"; tela: [number, number]; vista: Vista };
+  | { tipo: "pan"; tela: [number, number]; vista: Vista }
+  | { tipo: "caixa"; a: Ponto; tela: [number, number] }
+  | { tipo: "varios"; ids: string[]; origem: Ponto; tela: [number, number] };
 type Vista = { x: number; y: number; k: number };
-type Pendente = { geo: Geometria; descricao: string; ids: string[] };
+type Pendente = { geo: Geometria; descricao: string; ids: string[]; ajuste?: { gesto: Extract<Gesto, { tipo: "alca" }>; cursor: Snap; descricao: string } };
+/** Texto digitado ("4,50") para número; vazio ou inválido devolve undefined. */
+const medidaDigitada = (t: string) => { const v = Number(t.replace(",", ".")); return t && v > 0 ? v : undefined; };
 
 const ROTULO_MODO_LINHA: Record<ModoLinha, string> = { reta: "Reta", arco: "Arco", composto: "Traçado composto" };
 const ROTULO_MODO_AREA: Record<ModoArea, string> = { retangulo: "Retângulo", contorno: "Contorno", preencher: "Preencher área fechada", comodo: "Cômodo pronto" };
@@ -147,6 +151,11 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
   const [telaCursor, setTelaCursor] = useState<[number, number] | null>(null);
   const [sobre, setSobre] = useState<string | null>(null); // elemento sob o mouse, com a seta
   const [selecionado, setSelecionado] = useState<string | null>(null);
+  const [varios, setVarios] = useState<string[]>([]); // seleção por caixa
+  // Dedo na tela: alças, ímã e alvos ficam maiores, e as medidas aparecem acima do dedo (não embaixo dele).
+  const [toque, setToque] = useState(false);
+  const fd = toque ? 2.2 : 1;
+  const [cotaEditada, setCotaEditada] = useState<{ i: number; texto: string } | null>(null);
   const [pendente, setPendente] = useState<Pendente | null>(null);
   const [destaque, setDestaque] = useState<string[]>(destacarInicial);
   const [painel, setPainel] = useState<"elemento" | "orcamento" | "avisos">(destacarInicial.length ? "orcamento" : "elemento");
@@ -416,7 +425,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
 
   const ancorar = useCallback((p: Ponto, anterior?: Ponto, semIma = false): Snap => {
     if (semIma || !imanLigado) return { p, tipo: "livre" };
-    const tol = 12 / vista.k;
+    const tol = 12 * fd / vista.k;
     // Piso, calçada, deck e canteiro encostam na FACE da parede (não no eixo): sem faixa de terra entre os dois.
     const itemAtivo = ferramenta.tipo === "item" ? itemDoCatalogo(ferramenta.item) : undefined;
     if (itemAtivo && itemAtivo.desenho === "area" && !itemAtivo.conjunto) {
@@ -452,7 +461,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
     // Pontas das paredes do andar de baixo: o andar de cima nasce alinhado com o de baixo.
     if (!melhor && inferior) for (const e of projeto.elementos) {
       if (pavimentoDo(e) !== inferior.id || (e.item !== "parede" && e.item !== "muro")) continue;
-      for (const q of e.pontos ?? []) { const d = distancia(p, q); if (d < md) { md = d; melhor = { p: q, tipo: "ponta" }; } }
+      for (const q of e.pontos ?? []) { const d = distancia(p, q); if (d < md) { md = d; melhor = { p: q, tipo: "ponta", nota: "Na ponta da parede de baixo" }; } }
     }
     if (gesto?.tipo === "traco" && gesto.pontos.length >= 3) {
       const d = distancia(p, gesto.pontos[0]);
@@ -466,6 +475,13 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
         if (e.item !== "parede" && e.item !== "muro" && e.item !== "cerca") continue;
         const m = maisProximo(trechosDe(e), p);
         if (m && m.distancia < ms) { ms = m.distancia; sobre = { p: m.ponto, tipo: "parede" }; }
+      }
+      // Andar de cima: a parede nova (ou a ponta arrastada) gruda no eixo da parede de baixo, que é o apoio dela.
+      const ehParede = itemAtivo?.id === "parede" || (gesto?.tipo === "alca" && geo.elementos.find((x) => x.id === gesto.id)?.item === "parede");
+      if (!sobre && inferior && ehParede) for (const e of projeto.elementos) {
+        if (pavimentoDo(e) !== inferior.id || e.item !== "parede") continue;
+        const m = maisProximo(trechosDe(e), p);
+        if (m && m.distancia < ms) { ms = m.distancia; sobre = { p: m.ponto, tipo: "parede", nota: "Sobre a parede de baixo" }; }
       }
       if (sobre) return sobre;
     }
@@ -530,7 +546,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
     }
     if (!anterior) { const g = guiaDasPontas(); if (g) return g; }
     return { p: [naGrade(p[0], passo), naGrade(p[1], passo)], tipo: "grade" };
-  }, [geo.elementos, gesto, imanLigado, passo, vista.k, inferior, projeto.elementos, ferramenta]);
+  }, [geo.elementos, gesto, imanLigado, passo, vista.k, inferior, projeto.elementos, ferramenta, fd]);
 
   // ------------------------------------------------------------------ hospedeiros (encaixe e face)
   const hospedeiroPerto = useCallback((p: Ponto, item: ItemCatalogo) => {
@@ -616,22 +632,37 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
   }, [cursor, entrada, ferramenta, gesto, geo, giro, hospedeiroPerto, itemFerramenta, passo, pendente, situacao, somenteLeitura, propsFerramenta]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Prévia ao arrastar alças de um elemento selecionado.
-  const calcularAlca = (gesto: Gesto | null, cursor: Snap | null): Geometria | null => {
+  const calcularAlca = (gesto: Gesto | null, cursor: Snap | null, medida?: number): Geometria | null => {
     if (gesto?.tipo !== "alca" || !cursor) return null;
     const el = geo.elementos.find((x) => x.id === gesto.id);
     if (!el) return null;
-    const p = cursor.p;
+    let p = cursor.p;
     let novo: Elemento = el;
     if (gesto.alca.tipo === "ponto" && el.pontos) {
       const pontos = el.pontos.slice();
-      pontos[gesto.alca.i] = p;
+      const i = gesto.alca.i, n = el.pontos.length;
+      if (medida && n >= 2) {
+        // Medida digitada: o trecho que chega nesta ponta fica com esse comprimento, na direção do cursor.
+        const j = i > 0 ? i - 1 : el.fechado ? n - 1 : 1;
+        const o = el.pontos[j], L = distancia(o, p);
+        const dir: Ponto = L > 1e-6 ? [(p[0] - o[0]) / L, (p[1] - o[1]) / L] : (() => { const q = el.pontos![i]; const L0 = distancia(o, q) || 1; return [(q[0] - o[0]) / L0, (q[1] - o[1]) / L0] as Ponto; })();
+        p = [o[0] + dir[0] * medida, o[1] + dir[1] * medida];
+      }
+      pontos[i] = p;
       novo = { ...el, pontos };
       if (el.item === "telhado") novo = { ...novo, props: { ...el.props, ajuste: "livre" } };
     } else if (gesto.alca.tipo === "lado" && el.pontos) {
       // Lado inteiro corre na perpendicular: o retângulo cresce ou diminui sem entortar.
       const n = el.pontos.length, i = gesto.alca.i, a = el.pontos[i], b = el.pontos[(i + 1) % n];
       const L = distancia(a, b) || 1, nx = -(b[1] - a[1]) / L, ny = (b[0] - a[0]) / L;
-      const d = (p[0] - a[0]) * nx + (p[1] - a[1]) * ny;
+      let d = (p[0] - a[0]) * nx + (p[1] - a[1]) * ny;
+      if (medida) {
+        // Medida digitada: distância entre este lado e o lado oposto (largura do cômodo, eixo a eixo).
+        const outros = el.pontos.filter((_, k) => k !== i && k !== (i + 1) % n).map((q) => (q[0] - a[0]) * nx + (q[1] - a[1]) * ny);
+        const oposto = outros.length ? outros.reduce((m, v) => (Math.abs(v) > Math.abs(m) ? v : m), 0) : 0;
+        const lado = Math.sign(d - oposto) || Math.sign(-oposto) || 1;
+        d = oposto + lado * medida;
+      }
       const pontos = el.pontos.slice();
       pontos[i] = [a[0] + nx * d, a[1] + ny * d];
       pontos[(i + 1) % n] = [b[0] + nx * d, b[1] + ny * d];
@@ -656,19 +687,45 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
         if (m) novo = { ...el, posicao: Math.max(w / 2, Math.min(comprimento(ts) - w / 2, naGrade(m.posicao, passo))) };
       }
     }
-    // Peças ligadas acompanham: a parede vizinha que nasce nessa ponta e o piso/laje/forro com o mesmo contorno.
+    if (gesto.alca.tipo === "ponto" || gesto.alca.tipo === "lado") return comLigadas(el, novo);
+    return { ...geo, elementos: geo.elementos.map((x) => (x.id === el.id ? novo : x)) };
+  };
+  /** Troca o elemento e leva junto as peças ligadas: a parede vizinha que nasce na ponta movida e o piso/laje/forro com o mesmo contorno. */
+  const comLigadas = (el: Elemento, novo: Elemento): Geometria => {
     const movidos: [Ponto, Ponto][] = [];
-    if ((gesto.alca.tipo === "ponto" || gesto.alca.tipo === "lado") && el.pontos && novo.pontos)
-      el.pontos.forEach((q, i) => { const r = novo.pontos![i]; if (distancia(q, r) > 1e-9) movidos.push([q, r]); });
+    if (el.pontos && novo.pontos) el.pontos.forEach((q, i) => { const r = novo.pontos![i]; if (r && distancia(q, r) > 1e-9) movidos.push([q, r]); });
     const mover = (x: Elemento): Elemento => {
       if (!movidos.length || !x.pontos || x.item === "telhado" || itemDoCatalogo(x.item)?.desenho === "ponto") return x;
       let mudou = false;
-      const pontos = x.pontos.map((q) => { const m = movidos.find(([de]) => distancia(de, q) < 1e-6); if (m) { mudou = true; return m[1]; } return q; });
+      // Piso, forro e laje desenhados pela face interna (canto a meia espessura da parede) acompanham o canto da parede.
+      const folga = (el.item === "parede" || el.item === "muro") && itemDoCatalogo(x.item)?.desenho === "area" ? Number(propsDe(el).espessura ?? 0.15) * 0.75 : 1e-6;
+      const pontos = x.pontos.map((q) => {
+        const m = movidos.find(([de]) => distancia(de, q) < 1e-6) ?? movidos.find(([de]) => distancia(de, q) < folga);
+        if (!m) return q;
+        mudou = true;
+        return [q[0] + m[1][0] - m[0][0], q[1] + m[1][1] - m[0][1]] as Ponto;
+      });
       return mudou ? { ...x, pontos } : x;
     };
     return { ...geo, elementos: geo.elementos.map((x) => (x.id === el.id ? novo : mover(x))) };
   };
-  const previaAlca = useMemo(() => calcularAlca(gesto, cursor), [cursor, gesto, geo, passo]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** Cota editada na planta: o trecho i passa a medir "valor"; o que vem depois do trecho acompanha sem entortar. */
+  const mudarTrecho = (el: Elemento, i: number, valor: number) => {
+    if (!el.pontos) return;
+    const n = el.pontos.length, a = el.pontos[i], b = el.pontos[(i + 1) % n];
+    const L = distancia(a, b);
+    if (L < 1e-6 || Math.abs(valor - L) < 1e-4) return;
+    const dx = (b[0] - a[0]) / L * (valor - L), dy = (b[1] - a[1]) / L * (valor - L);
+    const desloca = new Set<number>();
+    if (el.fechado) { desloca.add((i + 1) % n); if (n >= 4) desloca.add((i + 2) % n); }
+    else for (let k = i + 1; k < n; k++) desloca.add(k);
+    const novo: Elemento = { ...el, pontos: el.pontos.map((q, k) => (desloca.has(k) ? [q[0] + dx, q[1] + dy] as Ponto : q)) };
+    if (novo.fechado && !contornoValido(trechosDe(novo))) { setAvisoDesenho("Essa medida cruza os lados do contorno."); return; }
+    const nova = comLigadas(el, novo);
+    const ligadas = nova.elementos.filter((x, k) => x.id !== el.id && x !== geo.elementos[k]).map((x) => x.id);
+    setPendente({ geo: nova, descricao: `Cota alterada para ${n2(valor)} m${ligadas.length ? " com as peças ligadas" : ""}`, ids: [el.id, ...ligadas] });
+  };
+  const previaAlca = useMemo(() => calcularAlca(gesto, cursor, gesto?.tipo === "alca" ? medidaDigitada(entrada) : undefined), [cursor, gesto, geo, passo, entrada]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ------------------------------------------------------------------ cálculo
   const atual = useMemo(() => { const q = quantitativos(projeto); return { ...q, linhas: agrupar(q.lancamentos, precos) }; }, [projeto, precos]);
@@ -677,7 +734,13 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
   const semComposicao = atual.linhas.filter((l) => l.unitario == null || l.unidadeDiferente);
   const comPreco = atual.linhas.length - semComposicao.length;
   const resolverPendencia = (ids: string[]) => { if (ids[0]) localizarElemento(ids[0]); setDestaque(ids); };
-  const geoComparada = pendente?.geo ?? previaAlca ?? previa?.geo ?? null;
+  const previaVarios = useMemo(() => {
+    if (gesto?.tipo !== "varios" || !cursor) return null;
+    const dx = cursor.p[0] - gesto.origem[0], dy = cursor.p[1] - gesto.origem[1];
+    const ids = new Set(gesto.ids);
+    return { ...geo, elementos: geo.elementos.map((e) => (ids.has(e.id) && e.pontos ? { ...e, pontos: e.pontos.map((q) => [q[0] + dx, q[1] + dy] as Ponto) } : e)) };
+  }, [cursor, gesto, geo]);
+  const geoComparada = pendente?.geo ?? previaAlca ?? previaVarios ?? previa?.geo ?? null;
   // Estrutura e cobertura automáticas custam alguns milissegundos: durante o arraste, a conta acompanha sem travar o traço.
   const geoComparadaAdiada = useDeferredValue(geoComparada);
   const comparada = useMemo(() => {
@@ -760,6 +823,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
 
   const aoApertar = (ev: React.PointerEvent<SVGSVGElement>) => {
     setAvisoDesenho("");
+    if ((ev.pointerType === "touch") !== toque) setToque(ev.pointerType === "touch");
     if (ev.pointerType === "touch") {
       toques.current.set(ev.pointerId, [ev.clientX, ev.clientY]);
       (ev.target as Element).setPointerCapture?.(ev.pointerId);
@@ -791,6 +855,16 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
     const tela: [number, number] = [ev.clientX, ev.clientY];
 
     if (ferramenta.tipo === "selecionar") {
+      if (varios.length > 1) {
+        const sob = elementoSob(mundo);
+        if (sob && varios.includes(sob) && !somenteLeitura) {
+          // Arrastar uma das peças escolhidas leva todas juntas.
+          setGesto({ tipo: "varios", ids: varios, origem: ancorar(mundo).p, tela });
+          (ev.target as Element).setPointerCapture?.(ev.pointerId);
+          return;
+        }
+        setVarios([]);
+      }
       const livre = !somenteLeitura && selecionado ? pontaLivreSob(mundo) : undefined;
       const base = livre && geo.elementos.find((x) => x.id === selecionado);
       if (livre && base) {
@@ -807,15 +881,23 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
       const alvo = alcaSob(mundo, ev.ctrlKey || ev.metaKey) ?? null;
       if (alvo && selecionado) {
         if (somenteLeitura) return;
+        setEntrada("");
         setGesto({ tipo: "alca", id: selecionado, alca: alvo });
         return;
       }
       const id = elementoSob(mundo);
       setSelecionado(id);
       setDestaque([]);
+      setVarios([]);
+      if (!id && ev.pointerType !== "touch") {
+        // Arrastar no vazio desenha a caixa de seleção.
+        setGesto({ tipo: "caixa", a: mundo, tela });
+        (ev.target as Element).setPointerCapture?.(ev.pointerId);
+        return;
+      }
       if (id) {
+        // No celular a gaveta não abre sozinha: o cartão junto da peça já mostra as medidas e a planta fica livre para o dedo.
         setPainel("elemento");
-        if (ev.pointerType === "touch") setGaveta("painel");
         if (!somenteLeitura) {
           const el = geo.elementos.find((x) => x.id === id)!;
           const d = itemDoCatalogo(el.item)!.desenho;
@@ -1000,8 +1082,35 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
       setGesto(null);
       return;
     }
+    if (gesto.tipo === "caixa") {
+      setGesto(null);
+      const b = mundoSolto;
+      if (!moveu) { setVarios([]); return; }
+      const [x0, x1] = [Math.min(gesto.a[0], b[0]), Math.max(gesto.a[0], b[0])], [y0, y1] = [Math.min(gesto.a[1], b[1]), Math.max(gesto.a[1], b[1])];
+      const dentroDaCaixa = (q: Ponto) => q[0] >= x0 && q[0] <= x1 && q[1] >= y0 && q[1] <= y1;
+      // Entra o que está inteiro dentro da caixa; portas, janelas e acabamentos seguem a parede.
+      const ids = geo.elementos.filter((e) => {
+        if (e.pontos?.length) return amostrarPercurso(trechosDe(e)).every(dentroDaCaixa) && e.pontos.every(dentroDaCaixa);
+        const pos = itemDoCatalogo(e.item)?.desenho === "encaixe" ? posicaoDoEncaixe(geo, e) : null;
+        return !!pos && dentroDaCaixa(pos.ponto);
+      }).map((e) => e.id);
+      setVarios(ids);
+      setSelecionado(ids.length === 1 ? ids[0] : null);
+      if (ids.length > 1) setPainel("elemento");
+      return;
+    }
+    if (gesto.tipo === "varios") {
+      setGesto(null);
+      const dx = snapSolto.p[0] - gesto.origem[0], dy = snapSolto.p[1] - gesto.origem[1];
+      if (!moveu || Math.hypot(dx, dy) < 1e-6) return;
+      const ids = new Set(gesto.ids);
+      registrar({ ...geo, elementos: geo.elementos.map((e) => (ids.has(e.id) && e.pontos ? { ...e, pontos: e.pontos.map((q) => [q[0] + dx, q[1] + dy] as Ponto) } : e)) });
+      return;
+    }
     if (gesto.tipo === "alca") {
-      const nova = calcularAlca(gesto, gesto.alca.tipo === "curva" ? { p: mundoSolto, tipo: "livre" } : snapSolto);
+      const cursorSolto: Snap = gesto.alca.tipo === "curva" ? { p: mundoSolto, tipo: "livre" } : snapSolto;
+      const medida = gesto.alca.tipo === "ponto" || gesto.alca.tipo === "lado" ? medidaDigitada(entrada) : undefined;
+      const nova = calcularAlca(gesto, cursorSolto, medida);
       setGesto(null);
       if (!nova) return;
       const movido = nova.elementos.find((el) => el.id === gesto.id);
@@ -1015,7 +1124,10 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
       // Mover o elemento inteiro é só posição; ajustar alças muda medidas e passa pela conferência.
       if (gesto.alca.tipo === "mover" && itemDoCatalogo(geo.elementos.find((x) => x.id === gesto.id)!.item)!.desenho === "ponto") { registrar(nova); return; }
       const ligadas = nova.elementos.filter((x, i) => x.id !== gesto.id && x !== geo.elementos[i]).map((x) => x.id);
-      setPendente({ geo: nova, descricao: gesto.alca.tipo === "curva" ? "Curvatura alterada" : gesto.alca.tipo === "mover" ? "Elemento movido" : gesto.alca.tipo === "encaixe" ? "Posição do encaixe alterada" : gesto.alca.tipo === "lado" ? `Lado deslocado${ligadas.length ? " com as peças ligadas" : ""}` : `Ponta movida${ligadas.length ? " com as peças ligadas" : ""}`, ids: [gesto.id, ...ligadas] });
+      const descricao = gesto.alca.tipo === "curva" ? "Curvatura alterada" : gesto.alca.tipo === "mover" ? "Elemento movido" : gesto.alca.tipo === "encaixe" ? "Posição do encaixe alterada" : gesto.alca.tipo === "lado" ? `Lado deslocado${ligadas.length ? " com as peças ligadas" : ""}` : `Ponta movida${ligadas.length ? " com as peças ligadas" : ""}`;
+      // Depois de soltar ainda dá para digitar a medida exata (como no traço): o ajuste fica guardado.
+      const ajuste = gesto.alca.tipo === "ponto" || gesto.alca.tipo === "lado" ? { gesto, cursor: cursorSolto, descricao } : undefined;
+      setPendente({ geo: nova, descricao: medida ? `${descricao} · ${n2(medida)} m` : descricao, ids: [gesto.id, ...ligadas], ajuste });
     }
   };
 
@@ -1043,7 +1155,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
   };
 
   const elementoSob = (p: Ponto): string | null => {
-    const tol = 8 / vista.k;
+    const tol = 8 * fd / vista.k;
     // O telhado cobre tudo: só é escolhido quando não há outra peça sob o cursor.
     const ordem = (e: Elemento) => (e.item === "telhado" ? 4 : ({ ponto: 0, encaixe: 0, face: 1, linha: 2, percurso: 2, area: 3 } as const)[itemDoCatalogo(e.item)!.desenho]);
     const lista = [...geo.elementos].sort((a, b) => ordem(a) - ordem(b));
@@ -1075,7 +1187,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
   const alcaSob = (p: Ponto, ctrl = false): Extract<Gesto, { tipo: "alca" }>["alca"] | undefined => {
     const el = geo.elementos.find((x) => x.id === selecionado);
     if (!el?.pontos || itemDoCatalogo(el.item)!.desenho === "ponto") return;
-    const tol = 9 / vista.k;
+    const tol = 9 * fd / vista.k;
     const i = el.pontos.findIndex((q) => distancia(q, p) < tol);
     if (i >= 0) return { tipo: "ponto", i };
     const ts = trechosDe(el);
@@ -1087,16 +1199,34 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
   const pontasLivres = (el: Elemento | undefined): { ponta: Ponto; alca: Ponto }[] => {
     if (!el?.pontos || el.fechado || el.pontos.length < 2 || !["parede", "muro", "cerca", "platibanda", "guia"].includes(el.item)) return [];
     const ts = trechosDe(el);
-    const fim = (q: Ponto, viz: Ponto) => { const L = distancia(q, viz) || 1; const o = 22 / vista.k; return { ponta: q, alca: [q[0] + (q[0] - viz[0]) / L * o, q[1] + (q[1] - viz[1]) / L * o] as Ponto }; };
+    const fim = (q: Ponto, viz: Ponto) => { const L = distancia(q, viz) || 1; const o = 22 * (toque ? 1.6 : 1) / vista.k; return { ponta: q, alca: [q[0] + (q[0] - viz[0]) / L * o, q[1] + (q[1] - viz[1]) / L * o] as Ponto }; };
     const a = ts[0], b = ts[ts.length - 1];
     return [fim(a.a, Math.abs(a.flecha) > 1e-8 ? alcaDaCurva(a) : a.b), fim(b.b, Math.abs(b.flecha) > 1e-8 ? alcaDaCurva(b) : b.a)];
   };
-  const pontaLivreSob = (p: Ponto) => pontasLivres(geo.elementos.find((x) => x.id === selecionado)).find((x) => distancia(x.alca, p) < 9 / vista.k);
+  const pontaLivreSob = (p: Ponto) => pontasLivres(geo.elementos.find((x) => x.id === selecionado)).find((x) => distancia(x.alca, p) < 9 * fd / vista.k);
 
   const excluir = (id: string) => {
     const filhos = geo.elementos.filter((e) => e.hospedeiro === id).map((e) => e.id);
     registrar({ ...geo, elementos: geo.elementos.filter((e) => e.id !== id && !filhos.includes(e.id)) });
     setSelecionado(null);
+  };
+  const excluirVarios = (ids: string[]) => {
+    const fora = new Set(ids.filter((id) => !id.startsWith("auto:")));
+    geo.elementos.forEach((e) => { if (e.hospedeiro && fora.has(e.hospedeiro)) fora.add(e.id); });
+    setPendente({ geo: { ...geo, elementos: geo.elementos.filter((e) => !fora.has(e.id)) }, descricao: `${fora.size} peças apagadas`, ids: [] });
+    setVarios([]);
+    setSelecionado(null);
+  };
+  /** Refaz o último ajuste de alça com a medida digitada (vazio volta à posição solta). */
+  const aplicarMedidaNoAjuste = (texto: string) => {
+    if (!pendente?.ajuste) return;
+    const { gesto: g, cursor: c, descricao } = pendente.ajuste;
+    const medida = medidaDigitada(texto);
+    const nova = calcularAlca(g, c, medida);
+    if (!nova) return;
+    const el = nova.elementos.find((x) => x.id === g.id);
+    if (el?.fechado && !contornoValido(trechosDe(el))) return;
+    setPendente({ ...pendente, geo: nova, descricao: medida ? `${descricao} · ${n2(medida)} m` : descricao });
   };
   const duplicar = (id: string) => {
     const el = geo.elementos.find((e) => e.id === id);
@@ -1150,7 +1280,9 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
       if (alvo && (alvo.tagName === "INPUT" || alvo.tagName === "SELECT" || alvo.tagName === "TEXTAREA")) return;
       const ctrl = ev.ctrlKey || ev.metaKey;
       if (ev.key === "Escape") {
-        if (pendente) setPendente(null);
+        if (cotaEditada) setCotaEditada(null);
+        else if (pendente) { setPendente(null); setEntrada(""); }
+        else if (varios.length) setVarios([]);
         else if (gesto) { setGesto(null); setEntrada(""); }
         else if (ferramenta.tipo !== "selecionar") setFerramenta({ tipo: "selecionar" });
         else { setSelecionado(null); setDestaque([]); }
@@ -1159,7 +1291,16 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
       }
       if (ctrl && ev.key.toLowerCase() === "z") { ev.preventDefault(); if (ev.shiftKey) refazer(); else desfazer(); return; }
       if (ctrl && ev.key.toLowerCase() === "y") { ev.preventDefault(); refazer(); return; }
-      if (pendente && ev.key === "Enter") { registrar(pendente.geo); setPendente(null); ev.preventDefault(); return; }
+      // Medida exata da alça: digitada durante o arraste ou logo depois de soltar (Enter confirma).
+      const ajustando = (gesto?.tipo === "alca" && (gesto.alca.tipo === "lado" || gesto.alca.tipo === "ponto")) || !!pendente?.ajuste;
+      if (ajustando && !somenteLeitura && (/^[0-9]$/.test(ev.key) || ((ev.key === "," || ev.key === ".") && !entrada.includes(",")) || ev.key === "Backspace")) {
+        ev.preventDefault();
+        const texto = ev.key === "Backspace" ? entrada.slice(0, -1) : entrada + (ev.key === "." ? "," : ev.key);
+        setEntrada(texto);
+        if (pendente?.ajuste) aplicarMedidaNoAjuste(texto);
+        return;
+      }
+      if (pendente && ev.key === "Enter") { registrar(pendente.geo); setPendente(null); setEntrada(""); ev.preventDefault(); return; }
       if (somenteLeitura) return;
       if (gesto?.tipo === "traco") {
         if (/^[0-9]$/.test(ev.key) || ((ev.key === "," || ev.key === ".") && !entrada.includes(","))) { setEntrada((s) => s + (ev.key === "." ? "," : ev.key)); ev.preventDefault(); return; }
@@ -1209,6 +1350,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
       if (ctrl && ev.key.toLowerCase() === "c" && selecionado) { ev.preventDefault(); copiar(selecionado); return; }
       if (ctrl && ev.key.toLowerCase() === "v" && copiado) { ev.preventDefault(); colar(); return; }
       if (!ctrl && ev.key.toLowerCase() === "f" && selecionado) { ev.preventDefault(); espelhar(selecionado, ev.shiftKey); return; }
+      if ((ev.key === "Delete" || ev.key === "Backspace") && varios.length > 1) { ev.preventDefault(); excluirVarios(varios); return; }
       if ((ev.key === "Delete" || ev.key === "Backspace") && selecionado) { ev.preventDefault(); excluir(selecionado); return; }
       if (ctrl && ev.key.toLowerCase() === "d" && selecionado) { ev.preventDefault(); duplicar(selecionado); return; }
       if (!ctrl && (ev.key === "+" || ev.key === "=")) { zoom(1.25); return; }
@@ -1257,9 +1399,11 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
   const textoDica = (() => {
     if (avisoDesenho) return avisoDesenho;
     if (somenteLeitura) return "Seu perfil só consulta o estudo.";
+    if (pendente?.ajuste) return "Digite a medida exata (ex.: 4,50) e Enter, ou confirme como está. Esc cancela.";
     if (pendente) return "Confira a diferença no painel e confirme (Enter) ou cancele (Esc).";
+    if (varios.length > 1) return "Arraste uma das peças para mover todas. Delete apaga as escolhidas. Esc limpa.";
     if (ferramenta.tipo === "mao") return "Arraste para mover a vista. A roda do mouse aproxima.";
-    if (ferramenta.tipo === "selecionar") return selecionado ? "Bolinha estica a ponta, barrinha desloca o lado, + puxa uma parede nova. Delete apaga, Ctrl+D duplica." : "Clique num elemento para ver medidas e serviços. Shift + arrastar move a vista.";
+    if (ferramenta.tipo === "selecionar") return selecionado ? "Bolinha estica a ponta, barrinha desloca o lado (digite a medida ao arrastar), + puxa uma parede nova. Clique numa cota para trocar a medida." : "Clique num elemento para ver medidas. Arraste no vazio para escolher várias peças. Shift + arrastar move a vista.";
     const d = itemFerramenta?.desenho;
     if (gesto?.tipo === "traco" && gesto.fase === "curvatura") return "Mova o cursor para curvar e clique para confirmar. Digite o raio e Enter.";
     if (d === "linha" || d === "percurso") return modoLinha === "composto" || d === "percurso"
@@ -1275,7 +1419,18 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
 
   // ------------------------------------------------------------------ desenho
   const k = vista.k;
-  const destacados = new Set(destaque);
+  const destacados = new Set([...destaque, ...varios]);
+  /** No mouse a dica fica ao lado do cursor; no dedo, acima dele, para a mão não cobrir a medida. */
+  const posicaoDaDica = (t: [number, number]): React.CSSProperties => (toque ? { left: Math.max(8, t[0] - 70), top: Math.max(8, t[1] - 118) } : { left: t[0] + 18, top: t[1] + 18 });
+  const cotasDaSelecao = (() => {
+    if (!selecionado || gesto || pendente || somenteLeitura || selecionado.startsWith("auto:")) return [];
+    const el = geo.elementos.find((x) => x.id === selecionado);
+    const d = el ? itemDoCatalogo(el.item)?.desenho : undefined;
+    if (!el?.pontos || el.pontos.length < 2 || (d !== "linha" && d !== "area" && d !== "percurso")) return [];
+    return trechosDe(el).map((t, i) => ({ ...t, i })).filter((t) => Math.abs(t.flecha) < 1e-8 && distancia(t.a, t.b) >= 0.1);
+  })();
+  // Andar de cima: trechos de parede sem parede embaixo (aviso e marca vermelha na planta).
+  const semApoio = useMemo(() => (indicePiso > 0 ? trechosSemApoio(atualizarPavimento(projeto, piso.id, geoTelaAdiada)).filter((t) => t.pavimentoId === piso.id) : []), [indicePiso, projeto, piso.id, geoTelaAdiada]);
   const pontasSoltas: Ponto[] = (() => {
     const paredes = (previaAlca ?? geo).elementos.filter((e) => (e.item === "parede" || e.item === "muro") && e.pontos && e.pontos.length >= 2);
     const soltas: Ponto[] = [];
@@ -1493,6 +1648,28 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
                 previas={new Set(["previa", ...(pendente?.ids ?? []), ...(gesto?.tipo === "alca" ? [gesto.id] : [])])} />
               {!colorida && camadas.cotas && cortesDaPlanta.map((c) => <MarcaDeCorte key={c.letra} c={c} u={1 / k} />)}
 
+              {semApoio.length > 0 && (
+                <g className="mc-sem-apoio" pointerEvents="none" aria-label="Paredes sem apoio embaixo">
+                  {semApoio.map((t) => {
+                    // Um rótulo por parede, no maior trecho solto.
+                    const maior = t.partes.reduce((m, q) => (distancia(q[0], q[1]) > distancia(m[0], m[1]) ? q : m), t.partes[0]);
+                    const vertical = Math.abs(maior[1][0] - maior[0][0]) < Math.abs(maior[1][1] - maior[0][1]);
+                    const cx = (maior[0][0] + maior[1][0]) / 2, cy = (maior[0][1] + maior[1][1]) / 2;
+                    return (
+                      <g key={t.elementoId}>
+                        {t.partes.map(([a, b], i) => <line key={i} x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} strokeWidth={5 / k} strokeDasharray={`${6 / k} ${4 / k}`} />)}
+                        <text x={cx} y={cy - 9 / k} fontSize={11 / k} strokeWidth={3 / k} textAnchor="middle" transform={vertical ? `rotate(-90 ${cx} ${cy})` : undefined}>Sem parede embaixo</text>
+                      </g>
+                    );
+                  })}
+                </g>
+              )}
+              {gesto?.tipo === "caixa" && cursor && (
+                <rect className="mc-caixa" x={Math.min(gesto.a[0], cursor.p[0])} y={Math.min(gesto.a[1], cursor.p[1])} width={Math.abs(cursor.p[0] - gesto.a[0])} height={Math.abs(cursor.p[1] - gesto.a[1])} strokeWidth={1.2 / k} strokeDasharray={`${4 / k} ${3 / k}`} />
+              )}
+              {/* Cotas da peça escolhida: clicar no número troca a medida. */}
+              {cotasDaSelecao.map((c) => <CotaLinear key={c.i} a={c.a} b={c.b} u={1 / k} deslocamento={-22} cor="var(--laranja-escuro)" texto="" />)}
+
               {/* Pontas soltas: parede que não chegou em outra. Some quando a ponta encosta (canto ou T). */}
               {!somenteLeitura && (ferramenta.tipo === "selecionar" || ["parede", "muro"].includes(itemFerramenta?.id ?? "")) && pontasSoltas.map((q, i) => (
                 <g key={`solta${i}`} className="mc-ponta-solta" pointerEvents="none">
@@ -1510,13 +1687,13 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
                       if (Math.abs(t.flecha) > 1e-8) return <rect key={`c${i}`} x={c[0] - 4.5 / k} y={c[1] - 4.5 / k} width={9 / k} height={9 / k} transform={`rotate(45 ${c[0]} ${c[1]})`} className="mc-alca-curva" strokeWidth={1.5 / k} />;
                       // Alça de lado: barrinha na direção do trecho; arrastar desloca o lado inteiro.
                       const ang = Math.atan2(t.b[1] - t.a[1], t.b[0] - t.a[0]) * 180 / Math.PI;
-                      return <rect key={`c${i}`} x={c[0] - 9 / k} y={c[1] - 3.5 / k} width={18 / k} height={7 / k} rx={3.5 / k} transform={`rotate(${ang} ${c[0]} ${c[1]})`} className="mc-alca-lado" strokeWidth={1.5 / k}><title>Arraste para deslocar este lado. Ctrl + arrastar curva o trecho.</title></rect>;
+                      return <rect key={`c${i}`} x={c[0] - 9 * fd / k} y={c[1] - 3.5 * fd / k} width={18 * fd / k} height={7 * fd / k} rx={3.5 * fd / k} transform={`rotate(${ang} ${c[0]} ${c[1]})`} className="mc-alca-lado" strokeWidth={1.5 / k}><title>Arraste para deslocar este lado. Ctrl + arrastar curva o trecho.</title></rect>;
                     })}
-                    {el.pontos.map((q, i) => <circle key={i} cx={q[0]} cy={q[1]} r={5 / k} className="mc-alca" strokeWidth={1.5 / k} />)}
+                    {el.pontos.map((q, i) => <circle key={i} cx={q[0]} cy={q[1]} r={5 * fd / k} className="mc-alca" strokeWidth={1.5 / k} />)}
                     {!somenteLeitura && !pendente && pontasLivres(el).map((x, i) => (
                       <g key={`n${i}`} className="mc-alca-nova">
                         <line x1={x.ponta[0]} y1={x.ponta[1]} x2={x.alca[0]} y2={x.alca[1]} strokeWidth={1.2 / k} strokeDasharray={`${3 / k} ${2 / k}`} />
-                        <circle cx={x.alca[0]} cy={x.alca[1]} r={7 / k} strokeWidth={1.5 / k}><title>Arraste para puxar uma parede nova desta ponta</title></circle>
+                        <circle cx={x.alca[0]} cy={x.alca[1]} r={7 * (toque ? 1.6 : 1) / k} strokeWidth={1.5 / k}><title>Arraste para puxar uma parede nova desta ponta</title></circle>
                         <path d={`M ${x.alca[0] - 3.5 / k} ${x.alca[1]} H ${x.alca[0] + 3.5 / k} M ${x.alca[0]} ${x.alca[1] - 3.5 / k} V ${x.alca[1] + 3.5 / k}`} strokeWidth={1.6 / k} />
                       </g>
                     ))}
@@ -1551,6 +1728,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
                     <circle cx={cursor.p[0]} cy={cursor.p[1]} r={9 / k} fill="none" strokeWidth={2 / k} />
                     <text x={cursor.p[0] + 12 / k} y={cursor.p[1] + 22 / k} fontSize={13 / k} strokeWidth={3 / k}>Contorno fechado · clique para concluir</text>
                   </g>}
+                  {cursor.nota && !cursor.guia && <g className="mc-guia-ortogonal" pointerEvents="none"><text x={cursor.p[0] + 12 / k} y={cursor.p[1] - 12 / k} fontSize={13 / k} strokeWidth={3 / k}>{cursor.nota}</text></g>}
                   {cursor.tipo === "ponta" && <circle cx={cursor.p[0]} cy={cursor.p[1]} r={6 / k} strokeWidth={2 / k} />}
                   {cursor.tipo === "meio" && <path d={`M ${cursor.p[0]} ${cursor.p[1] - 7 / k} L ${cursor.p[0] + 6 / k} ${cursor.p[1] + 4 / k} L ${cursor.p[0] - 6 / k} ${cursor.p[1] + 4 / k} Z`} strokeWidth={2 / k} />}
                   {cursor.tipo === "parede" && <path d={`M ${cursor.p[0] - 5 / k} ${cursor.p[1] - 5 / k} L ${cursor.p[0] + 5 / k} ${cursor.p[1] + 5 / k} M ${cursor.p[0] + 5 / k} ${cursor.p[1] - 5 / k} L ${cursor.p[0] - 5 / k} ${cursor.p[1] + 5 / k}`} strokeWidth={2 / k} />}
@@ -1695,6 +1873,39 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
                   </div>
                 );
               })()}
+              {cotasDaSelecao.map((c) => {
+                const L = distancia(c.a, c.b), nx = -(c.b[1] - c.a[1]) / L, ny = (c.b[0] - c.a[0]) / L;
+                const mx = (c.a[0] + c.b[0]) / 2, my = (c.a[1] + c.b[1]) / 2;
+                const left = vista.x + mx * k - nx * 26, top = vista.y + my * k - ny * 26;
+                const el = geo.elementos.find((x) => x.id === selecionado)!;
+                if (cotaEditada?.i === c.i) return (
+                  <input key={`ce${c.i}`} className="mc-cota-campo" style={{ left, top }} autoFocus inputMode="decimal" aria-label="Nova medida do trecho em metros"
+                    value={cotaEditada.texto} onPointerDown={(e) => e.stopPropagation()}
+                    onChange={(e) => setCotaEditada({ i: c.i, texto: e.target.value.replace(/[^0-9,.]/g, "") })}
+                    onFocus={(e) => e.target.select()}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") { const v = medidaDigitada(cotaEditada.texto); setCotaEditada(null); if (v) mudarTrecho(el, c.i, v); }
+                      if (e.key === "Escape") setCotaEditada(null);
+                    }} onBlur={() => setCotaEditada(null)} />
+                );
+                return (
+                  <button key={`cb${c.i}`} type="button" className="mc-cota-botao" style={{ left, top }} title="Clique para digitar a medida"
+                    onPointerDown={(e) => e.stopPropagation()} onClick={() => setCotaEditada({ i: c.i, texto: n2(L) })}>{n2(L)}</button>
+                );
+              })}
+              {varios.length > 1 && !gesto && (
+                <div className="mc-barra-varios" role="group" aria-label="Peças escolhidas" onPointerDown={(e) => e.stopPropagation()}>
+                  <b>{varios.length} peças escolhidas</b>
+                  <span>Arraste uma delas para mover todas</span>
+                  {!somenteLeitura && <button type="button" className="botao botao-neutro mc-botao" onClick={() => excluirVarios(varios)}><Trash2 /> Apagar</button>}
+                  <button type="button" className="mc-icone pequeno" onClick={() => setVarios([])} aria-label="Limpar a escolha"><X /></button>
+                </div>
+              )}
+              {gesto?.tipo === "alca" && (gesto.alca.tipo === "lado" || gesto.alca.tipo === "ponto") && telaCursor && (
+                <div className="mc-dica-cursor" style={posicaoDaDica(telaCursor)} aria-hidden="true">
+                  {entrada ? <em>{gesto.alca.tipo === "lado" ? "Largura" : "Comprimento"}: {entrada} m</em> : <span>Digite a medida e solte</span>}
+                </div>
+              )}
               <Norte graus={geo.terreno.norte ?? 0} />
               <div className="mc-zoom" role="group" aria-label="Aproximação">
                 <button type="button" onClick={() => zoom(1.25)} aria-label="Aproximar (+)"><ZoomIn /></button>
@@ -1715,7 +1926,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
           )}
 
           {vePlanta && telaCursor && previa && principal && (
-            <div className="mc-dica-cursor" style={{ left: telaCursor[0] + 18, top: telaCursor[1] + 18 }} aria-hidden="true">
+            <div className="mc-dica-cursor" style={posicaoDaDica(telaCursor)} aria-hidden="true">
               <b>{principal.valor > 0 ? fmtQ(principal.valor, principal.unidade) : itemPainel?.nome}</b>
               {(itemDoCatalogo(previa.el.item)!.desenho === "linha" || itemDoCatalogo(previa.el.item)!.desenho === "percurso") && principal.unidade !== "M" && <span>{n2(comprimento(trechosDe(previa.el)))} m</span>}
               <span className={custoAcao > 0 ? "mais" : ""}>{sinal(custoAcao)}</span>
@@ -1786,10 +1997,19 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
             {pendente && (
               <div className="mc-pendente">
                 <b>{pendente.descricao}</b>
+                {pendente.ajuste && (
+                  <label className="mc-pendente-medida">
+                    <span>{pendente.ajuste.gesto.alca.tipo === "lado" ? "Largura exata" : "Comprimento exato"}</span>
+                    <input inputMode="decimal" placeholder="ex.: 4,50" value={entrada} aria-label="Medida exata em metros"
+                      onChange={(e) => { const t = e.target.value.replace(/[^0-9,.]/g, "").replace(".", ","); setEntrada(t); aplicarMedidaNoAjuste(t); }}
+                      onKeyDown={(e) => { if (e.key === "Enter") { registrar(pendente.geo); setPendente(null); setEntrada(""); } }} />
+                    <em>m</em>
+                  </label>
+                )}
                 <Diferenca antes={atual.linhas} depois={comparada?.linhas ?? []} />
                 <div className="mc-pendente-acoes">
-                  <button type="button" className="botao botao-neutro mc-botao" onClick={() => setPendente(null)}><X /> Cancelar</button>
-                  <button type="button" className="botao botao-primario mc-botao" onClick={() => { registrar(pendente.geo); setPendente(null); }}><Check /> Confirmar</button>
+                  <button type="button" className="botao botao-neutro mc-botao" onClick={() => { setPendente(null); setEntrada(""); }}><X /> Cancelar</button>
+                  <button type="button" className="botao botao-primario mc-botao" onClick={() => { registrar(pendente.geo); setPendente(null); setEntrada(""); }}><Check /> Confirmar</button>
                 </div>
               </div>
             )}

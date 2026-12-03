@@ -407,6 +407,50 @@ export function automaticosDo(projeto: Geometria): Automaticos {
   return r;
 }
 
+export type TrechoSemApoio = { elementoId: string; pavimentoId: string; nome: string; partes: [Ponto, Ponto][]; comprimento: number };
+
+/**
+ * Paredes de alvenaria de um pavimento superior sem parede embaixo: o eixo da parede de cima
+ * precisa cair dentro da espessura de uma parede do pavimento de baixo. Onde não cai, ela
+ * fica sobre a laje e pede viga de apoio (ou o alinhamento com a parede de baixo).
+ * Trechos de até 30 cm (encontros e pequenas diferenças de eixo) não contam.
+ */
+export function trechosSemApoio(projeto: Geometria): TrechoSemApoio[] {
+  const pisos = pisosDe(projeto);
+  const saida: TrechoSemApoio[] = [];
+  const PASSO = 0.1;
+  for (let k = 1; k < pisos.length; k++) {
+    const baixo = paredesDaEdificacao(doPiso(projeto, pisos[k - 1].id));
+    const cima = paredesEstruturais(doPiso(projeto, pisos[k].id));
+    if (!cima.length) continue;
+    const apoios = baixo.map((b) => ({ ts: trechosDe(b), meia: espessura(b) / 2 + 0.03 }));
+    for (const w of cima) {
+      const partes: [Ponto, Ponto][] = [];
+      let solto = 0;
+      // Trecho a trecho: um trecho solto não liga com o do lado por cima do canto.
+      for (const t of trechosDe(w)) {
+        const ts = [t];
+        const L = comprimento(ts);
+        const n = Math.max(2, Math.ceil(L / PASSO) + 1);
+        let inicio: Ponto | null = null, ultimo: Ponto | null = null;
+        for (let i = 0; i < n; i++) {
+          const q = pontoNaPosicao(ts, Math.min(L, (i / (n - 1)) * L))?.ponto;
+          if (!q) continue;
+          const apoiado = apoios.some((a) => { const m = maisProximo(a.ts, q); return !!m && m.distancia <= a.meia; });
+          if (!apoiado) { if (!inicio) inicio = q; ultimo = q; }
+          if ((apoiado || i === n - 1) && inicio && ultimo) {
+            const d = Math.hypot(ultimo[0] - inicio[0], ultimo[1] - inicio[1]);
+            if (d > 0.3) { partes.push([inicio, ultimo]); solto += d; }
+            inicio = null; ultimo = null;
+          }
+        }
+      }
+      if (partes.length) saida.push({ elementoId: w.id, pavimentoId: pisos[k].id, nome: w.nome ?? "Parede", partes, comprimento: solto });
+    }
+  }
+  return saida;
+}
+
 /** Projeto com os elementos gerados e as escadas já com a altura até o pavimento de cima. */
 export function comAutomaticos(projeto: Geometria): Geometria {
   const { elementos } = automaticosDo(projeto);
@@ -465,6 +509,7 @@ function calcular(projeto: Geometria): Automaticos {
   const varios = porPiso.filter(({ els }) => paredesDaEdificacao(els).length).length > 1;
   const cel = g ? g.s * g.s : 0;
   const ultimoComParedes = proj.reduce((u, m, k) => (m ? k : u), -1);
+  const semApoio = pisos.length > 1 ? trechosSemApoio(projeto) : [];
 
   porPiso.forEach(({ piso, els }, k) => {
     const paredes = paredesDaEdificacao(els);
@@ -477,6 +522,8 @@ function calcular(projeto: Geometria): Automaticos {
     // ---------- avisos do pavimento
     if (paredes.length && els.some((e) => e.item === "piso") && H < 2.5 - 1e-6)
       avisos.push({ texto: `${piso.nome}: pé-direito de ${n2(H)} m. O mínimo usual para salas e quartos é 2,50 m.` });
+    if (k > 0) for (const t of semApoio.filter((x) => x.pavimentoId === piso.id))
+      avisos.push({ elementoId: t.elementoId, texto: `${piso.nome}: ${t.nome.toLowerCase()} com ${n2(t.comprimento)} m sem parede embaixo. Ela fica sobre a laje: alinhe com a parede do pavimento de baixo ou preveja uma viga de apoio.` });
     if (k > 0 && paredes.length && !porPiso.slice(0, k).some((q) => q.els.some((e) => e.item === "escada")))
       avisos.push({ texto: `${piso.nome}: não há escada chegando a este pavimento. Coloque uma escada no pavimento de baixo.` });
 

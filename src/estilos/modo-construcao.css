@@ -561,3 +561,26 @@ html.mc-aberto, html.mc-aberto body { overflow: hidden; overscroll-behavior: non
 .mc-ima .mc-guia-ref circle { stroke: #d1495b; fill: rgba(209, 73, 91, .15); }
 /* Ponta de parede sem ligação com outra parede. */
 .mc-ponta-solta circle { fill: rgba(255, 255, 255, .85); stroke: #d1495b; }
+
+/* Andar de cima: trecho de parede sem parede embaixo */
+.mc-sem-apoio line { stroke: #d1495b; stroke-opacity: .85; fill: none; stroke-linecap: round; }
+.mc-sem-apoio text { fill: #b3243a; stroke: #fff; paint-order: stroke; font-weight: 650; }
+/* Caixa de seleção e peças escolhidas */
+.mc-caixa { fill: rgba(239, 138, 60, .08); stroke: #ef8a3c; }
+.mc-barra-varios { position: absolute; z-index: 4; top: 12px; left: 12px; display: flex; align-items: center; gap: 10px; padding: 8px 10px 8px 14px; border-radius: 12px; background: var(--cartao-solido, #fff); border: 1px solid var(--linha); box-shadow: 0 10px 24px -12px rgba(0,0,0,.45); font-size: 12.5px; white-space: nowrap; max-width: calc(100% - 24px); }
+.mc-barra-varios span { color: var(--texto-suave, #5b6b72); overflow: hidden; text-overflow: ellipsis; }
+:root[data-tema="escuro"] .mc-barra-varios { background: #0d2a33; }
+/* Cotas editáveis da peça escolhida */
+.mc-cota-botao, .mc-cota-campo { position: absolute; z-index: 3; transform: translate(-50%, -50%); font: 600 11.5px/1 system-ui, sans-serif; font-variant-numeric: tabular-nums; border-radius: 6px; }
+.mc-cota-botao { padding: 3px 6px; border: 1px solid rgba(201, 105, 32, .45); background: rgba(255, 255, 255, .94); color: #b4561a; cursor: text; }
+.mc-cota-botao:hover { border-color: #ef8a3c; background: #fff7f0; }
+.mc-cota-campo { width: 64px; padding: 4px 6px; text-align: center; border: 2px solid #ef8a3c; background: #fff; color: #222; outline: none; }
+.mc-pendente-medida { display: flex; align-items: center; gap: 6px; font-size: 12.5px; }
+.mc-pendente-medida span { flex: 1; }
+.mc-pendente-medida input { width: 84px; padding: 5px 7px; border-radius: 7px; border: 1px solid var(--linha); font: inherit; text-align: right; }
+
+/* Toque: alças e botões maiores, fáceis de pegar com o dedo */
+@media (pointer: coarse) {
+  .mc-cota-botao { padding: 7px 10px; font-size: 13px; }
+  .mc-cota-campo { width: 84px; padding: 8px; font-size: 15px; }
+}
