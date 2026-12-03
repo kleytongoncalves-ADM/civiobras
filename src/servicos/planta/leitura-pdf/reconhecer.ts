@@ -9,9 +9,11 @@
  * Medidas em metros; a folha fica em pontos (1/72 pol). Coordenada do modelo = coordenada da folha ÷ escala.
  */
 import type { FolhaPdf, P, Traco, TextoPdf } from "./extrair";
+import { lerLegenda, type Legenda, type SituacaoLida } from "./legenda";
+import { barrasDeEscala, ehMoldura, ETIQUETA, levantar, naVista, vistasAuxiliares, type Levantamento } from "./levantamento";
 export type { P } from "./extrair";
 
-export const VERSAO_LEITOR = "1.0.0";
+export const VERSAO_LEITOR = "1.1.0";
 
 export type TipoCota = "livre" | "eixo" | "externa" | "extensao" | "linha";
 export type CotaLida = {
@@ -33,10 +35,20 @@ export type Escala = {
   semEscalaDeclarada: boolean;
   escalaEscrita: string | null;
 };
-export type ParedeLida = { id: string; a: P; b: P; espessura: number; tracos: number[]; nome: string };
+export type ParedeLida = {
+  id: string; a: P; b: P; espessura: number; tracos: number[]; nome: string;
+  /** Situação pela legenda da reforma (contorno, tracejado, linha dupla). */
+  situacao?: SituacaoLida; convencao?: string;
+  /** Altura escrita na prancha (pé-direito, altura das divisórias) e a frase de onde veio. */
+  altura?: number; fonteAltura?: string;
+  /** Desenhada em traço simples: a espessura do traço não é a da parede. */
+  tracoSimples?: boolean;
+};
 export type AberturaLida = {
   id: string; tipo: "porta" | "janela"; paredeId: string; posicao: number; largura: number;
   lado?: "esquerda" | "direita"; sentido?: "A" | "B"; tracos: number[]; centro: P; nome?: string;
+  /** Dados do quadro de esquadrias da prancha (etiqueta P1, J1…). */
+  etiqueta?: string; altura?: number; peitoril?: number; fonte?: string; situacao?: SituacaoLida;
 };
 export type AmbienteLido = {
   id: string; nome: string; uso: string; externo: boolean; contorno: P[]; area: number; perimetro: number;
@@ -45,7 +57,10 @@ export type AmbienteLido = {
 export type PecaLida = { id: string; tipo: "bacia" | "lavatorio" | "chuveiro" | "pia" | "pilar" | "simbolo"; centro: P; largura: number; profundidade: number; ambienteId?: string; tracos: number[]; aplicavel: boolean; descricao: string };
 export type AreaDeclarada = { textoId: number; rotulo: string; valor: number; calculado: number | null; criterio: string; diferenca: number | null };
 export type Pendencia = { id: string; campo: string; alvo: string; afeta: string; comoCompletar: string; elementos: string[] };
-export type Destino = "parede" | "abertura" | "contorno de área" | "hachura de piso" | "pilar" | "louça ou símbolo" | "fundo de texto" | "linha de cota" | "não usado";
+export type Destino = "parede" | "abertura" | "contorno de área" | "hachura de piso" | "pilar" | "louça ou símbolo" | "fundo de texto" | "linha de cota"
+  | "vista auxiliar" | "moldura e escala" | "levantamento" | "não usado";
+/** Resumo da legenda guardado com a leitura (para a conferência mostrar o que foi lido da prancha). */
+export type LegendaLida = Pick<Legenda, "convencoes" | "alturaParedes" | "alturaDivisorias" | "terreno" | "ausencias" | "camadas"> & { etiquetas: Record<string, { descricao?: string; situacao?: SituacaoLida }> };
 
 export type Leitura = {
   versao: string;
@@ -66,6 +81,11 @@ export type Leitura = {
   destinos: Record<Destino, number>;
   /** Traços que ficaram sem destino, para a revisão conferir (ids da folha). */
   naoUsados: number[];
+  /** O que não é edificação (ou sobrou dela): áreas, traçados e símbolos medidos. */
+  levantamento?: Levantamento;
+  legenda?: LegendaLida;
+  /** Lida só como levantamento (sem paredes): pelo tipo do estudo ou porque as paredes não fecham nenhum ambiente. */
+  semParedes?: boolean;
 };
 
 // ------------------------------------------------------------------ utilidades
@@ -78,9 +98,41 @@ const luz = (hex?: string) => {
 };
 const dist = (a: P, b: P) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const mediana = (v: number[]) => { if (!v.length) return NaN; const s = [...v].sort((a, b) => a - b); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
-const NUMERO = /^(\d{1,4})(?:[.,](\d{1,3}))?$/;
+const NUMERO = /^(\d{1,4})(?:[.,](\d{1,3}))?(?:\s*(m|cm|mm))?$/;
 
-type Seg = { a: P; b: P; w: number; traco: number };
+type Seg = { a: P; b: P; w: number; traco: number; par?: number; sit?: SituacaoLida; conv?: string; divisoria?: boolean };
+
+const distSeg = (p: P, a: P, b: P) => {
+  const L2 = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2 || 1;
+  const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / L2));
+  return dist(p, [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])]);
+};
+/** `m` está sobre a parede `o`: alinhado com o eixo, dentro da faixa e do comprimento dela. */
+function sobrePosto(m: Seg, o: Seg) {
+  const L = dist(o.a, o.b), Lm = dist(m.a, m.b);
+  if (L < 1e-6 || Lm < 1e-6) return false;
+  const u: P = [(o.b[0] - o.a[0]) / L, (o.b[1] - o.a[1]) / L];
+  if (Math.abs(u[0] * (m.b[1] - m.a[1]) - u[1] * (m.b[0] - m.a[0])) / Lm > 0.02) return false;
+  const off = (q: P) => Math.abs(-u[1] * (q[0] - o.a[0]) + u[0] * (q[1] - o.a[1]));
+  const ao = (q: P) => u[0] * (q[0] - o.a[0]) + u[1] * (q[1] - o.a[1]);
+  return off(m.a) <= o.w / 2 + 1 && off(m.b) <= o.w / 2 + 1 && Math.min(ao(m.a), ao(m.b)) >= -o.w && Math.max(ao(m.a), ao(m.b)) <= L + o.w;
+}
+/** Duas linhas paralelas com vão entre elas (linha dupla): devolve a parede única, com o eixo no meio. */
+function paredeDupla(A: Seg, B: Seg): Seg | null {
+  const L = dist(A.a, A.b), LB = dist(B.a, B.b);
+  if (L < 1e-6 || LB < 1e-6) return null;
+  const u: P = [(A.b[0] - A.a[0]) / L, (A.b[1] - A.a[1]) / L], n: P = [-u[1], u[0]];
+  if (Math.abs(u[0] * (B.b[1] - B.a[1]) - u[1] * (B.b[0] - B.a[0])) / LB > 0.017) return null;
+  const d = n[0] * (B.a[0] - A.a[0]) + n[1] * (B.a[1] - A.a[1]);
+  const vao = Math.abs(d) - (A.w + B.w) / 2;
+  if (vao < Math.min(A.w, B.w) * 0.5 || Math.abs(d) > Math.max(A.w, B.w) * 3.5) return null;
+  const pr = (q: P) => u[0] * q[0] + u[1] * q[1];
+  const a0 = Math.min(pr(A.a), pr(A.b)), a1 = Math.max(pr(A.a), pr(A.b)), b0 = Math.min(pr(B.a), pr(B.b)), b1 = Math.max(pr(B.a), pr(B.b));
+  if (Math.min(a1, b1) - Math.max(a0, b0) < Math.min(a1 - a0, b1 - b0) * 0.8) return null;
+  const c = n[0] * A.a[0] + n[1] * A.a[1] + d / 2;
+  const pt = (t: number): P => [u[0] * t + n[0] * c, u[1] * t + n[1] * c];
+  return { a: pt(Math.min(a0, b0)), b: pt(Math.max(a1, b1)), w: Math.abs(d) + (A.w + B.w) / 2, traco: A.traco, par: B.traco };
+}
 type Ret = { cx: number; cy: number; comp: number; larg: number; ang: number; pontos: P[] };
 
 /** Retângulo (4 cantos em ângulo reto) a partir de um traço fechado. */
@@ -134,14 +186,46 @@ function usoDoNome(nome: string): { uso: string; externo: boolean } {
 const tituloAmbiente = (s: string) => s.toLocaleLowerCase("pt-BR").replace(/(^|\s)(\p{L})/gu, (m, a, b) => a + b.toLocaleUpperCase("pt-BR")).replace(/\b(De|Da|Do|Das|Dos|E)\b/g, (m) => m.toLowerCase());
 
 // ------------------------------------------------------------------ leitura
-export type OpcoesLeitura = { ptPorMetro?: number };
+export type OpcoesLeitura = { ptPorMetro?: number; semParedes?: boolean };
 
+/**
+ * Lê a folha. Paredes que não fecham nenhum ambiente nem têm portas ou janelas não são edificação
+ * (rede, guarda-corpo, eixo): a folha é lida de novo só como levantamento.
+ */
 export function reconhecer(folha: FolhaPdf, opcoes: OpcoesLeitura = {}): Leitura {
+  const l = lerFolha(folha, opcoes);
+  if (!opcoes.semParedes && l.origem !== "escaneada" && l.paredes.length && !l.aberturas.length && !fechaAmbiente.get(l)) {
+    const r = lerFolha(folha, { ...opcoes, semParedes: true });
+    r.notas.unshift("As linhas grossas não fecham nenhum ambiente: a folha foi lida como levantamento (áreas, traçados e símbolos), não como edificação.");
+    return r;
+  }
+  return l;
+}
+
+/** Leituras cujas paredes fecham algum espaço (além da própria faixa da parede). */
+const fechaAmbiente = new WeakMap<Leitura, boolean>();
+
+function lerFolha(folha: FolhaPdf, opcoes: OpcoesLeitura): Leitura {
+  let fecha = false;
   const avisos: string[] = [];
   const notas: string[] = [];
   const destino = new Map<number, Destino>();
   const marcar = (ids: number[], d: Destino) => { for (const i of ids) if (!destino.has(i)) destino.set(i, d); };
-  const tracos = folha.tracos;
+  // Moldura da prancha, barra de escala e vistas auxiliares (seção, perfil, elevação) ficam fora das medidas.
+  const vistas = vistasAuxiliares(folha);
+  const barras = barrasDeEscala(folha);
+  const caixaT = (t: Traco) => { const xs = t.pontos.map((p) => p[0]), ys = t.pontos.map((p) => p[1]); return { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) }; };
+  for (const t of folha.tracos) {
+    const c = caixaT(t);
+    if (ehMoldura(t, folha) || barras.some((b) => c.x0 >= b.x0 && c.x1 <= b.x1 && c.y0 >= b.y0 && c.y1 <= b.y1)) destino.set(t.id, "moldura e escala");
+    else if (naVista([(c.x0 + c.x1) / 2, (c.y0 + c.y1) / 2], vistas)) destino.set(t.id, "vista auxiliar");
+  }
+  const tracos = folha.tracos.filter((t) => !destino.has(t.id));
+  const textosNaVista = new Set(folha.textos.filter((t) => naVista([t.x, t.y], vistas)).map((t) => t.id));
+  const etiquetasDoDesenho = new Set(folha.textos.filter((t) => ETIQUETA.test(t.texto)).map((t) => t.texto));
+  const legenda = lerLegenda(folha.textos, etiquetasDoDesenho);
+  const convDe = (linha: "tracejada" | "dupla" | "contorno") => legenda.convencoes.find((c) => c.padrao.linha === linha);
+  const textosUsados = new Set<number>();
 
   // Origem da folha: vetorial (traços), escaneada (só imagem) ou híbrida.
   const areaFolha = folha.largura * folha.altura;
@@ -152,24 +236,68 @@ export function reconhecer(folha: FolhaPdf, opcoes: OpcoesLeitura = {}): Leitura
   // ---------------------------------------------------------------- 1. paredes, pilares e áreas
   const comContorno = tracos.filter((t) => t.contorno && t.espessura > 0 && luz(t.contorno) < 0.55);
   const penas = comContorno.map((t) => t.espessura);
-  const penaTipica = mediana(penas) || 0.5;
+  // Pena fina de referência (cotas, chamadas): o quartil inferior, para os símbolos não puxarem o limite para cima.
+  const penaTipica = (() => { const v = [...penas].sort((a, b) => a - b); return v.length ? v[Math.floor((v.length - 1) / 4)] : 0.5; })();
   const limiteParede = Math.max(1.5, penaTipica * 2.2);
   const segParede: Seg[] = [];
+  const sem = !!opcoes.semParedes;
   for (const t of comContorno) {
-    if (t.espessura < limiteParede || t.curvo) continue;
+    if (sem || t.espessura < limiteParede || t.curvo || t.tracejado) continue;
     for (const [a, b] of segmentosDe(t)) if (dist(a, b) >= t.espessura * 1.2) segParede.push({ a, b, w: t.espessura, traco: t.id });
   }
+  // Traço de outra cor sobre a parede: janela marcada (ex.: "em azul: janelas"). Sai da parede e vira vão com janela.
+  const marcadores: Seg[] = [];
+  const corDe = (i: number) => tracos.find((t) => t.id === i)?.contorno;
+  if (segParede.length) {
+    const porCor = new Map<string, number>();
+    for (const sg of segParede) porCor.set(corDe(sg.traco) ?? "", (porCor.get(corDe(sg.traco) ?? "") ?? 0) + dist(sg.a, sg.b));
+    const corParede = [...porCor].sort((a, b) => b[1] - a[1])[0][0];
+    for (let i = segParede.length - 1; i >= 0; i--) {
+      const sg = segParede[i];
+      if (corDe(sg.traco) === corParede) continue;
+      if (segParede.some((o) => o !== sg && corDe(o.traco) === corParede && sobrePosto(sg, o))) { marcadores.push(sg); segParede.splice(i, 1); }
+    }
+  }
+  // Traço branco grosso sobre a parede: máscara que abre o vão (porta desenhada por cima da parede contínua).
+  const mascaras: Seg[] = sem ? [] : tracos.filter((t) => t.contorno && luz(t.contorno) >= 0.95 && !t.curvo && t.espessura >= 1.5)
+    .flatMap((t) => segmentosDe(t).map(([a, b]) => ({ a, b, w: t.espessura, traco: t.id })))
+    .filter((m) => segParede.some((o) => sobrePosto(m, o)));
+  // Linha dupla: duas linhas paralelas com um vão entre elas são uma parede só (eixo no meio).
+  const dupla = convDe("dupla");
+  for (let i = 0; i < segParede.length; i++) for (let j = i + 1; j < segParede.length; j++) {
+    const A = segParede[i], B = segParede[j];
+    const m = paredeDupla(A, B);
+    if (!m) continue;
+    segParede.splice(j, 1); segParede[i] = { ...m, sit: dupla?.situacao, conv: dupla?.frase, divisoria: /divis/i.test(dupla?.significado ?? "") };
+    j = i;
+  }
   // Paredes em linha dupla (padrão comum de CAD): sem traço grosso nem preenchimento, a parede é o espaço
-  // entre duas linhas finas paralelas próximas. Só entra quando a folha não tem paredes no outro padrão.
-  const paredesDuplas = segParede.length === 0 ? linhasDuplas(comContorno, folha) : [];
+  // entre duas linhas finas paralelas próximas. Entra quando a folha não tem paredes no outro padrão,
+  // ou quando a legenda diz o que a linha dupla é (só os pares que encostam nas paredes).
+  const paredesDuplas = sem ? [] : segParede.length === 0 ? linhasDuplas(comContorno, folha)
+    : dupla ? linhasDuplas(comContorno.filter((t) => t.espessura < limiteParede), folha).filter((d) => [d.a, d.b].every((q) => segParede.some((o) => distSeg(q, o.a, o.b) <= o.w * 1.5 + 2)))
+      .map((d) => ({ ...d, sit: dupla.situacao, conv: dupla.frase, divisoria: /divis/i.test(dupla.significado) })) : [];
   segParede.push(...paredesDuplas);
+  // Tracejado que vai de parede a parede, quando a legenda diz o que ele é (ex.: "tracejado: divisória a remover").
+  const tracejada = convDe("tracejada");
+  if (tracejada && segParede.length) {
+    for (const t of tracos) {
+      if (!t.tracejado || t.curvo || !t.contorno || t.espessura < 0.8) continue;
+      for (const [a, b] of segmentosDe(t)) {
+        if (![a, b].every((q) => segParede.some((o) => distSeg(q, o.a, o.b) <= o.w * 1.5 + 2))) continue;
+        segParede.push({ a, b, w: Math.max(t.espessura, mediana(segParede.map((x) => x.w)) * 0.6), traco: t.id, sit: tracejada.situacao, conv: tracejada.frase, divisoria: /divis/i.test(tracejada.significado) });
+      }
+    }
+  }
+  const contornoConv = convDe("contorno");
+  if (contornoConv) for (const sg of segParede) if (!sg.sit) { sg.sit = contornoConv.situacao; sg.conv = contornoConv.frase; }
   const pilaresPt: { r: Ret; traco: number }[] = [];
   const areasPt: { pontos: P[]; traco: number; cor?: string }[] = [];
   for (const t of tracos) {
     if (!t.preenchimento) continue;
     const l = luz(t.preenchimento);
     const r = retangulo(t);
-    if (l < 0.45 && r) {
+    if (l < 0.45 && r && !sem) {
       if (r.comp / r.larg >= 2.5) {
         const u: P = [Math.cos(r.ang), Math.sin(r.ang)];
         segParede.push({ a: [r.cx - (u[0] * r.comp) / 2, r.cy - (u[1] * r.comp) / 2], b: [r.cx + (u[0] * r.comp) / 2, r.cy + (u[1] * r.comp) / 2], w: r.larg, traco: t.id });
@@ -182,6 +310,7 @@ export function reconhecer(folha: FolhaPdf, opcoes: OpcoesLeitura = {}): Leitura
     }
   }
   marcar(segParede.map((s) => s.traco), "parede");
+  marcar(segParede.flatMap((s) => (s.par != null ? [s.par] : [])), "parede");
   marcar(paredesDuplas.map((s) => s.par), "parede");
   marcar(pilaresPt.map((p) => p.traco), "pilar");
   marcar(areasPt.map((a) => a.traco), "contorno de área");
@@ -191,7 +320,8 @@ export function reconhecer(folha: FolhaPdf, opcoes: OpcoesLeitura = {}): Leitura
   }
 
   // Linhas de parede: mesmo ângulo e mesmo alinhamento, em pedaços ao longo do eixo.
-  type Linha = { u: P; n: P; c: number; pecas: { t0: number; t1: number; w: number; traco: number }[] };
+  type PecaPt = { t0: number; t1: number; w: number; traco: number; sit?: SituacaoLida; conv?: string; divisoria?: boolean };
+  type Linha = { u: P; n: P; c: number; pecas: PecaPt[]; marcas: { t0: number; t1: number; traco: number }[] };
   const linhas: Linha[] = [];
   for (const s of segParede) {
     const L = dist(s.a, s.b);
@@ -200,9 +330,9 @@ export function reconhecer(folha: FolhaPdf, opcoes: OpcoesLeitura = {}): Leitura
     const n: P = [-u[1], u[0]];
     const c = n[0] * s.a[0] + n[1] * s.a[1];
     let linha = linhas.find((l) => Math.abs(l.u[0] * u[1] - l.u[1] * u[0]) < 0.017 && Math.abs(l.c - c) <= Math.max(s.w, ...l.pecas.map((p) => p.w)) / 2);
-    if (!linha) { linha = { u, n, c, pecas: [] }; linhas.push(linha); }
+    if (!linha) { linha = { u, n, c, pecas: [], marcas: [] }; linhas.push(linha); }
     const t0 = linha.u[0] * s.a[0] + linha.u[1] * s.a[1], t1 = linha.u[0] * s.b[0] + linha.u[1] * s.b[1];
-    linha.pecas.push({ t0: Math.min(t0, t1), t1: Math.max(t0, t1), w: s.w, traco: s.traco });
+    linha.pecas.push({ t0: Math.min(t0, t1), t1: Math.max(t0, t1), w: s.w, traco: s.traco, sit: s.sit, conv: s.conv, divisoria: s.divisoria });
   }
   for (const l of linhas) {
     l.pecas.sort((p, q) => p.t0 - q.t0);
@@ -210,10 +340,23 @@ export function reconhecer(folha: FolhaPdf, opcoes: OpcoesLeitura = {}): Leitura
     const juntas: Linha["pecas"] = [];
     for (const p of l.pecas) {
       const ult = juntas[juntas.length - 1];
-      if (ult && p.t0 <= ult.t1 + Math.min(ult.w, p.w) * 0.3) { ult.t1 = Math.max(ult.t1, p.t1); ult.w = Math.max(ult.w, p.w); }
+      if (ult && p.t0 <= ult.t1 + Math.min(ult.w, p.w) * 0.3 && ult.sit === p.sit) { ult.t1 = Math.max(ult.t1, p.t1); ult.w = Math.max(ult.w, p.w); }
       else juntas.push({ ...p });
     }
     l.pecas = juntas;
+    // Máscaras (vão aberto por cima) e marcas de janela cortam a parede.
+    for (const m of [...mascaras, ...marcadores]) {
+      const L = dist(m.a, m.b);
+      if (Math.abs(l.u[0] * (m.b[1] - m.a[1]) - l.u[1] * (m.b[0] - m.a[0])) / L > 0.02) continue;
+      const off = l.n[0] * m.a[0] + l.n[1] * m.a[1] - l.c;
+      const w = Math.max(...l.pecas.map((p) => p.w), 0);
+      if (Math.abs(off) > w / 2 + 1) continue;
+      const m0 = Math.min(l.u[0] * m.a[0] + l.u[1] * m.a[1], l.u[0] * m.b[0] + l.u[1] * m.b[1]), m1 = Math.max(l.u[0] * m.a[0] + l.u[1] * m.a[1], l.u[0] * m.b[0] + l.u[1] * m.b[1]);
+      if (!l.pecas.some((p) => p.t0 < m1 && p.t1 > m0)) continue;
+      l.pecas = l.pecas.flatMap((p) => p.t1 <= m0 || p.t0 >= m1 ? [p] : [...(p.t0 < m0 - 0.5 ? [{ ...p, t1: m0 }] : []), ...(p.t1 > m1 + 0.5 ? [{ ...p, t0: m1 }] : [])]);
+      if (marcadores.includes(m)) l.marcas.push({ t0: m0, t1: m1, traco: m.traco });
+      marcar([m.traco], "abertura");
+    }
   }
   const retsParede = linhas.flatMap((l) => l.pecas.map((p) => {
     const a: P = [l.u[0] * p.t0 + l.n[0] * l.c, l.u[1] * p.t0 + l.n[1] * l.c];
@@ -224,7 +367,9 @@ export function reconhecer(folha: FolhaPdf, opcoes: OpcoesLeitura = {}): Leitura
 
   // ---------------------------------------------------------------- 2. textos: cotas, ambientes, referências
   const caixa = (() => {
-    const ps = [...retsParede.flat(), ...areasPt.flatMap((a) => a.pontos), ...pilaresPt.flatMap((p) => p.r.pontos)];
+    let ps = [...retsParede.flat(), ...areasPt.flatMap((a) => a.pontos), ...pilaresPt.flatMap((p) => p.r.pontos)];
+    // Sem paredes nem áreas (rede, traçado): vale o desenho todo.
+    if (!ps.length) ps = tracos.flatMap((t) => t.pontos);
     if (!ps.length) return null;
     const xs = ps.map((p) => p[0]), ys = ps.map((p) => p[1]);
     return { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
@@ -240,6 +385,7 @@ export function reconhecer(folha: FolhaPdf, opcoes: OpcoesLeitura = {}): Leitura
   const rotulos: TextoPdf[] = [];
   const declaradas: { t: TextoPdf; rotulo: string; valor: number }[] = [];
   for (const t of textos) {
+    if (textosNaVista.has(t.id) || t.texto.trim().length < 2 && !/\d/.test(t.texto) || barras.some((b) => t.x >= b.x0 && t.x <= b.x1 && t.y >= b.y0 && t.y <= b.y1)) continue;
     const s = t.texto.replace(/\s+/g, " ").trim();
     for (const m of s.matchAll(/([A-Za-zÀ-ú][A-Za-zÀ-ú ]{1,30}?)\s+(\d{1,5}(?:[.,]\d{1,2})?)\s*m²/g)) {
       declaradas.push({ t, rotulo: m[1].trim(), valor: Number(m[2].replace(".", "").replace(",", ".")) });
@@ -248,13 +394,18 @@ export function reconhecer(folha: FolhaPdf, opcoes: OpcoesLeitura = {}): Leitura
     if (m && perto(t, 60)) {
       const temDecimal = m[2] != null;
       const v = Number(`${m[1]}.${m[2] ?? "0"}`);
-      if (temDecimal && v >= 0.1 && v <= 500) cotasBrutas.push({ t, valor: v, unidade: "m" });
+      if (m[3]) {
+        const u = m[3] as CotaLida["unidade"];
+        const vm = v / (u === "cm" ? 100 : u === "mm" ? 1000 : 1);
+        if (vm >= 0.05 && vm <= 2000) cotasBrutas.push({ t, valor: vm, unidade: u });
+      } else if (temDecimal && v >= 0.1 && v <= 500) cotasBrutas.push({ t, valor: v, unidade: "m" });
       else if (!temDecimal && v >= 30 && v < 1000) cotasBrutas.push({ t, valor: v / 100, unidade: "cm" });
       else if (!temDecimal && v >= 1000 && v < 100000) cotasBrutas.push({ t, valor: v / 1000, unidade: "mm" });
       continue;
     }
     if (/m²/.test(s) || !perto(t, 2)) { notas.push(s); continue; }
-    if (/^[A-Za-zÀ-ú][A-Za-zÀ-ú .\-/]{1,40}$/.test(s)) rotulos.push(t);
+    if (ETIQUETA.test(s)) continue;
+    if (/^[A-Za-zÀ-ú][A-Za-zÀ-ú0-9 .\-/]{1,40}$/.test(s) && /[a-zà-ú]{3}/i.test(s)) rotulos.push(t);
     else notas.push(s);
   }
 
@@ -420,7 +571,12 @@ export function reconhecer(folha: FolhaPdf, opcoes: OpcoesLeitura = {}): Leitura
   const vazio: Leitura = {
     versao: VERSAO_LEITOR, folha: { numero: folha.numero, largura: folha.largura, altura: folha.altura, rotacao: folha.rotacao }, origem, escala, cotas,
     paredes: [], aberturas: [], ambientes: [], pecas: [], areasDeclaradas: declaradas.map((d) => ({ textoId: d.t.id, rotulo: d.rotulo, valor: d.valor, calculado: null, criterio: "", diferenca: null })),
-    areaConstruida: null, contornoConstruido: [], pendencias: [], avisos, notas, destinos: contarDestinos(tracos, destino), naoUsados: [],
+    areaConstruida: null, contornoConstruido: [], pendencias: [], avisos, notas, destinos: contarDestinos(folha.tracos, destino), naoUsados: [],
+    legenda: {
+      convencoes: legenda.convencoes, alturaParedes: legenda.alturaParedes, alturaDivisorias: legenda.alturaDivisorias, terreno: legenda.terreno, ausencias: legenda.ausencias, camadas: legenda.camadas,
+      etiquetas: Object.fromEntries(Object.entries(legenda.etiquetas).filter(([, e]) => e.descricao || e.situacao).map(([k, e]) => [k, { descricao: e.descricao, situacao: e.situacao }])),
+    },
+    ...(sem ? { semParedes: true } : {}),
   };
   if (origem === "escaneada") {
     avisos.push("Folha escaneada (imagem): não há traços para o leitor reconhecer. As medidas precisam vir das cotas da folha.");
@@ -432,6 +588,26 @@ export function reconhecer(folha: FolhaPdf, opcoes: OpcoesLeitura = {}): Leitura
   }
   const s = ptPorMetro;
   const M = (p: P): P => [r3(p[0] / s), r3(p[1] / s)];
+  const levantarResto = (ambs: AmbienteLido[]) => {
+    const usados = new Set<number>();
+    for (const [id, d] of destino) {
+      if (d === "vista auxiliar") continue;
+      if (d === "contorno de área") {
+        const a = areasPt.find((x) => x.traco === id);
+        if (a && !ambs.some((r) => r.textoIds.length && (dentroDoPoligono(centroDe(a.pontos.map(M)), r.contorno) || r.contorno.every((q) => dentroDoPoligono(q, expandir(a.pontos.map(M), 0.05)))))) continue;
+      }
+      usados.add(id);
+    }
+    const lev = levantar({ folha, ptPorMetro: s, legenda, vistas, usados, textosUsados });
+    marcar(lev.tracosUsados, "levantamento");
+    return lev;
+  };
+  if (sem) {
+    const lev = levantarResto([]);
+    if (!lev.areas.length && !lev.trechos.length && !lev.simbolos.length) avisos.push("Nada mensurável reconhecido nesta folha: nem paredes, nem áreas, traçados ou símbolos.");
+    const naoUsados = folha.tracos.filter((t) => !destino.has(t.id)).map((t) => t.id);
+    return { ...vazio, levantamento: lev, pendencias: lev.pendencias, avisos: [...avisos, ...lev.avisos], destinos: contarDestinos(folha.tracos, destino), naoUsados };
+  }
 
   // ---------------------------------------------------------------- 4. aberturas nos vãos das linhas de parede
   const finos: Seg[] = [];
@@ -440,9 +616,12 @@ export function reconhecer(folha: FolhaPdf, opcoes: OpcoesLeitura = {}): Leitura
     for (const [a, b] of segmentosDe(t)) finos.push({ a: M(a), b: M(b), w: t.espessura / s, traco: t.id });
   }
   const curvas = tracos.filter((t) => t.curvo && t.contorno);
-  type Peca = { t0: number; t1: number; w: number; tracos: number[] };
-  type LinhaM = { u: P; n: P; c: number; pecas: Peca[]; aberturas: { t0: number; t1: number; tipo: "porta" | "janela"; lado?: "esquerda" | "direita"; sentido?: "A" | "B"; tracos: number[] }[] };
-  const linhasM: LinhaM[] = linhas.map((l) => ({ u: l.u, n: l.n, c: l.c / s, pecas: l.pecas.map((p) => ({ t0: p.t0 / s, t1: p.t1 / s, w: p.w / s, tracos: [p.traco] })), aberturas: [] }));
+  type Peca = { t0: number; t1: number; w: number; tracos: number[]; sit?: SituacaoLida; conv?: string; divisoria?: boolean };
+  type LinhaM = { u: P; n: P; c: number; pecas: Peca[]; marcas: { t0: number; t1: number; traco: number }[]; aberturas: { t0: number; t1: number; tipo: "porta" | "janela"; lado?: "esquerda" | "direita"; sentido?: "A" | "B"; tracos: number[] }[] };
+  const linhasM: LinhaM[] = linhas.map((l) => ({
+    u: l.u, n: l.n, c: l.c / s, pecas: l.pecas.map((p) => ({ t0: p.t0 / s, t1: p.t1 / s, w: p.w / s, tracos: [p.traco], sit: p.sit, conv: p.conv, divisoria: p.divisoria })),
+    marcas: l.marcas.map((m) => ({ t0: m.t0 / s, t1: m.t1 / s, traco: m.traco })), aberturas: [],
+  }));
   // Junta os tracos de origem por pedaço (mais de um traço pode formar o mesmo pedaço).
   for (const l of linhasM) for (const p of l.pecas) {
     p.tracos = segParede.filter((sg) => {
@@ -462,7 +641,9 @@ export function reconhecer(folha: FolhaPdf, opcoes: OpcoesLeitura = {}): Leitura
       const emLinha = (q: P) => [q[0] * l.u[0] + q[1] * l.u[1], q[0] * l.n[0] + q[1] * l.n[1] - l.c] as const;
       let abertura: LinhaM["aberturas"][number] | null = null;
       if (g < 0.3) { ant.t1 = p.t1; ant.tracos.push(...p.tracos); continue; }
-      if (g <= 4) {
+      const marca = l.marcas.find((m) => Math.min(m.t1, g1) - Math.max(m.t0, g0) >= g * 0.7);
+      if (marca) abertura = { t0: g0, t1: g1, tipo: "janela", tracos: [marca.traco] };
+      if (!abertura && g <= 4) {
         // Porta: folha perpendicular saindo de uma ponta do vão, com o giro (reta ou arco) até a outra ponta.
         for (const f of finos) {
           const [ta, oa] = emLinha(f.a), [tb, ob] = emLinha(f.b);
@@ -512,11 +693,11 @@ export function reconhecer(folha: FolhaPdf, opcoes: OpcoesLeitura = {}): Leitura
   marcar([...usados], "abertura");
 
   // ---------------------------------------------------------------- 5. paredes (eixo), com encontros ajustados
-  type ParedeT = { a: P; b: P; w: number; tracos: number[]; linha: LinhaM; t0: number; t1: number };
+  type ParedeT = { a: P; b: P; w: number; tracos: number[]; linha: LinhaM; t0: number; t1: number; sit?: SituacaoLida; conv?: string; divisoria?: boolean };
   const paredesT: ParedeT[] = [];
   for (const l of linhasM) for (const p of l.pecas) {
     const pt = (t: number): P => [l.u[0] * t + l.n[0] * l.c, l.u[1] * t + l.n[1] * l.c];
-    paredesT.push({ a: pt(p.t0), b: pt(p.t1), w: p.w, tracos: p.tracos, linha: l, t0: p.t0, t1: p.t1 });
+    paredesT.push({ a: pt(p.t0), b: pt(p.t1), w: p.w, tracos: p.tracos, linha: l, t0: p.t0, t1: p.t1, sit: p.sit, conv: p.conv, divisoria: p.divisoria });
   }
   const cruzamento = (p: ParedeT, q: ParedeT): P | null => {
     const d1: P = [p.b[0] - p.a[0], p.b[1] - p.a[1]], d2: P = [q.b[0] - q.a[0], q.b[1] - q.a[1]];
@@ -548,7 +729,13 @@ export function reconhecer(folha: FolhaPdf, opcoes: OpcoesLeitura = {}): Leitura
     }
   }
   paredesT.sort((p, q) => (Math.min(p.a[1], p.b[1]) - Math.min(q.a[1], q.b[1])) || (Math.min(p.a[0], p.b[0]) - Math.min(q.a[0], q.b[0])));
-  const paredes: ParedeLida[] = paredesT.map((p, i) => ({ id: `w${i + 1}`, a: [r3(p.a[0]), r3(p.a[1])], b: [r3(p.b[0]), r3(p.b[1])], espessura: r3(p.w), tracos: [...new Set(p.tracos)], nome: `Parede ${i + 1}` }));
+  const paredes: ParedeLida[] = paredesT.map((p, i) => {
+    const alt = p.divisoria ? legenda.alturaDivisorias ?? legenda.alturaParedes : legenda.alturaParedes;
+    return {
+      id: `w${i + 1}`, a: [r3(p.a[0]), r3(p.a[1])], b: [r3(p.b[0]), r3(p.b[1])], espessura: r3(p.w), tracos: [...new Set(p.tracos)], nome: `Parede ${i + 1}`,
+      ...(p.sit ? { situacao: p.sit, convencao: p.conv } : {}), ...(alt ? { altura: alt.valor, fonteAltura: alt.frase } : {}),
+    };
+  });
   const aberturas: AberturaLida[] = [];
   paredesT.forEach((p, i) => {
     const L = dist(p.a, p.b);
@@ -575,6 +762,7 @@ export function reconhecer(folha: FolhaPdf, opcoes: OpcoesLeitura = {}): Leitura
   const ambientes: AmbienteLido[] = [];
   let areaConstruida: number | null = null;
   let contornoConstruido: P[] = [];
+  let tracoSimples = false;
   if (todos.length) {
     const xs = todos.map((p) => p[0]), ys = todos.map((p) => p[1]);
     const X0 = Math.min(...xs) - 0.6, Y0 = Math.min(...ys) - 0.6, X1 = Math.max(...xs) + 0.6, Y1 = Math.max(...ys) + 0.6;
@@ -621,10 +809,28 @@ export function reconhecer(folha: FolhaPdf, opcoes: OpcoesLeitura = {}): Leitura
     // Área construída: tudo que o lado de fora não alcança (paredes inclusive).
     const fora = preencher(0, 0, (k) => !parede[k]).marca;
     const dentroMask = new Uint8Array(W * H);
-    for (let k = 0; k < W * H; k++) dentroMask[k] = fora[k] ? 0 : 1;
-    if (dentroMask.some((v) => v)) {
+    for (let k = 0; k < W * H; k++) { dentroMask[k] = fora[k] ? 0 : 1; if (!fora[k] && !parede[k]) fecha = true; }
+    if (fecha) {
       contornoConstruido = contorno(dentroMask);
       areaConstruida = r2(areaPoligono(contornoConstruido));
+      // Parede em traço simples: se as cotas gerais terminam no meio do traço (e não na face de fora dele),
+      // o traço é a própria face e a área sai pelo traço, sem a meia espessura da pena.
+      const xs = contornoConstruido.map((p) => p[0]), ys = contornoConstruido.map((p) => p[1]);
+      const larg = Math.max(...xs) - Math.min(...xs), prof = Math.max(...ys) - Math.min(...ys);
+      const wMax = mediana(paredes.map((p) => p.espessura));
+      const recuos = cotas.filter((c) => (c.situacao === "confere" || c.situacao === "pequena") && c.desenhado && (c.direcao === "horizontal" || c.direcao === "vertical")).map((c) => {
+        const total = c.direcao === "horizontal" ? larg : prof;
+        return (total - c.desenhado!) / 2;
+      }).filter((d) => d > wMax * 0.3 && d <= wMax * 0.75);
+      if (recuos.length && wMax < 0.1) {
+        const d = mediana(recuos);
+        const r1 = recuar(contornoConstruido, d), r2b = recuar(contornoConstruido, -d);
+        contornoConstruido = areaPoligono(r1) < areaPoligono(r2b) ? r1 : r2b;
+        areaConstruida = r2(areaPoligono(contornoConstruido));
+        tracoSimples = true;
+        for (const p of paredes) p.tracoSimples = true;
+        notas.push(`Paredes em traço simples (${Math.round(wMax * 100)} cm de pena): as cotas gerais vão até o meio do traço, então a área construída foi medida pelo traço. A espessura real das paredes fica a confirmar.`);
+      }
     }
 
     const regioes: { marca: Uint8Array; rotulos: TextoPdf[]; externo: boolean; area?: (typeof areasM)[number] }[] = [];
@@ -648,7 +854,7 @@ export function reconhecer(folha: FolhaPdf, opcoes: OpcoesLeitura = {}): Leitura
       if (!area) { avisos.push(`"${t.texto}": ambiente sem contorno fechado. Desenhe o contorno ou feche as paredes.`); continue; }
       const marca = new Uint8Array(W * H);
       pintar(area.pontos, marca);
-      for (let k = 0; k < W * H; k++) if (parede[k]) marca[k] = 0;
+      if (!tracoSimples) for (let k = 0; k < W * H; k++) if (parede[k]) marca[k] = 0;
       regioes.push({ marca, rotulos: [t], externo: true, area });
     }
     const hachuradas = new Set<number>();
@@ -744,6 +950,28 @@ export function reconhecer(folha: FolhaPdf, opcoes: OpcoesLeitura = {}): Leitura
   const seq = new Map<string, number>();
   for (const p of paredes) if ((nomesRepetidos.get(p.nome) ?? 0) > 1) { const k = (seq.get(p.nome) ?? 0) + 1; seq.set(p.nome, k); p.nome = `${p.nome} (${k})`; }
 
+  // Quadro de esquadrias: a etiqueta escrita junto da abertura (J1) ou, sem ela, a única etiqueta do tipo com a mesma largura.
+  const tagsDoDesenho = folha.textos.filter((t) => ETIQUETA.test(t.texto) && !textosNaVista.has(t.id) && legenda.etiquetas[t.texto]?.tipo);
+  for (const ab of aberturas) {
+    const host = paredes.find((p) => p.id === ab.paredeId);
+    if (host?.situacao === "existente" || host?.situacao === "remover") ab.situacao = host.situacao;
+    const perto = tagsDoDesenho.filter((t) => legenda.etiquetas[t.texto].tipo === ab.tipo).map((t) => ({ t, d: dist(M([t.x, t.y]), ab.centro) })).filter((x) => x.d <= 1.5).sort((a, b) => a.d - b.d)[0];
+    let k: string | undefined;
+    if (perto) { k = perto.t.texto; textosUsados.add(perto.t.id); }
+    else {
+      const cands = Object.entries(legenda.etiquetas).filter(([, e]) => e.tipo === ab.tipo && (e.largura == null || Math.abs(e.largura - ab.largura) <= 0.06));
+      if (cands.length === 1) k = cands[0][0];
+    }
+    if (!k) continue;
+    const e = legenda.etiquetas[k];
+    ab.etiqueta = k;
+    if (e.altura) ab.altura = e.altura;
+    if (e.peitoril != null) ab.peitoril = e.peitoril;
+    ab.fonte = [...new Set(e.frases.filter((f) => f !== k))].join(" ");
+    if (e.largura && Math.abs(e.largura - ab.largura) > 0.06) avisos.push(`${ab.nome ?? ab.id}: largura desenhada ${String(ab.largura).replace(".", ",")} m; ${k} na prancha tem ${String(e.largura).replace(".", ",")} m.`);
+  }
+  for (const t of tagsDoDesenho) textosUsados.add(t.id);
+
   // ---------------------------------------------------------------- 7. peças: pilares e louças
   const pecas: PecaLida[] = [];
   pilaresM.forEach((p) => pecas.push({ id: "", tipo: "pilar", centro: p.c, largura: r2(p.lado), profundidade: r2(p.lado), ambienteId: ambienteEm(p.c)?.id, tracos: [p.traco], aplicavel: false, descricao: `Pilar ${Math.round(p.lado * 100)} × ${Math.round(p.lado * 100)} cm` }));
@@ -763,6 +991,8 @@ export function reconhecer(folha: FolhaPdf, opcoes: OpcoesLeitura = {}): Leitura
     const lw = g.x1 - g.x0, lh = g.y1 - g.y0;
     const maior = Math.max(lw, lh), menor = Math.min(lw, lh);
     const amb = ambienteEm(c);
+    // Fora dos ambientes, figura pequena é símbolo do levantamento (luminária, árvore, caixa), não louça.
+    if (!amb) continue;
     const uso = amb?.uso;
     let tipo: PecaLida["tipo"] = "simbolo", descricao = "Símbolo sem correspondência no catálogo";
     let aplicavel = false;
@@ -807,13 +1037,16 @@ export function reconhecer(folha: FolhaPdf, opcoes: OpcoesLeitura = {}): Leitura
 
   // ---------------------------------------------------------------- 9. o que falta para orçar
   const pendencias: Pendencia[] = [];
-  if (paredes.length) {
-    pendencias.push({ id: "pd-altura-paredes", campo: "Altura das paredes (pé-direito)", alvo: `${paredes.length} paredes`, afeta: "Alvenaria, chapisco, massa, pintura, estrutura e telhado", comoCompletar: "Informe a altura na conferência ou no cartão de cada parede. Sem ela, só o comprimento fica disponível.", elementos: paredes.map((p) => p.id) });
-    pendencias.push({ id: "pd-material-paredes", campo: "Material das paredes", alvo: `${paredes.length} paredes`, afeta: "Escolha da composição de alvenaria", comoCompletar: "Escolha bloco cerâmico ou drywall. A prancha não traz legenda de material.", elementos: paredes.map((p) => p.id) });
-  }
-  const portas = aberturas.filter((a) => a.tipo === "porta"), janelas = aberturas.filter((a) => a.tipo === "janela");
-  if (portas.length) pendencias.push({ id: "pd-portas", campo: "Altura e material das portas", alvo: `${portas.length} portas`, afeta: "Kit de porta e desconto do vão na parede", comoCompletar: "Sem quadro de esquadrias na prancha. Confirme 2,10 m e o material, ou informe outro valor.", elementos: portas.map((p) => p.id) });
-  if (janelas.length) pendencias.push({ id: "pd-janelas", campo: "Altura, peitoril e material das janelas", alvo: `${janelas.length} janelas`, afeta: "Área de esquadria e desconto do vão na parede", comoCompletar: "Sem quadro de esquadrias na prancha. Informe altura, peitoril e caixilho.", elementos: janelas.map((p) => p.id) });
+  const orcaveis = paredes.filter((p) => p.situacao !== "existente");
+  const semAltura = orcaveis.filter((p) => p.altura == null);
+  if (semAltura.length) pendencias.push({ id: "pd-altura-paredes", campo: "Altura das paredes (pé-direito)", alvo: `${semAltura.length} paredes`, afeta: "Alvenaria, chapisco, massa, pintura, estrutura e telhado", comoCompletar: "Informe a altura na conferência ou no cartão de cada parede. Sem ela, só o comprimento fica disponível.", elementos: semAltura.map((p) => p.id) });
+  if (orcaveis.length) pendencias.push({ id: "pd-material-paredes", campo: "Material das paredes", alvo: `${orcaveis.length} paredes`, afeta: "Escolha da composição de alvenaria", comoCompletar: "Escolha bloco cerâmico ou drywall. A prancha não traz legenda de material.", elementos: orcaveis.map((p) => p.id) });
+  const portas = aberturas.filter((a) => a.tipo === "porta" && a.situacao !== "existente"), janelas = aberturas.filter((a) => a.tipo === "janela" && a.situacao !== "existente");
+  const portasSem = portas.filter((a) => a.altura == null), janelasSem = janelas.filter((a) => a.altura == null || a.peitoril == null);
+  if (portas.length) pendencias.push({ id: "pd-portas", campo: portasSem.length ? "Altura e material das portas" : "Material das portas", alvo: `${portas.length} portas`, afeta: "Kit de porta e desconto do vão na parede",
+    comoCompletar: portasSem.length ? "Sem quadro de esquadrias na prancha. Confirme 2,10 m e o material, ou informe outro valor." : "A altura veio do quadro de esquadrias; falta o material.", elementos: portas.map((p) => p.id) });
+  if (janelas.length) pendencias.push({ id: "pd-janelas", campo: janelasSem.length ? "Altura, peitoril e material das janelas" : "Material das janelas", alvo: `${janelas.length} janelas`, afeta: "Área de esquadria e desconto do vão na parede",
+    comoCompletar: janelasSem.length ? "Sem quadro de esquadrias na prancha. Informe altura, peitoril e caixilho." : "Altura e peitoril vieram do quadro de esquadrias; falta o caixilho.", elementos: janelas.map((p) => p.id) });
   if (ambientes.length) pendencias.push({ id: "pd-pisos", campo: "Acabamento de piso", alvo: `${ambientes.length} ambientes`, afeta: "Revestimento de piso", comoCompletar: "A hachura indica cerâmica onde existe; confirme o acabamento de cada ambiente.", elementos: ambientes.map((a) => a.id) });
   const fora = cotas.filter((c) => c.situacao === "diverge");
   if (fora.length) avisos.push(`${fora.length} cota(s) não batem com o desenho na escala adotada: ${fora.map((c) => `${c.texto} (desenhado ${String(c.desenhado).replace(".", ",")} m)`).join("; ")}.`);
@@ -822,16 +1055,23 @@ export function reconhecer(folha: FolhaPdf, opcoes: OpcoesLeitura = {}): Leitura
   const semFerramenta = pecas.filter((p) => !p.aplicavel);
   if (semFerramenta.length) notas.push(`Fica como referência, sem ferramenta no catálogo: ${resumirTipos(semFerramenta)}.`);
 
-  const naoUsados = tracos.filter((t) => !destino.has(t.id)).map((t) => t.id);
-  if (!paredes.length) {
+  for (const a of ambientes) a.textoIds.forEach((i) => textosUsados.add(i));
+  const levantamento = levantarResto(ambientes);
+  const temLev = levantamento.areas.length || levantamento.trechos.length || levantamento.simbolos.length;
+  pendencias.push(...levantamento.pendencias);
+  avisos.push(...levantamento.avisos);
+  const naoUsados = folha.tracos.filter((t) => !destino.has(t.id)).map((t) => t.id);
+  if (!paredes.length && !temLev) {
     avisos.push(`Nenhuma parede reconhecida nesta folha: o padrão gráfico não foi identificado (${naoUsados.length} traços sem destino). O leitor entende paredes cheias, hachuradas ou em linha dupla.`);
     pendencias.unshift({ id: "pd-paredes", campo: "Paredes", alvo: `Folha ${folha.numero}`, afeta: "Paredes, portas, janelas e tudo o que depende delas",
       comoCompletar: "Anexe o PDF exportado do CAD (com as paredes desenhadas) ou desenhe as paredes no modo construção usando as cotas da folha.", elementos: [] });
   }
-  return {
+  const resultado: Leitura = {
     ...vazio, paredes, aberturas: aberturas.map((a) => ({ ...a })), ambientes, pecas, areasDeclaradas, areaConstruida, contornoConstruido: contornoConstruido.map(([x, y]) => [r3(x), r3(y)] as P),
-    pendencias, avisos, notas, destinos: contarDestinos(tracos, destino), naoUsados,
+    pendencias, avisos, notas, destinos: contarDestinos(folha.tracos, destino), naoUsados, ...(temLev ? { levantamento } : {}),
   };
+  fechaAmbiente.set(resultado, fecha);
+  return resultado;
 }
 
 function resumirTipos(ps: PecaLida[]) {
@@ -842,12 +1082,31 @@ function resumirTipos(ps: PecaLida[]) {
 const generoDo = (nome: string) => (/^(cozinha|sala|varanda|área|garagem|suíte|circulação|lavanderia|copa)/i.test(nome) ? "a" : "o");
 
 function contarDestinos(tracos: Traco[], destino: Map<number, Destino>): Record<Destino, number> {
-  const r: Record<Destino, number> = { parede: 0, abertura: 0, "contorno de área": 0, "hachura de piso": 0, pilar: 0, "louça ou símbolo": 0, "fundo de texto": 0, "linha de cota": 0, "não usado": 0 };
+  const r: Record<Destino, number> = { parede: 0, abertura: 0, "contorno de área": 0, "hachura de piso": 0, pilar: 0, "louça ou símbolo": 0, "fundo de texto": 0, "linha de cota": 0, "vista auxiliar": 0, "moldura e escala": 0, levantamento: 0, "não usado": 0 };
   for (const t of tracos) r[destino.get(t.id) ?? "não usado"]++;
   return r;
 }
 
 const centroDe = (ps: P[]): P => [ps.reduce((s, p) => s + p[0], 0) / ps.length, ps.reduce((s, p) => s + p[1], 0) / ps.length];
+/** Recuo verdadeiro do contorno (cada lado anda `d` para dentro). */
+function recuar(ps: P[], d: number): P[] {
+  const sinal = ps.reduce((acc, a, i) => { const b = ps[(i + 1) % ps.length]; return acc + a[0] * b[1] - b[0] * a[1]; }, 0) > 0 ? 1 : -1;
+  const n = ps.length;
+  const lados = ps.map((a, i) => {
+    const b = ps[(i + 1) % n];
+    const L = dist(a, b) || 1;
+    const nx = (-(b[1] - a[1]) / L) * -sinal, ny = ((b[0] - a[0]) / L) * -sinal;
+    return { a: [a[0] + nx * d, a[1] + ny * d] as P, b: [b[0] + nx * d, b[1] + ny * d] as P };
+  });
+  return lados.map((l, i) => {
+    const k = lados[(i + n - 1) % n];
+    const d1: P = [k.b[0] - k.a[0], k.b[1] - k.a[1]], d2: P = [l.b[0] - l.a[0], l.b[1] - l.a[1]];
+    const den = d1[0] * d2[1] - d1[1] * d2[0];
+    if (Math.abs(den) < 1e-12) return l.a;
+    const t = ((l.a[0] - k.a[0]) * d2[1] - (l.a[1] - k.a[1]) * d2[0]) / den;
+    return [k.a[0] + d1[0] * t, k.a[1] + d1[1] * t] as P;
+  });
+}
 function expandir(ps: P[], m: number): P[] {
   const c = centroDe(ps);
   return ps.map((p) => { const d = dist(p, c) || 1; return [p[0] + ((p[0] - c[0]) / d) * m * 1.5, p[1] + ((p[1] - c[1]) / d) * m * 1.5] as P; });

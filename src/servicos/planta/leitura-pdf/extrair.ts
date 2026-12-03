@@ -16,6 +16,8 @@ export type Traco = {
   preenchimento?: string;
   /** Espessura da pena em pontos (já com a escala do desenho). */
   espessura: number;
+  /** Linha tracejada ou pontilhada (padrão de traço definido no PDF). */
+  tracejado?: boolean;
 };
 export type TextoPdf = { id: number; texto: string; x: number; y: number; largura: number; altura: number; angulo: number };
 export type ImagemPdf = { x: number; y: number; largura: number; altura: number };
@@ -52,15 +54,16 @@ export async function extrairFolha(pagina: PaginaPdfJs, OPS: Record<string, numb
   const tracos: Traco[] = [];
   const imagens: ImagemPdf[] = [];
   let ctm: Matriz = [1, 0, 0, 1, 0, 0];
-  let preenchimento = "#000000", contorno = "#000000", pena = 1;
-  const pilha: [Matriz, string, string, number][] = [];
+  let preenchimento = "#000000", contorno = "#000000", pena = 1, tracejado = false;
+  const pilha: [Matriz, string, string, number, boolean][] = [];
 
   for (let i = 0; i < lista.fnArray.length; i++) {
     const nome = nomes[lista.fnArray[i]];
     const a = lista.argsArray[i] as unknown[];
     switch (nome) {
-      case "save": pilha.push([ctm, preenchimento, contorno, pena]); break;
-      case "restore": { const s = pilha.pop(); if (s) [ctm, preenchimento, contorno, pena] = s; break; }
+      case "save": pilha.push([ctm, preenchimento, contorno, pena, tracejado]); break;
+      case "restore": { const s = pilha.pop(); if (s) [ctm, preenchimento, contorno, pena, tracejado] = s; break; }
+      case "setDash": { const d = a[0] as ArrayLike<number> | undefined; tracejado = !!d && Array.from(d).some((v) => Number(v) > 0); break; }
       case "transform": ctm = multiplicar(ctm, a as number[]); break;
       case "setFillRGBColor": preenchimento = cor(a[0]) ?? preenchimento; break;
       case "setStrokeRGBColor": contorno = cor(a[0]) ?? contorno; break;
@@ -92,6 +95,7 @@ export async function extrairFolha(pagina: PaginaPdfJs, OPS: Record<string, numb
               id: tracos.length, pontos: atual, curvo, fechado,
               contorno: temContorno ? contorno : undefined, preenchimento: temPreenchimento ? preenchimento : undefined,
               espessura: temContorno ? Math.max(pena, 0) * escalaPena : 0,
+              ...(temContorno && tracejado ? { tracejado: true } : {}),
             });
           }
           atual = []; curvo = false;
