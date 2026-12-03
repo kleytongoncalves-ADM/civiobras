@@ -613,9 +613,12 @@ function oitao(pts: THREE.Vector3[], esp: number, mat: THREE.Material, id: strin
   const m = new THREE.Mesh(geo, mat);
   m.position.copy(a);
   m.rotation.y = -Math.atan2(eixo.z, eixo.x);
-  m.castShadow = true; m.receiveShadow = true; m.userData.id = id;
+  m.castShadow = true; m.receiveShadow = true; m.userData.id = id; m.userData.oitao = true;
   return m;
 }
+
+/** Caibros e ripas entre o respaldo da parede e as telhas: a cobertura inteira fica acima do topo das paredes. */
+const FOLGA_ESTRUTURA = 0.06;
 
 const TESTEIRA = new THREE.MeshStandardMaterial({ color: 0xf2f0ec, roughness: 0.7 });
 /** Calha de rincão em chapa galvanizada. */
@@ -824,7 +827,7 @@ function telhado(el: Elemento, aoCarregar: () => void) {
     for (const s of [0, L]) { if (empenaAberta(s)) continue; testeira(V3(s, 0, hb), V3(s, V / 2, topo)); testeira(V3(s, V, hb), V3(s, V / 2, topo)); }
     if (comParedes) for (const [s, sg] of [[0, bei + esp / 2], [L, L - bei - esp / 2]]) {
       if (empenaAberta(s)) continue;
-      g.add(oitao([V3(sg, bei, t.base), V3(sg, V - bei, t.base), V3(sg, V / 2, topo - 0.02)], esp + 0.012, parede, el.id));
+      g.add(oitao([V3(sg, bei, t.base), V3(sg, V - bei, t.base), V3(sg, V / 2, topo - 0.02 + FOLGA_ESTRUTURA)], esp + 0.012, parede, el.id));
     }
   } else if (t.forma === "quatro") {
     const m = Math.min(V / 2, L / 2);
@@ -860,10 +863,10 @@ function telhado(el: Elemento, aoCarregar: () => void) {
     if (p.encostado === "sim") {
       // Telhado encostado no andar de cima: o lado alto não tem beiral; as paredes laterais sobem em oitão até a água.
       const altoNaParede = t.base + i * (V - bei);
-      for (const sg of [bei + esp / 2, L - bei - esp / 2]) g.add(oitao([V3m(sg, bei, t.base), V3m(sg, V, t.base), V3m(sg, V, altoNaParede - 0.02)], esp + 0.012, parede, el.id));
+      for (const sg of [bei + esp / 2, L - bei - esp / 2]) g.add(oitao([V3m(sg, bei, t.base), V3m(sg, V, t.base), V3m(sg, V, altoNaParede - 0.02 + FOLGA_ESTRUTURA)], esp + 0.012, parede, el.id));
     } else if (comParedes) {
-      for (const sg of [bei + esp / 2, L - bei - esp / 2]) g.add(oitao([V3m(sg, bei, t.base), V3m(sg, V - bei, t.base), V3m(sg, V - bei, alto - 0.02)], esp + 0.012, parede, el.id));
-      if (alto - t.base > 0.02) g.add(caixa(L - 2 * bei, alto - t.base - 0.02, esp, parede, V3m(bei, V - bei - esp / 2, 0), V3m(L - bei, V - bei - esp / 2, 0), t.base, el.id));
+      for (const sg of [bei + esp / 2, L - bei - esp / 2]) g.add(oitao([V3m(sg, bei, t.base), V3m(sg, V - bei, t.base), V3m(sg, V - bei, alto - 0.02 + FOLGA_ESTRUTURA)], esp + 0.012, parede, el.id));
+      if (alto - t.base > 0.02) { const muro = caixa(L - 2 * bei, alto - t.base - 0.02 + FOLGA_ESTRUTURA, esp, parede, V3m(bei, V - bei - esp / 2, 0), V3m(L - bei, V - bei - esp / 2, 0), t.base, el.id); muro.userData.oitao = true; g.add(muro); }
     }
   }
 
@@ -921,6 +924,9 @@ function telhado(el: Elemento, aoCarregar: () => void) {
       pronto.add(instancias(pc, ms, el.id));
     }));
   }
+  // Tudo o que é cobertura sobe a altura do madeiramento; os oitões ficam apoiados na parede e só crescem até a água.
+  for (const c of g.children) if (!c.userData.oitao) c.position.y += FOLGA_ESTRUTURA;
+  pronto.position.y += FOLGA_ESTRUTURA;
   Promise.allSettled(pedidos).then(() => {
     pronto.traverse((n) => { n.userData.telhado = true; });
     g.add(pronto);
@@ -1163,11 +1169,15 @@ function camadaNaFace(linha: Ponto[], ts: Trecho[], afastamento: number, de: num
   return m;
 }
 
-/** Camadas finas (pintura, revestimento) puxadas para a frente no teste de profundidade: a parede não vaza por elas. */
+/**
+ * Camadas finas (pintura, revestimento) puxadas para a frente no teste de profundidade: a parede não vaza por elas.
+ * Só deslocamento constante: o fator de inclinação crescia com a parede vista de quina (de cima) e a pintura
+ * da fachada atravessava o telhado como uma linha na beira do beiral.
+ */
 const FRENTE = new WeakMap<THREE.Material, THREE.Material>();
 function naFrente(mat: THREE.Material) {
   let m = FRENTE.get(mat);
-  if (!m) { m = mat.clone(); m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -4; FRENTE.set(mat, m); }
+  if (!m) { m = mat.clone(); m.polygonOffset = true; m.polygonOffsetFactor = 0; m.polygonOffsetUnits = -4; FRENTE.set(mat, m); }
   return m;
 }
 
@@ -1840,8 +1850,9 @@ export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar, c
     controles.minDistance = 1.5;
     controles.maxDistance = 250;
     controles.screenSpacePanning = true;
-    // Rodinha: girar aproxima; segurar e arrastar move a vista (como nos programas de desenho).
-    controles.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.PAN };
+    // Botão esquerdo anda com a câmera (arrasta a vista), direito gira o cenário, rodinha aproxima no ponto do cursor.
+    controles.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.ROTATE };
+    controles.zoomToCursor = true;
     cena.add(new THREE.HemisphereLight(0xffffff, 0xb4b8bc, 0.85));
     const sol = new THREE.DirectionalLight(0xfff4e6, 2.7);
     sol.castShadow = true;
@@ -1880,7 +1891,8 @@ export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar, c
 
     // Clique sem arrastar seleciona a peça.
     let inicio: [number, number] | null = null;
-    const apertar = (e: PointerEvent) => { inicio = [e.clientX, e.clientY]; };
+    // Só o botão esquerdo seleciona: o direito é para girar.
+    const apertar = (e: PointerEvent) => { inicio = e.button === 0 ? [e.clientX, e.clientY] : null; };
     const soltar = (e: PointerEvent) => {
       if (!inicio || Math.hypot(e.clientX - inicio[0], e.clientY - inicio[1]) > 5) { inicio = null; return; }
       inicio = null;
@@ -2032,7 +2044,7 @@ export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar, c
         <button type="button" aria-pressed={luzInterior} className={luzInterior ? "ativo" : ""} onClick={() => setLuzInterior((v) => !v)}>Luz de interior</button>
         <button type="button" className={cortar ? "ativo" : ""} onClick={() => setCortar((v) => !v)} title="Mostra as paredes cortadas na altura da planta (1,50 m)">Paredes baixas</button>
       </div>
-      {!compacto && <p className="mc-3d-dica">Arraste para girar. Rodinha pressionada move a vista; girar a rodinha aproxima. Clique numa peça para ver os serviços.</p>}
+      {!compacto && <p className="mc-3d-dica">Botão esquerdo move a vista, direito gira, rodinha aproxima. Clique numa peça para ver os serviços.</p>}
     </div>
   );
 }

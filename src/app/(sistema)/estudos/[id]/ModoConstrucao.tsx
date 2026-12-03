@@ -28,7 +28,7 @@ import {
 import {
   amostrar, arcoDoTrecho, areaFechada, comprimento, dentro, distancia, flechaPeloPonto, flechaPeloRaio,
   comprimentoTrecho, maisProximo, naGrade, pontoNaPosicao, trechos, type Ponto, type Trecho,
-  amostrarPercurso, contornoValido, guiaOrtogonal, guiaDoQuadrado, type GuiaDeAlinhamento,
+  amostrarPercurso, contornoValido, guiaOrtogonal, guiaDoQuadrado, alinharComPontas, type GuiaDeAlinhamento,
 } from "@/servicos/planta/geometria";
 import {
   agrupar, atualizarPavimento, copiarElementosDoPavimento, geometriaDoPavimento, pavimentoDo, pavimentosDe, TERREO, medidaPrincipal, n2, propsDe, quantitativos, r2, totalDe, trechosDe, valorDoElemento,
@@ -63,7 +63,7 @@ type Gesto =
   | { tipo: "traco"; pontos: Ponto[]; flechas: number[]; fase: "arrasto" | "clique" | "curvatura"; tela: [number, number]; fechar: boolean }
   | { tipo: "retangulo"; a: Ponto; tela: [number, number] }
   | { tipo: "face"; hospedeiro: string; face: "A" | "B"; inicio: number }
-  | { tipo: "alca"; id: string; alca: { tipo: "ponto" | "curva"; i: number } | { tipo: "mover"; origem: Ponto } | { tipo: "encaixe" } }
+  | { tipo: "alca"; id: string; alca: { tipo: "ponto" | "curva" | "lado"; i: number } | { tipo: "mover"; origem: Ponto } | { tipo: "encaixe" } }
   | { tipo: "pan"; tela: [number, number]; vista: Vista };
 type Vista = { x: number; y: number; k: number };
 type Pendente = { geo: Geometria; descricao: string; ids: string[] };
@@ -469,6 +469,30 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
       }
       if (sobre) return sobre;
     }
+    // Pontas de referência para as guias de alinhamento (fechar o quadrado com a parede ao lado).
+    const pontosRef: Ponto[] = [];
+    {
+      const fora = (id: string, i: number) => gesto?.tipo === "alca" && gesto.id === id && (gesto.alca.tipo === "mover"
+        || (gesto.alca.tipo === "ponto" && gesto.alca.i === i)
+        || (gesto.alca.tipo === "lado" && (i === gesto.alca.i || i === (gesto.alca.i + 1) % (geo.elementos.find((x) => x.id === id)?.pontos?.length ?? 1))));
+      for (const e of geo.elementos) {
+        if (!e.pontos || e.item === "telhado" || itemDoCatalogo(e.item)?.desenho === "ponto") continue;
+        e.pontos.forEach((q, i) => { if (!fora(e.id, i)) pontosRef.push(q); });
+      }
+      if (inferior) for (const e of projeto.elementos) if (pavimentoDo(e) === inferior.id && (e.item === "parede" || e.item === "muro")) pontosRef.push(...(e.pontos ?? []));
+      if (gesto?.tipo === "traco") pontosRef.push(...gesto.pontos.slice(0, -1));
+    }
+    const desenhoAtivo = itemAtivo?.desenho;
+    const alinhaPontas = (gesto?.tipo === "alca" && (gesto.alca.tipo === "ponto" || gesto.alca.tipo === "lado"))
+      || desenhoAtivo === "linha" || desenhoAtivo === "percurso" || desenhoAtivo === "area";
+    const guiaDasPontas = (): Snap | null => {
+      if (!alinhaPontas) return null;
+      const base: Ponto = [naGrade(p[0], passo), naGrade(p[1], passo)];
+      const al = alinharComPontas(p, pontosRef, tol * 0.6);
+      if (!al) return null;
+      const q: Ponto = [al.refs.some((r) => r[0] === al.p[0]) ? al.p[0] : base[0], al.refs.some((r) => r[1] === al.p[1]) ? al.p[1] : base[1]];
+      return { p: q, tipo: "alinhamento", guia: { p: q, tipo: "pontas", origem: al.refs[0], refs: al.refs } };
+    };
     const guia = gesto?.tipo === "retangulo" ? guiaDoQuadrado(p, gesto.a, tol * 0.55)
       : gesto?.tipo === "traco" && !gesto.flechas.some((f) => Math.abs(f) > 1e-8)
         ? guiaOrtogonal(p, gesto.pontos, tol) : null;
@@ -482,20 +506,21 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
       if (L > 0.05 && (horizontal || vertical)) {
         const eixo = horizontal ? 0 : 1;
         const outro = horizontal ? 1 : 0;
-        let coordenada: number | null = null;
-        let menor = tol * 0.55;
-        for (const e of geo.elementos) {
-          for (const ponto of e.pontos ?? []) {
-            const d = Math.abs(p[eixo] - ponto[eixo]);
-            if (d < menor && Math.abs(ponto[outro] - anterior[outro]) > 0.05) { coordenada = ponto[eixo]; menor = d; }
-          }
+        // Puxando na horizontal (ou vertical), a ponta para onde está outra ponta: mostra com quem alinhou.
+        let ref: Ponto | null = null;
+        let menor = tol * 0.6;
+        for (const ponto of pontosRef) {
+          const d = Math.abs(p[eixo] - ponto[eixo]);
+          if (d < menor && Math.abs(ponto[outro] - anterior[outro]) > 0.05) { ref = ponto; menor = d; }
         }
         const fim: Ponto = [...anterior];
-        fim[eixo] = coordenada ?? anterior[eixo] + naGrade(p[eixo] - anterior[eixo], passo);
+        fim[eixo] = ref ? ref[eixo] : anterior[eixo] + naGrade(p[eixo] - anterior[eixo], passo);
         if (distancia(fim, anterior) > 0.05) {
-          return { p: fim, tipo: "alinhamento", guia: { p: fim, origem: anterior, tipo: "eixo" } };
+          return { p: fim, tipo: "alinhamento", guia: { p: fim, origem: anterior, tipo: "eixo", refs: ref ? [ref] : undefined } };
         }
       }
+      const pelasPontas = guiaDasPontas();
+      if (pelasPontas) return pelasPontas;
       const passoAng = Math.PI / 4;
       const alvo = Math.round(ang / passoAng) * passoAng;
       if (L > 0.05 && Math.abs(ang - alvo) < (4 * Math.PI) / 180) {
@@ -503,6 +528,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
         return { p: [anterior[0] + Math.cos(alvo) * Lg, anterior[1] + Math.sin(alvo) * Lg], tipo: "angulo" };
       }
     }
+    if (!anterior) { const g = guiaDasPontas(); if (g) return g; }
     return { p: [naGrade(p[0], passo), naGrade(p[1], passo)], tipo: "grade" };
   }, [geo.elementos, gesto, imanLigado, passo, vista.k, inferior, projeto.elementos, ferramenta]);
 
@@ -601,6 +627,16 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
       pontos[gesto.alca.i] = p;
       novo = { ...el, pontos };
       if (el.item === "telhado") novo = { ...novo, props: { ...el.props, ajuste: "livre" } };
+    } else if (gesto.alca.tipo === "lado" && el.pontos) {
+      // Lado inteiro corre na perpendicular: o retângulo cresce ou diminui sem entortar.
+      const n = el.pontos.length, i = gesto.alca.i, a = el.pontos[i], b = el.pontos[(i + 1) % n];
+      const L = distancia(a, b) || 1, nx = -(b[1] - a[1]) / L, ny = (b[0] - a[0]) / L;
+      const d = (p[0] - a[0]) * nx + (p[1] - a[1]) * ny;
+      const pontos = el.pontos.slice();
+      pontos[i] = [a[0] + nx * d, a[1] + ny * d];
+      pontos[(i + 1) % n] = [b[0] + nx * d, b[1] + ny * d];
+      novo = { ...el, pontos };
+      if (el.item === "telhado") novo = { ...novo, props: { ...el.props, ajuste: "livre" } };
     } else if (gesto.alca.tipo === "curva" && el.pontos) {
       const ts = trechosDe(el);
       const t = ts[gesto.alca.i];
@@ -620,7 +656,17 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
         if (m) novo = { ...el, posicao: Math.max(w / 2, Math.min(comprimento(ts) - w / 2, naGrade(m.posicao, passo))) };
       }
     }
-    return { ...geo, elementos: geo.elementos.map((x) => (x.id === el.id ? novo : x)) };
+    // Peças ligadas acompanham: a parede vizinha que nasce nessa ponta e o piso/laje/forro com o mesmo contorno.
+    const movidos: [Ponto, Ponto][] = [];
+    if ((gesto.alca.tipo === "ponto" || gesto.alca.tipo === "lado") && el.pontos && novo.pontos)
+      el.pontos.forEach((q, i) => { const r = novo.pontos![i]; if (distancia(q, r) > 1e-9) movidos.push([q, r]); });
+    const mover = (x: Elemento): Elemento => {
+      if (!movidos.length || !x.pontos || x.item === "telhado" || itemDoCatalogo(x.item)?.desenho === "ponto") return x;
+      let mudou = false;
+      const pontos = x.pontos.map((q) => { const m = movidos.find(([de]) => distancia(de, q) < 1e-6); if (m) { mudou = true; return m[1]; } return q; });
+      return mudou ? { ...x, pontos } : x;
+    };
+    return { ...geo, elementos: geo.elementos.map((x) => (x.id === el.id ? novo : mover(x))) };
   };
   const previaAlca = useMemo(() => calcularAlca(gesto, cursor), [cursor, gesto, geo, passo]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -727,7 +773,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
       }
       if (toques.current.size > 2) return;
       // Um dedo no vazio com a seta: arrasta a vista, como em qualquer aplicativo de mapa.
-      if (ferramenta.tipo === "selecionar" && !elementoSob(paraMundo(ev.clientX, ev.clientY)) && !alcaSob(paraMundo(ev.clientX, ev.clientY))) {
+      if (ferramenta.tipo === "selecionar" && !elementoSob(paraMundo(ev.clientX, ev.clientY)) && !alcaSob(paraMundo(ev.clientX, ev.clientY)) && !pontaLivreSob(paraMundo(ev.clientX, ev.clientY))) {
         setSelecionado(null);
         setGesto({ tipo: "pan", tela: [ev.clientX, ev.clientY], vista });
         return;
@@ -745,7 +791,20 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
     const tela: [number, number] = [ev.clientX, ev.clientY];
 
     if (ferramenta.tipo === "selecionar") {
-      const alvo = alcaSob(mundo) ?? null;
+      const livre = !somenteLeitura && selecionado ? pontaLivreSob(mundo) : undefined;
+      const base = livre && geo.elementos.find((x) => x.id === selecionado);
+      if (livre && base) {
+        // Puxa uma parede nova da ponta, com a mesma espessura, altura e material da parede de origem.
+        setPropsFerramenta((s) => ({ ...s, [base.item]: { ...base.props } }));
+        setSituacao(base.situacao);
+        setModoLinha("reta");
+        setFerramenta({ tipo: "item", item: base.item });
+        setSelecionado(null);
+        setGesto({ tipo: "traco", pontos: [livre.ponta], flechas: [], fase: "arrasto", tela, fechar: false });
+        (ev.target as Element).setPointerCapture?.(ev.pointerId);
+        return;
+      }
+      const alvo = alcaSob(mundo, ev.ctrlKey || ev.metaKey) ?? null;
       if (alvo && selecionado) {
         if (somenteLeitura) return;
         setGesto({ tipo: "alca", id: selecionado, alca: alvo });
@@ -955,7 +1014,8 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
       if (antes === depois) return;
       // Mover o elemento inteiro é só posição; ajustar alças muda medidas e passa pela conferência.
       if (gesto.alca.tipo === "mover" && itemDoCatalogo(geo.elementos.find((x) => x.id === gesto.id)!.item)!.desenho === "ponto") { registrar(nova); return; }
-      setPendente({ geo: nova, descricao: gesto.alca.tipo === "curva" ? "Curvatura alterada" : gesto.alca.tipo === "mover" ? "Elemento movido" : gesto.alca.tipo === "encaixe" ? "Posição do encaixe alterada" : "Ponta movida", ids: [gesto.id] });
+      const ligadas = nova.elementos.filter((x, i) => x.id !== gesto.id && x !== geo.elementos[i]).map((x) => x.id);
+      setPendente({ geo: nova, descricao: gesto.alca.tipo === "curva" ? "Curvatura alterada" : gesto.alca.tipo === "mover" ? "Elemento movido" : gesto.alca.tipo === "encaixe" ? "Posição do encaixe alterada" : gesto.alca.tipo === "lado" ? `Lado deslocado${ligadas.length ? " com as peças ligadas" : ""}` : `Ponta movida${ligadas.length ? " com as peças ligadas" : ""}`, ids: [gesto.id, ...ligadas] });
     }
   };
 
@@ -1012,15 +1072,26 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
     }
     return null;
   };
-  const alcaSob = (p: Ponto): Extract<Gesto, { tipo: "alca" }>["alca"] | undefined => {
+  const alcaSob = (p: Ponto, ctrl = false): Extract<Gesto, { tipo: "alca" }>["alca"] | undefined => {
     const el = geo.elementos.find((x) => x.id === selecionado);
     if (!el?.pontos || itemDoCatalogo(el.item)!.desenho === "ponto") return;
     const tol = 9 / vista.k;
     const i = el.pontos.findIndex((q) => distancia(q, p) < tol);
     if (i >= 0) return { tipo: "ponto", i };
-    const j = trechosDe(el).findIndex((t) => distancia(alcaDaCurva(t), p) < tol);
-    if (j >= 0) return { tipo: "curva", i: j };
+    const ts = trechosDe(el);
+    const j = ts.findIndex((t) => distancia(alcaDaCurva(t), p) < tol);
+    // Alça do meio: arrasta o lado inteiro (retângulo maior). Trecho já curvo, ou Ctrl, ajusta a curvatura.
+    if (j >= 0) return ctrl || Math.abs(ts[j].flecha) > 1e-8 ? { tipo: "curva", i: j } : { tipo: "lado", i: j };
   };
+  /** Pontas livres da parede selecionada: o "+" além da ponta puxa uma parede nova dali. */
+  const pontasLivres = (el: Elemento | undefined): { ponta: Ponto; alca: Ponto }[] => {
+    if (!el?.pontos || el.fechado || el.pontos.length < 2 || !["parede", "muro", "cerca", "platibanda", "guia"].includes(el.item)) return [];
+    const ts = trechosDe(el);
+    const fim = (q: Ponto, viz: Ponto) => { const L = distancia(q, viz) || 1; const o = 22 / vista.k; return { ponta: q, alca: [q[0] + (q[0] - viz[0]) / L * o, q[1] + (q[1] - viz[1]) / L * o] as Ponto }; };
+    const a = ts[0], b = ts[ts.length - 1];
+    return [fim(a.a, Math.abs(a.flecha) > 1e-8 ? alcaDaCurva(a) : a.b), fim(b.b, Math.abs(b.flecha) > 1e-8 ? alcaDaCurva(b) : b.a)];
+  };
+  const pontaLivreSob = (p: Ponto) => pontasLivres(geo.elementos.find((x) => x.id === selecionado)).find((x) => distancia(x.alca, p) < 9 / vista.k);
 
   const excluir = (id: string) => {
     const filhos = geo.elementos.filter((e) => e.hospedeiro === id).map((e) => e.id);
@@ -1188,7 +1259,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
     if (somenteLeitura) return "Seu perfil só consulta o estudo.";
     if (pendente) return "Confira a diferença no painel e confirme (Enter) ou cancele (Esc).";
     if (ferramenta.tipo === "mao") return "Arraste para mover a vista. A roda do mouse aproxima.";
-    if (ferramenta.tipo === "selecionar") return selecionado ? "Arraste as alças para ajustar. Delete apaga, Ctrl+D duplica, R gira peças." : "Clique num elemento para ver medidas e serviços. Shift + arrastar move a vista.";
+    if (ferramenta.tipo === "selecionar") return selecionado ? "Bolinha estica a ponta, barrinha desloca o lado, + puxa uma parede nova. Delete apaga, Ctrl+D duplica." : "Clique num elemento para ver medidas e serviços. Shift + arrastar move a vista.";
     const d = itemFerramenta?.desenho;
     if (gesto?.tipo === "traco" && gesto.fase === "curvatura") return "Mova o cursor para curvar e clique para confirmar. Digite o raio e Enter.";
     if (d === "linha" || d === "percurso") return modoLinha === "composto" || d === "percurso"
@@ -1205,6 +1276,18 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
   // ------------------------------------------------------------------ desenho
   const k = vista.k;
   const destacados = new Set(destaque);
+  const pontasSoltas: Ponto[] = (() => {
+    const paredes = (previaAlca ?? geo).elementos.filter((e) => (e.item === "parede" || e.item === "muro") && e.pontos && e.pontos.length >= 2);
+    const soltas: Ponto[] = [];
+    for (const w of paredes) {
+      if (w.fechado) continue;
+      for (const q of [w.pontos![0], w.pontos![w.pontos!.length - 1]]) {
+        const ligada = paredes.some((o) => o !== w && (o.pontos!.some((r) => distancia(r, q) < 0.01) || (maisProximo(trechosDe(o), q)?.distancia ?? 1) < 0.01));
+        if (!ligada) soltas.push(q);
+      }
+    }
+    return soltas;
+  })();
   const linhasOrcamento = (comparada ?? atual).linhas;
   const etapas = [...new Set(linhasOrcamento.map((l) => l.etapa))];
   // Catálogo do tipo de obra: categorias em cartões; ao abrir uma, os itens dela no mesmo trilho.
@@ -1305,14 +1388,25 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
           </div>
           <button type="button" className={`mc-maquete ${!categoria && !buscando ? "ativo" : ""}`} onClick={() => { setCategoriaAtiva(null); setBuscando(false); setBusca(""); }} title="Todas as categorias" aria-label="Todas as categorias">
             <svg viewBox="0 0 120 92" aria-hidden="true">
-              <g fill="none" strokeLinejoin="round">
-                <path d="M60 4 98 22 60 40 22 22Z" fill="#5d6770" stroke="#3b444b" />
-                <path d="M22 22 60 40V46L22 28Z" fill="#46505a" /><path d="M98 22 60 40V46L98 28Z" fill="#525d66" />
-                <path d="M30 40 60 54 90 40 60 26Z" fill="#efe9df" stroke="#c9c0b2" />
-                <path d="M30 40V66L60 80V54Z" fill="#e7dfd2" stroke="#c9c0b2" /><path d="M90 40V66L60 80V54Z" fill="#f5f0e8" stroke="#c9c0b2" />
-                <path d="M38 52 48 57V66L38 61Z" fill="#7d8b93" /><path d="M70 60 80 55V71L70 76Z" fill="#a8743f" />
-                <path d="M30 76 60 90 90 76 60 62Z" fill="#d8cbb4" stroke="#b9a98d" />
-                <path d="M30 46V74M90 46V74M60 47V60M60 8V24" stroke="#f4a261" strokeDasharray="2 3" />
+              {/* Casa térrea em isométrica: lote, oitão com porta, água de telha cerâmica. */}
+              <g strokeLinejoin="round" strokeWidth={0.8}>
+                <path d="M63.1 25.0 112.2 53.4 56.9 85.3 7.8 57.0Z" fill="#c9d3b0" stroke="#a9b48e" />
+                <path d="M7.8 57.0 56.9 85.3 56.9 89.0 7.8 60.7Z" fill="#8d7a5f" />
+                <path d="M112.2 53.4 56.9 85.3 56.9 89.0 112.2 57.1Z" fill="#a48f70" />
+                <path d="M39.0 62.5 46.2 66.7 35.5 72.8 28.3 68.7Z" fill="#e4ded2" />
+                <path d="M27.4 55.9 57.8 73.4 57.8 49.8 42.6 25.0 27.4 32.3Z" fill="#fbf7f0" stroke="#cbbfa9" />
+                <path d="M93.4 52.8 57.8 73.4 57.8 49.8 93.4 29.2Z" fill="#e9e0d1" stroke="#cbbfa9" />
+                <path d="M39.5 62.9 45.7 66.5 45.7 49.0 39.5 45.4Z" fill="#9a6a3c" />
+                <path d="M44.4 57.0 45.0 57.3 45.0 56.6 44.4 56.2Z" fill="#e9c46a" />
+                <path d="M31.0 47.7 36.8 51.0 36.8 44.4 31.0 41.0Z" fill="#7fa0ae" stroke="#ffffff" />
+                <path d="M48.4 57.7 54.2 61.1 54.2 54.4 48.4 51.0Z" fill="#7fa0ae" stroke="#ffffff" />
+                <path d="M87.2 46.2 77.4 51.8 77.4 45.1 87.2 39.5Z" fill="#6f8f9e" stroke="#ffffff" />
+                <path d="M72.0 54.9 64.0 59.5 64.0 52.8 72.0 48.2Z" fill="#6f8f9e" stroke="#ffffff" />
+                <path d="M80.8 3.0 40.1 26.5 57.8 55.3 98.4 31.8Z" fill="#b5553a" stroke="#8e3f2a" />
+                <path d="M98.4 31.8 57.8 55.3 57.8 56.8 98.4 33.3Z" fill="#7d3523" />
+                <path d="M40.1 26.5 57.8 55.3 57.8 56.8 40.1 28.0Z" fill="#93412b" />
+                <path d="M48.0 22.0 40.1 26.5 22.4 34.9 30.3 30.3Z" fill="#8e3f2a" />
+                <path d="M40.1 26.5 22.4 34.9 22.4 36.4 40.1 28.0Z" fill="#a24a31" />
               </g>
             </svg>
           </button>
@@ -1399,13 +1493,33 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
                 previas={new Set(["previa", ...(pendente?.ids ?? []), ...(gesto?.tipo === "alca" ? [gesto.id] : [])])} />
               {!colorida && camadas.cotas && cortesDaPlanta.map((c) => <MarcaDeCorte key={c.letra} c={c} u={1 / k} />)}
 
+              {/* Pontas soltas: parede que não chegou em outra. Some quando a ponta encosta (canto ou T). */}
+              {!somenteLeitura && (ferramenta.tipo === "selecionar" || ["parede", "muro"].includes(itemFerramenta?.id ?? "")) && pontasSoltas.map((q, i) => (
+                <g key={`solta${i}`} className="mc-ponta-solta" pointerEvents="none">
+                  <circle cx={q[0]} cy={q[1]} r={6 / k} strokeWidth={1.8 / k} strokeDasharray={`${2.5 / k} ${2 / k}`} />
+                </g>
+              ))}
+
               {selecionado && !gesto && (() => {
                 const el = geoTela.elementos.find((x) => x.id === selecionado) ?? geoVista.elementos.find((x) => x.id === selecionado && x.item === "escada");
                 if (!el?.pontos || itemDoCatalogo(el.item)!.desenho === "ponto") return null;
                 return (
                   <g className="mc-alcas">
-                    {trechosDe(el).map((t, i) => { const c = alcaDaCurva(t); return <rect key={`c${i}`} x={c[0] - 4.5 / k} y={c[1] - 4.5 / k} width={9 / k} height={9 / k} transform={`rotate(45 ${c[0]} ${c[1]})`} className="mc-alca-curva" strokeWidth={1.5 / k} />; })}
+                    {trechosDe(el).map((t, i) => {
+                      const c = alcaDaCurva(t);
+                      if (Math.abs(t.flecha) > 1e-8) return <rect key={`c${i}`} x={c[0] - 4.5 / k} y={c[1] - 4.5 / k} width={9 / k} height={9 / k} transform={`rotate(45 ${c[0]} ${c[1]})`} className="mc-alca-curva" strokeWidth={1.5 / k} />;
+                      // Alça de lado: barrinha na direção do trecho; arrastar desloca o lado inteiro.
+                      const ang = Math.atan2(t.b[1] - t.a[1], t.b[0] - t.a[0]) * 180 / Math.PI;
+                      return <rect key={`c${i}`} x={c[0] - 9 / k} y={c[1] - 3.5 / k} width={18 / k} height={7 / k} rx={3.5 / k} transform={`rotate(${ang} ${c[0]} ${c[1]})`} className="mc-alca-lado" strokeWidth={1.5 / k}><title>Arraste para deslocar este lado. Ctrl + arrastar curva o trecho.</title></rect>;
+                    })}
                     {el.pontos.map((q, i) => <circle key={i} cx={q[0]} cy={q[1]} r={5 / k} className="mc-alca" strokeWidth={1.5 / k} />)}
+                    {!somenteLeitura && !pendente && pontasLivres(el).map((x, i) => (
+                      <g key={`n${i}`} className="mc-alca-nova">
+                        <line x1={x.ponta[0]} y1={x.ponta[1]} x2={x.alca[0]} y2={x.alca[1]} strokeWidth={1.2 / k} strokeDasharray={`${3 / k} ${2 / k}`} />
+                        <circle cx={x.alca[0]} cy={x.alca[1]} r={7 / k} strokeWidth={1.5 / k}><title>Arraste para puxar uma parede nova desta ponta</title></circle>
+                        <path d={`M ${x.alca[0] - 3.5 / k} ${x.alca[1]} H ${x.alca[0] + 3.5 / k} M ${x.alca[0]} ${x.alca[1] - 3.5 / k} V ${x.alca[1] + 3.5 / k}`} strokeWidth={1.6 / k} />
+                      </g>
+                    ))}
                   </g>
                 );
               })()}
@@ -1415,13 +1529,22 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
                 trechosDe(previa.el).map((t, i) => <Cota key={i} t={t} k={k} />)}
               {previaAlca && gesto?.tipo === "alca" && (() => { const el = previaAlca.elementos.find((x) => x.id === gesto.id); return el ? trechosDe(el).map((t, i) => <Cota key={i} t={t} k={k} />) : null; })()}
 
-              {cursor && ferramenta.tipo === "item" && (
+              {cursor && (ferramenta.tipo === "item" || (gesto?.tipo === "alca" && gesto.alca.tipo !== "curva")) && (
                 <g className={`mc-ima mc-ima-${cursor.tipo}`}>
                   {cursor.guia && <g className="mc-guia-ortogonal" pointerEvents="none">
-                    <line x1={cursor.guia.origem[0]} y1={cursor.guia.origem[1]} x2={cursor.p[0]} y2={cursor.p[1]} strokeWidth={2 / k} strokeDasharray={`${5 / k} ${3 / k}`} />
+                    {cursor.guia.tipo !== "pontas" && <line x1={cursor.guia.origem[0]} y1={cursor.guia.origem[1]} x2={cursor.p[0]} y2={cursor.p[1]} strokeWidth={2 / k} strokeDasharray={`${5 / k} ${3 / k}`} />}
                     {cursor.guia.fechar && <line x1={cursor.p[0]} y1={cursor.p[1]} x2={cursor.guia.fechar[0]} y2={cursor.guia.fechar[1]} strokeWidth={2 / k} strokeDasharray={`${5 / k} ${3 / k}`} />}
+                    {/* Linha até a ponta de referência: mostra com qual parede esta ficou alinhada. */}
+                    {(cursor.guia.refs ?? []).map((r, i) => (
+                      <g key={i} className="mc-guia-ref">
+                        <line x1={r[0]} y1={r[1]} x2={cursor.p[0]} y2={cursor.p[1]} strokeWidth={1.6 / k} strokeDasharray={`${2 / k} ${3 / k}`} />
+                        <circle cx={r[0]} cy={r[1]} r={5 / k} strokeWidth={2 / k} />
+                      </g>
+                    ))}
                     <text x={cursor.p[0] + 12 / k} y={cursor.p[1] - 12 / k} fontSize={13 / k} strokeWidth={3 / k}>
-                      {cursor.guia.tipo === "eixo" ? "Alinhado no eixo" : cursor.guia.tipo === "perpendicular" ? "90° · perpendicular" : cursor.guia.tipo === "quadrado" ? "Quadrado · lados iguais" : "90° · canto do retângulo"}
+                      {cursor.guia.tipo === "pontas" ? ((cursor.guia.refs?.length ?? 0) > 1 ? "Alinhada nos dois sentidos · fecha o canto" : "Alinhada com a outra parede")
+                        : cursor.guia.tipo === "eixo" ? (cursor.guia.refs?.length ? "No eixo · alinhada com a outra parede" : "Alinhado no eixo")
+                        : cursor.guia.tipo === "perpendicular" ? "90° · perpendicular" : cursor.guia.tipo === "quadrado" ? "Quadrado · lados iguais" : "90° · canto do retângulo"}
                     </text>
                   </g>}
                   {gesto?.tipo === "traco" && gesto.pontos.length >= 3 && Math.hypot(cursor.p[0] - gesto.pontos[0][0], cursor.p[1] - gesto.pontos[0][1]) < 0.02 && <g className="mc-guia-ortogonal" pointerEvents="none">
