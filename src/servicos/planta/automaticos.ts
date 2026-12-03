@@ -514,7 +514,19 @@ function calcular(projeto: Geometria): Automaticos {
       }
       // Parte descoberta pelo andar de cima: telhado de 1 água encostado na parede de cima.
       if (!terraco && !els.some((e) => e.item === "telhado" && e.situacao !== "remover"))
-        telhadosEncostados(g, descoberta, acima, piso, cfg.cobertura.lajeDeForro ? H + lt / 100 : H, cfg.cobertura, elementos, delta + 0.9);
+        {
+          // Janelas do andar de cima: o telhado encostado tem de passar por baixo do peitoril.
+          const cimaEls = porPiso[k + 1].els;
+          const janelas = cimaEls.filter((v) => v.item === "janela" && v.situacao !== "remover" && v.hospedeiro).flatMap((v) => {
+            const host = cimaEls.find((h) => h.id === v.hospedeiro);
+            const ts = host ? trechosDe(host) : [];
+            const w = num(v.props?.largura, 1.2), c = v.posicao ?? 0;
+            return [c - w / 2, c, c + w / 2].map((s) => pontoNaPosicao(ts, s)?.ponto).filter((q): q is Ponto => !!q)
+              .map((q) => ({ p: q, peitoril: num(v.props?.peitoril, 1) }));
+          });
+          const alturaCima = Math.max(2.2, ...paredesDaEdificacao(cimaEls).map((w) => num(w.props?.altura, 2.8)));
+          telhadosEncostados(g, descoberta, acima, piso, cfg.cobertura.lajeDeForro ? H + lt / 100 : H, cfg.cobertura, elementos, delta, janelas, alturaCima);
+        }
     }
 
     // ---------- cobertura do último pavimento com paredes
@@ -682,7 +694,7 @@ function calcular(projeto: Geometria): Automaticos {
 }
 
 /** Telhado de 1 água sobre cada parte descoberta, com o lado alto contra o pavimento de cima e beiral nos outros lados. */
-function telhadosEncostados(g: Grade, descoberta: Uint8Array, acima: Uint8Array, piso: Pavimento, base: number, c: ConfigCobertura, saida: Elemento[], limite: number) {
+function telhadosEncostados(g: Grade, descoberta: Uint8Array, acima: Uint8Array, piso: Pavimento, base: number, c: ConfigCobertura, saida: Elemento[], delta: number, janelas: { p: Ponto; peitoril: number }[], alturaCima: number) {
   const { nx, ny } = g;
   const em = (i: number, j: number) => i >= 0 && j >= 0 && i < nx && j < ny && acima[j * nx + i] === 1;
   retangulos(g, descoberta).forEach((r, k) => {
@@ -702,23 +714,33 @@ function telhadosEncostados(g: Grade, descoberta: Uint8Array, acima: Uint8Array,
     const y0 = q.y0 - (encostado && lado === "y0" ? 0 : b), y1 = q.y1 + (encostado && lado === "y1" ? 0 : b);
     if (x1 - x0 < 0.6 || y1 - y0 < 0.6) return;
     const aoLongoDeX = encostado ? lado === "y0" || lado === "y1" : x1 - x0 >= y1 - y0;
-    // O lado alto encosta na parede de cima abaixo das janelas (até 0,90 m acima do piso de cima):
-    // se a inclinação não couber, baixa a inclinação e troca para uma telha que aceite.
+    // O lado alto encosta na parede de cima e passa 10 cm abaixo do peitoril mais baixo das janelas
+    // desse trecho (espaço do rufo). Sem janela no trecho, vai até 40 cm abaixo do teto de cima.
+    // Se a inclinação da telha escolhida não couber, usa a colonial (25%) ou a termoacústica colorida.
     let inclinacao = c.inclinacao, telha = c.telha;
+    let rufo = 0, notaRufo = "";
     if (encostado) {
+      const linha = lado === "y0" ? q.y0 : lado === "y1" ? q.y1 : lado === "x0" ? q.x0 : q.x1;
+      const naLinha = janelas.filter(({ p }) => aoLongoDeX
+        ? Math.abs(p[1] - linha) < 0.4 && p[0] > x0 - 0.05 && p[0] < x1 + 0.05
+        : Math.abs(p[0] - linha) < 0.4 && p[1] > y0 - 0.05 && p[1] < y1 + 0.05);
+      const peitoril = naLinha.length ? Math.min(...naLinha.map((j) => j.peitoril)) : null;
+      const limite = delta + (peitoril != null ? peitoril - 0.1 : alturaCima - 0.4);
       const vao = aoLongoDeX ? y1 - y0 : x1 - x0;
       const maxima = Math.floor(((limite - base) / Math.max(0.5, vao - b)) * 100);
       if (inclinacao > maxima) {
         inclinacao = Math.max(5, maxima);
         const minima = INCLINACAO_MINIMA[telha as TelhaTipo] ?? 30;
-        if (inclinacao < minima) telha = inclinacao >= INCLINACAO_MINIMA.fibrocimento ? "fibrocimento" : "metalica";
+        if (inclinacao < minima) telha = (telha === "ceramica" || telha === "concreto") && inclinacao >= INCLINACAO_MINIMA.colonial ? "colonial" : "termoacustica";
       }
+      rufo = n * g.s; // só o trecho que encosta de fato na parede de cima
+      notaRufo = `Encontro do telhado com a parede de cima: ${n2(rufo)} m${peitoril != null ? ` (passa abaixo do peitoril de ${n2(peitoril)} m)` : ""}`;
     }
     const props: Record<string, number | string> = {
       ajuste: "livre", forma: encostado ? "uma" : c.forma, telha, inclinacao, cumeeira: aoLongoDeX ? "x" : "y",
       alto: lado === "y0" || lado === "x0" ? "inicio" : "fim", altura: base, beiral: b, calha: c.calha, areaProjetada: Math.round((x1 - x0) * (y1 - y0) * 100) / 100,
     };
-    if (encostado) props.encostado = "sim";
+    if (encostado) { props.encostado = "sim"; props["q:rufoEncosto"] = Math.round(rufo * 100) / 100; props["m:rufoEncosto"] = notaRufo; }
     saida.push({ id: `auto:telhado-baixo:${piso.id}:${k}`, item: "telhado", situacao: "executar", pavimentoId: piso.id, nome: `Telhado do ${piso.nome.toLowerCase()} ${k + 1} (automático)`,
       pontos: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], fechado: true, props });
   });

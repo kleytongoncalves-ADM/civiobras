@@ -492,6 +492,7 @@ const COBERTURA: Record<string, { telha: string; galga: number; util: number; cu
   concreto: { telha: "COB-CER-005", galga: 0.32, util: 0.30, cumeeira: "COB-CUM-001", espigao: "COB-CUM-004", sobreposicao: 0.06, corCumeeira: 0x77736e },
   fibrocimento: { telha: "COB-FIB-002", galga: 2.30, util: 1.05, cumeeira: "COB-CUM-002", espigao: "COB-CUM-002", sobreposicao: 0.15 },
   metalica: { telha: "COB-MTL-001", galga: 2.85, util: 0.98, cumeeira: "COB-CUM-003", espigao: "COB-CUM-003", sobreposicao: 0.2 },
+  termoacustica: { telha: "COB-MTL-001", galga: 2.85, util: 0.98, cumeeira: "COB-CUM-003", espigao: "COB-CUM-003", sobreposicao: 0.2 },
 };
 const LIMITE_DE_PECAS = 9000;
 
@@ -633,8 +634,11 @@ function telhado(el: Elemento, aoCarregar: () => void) {
   if (!t) return g;
   const tipo = String(p.telha ?? "ceramica");
   const ref = COBERTURA[tipo] ?? COBERTURA.ceramica;
-  const tx = texturaDeTelha(tipo);
-  const mat = new THREE.MeshStandardMaterial({ map: tx.map, roughness: tipo === "metalica" ? 0.45 : 0.85, metalness: tipo === "metalica" ? 0.35 : 0, side: THREE.DoubleSide });
+  const chapa = tipo === "metalica" || tipo === "termoacustica";
+  const tx = texturaDeTelha(chapa ? "metalica" : tipo);
+  // Telha de chapa sai pintada de fábrica: a cor escolhida tinge a textura das nervuras.
+  const corChapa = chapa && typeof p.corTelha === "string" && /^#[0-9a-f]{6}$/i.test(p.corTelha) ? new THREE.Color(p.corTelha) : null;
+  const mat = new THREE.MeshStandardMaterial({ map: tx.map, color: corChapa ? corChapa.clone().multiplyScalar(1.45) : 0xffffff, roughness: chapa ? 0.5 : 0.85, metalness: chapa ? 0.25 : 0, side: THREE.DoubleSide });
   const { L, V, i, fator, beiral: bei, beiralAltura: hb, topo } = t;
   const P = (s: number, v: number): Ponto => (t.aoLongoDeX ? [t.x0 + s, t.y0 + v] : [t.x0 + v, t.y0 + s]);
   const V3 = (s: number, v: number, h: number) => { const q = P(s, v); return new THREE.Vector3(q[0], h, q[1]); };
@@ -713,14 +717,14 @@ function telhado(el: Elemento, aoCarregar: () => void) {
   pedidos.push(peca(ref.telha).then((pc) => {
     const lotes = aguas.map((a) => telhasNaAgua(a, hb, i, fator, pc, ref));
     if (lotes.some((x) => !x)) return;
-    for (const l of lotes) if (l && l.matrizes.length) pronto.add(instancias(pc, l.matrizes, el.id, l.planos));
+    for (const l of lotes) if (l && l.matrizes.length) pronto.add(instancias(pc, l.matrizes, el.id, l.planos, corChapa?.getHex()));
     // Com as telhas no lugar, o plano da água vira o forro visto por baixo do beiral.
     for (const m of planosAgua) { m.material = FORRO; m.userData.original = undefined; m.position.y -= 0.005; }
   }));
   const cima = new THREE.Vector3(0, 1, 0);
   if (cumeeiras.length) pedidos.push(peca(ref.cumeeira).then((pc) => {
     const ms = cumeeiras.flatMap(([a, b]) => fila(pc, a, b, cima, ref.sobreposicao, -Math.min(pc.h * 0.35, i * pc.l * 0.3)));
-    pronto.add(instancias(pc, ms, el.id, undefined, ref.corCumeeira));
+    pronto.add(instancias(pc, ms, el.id, undefined, corChapa?.getHex() ?? ref.corCumeeira));
   }));
   if (espigoes.length) pedidos.push(peca(ref.espigao).then((pc) => {
     const ms = espigoes.flatMap(([a, b]) => {
@@ -729,7 +733,7 @@ function telhado(el: Elemento, aoCarregar: () => void) {
       const up = new THREE.Vector3().crossVectors(lado, dir).normalize();
       return fila(pc, a, b, up, ref.sobreposicao, 0.01);
     });
-    pronto.add(instancias(pc, ms, el.id, undefined, ref.corCumeeira));
+    pronto.add(instancias(pc, ms, el.id, undefined, corChapa?.getHex() ?? ref.corCumeeira));
   }));
   if (p.calha === "sim") {
     pedidos.push(peca("COB-CAL-001").then((pc) => {

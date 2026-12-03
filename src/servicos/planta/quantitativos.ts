@@ -260,6 +260,7 @@ export function medir(geo: Geometria, el: Elemento, medida: Medida): Resultado {
 
   // Peças geradas pelo sistema já trazem a quantidade e a memória calculadas.
   if (typeof p[`q:${medida}`] === "number") return { q: Number(p[`q:${medida}`]), memoria: String(p[`m:${medida}`] ?? "") };
+  if (medida === "rufoEncosto") return { q: 0, memoria: "" };
 
   if (el.item === "escada") {
     const g = geometriaDaEscada(el.pontos?.[0] ?? [0, 0], el.rotacao ?? 0, p);
