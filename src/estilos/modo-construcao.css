@@ -366,7 +366,7 @@ html.mc-aberto, html.mc-aberto body { overflow: hidden; overscroll-behavior: non
 .mc-linha-palco > .mc-svg { flex: 1; width: auto; min-width: 0; }
 .mc-3d-lado { position: relative; flex: 0 0 42%; min-width: 0; display: flex; border-left: 1px solid var(--linha); box-shadow: inset 8px 0 16px -14px rgba(0,0,0,0.35); }
 .mc-3d-lado .mc-3d { flex: 1; }
-.mc-3d-lado .mc-3d-acoes { top: auto; bottom: 10px; right: auto; left: 50%; transform: translateX(-50%); }
+.mc-3d-lado .mc-3d-acoes { top: auto; bottom: 10px; right: auto; left: 50%; transform: translateX(-50%); flex-wrap: wrap; justify-content: center; width: max-content; overflow: visible; }
 .mc-palco.dividida .mc-norte { right: calc(42% + 10px); }
 .mc-palco.dividida .mc-zoom { right: calc(42% + 10px); }
 .mc-palco.dividida .mc-modos { left: 29%; }
@@ -417,9 +417,12 @@ html.mc-aberto, html.mc-aberto body { overflow: hidden; overscroll-behavior: non
 
 /* Sem nada selecionado, o painel encolhe e a planta ganha espaço. */
 @media screen and (min-width: 961px) {
-  .mc.painel-compacto .mc-corpo { grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) 236px; }
+  .mc.painel-compacto .mc-corpo { grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) 264px; }
   .mc.painel-compacto .mc-totais { grid-template-columns: 1fr; }
   .mc.painel-compacto .mc-totais > div:first-child { display: none; }
+  .mc.painel-compacto .mc-abas { padding: 8px 6px 0; }
+  .mc.painel-compacto .mc-abas { gap: 0; justify-content: space-between; }
+  .mc.painel-compacto .mc-abas button { padding: 8px 4px; font-size: 12px; gap: 3px; }
 }
 
 /* Cartão de ajuste junto do elemento selecionado na planta. */

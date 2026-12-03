@@ -338,8 +338,8 @@ export const CATALOGO: ItemCatalogo[] = [
       { chave: "condutor", nome: "Condutor vertical de águas pluviais, PVC DN 100", unidade: "M", medida: "condutorPluvial", codigo: "89578", etapa: "Cobertura", se: { prop: "calha", valores: ["sim"] } },
       { chave: "rincao", nome: "Calha de rincão em chapa galvanizada", unidade: "M", medida: "rincao", codigo: "94228", etapa: "Cobertura" },
       { chave: "oitao", nome: "Alvenaria dos oitões", unidade: "M2", medida: "areaOitao", codigo: "103328", etapa: "Paredes e vedações", se: { prop: "forma", valores: ["uma", "duas"] } },
-      { chave: "oitaoChapisco", nome: "Chapisco dos oitões (face externa)", unidade: "M2", medida: "areaOitao", codigo: "87878", etapa: "Revestimentos", se: { prop: "forma", valores: ["uma", "duas"] } },
-      { chave: "oitaoMassa", nome: "Massa única dos oitões (face externa)", unidade: "M2", medida: "areaOitao", codigo: "104959", etapa: "Revestimentos", se: { prop: "forma", valores: ["uma", "duas"] } },
+      { chave: "oitaoChapisco", nome: "Chapisco dos oitões (face externa)", unidade: "M2", medida: "areaOitao", codigo: "87893", etapa: "Revestimentos", se: { prop: "forma", valores: ["uma", "duas"] } },
+      { chave: "oitaoMassa", nome: "Massa única dos oitões (face externa)", unidade: "M2", medida: "areaOitao", codigo: "104234", etapa: "Revestimentos", se: { prop: "forma", valores: ["uma", "duas"] } },
     ],
   },
   {
@@ -586,7 +586,7 @@ export const CATEGORIAS_DO_TIPO: Record<TipoEstudo, CategoriaCatalogo[]> = {
     C("Pintura e revestimento", "pintura", ["pintura", "revestimento", "impermeabilizacao"]),
     C("Ambientes prontos", "modo-assunto", [...COMODOS, "conj-garagem", "conj-varanda", "conj-piscina"]),
     C("Lajes, escadas e rampas", "escada", ["laje", "escada", "rampa"]),
-    C("Louças e drenagem", "loucas", ["bacia", "lavatorio", "caixa"]),
+    C("Louças e esgoto", "loucas", ["bacia", "lavatorio", "tubo", "caixa"]),
     C("Terreno", "escavacao", ["escavacao", "aterro", "base"]),
   ],
   reforma: [
@@ -625,7 +625,7 @@ export const CATEGORIAS_DO_TIPO: Record<TipoEstudo, CategoriaCatalogo[]> = {
 };
 // Construção livre: as categorias da edificação nova mais o que só aparece nos outros tipos.
 CATEGORIAS_DO_TIPO.livre = [
-  ...CATEGORIAS_DO_TIPO.edificacao.map((c) => c.nome === "Louças e drenagem" ? C("Louças", "loucas", ["bacia", "lavatorio"]) : c),
+  ...CATEGORIAS_DO_TIPO.edificacao.map((c) => c.nome === "Louças e esgoto" ? C("Louças", "loucas", ["bacia", "lavatorio"]) : c),
   C("Drenagem", "drenagem", ["tubo", "caixa"]),
 ];
 

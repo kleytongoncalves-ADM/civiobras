@@ -137,7 +137,10 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
   const [modoLinha, setModoLinha] = useState<ModoLinha>("reta");
   const [modoArea, setModoArea] = useState<ModoArea>("retangulo");
   const [arcoProximo, setArcoProximo] = useState(false);
-  const [situacao, setSituacao] = useState<Situacao>(estudo.tipo === "reforma" ? "executar" : "executar");
+  const [situacao, setSituacao] = useState<Situacao>("executar");
+  // Reforma e manutenção começam pelo que já existe: a parede desenhada entra como existente (sem custo);
+  // acabamentos e o resto entram como serviço a executar. A situação continua trocável no painel.
+  const situacaoPadrao = (item: string): Situacao => (estudo.tipo === "reforma" || estudo.tipo === "manutencao") && item === "parede" ? "existente" : "executar";
   const [propsFerramenta, setPropsFerramenta] = useState<Record<string, Record<string, number | string>>>({});
   const [gesto, setGesto] = useState<Gesto | null>(null);
   const [cursor, setCursor] = useState<Snap | null>(null);
@@ -1212,15 +1215,23 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
     ? categorias.flatMap((c) => c.ferramentas.filter((i) => normalizarBusca([i.nome, i.grupo, c.nome, ...i.props.flatMap((q) => q.opcoes?.map((o) => o.nome) ?? [])].join(" ")).includes(termo)))
       .filter((i, k, l) => l.findIndex((x) => x.id === i.id) === k)
     : [];
+  const escolherItem = (i: (typeof catalogo)[number]) => {
+    setFerramenta({ tipo: "item", item: i.id }); setSituacao(situacaoPadrao(i.id));
+    if (i.conjunto) setModoArea("retangulo");
+    if (i.id === "telhado" && geo.elementos.some((e) => e.item === "parede" && cortada(e))) setModoArea("preencher");
+    setGesto(null); setSelecionado(null); setPainel("elemento"); setEntrada(""); setGaveta(null); setModoVista("planta");
+  };
   const cartaoItem = (i: (typeof catalogo)[number]) => (
     <button key={i.id} type="button" disabled={somenteLeitura}
       className={`mc-cartao-cat ${ferramenta.tipo === "item" && ferramenta.item === i.id ? "ativo" : ""}`}
-      onClick={() => { setFerramenta({ tipo: "item", item: i.id }); if (i.conjunto) setModoArea("retangulo"); if (i.id === "telhado" && geo.elementos.some((e) => e.item === "parede" && cortada(e))) setModoArea("preencher"); setGesto(null); setSelecionado(null); setPainel("elemento"); setEntrada(""); setGaveta(null); setModoVista("planta"); }}>
+      onClick={() => escolherItem(i)}>
       {fotosItem[i.id] ? <span className="mc-cartao-foto" style={{ backgroundImage: `url(/fotos/obra/p/${fotosItem[i.id]}.webp)` }} /> : <span className="mc-cartao-foto sem"><Box /></span>}
       <span className="mc-cartao-nome">{i.nome}</span>
     </button>
   );
   const reforma = usaConvencaoDeReforma(estudo.tipo, geo);
+  // Drenagem e urbanização são obras no chão: sem andares nem cortes de edificação (a não ser que o estudo já tenha andares).
+  const comAndares = (estudo.tipo !== "drenagem" && estudo.tipo !== "urbanizacao") || pavimentos.length > 1;
   const precisaGerar = estudo.orcamentoId && estudo.geradoNaRevisao != null && revisao !== estudo.geradoNaRevisao;
 
   const ui = (
@@ -1246,17 +1257,17 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
       </header>
 
       <div className="mc-pavimentos" aria-label="Pavimentos do projeto">
-        <span className="mc-andar-setas">
+        {comAndares && <span className="mc-andar-setas">
           <button type="button" className="mc-icone pequeno" disabled={!!pendente || !!gesto || indicePiso >= pavimentos.length - 1} onClick={() => trocarPavimento(pavimentos[indicePiso + 1].id)} title="Subir um pavimento (Page Up)" aria-label="Subir um pavimento">▲</button>
           <button type="button" className="mc-icone pequeno" disabled={!!pendente || !!gesto || indicePiso <= 0} onClick={() => trocarPavimento(pavimentos[indicePiso - 1].id)} title="Descer um pavimento (Page Down)" aria-label="Descer um pavimento">▼</button>
-        </span>
+        </span>}
           <div className="mc-vistas" role="tablist" aria-label="Vista">
             <button type="button" role="tab" aria-selected={modoVista === "planta"} className={modoVista === "planta" ? "ativo" : ""} onClick={() => setModoVista("planta")}><SquareDashed /> Planta</button>
             <button type="button" role="tab" aria-selected={modoVista === "dividida"} className={`so-largo ${modoVista === "dividida" ? "ativo" : ""}`} onClick={() => setModoVista("dividida")} title="Editar na planta e ver o 3D ao mesmo tempo"><Columns2 /> Planta + 3D</button>
             <button type="button" role="tab" aria-selected={modoVista === "3d"} className={modoVista === "3d" ? "ativo" : ""} onClick={() => { setModoVista("3d"); setGesto(null); setFerramenta({ tipo: "selecionar" }); }}><Box /> 3D</button>
-            <button type="button" role="tab" aria-selected={modoVista === "cortes"} className={modoVista === "cortes" ? "ativo" : ""} onClick={() => { setModoVista("cortes"); setGesto(null); setFerramenta({ tipo: "selecionar" }); }} title="Cortes AA e BB e as quatro fachadas"><Building2 /> Cortes e fachadas</button>
+            {comAndares && <button type="button" role="tab" aria-selected={modoVista === "cortes"} className={modoVista === "cortes" ? "ativo" : ""} onClick={() => { setModoVista("cortes"); setGesto(null); setFerramenta({ tipo: "selecionar" }); }} title="Cortes AA e BB e as quatro fachadas"><Building2 /> Cortes e fachadas</button>}
           </div>
-        <div className="mc-andares" role="tablist" aria-label="Pavimento">
+        {comAndares && <div className="mc-andares" role="tablist" aria-label="Pavimento">
           {[...pavimentos].reverse().map((p) => (
             <button key={p.id} type="button" role="tab" aria-selected={p.id === piso.id} className={p.id === piso.id ? "ativo" : ""} disabled={!!pendente || !!gesto}
               onClick={() => trocarPavimento(p.id)} title={`${p.nome} · cota ${n2(p.cota)} m`}>{p.nome}<small>{n2(p.cota)} m</small></button>
@@ -1272,10 +1283,10 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
                 <b>Cópia completa</b><small>Paredes, portas, janelas, pisos e acabamentos iguais aos do andar de baixo.</small></button>
             </div>}
           </span>}
-        </div>
+        </div>}
         {inferior && vePlanta && <label><input type="checkbox" checked={mostrarInferior} onChange={(e) => setMostrarInferior(e.target.checked)} />
           Ver paredes de {inferior.nome}</label>}
-        {!somenteLeitura && <>
+        {!somenteLeitura && comAndares && <>
           <label>Nome <CampoTexto key={piso.id + piso.nome} valor={piso.nome} disabled={!!pendente || !!gesto}
             aoMudar={(nome) => { if (nome.trim() && nome.trim() !== piso.nome) editarPavimento({ nome: nome.trim().slice(0, 60) }); }} /></label>
           <label>Cota (m) <CampoNumero key={piso.id + piso.cota} valor={piso.cota} min={-1000} max={1000} disabled={!!pendente || !!gesto}
@@ -1315,7 +1326,10 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
                 <button type="button" className="mc-cartao-voltar" onClick={() => setCategoriaAtiva(null)} aria-label="Voltar às categorias"><ChevronLeft /><span>{categoria.nome}</span></button>
               )}
               {buscando ? resultadoBusca.map((i) => cartaoItem(i)) : categoria ? categoria.ferramentas.map((i) => cartaoItem(i)) : categorias.map((c) => (
-                <button key={c.nome} type="button" className="mc-cartao-cat" onClick={() => { setCategoriaAtiva(c.nome); trilhoRef.current?.scrollTo({ left: 0 }); }}>
+                <button key={c.nome} type="button" disabled={somenteLeitura && c.ferramentas.length === 1}
+                  className={`mc-cartao-cat ${ferramenta.tipo === "item" && c.itens.includes(ferramenta.item) ? "ativo" : ""}`}
+                  // Categoria de um item só (Paredes, Telhados...) já escolhe o item: sem um clique a mais.
+                  onClick={() => { if (c.ferramentas.length === 1) { escolherItem(c.ferramentas[0]); return; } setCategoriaAtiva(c.nome); trilhoRef.current?.scrollTo({ left: 0 }); }}>
                   <span className="mc-cartao-foto" style={{ backgroundImage: `url(/fotos/obra/p/${c.foto}.webp)` }} />
                   <span className="mc-cartao-nome">{c.nome}</span>
                 </button>
@@ -1370,8 +1384,9 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
               {grade && <rect x={0} y={0} width={geo.terreno.largura} height={geo.terreno.profundidade} fill="url(#mc-grade5)" />}
               {/* Divisa do lote: traço e dois pontos */}
               <rect x={0} y={0} width={geo.terreno.largura} height={geo.terreno.profundidade} className="mc-terreno-borda" strokeWidth={1.2 / k} strokeDasharray={`${14 / k} ${3 / k} ${2 / k} ${3 / k} ${2 / k} ${3 / k}`} />
-              <text x={geo.terreno.largura / 2} y={-7 / k} className="mc-divisa-texto" style={{ fontSize: 10 / k }} textAnchor="middle">Divisa {n2(geo.terreno.largura)} m</text>
-              <text x={-7 / k} y={geo.terreno.profundidade / 2} className="mc-divisa-texto" style={{ fontSize: 10 / k }} textAnchor="middle" transform={`rotate(-90 ${-7 / k} ${geo.terreno.profundidade / 2})`}>Divisa {n2(geo.terreno.profundidade)} m</text>
+              {/* Embaixo e à direita: em cima e à esquerda ficam as cotas da edificação. */}
+              <text x={geo.terreno.largura / 2} y={geo.terreno.profundidade + 15 / k} className="mc-divisa-texto" style={{ fontSize: 10 / k }} textAnchor="middle">Divisa {n2(geo.terreno.largura)} m</text>
+              <text x={geo.terreno.largura + 7 / k} y={geo.terreno.profundidade / 2} className="mc-divisa-texto" style={{ fontSize: 10 / k }} textAnchor="middle" transform={`rotate(90 ${geo.terreno.largura + 7 / k} ${geo.terreno.profundidade / 2})`}>Divisa {n2(geo.terreno.profundidade)} m</text>
 
               {fantasma.length > 0 && (
                 <g className="mc-fantasma" pointerEvents="none" aria-label={`Paredes do ${pisoAbaixo?.nome}`}>
@@ -1669,7 +1684,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
                 {!itemPainel ? (
                   <>
                     <p className="mc-vazio">Escolha um item no catálogo para construir, ou clique num elemento da planta.</p>
-                    <details className="mc-config-obra"><summary>Configurar estrutura e cobertura</summary>
+                    {comAndares && <details className="mc-config-obra"><summary>Configurar estrutura e cobertura</summary>
                     <div className="mc-props">
                       <label><span>Estrutura de concreto</span>
                         <select disabled={somenteLeitura} value={config.estrutura.ligada ? "sim" : "nao"} onChange={(e) => mudarConfig({ estrutura: { ligada: e.target.value === "sim" } })}>
@@ -1732,7 +1747,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
                           <option value="nao">Sem laje (forro)</option><option value="sim">Com laje de forro</option>
                         </select>
                       </label>}
-                    </div></details>
+                    </div></details>}
                   </>
                 ) : (
                   <>
@@ -2002,7 +2017,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
         <button type="button" className={gaveta === "painel" ? "ativo" : ""} onClick={() => setGaveta((g) => (g === "painel" ? null : "painel"))}><PanelRight /><span>{comPreco || !semComposicao.length ? moeda(totalPrevisto) : `${semComposicao.length} pendentes`}</span></button>
       </nav>
 
-      <Prancha geo={geo} estudo={pavimentos.length > 1 ? { ...estudo, nome: `${estudo.nome} · ${piso.nome}` } : estudo} reforma={reforma} base={base} revisao={revisao} orgao={orgao} autor={autor} />
+      <Prancha geo={geoVista} estudo={pavimentos.length > 1 ? { ...estudo, nome: `${estudo.nome} · ${piso.nome}` } : estudo} reforma={reforma} base={base} revisao={revisao} orgao={orgao} autor={autor} />
 
       {gerando && (
         <div className="mc-modal" role="dialog" aria-modal="true" aria-label="Conferir e gerar orçamento">

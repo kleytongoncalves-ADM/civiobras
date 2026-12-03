@@ -40,7 +40,7 @@ export default async function Estudos({ searchParams }: { searchParams: Promise<
         </div>
       </div>
 
-      <div style={{ display: "grid", gap: 16 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 16 }}>
       {podeEditar && sinapi.length > 0 && (
         <FormAcao acao={acaoCriarEstudo} className="cartao">
           <div className="passo-cabecalho">

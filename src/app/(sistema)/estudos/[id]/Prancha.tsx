@@ -71,9 +71,12 @@ export function Prancha({ geo, reforma, base, revisao, orgao, autor, estudo }: P
   // Folha 2: cortes na primeira linha e fachadas nas duas seguintes, todos na mesma escala.
   const colunas = 2, linhas = Math.ceil(vistas.length / colunas);
   const celL = areaL / colunas, celA = (FOLHA.a - MARGEM.sup - MARGEM.inf - 8) / Math.max(1, linhas);
-  const caixas = vistas.map(caixaDaVista);
-  const E2 = vistas.length ? escalaQueCabe(Math.max(...caixas.map((c) => c.w)), Math.max(...caixas.map((c) => c.h)), celL - 2, celA - 2) : 50;
+  // Escala em duas passadas: as margens dos níveis e do título dependem do tamanho do texto, que depende da escala.
+  const escalaDe = (cs: { w: number; h: number }[]) => vistas.length ? escalaQueCabe(Math.max(...cs.map((c) => c.w)), Math.max(...cs.map((c) => c.h)), celL - 2, celA - 2) : 50;
+  const E2a = escalaDe(vistas.map((v) => caixaDaVista(v)));
+  const E2 = escalaDe(vistas.map((v) => caixaDaVista(v, (PT_MM * E2a) / 1000)));
   const u2 = (PT_MM * E2) / 1000;
+  const caixas = vistas.map((v) => caixaDaVista(v, u2));
 
   return (
     <div className="prancha" aria-hidden="true">
