@@ -1,0 +1,28 @@
+name: Auditar cobertura das bases oficiais
+on:
+  push:
+    branches: [claude/elegant-cannon-c2dfry]
+    paths: ['.github/workflows/auditar-cobertura.yml', 'scripts/auditar-cobertura.ts']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  auditar:
+    if: github.ref == 'refs/heads/claude/elegant-cannon-c2dfry'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Conferir as bases publicadas
+        env:
+          DATABASE_URL: ${{ secrets.SINAPI_DATABASE_URL }}
+        run: node --import tsx scripts/auditar-cobertura.ts
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cobertura-oficial
+          path: cobertura-oficial.json
