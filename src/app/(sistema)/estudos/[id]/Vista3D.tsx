@@ -154,6 +154,60 @@ function vaos3D(geo: Geometria, id: string) {
   });
 }
 
+/** Poste de aço cônico contínuo: fuste afunilado de 0,06 + 0,004·H m de raio na base a 30 mm no topo; curvo com o braço saindo do próprio fuste (raio de 1 m, avanço de 1,5 m), reto com braço de 1,20 m. Luminária LED com relé no fim de cada braço. */
+function posteDeIluminacao(el: Elemento, p: Record<string, number | string>, aoCarregar: () => void) {
+  const g = new THREE.Group();
+  const tipo = String(p.tipo ?? "simples"), flange = p.fixacao === "flangeado";
+  // Curvo duplo começa em 6 m na SINAPI (o orçamento usa a mesma altura).
+  const H = Math.max(tipo === "duplo" ? 6 : 5, Number(p.altura ?? 7) || 7);
+  const aco = ACO_ESCADA(), concreto = superficie("mat-concreto", { relevo: 0.6 });
+  const r0 = 0.06 + 0.004 * H, r1 = 0.03;
+  const reto = tipo === "reto", curva = 1.0;
+  const hFuste = reto ? H : H - curva;
+  const add = (m: THREE.Mesh) => { m.castShadow = true; m.receiveShadow = true; m.userData.id = el.id; g.add(m); return m; };
+  const base = flange ? 0.116 : 0;
+  const rTopo = reto ? r1 : r0 + (r1 - r0) * (hFuste / H);
+  add(new THREE.Mesh(new THREE.CylinderGeometry(rTopo, r0, hFuste, 28), aco)).position.y = base + hFuste / 2;
+  if (flange) {
+    // Base de concreto com 10 cm aparentes, chapa de flange 350 x 350 x 16 mm e 4 chumbadores com porca.
+    add(new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.1, 0.6), concreto)).position.y = 0.05;
+    add(new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.016, 0.35), aco)).position.y = 0.108;
+    for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) add(new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.03, 6), aco)).position.set(sx * 0.13, 0.131, sz * 0.13);
+  } else {
+    // Engastado: colar de concreto no pé do poste, rente ao chão.
+    add(new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.22, 0.05, 28), concreto)).position.y = 0.025;
+  }
+  // Braços: curvos saem do fuste em arco; o reto leva braço de 1,20 m preso a 0,3 m do topo.
+  const pontas: { pos: THREE.Vector3; dir: number }[] = [];
+  const lados = tipo === "duplo" ? [0, Math.PI] : [0];
+  for (const ang of lados) {
+    const d = new THREE.Vector3(Math.cos(ang), 0, -Math.sin(ang));
+    let pts: THREE.Vector3[];
+    if (reto) {
+      const y = base + H - 0.3;
+      pts = [new THREE.Vector3(0, y, 0), d.clone().multiplyScalar(0.6).setY(y + 0.12), d.clone().multiplyScalar(1.2).setY(y + 0.18)];
+    } else {
+      const y0 = base + hFuste;
+      pts = [new THREE.Vector3(0, y0, 0), new THREE.Vector3(0, y0 + 0.7, 0), d.clone().multiplyScalar(0.45).setY(y0 + 0.98), d.clone().multiplyScalar(1.5).setY(y0 + curva + 0.08)];
+    }
+    const curvaBraco = new THREE.CatmullRomCurve3(pts, false, "centripetal");
+    add(new THREE.Mesh(new THREE.TubeGeometry(curvaBraco, 48, reto ? 0.024 : r1, 16, false), aco));
+    pontas.push({ pos: pts[pts.length - 1], dir: ang });
+  }
+  if (reto) add(new THREE.Mesh(new THREE.SphereGeometry(r1 * 1.05, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), aco)).position.y = base + H;
+  carregar("ELE-IPU-004").then((gltf) => {
+    for (const pt of pontas) {
+      const o = gltf.scene.clone(true);
+      o.traverse((n) => { const m = n as THREE.Mesh; if (m.isMesh) { m.castShadow = true; m.userData.biblioteca = true; } n.userData = { ...n.userData, id: el.id }; });
+      // Bocal da luminária no fim do braço, inclinada 5° para cima como na instalação usual.
+      o.position.copy(pt.pos); o.rotation.set(0, pt.dir, THREE.MathUtils.degToRad(5));
+      g.add(o);
+    }
+    aoCarregar();
+  }).catch(() => {});
+  return g;
+}
+
 let carregador: GLTFLoader | null = null;
 const cache = new Map<string, Promise<GLTF>>();
 function carregar(codigo: string): Promise<GLTF> {
@@ -1902,6 +1956,10 @@ function montarElementos(geo: Geometria, reforma: boolean, cortar: boolean, aoCa
           g.remove(prov); g.add(o); aoCarregar();
         }).catch(() => {});
       }
+    } else if (el.item === "poste" && el.pontos?.[0]) {
+      g.position.set(el.pontos[0][0], 0, el.pontos[0][1]);
+      g.rotation.y = -((el.rotacao ?? 0) * Math.PI) / 180;
+      g.add(posteDeIluminacao(el, p, aoCarregar));
     } else if (item.desenho === "ponto" && el.pontos?.[0]) {
       const [x, y] = el.pontos[0];
       const enterrado = ENTERRADOS.has(el.item);
