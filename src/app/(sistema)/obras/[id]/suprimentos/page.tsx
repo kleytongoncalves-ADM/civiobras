@@ -141,7 +141,12 @@ export default async function SuprimentosDaObra({ params }: { params: Promise<{ 
             <h2 className="cartao-titulo">Movimentar estoque</h2>
             <p className="cartao-sub" style={{ marginTop: 4 }}>Entradas de compra são registradas no recebimento do pedido. Aqui ficam saídas, perdas, transferências e ajustes.</p>
             <FormMovimento obraId={id} hoje={hoje()}
-              materiais={p.estoque.map((l) => ({ id: l.materialId, rotulo: `${resumir(l.descricao, 60)} (${quantidade(l.saldo)} ${unidadeMedida(l.unidade)})` }))}
+              materiais={[
+                ...p.estoque.map((l) => ({ id: l.materialId, rotulo: `${resumir(l.descricao, 60)} (${quantidade(l.saldo)} ${unidadeMedida(l.unidade)})`, comSaldo: l.saldo > 0, grupo: "obra" as const })),
+                ...p.doOrcamento.map((m) => ({ id: `orc:${m.codigo}`, rotulo: `${m.codigo} · ${resumir(m.descricao, 60)} (${unidadeMedida(m.unidade)})`, comSaldo: false, grupo: "orcamento" as const })),
+                ...p.materiais.filter((m) => !p.estoque.some((l) => l.materialId === m.id))
+                  .map((m) => ({ id: m.id, rotulo: `${m.codigo ? `${m.codigo} · ` : ""}${resumir(m.descricao, 60)} (${unidadeMedida(m.unidade)})`, comSaldo: false, grupo: "catalogo" as const })),
+              ]}
               itens={p.itens.map((i) => ({ id: i.id, rotulo: `${i.numero} ${resumir(i.descricao, 80)}` }))}
               destinos={p.destinos.map((o) => ({ id: o.id, rotulo: `${o.codigo} · ${resumir(o.nome, 50)}` }))} />
           </section>

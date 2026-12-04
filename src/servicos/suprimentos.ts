@@ -122,6 +122,8 @@ export type PainelSuprimentos = {
   obra: ObraCampo; temOrcamento: boolean; estoque: LinhaEstoque[]; requisicoes: ResumoRequisicao[]; pedidos: ResumoPedido[];
   movimentos: Movimento[]; perdas: LinhaPerda[]; itens: ItemObra[]; materiais: { id: string; descricao: string; unidade: string; codigo: string | null }[];
   destinos: { id: string; codigo: string; nome: string }[];
+  /** Materiais do orçamento aprovado que ainda não estão no catálogo (entram no catálogo no primeiro ajuste). */
+  doOrcamento: { codigo: string; descricao: string; unidade: string }[];
   valorEstoque: number; consumoMateriais: number; abaixoMinimo: number; aguardando: number; atrasados: number; semCatalogo: number;
   podeRequisitar: boolean; podeEstoque: boolean; podeComprar: boolean;
 };
@@ -190,12 +192,19 @@ export async function painelSuprimentos(a: Ator, obraId: string, completo = fals
     const perdas = await perdasDaObra(c, obraId);
     const itens = await itensDaObra(c, obraId);
     const materiais = (await c.query("select id, descricao, unidade, codigo from material where ativo order by descricao")).rows;
+    const doOrcamento = (await c.query(
+      `select distinct on (x.codigo) x.codigo, x.descricao, x.unidade
+         from orcamento o join orcamento_item oi on oi.orcamento_id = o.id
+         join orcamento_item_insumo x on x.item_id = oi.id and x.tipo = 'material'
+        where o.obra_id = $1 and o.situacao = 'aprovado' and x.codigo is not null
+          and not exists (select 1 from material m where m.codigo = x.codigo)
+        order by x.codigo`, [obraId])).rows;
     const v = obrasVisiveis(a, "o.id", 2);
     const destinos = (await c.query(
       `select o.id, o.codigo, o.nome from obra o where o.id <> $1 and o.situacao in ('em_execucao', 'paralisada') and ${v.sql} order by o.codigo`,
       [obraId, ...v.params])).rows;
     return {
-      obra, temOrcamento, estoque, requisicoes, pedidos, movimentos, perdas, itens, materiais, destinos, semCatalogo,
+      obra, temOrcamento, estoque, requisicoes, pedidos, movimentos, perdas, itens, materiais, destinos, doOrcamento, semCatalogo,
       valorEstoque: estoque.reduce((s, l) => s + l.valor, 0),
       consumoMateriais: Number((await c.query(
         "select coalesce(sum(quantidade * custo_unitario), 0)::float8 as v from movimento_estoque where obra_id = $1 and tipo in ('saida', 'perda')", [obraId])).rows[0].v),
@@ -580,7 +589,8 @@ export async function registrarMovimento(a: Ator, obraId: string, d: DadosMovime
   exigir(a, "suprimentos.estoque");
   const tipo = d.tipo as TipoMovimento;
   if (!MOVIMENTOS_MANUAIS.includes(tipo)) throw new ErroDeRegra("Escolha o tipo de movimento.");
-  if (!uuid(d.materialId)) throw new ErroDeRegra("Escolha o material.");
+  const codigoOrc = tipo === "ajuste_entrada" && d.materialId?.startsWith("orc:") ? d.materialId.slice(4).trim() : null;
+  if (!codigoOrc && !uuid(d.materialId)) throw new ErroDeRegra("Escolha o material.");
   if (!dataValida(d.data)) throw new ErroDeRegra("Informe a data."); if (d.data > hoje()) throw new ErroDeRegra("A data não pode ser futura.");
   const q = quantidade(d.quantidade);
   if (tipo === "saida" && !uuid(d.itemServicoId)) throw new ErroDeRegra("Informe o item de serviço que recebe o material.");
@@ -590,12 +600,32 @@ export async function registrarMovimento(a: Ator, obraId: string, d: DadosMovime
   return comContexto(ctxCampo(a), async (c) => {
     await obraNoAcesso(c, a, obraId);
     if (tipo === "transferencia_saida") await obraNoAcesso(c, a, d.obraDestinoId!);
+    // Material do orçamento que ainda não está no catálogo: entra no catálogo agora, só no ajuste de entrada.
+    const materialId = codigoOrc ? await materialDoOrcamento(c, a, obraId, codigoOrc) : d.materialId;
     return (await c.query(
       `insert into movimento_estoque (orgao_id, obra_id, material_id, data, tipo, quantidade, custo_unitario, item_servico_id, obra_destino_id, observacao)
        values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) returning id`,
-      [a.orgaoId, obraId, d.materialId, d.data, tipo, q, custo, tipo === "saida" ? d.itemServicoId : null,
+      [a.orgaoId, obraId, materialId, d.data, tipo, q, custo, tipo === "saida" ? d.itemServicoId : null,
         tipo === "transferencia_saida" ? d.obraDestinoId : null, limpo(d.observacao)])).rows[0].id;
   });
+}
+
+/** Inclui no catálogo um material do orçamento aprovado da obra (pelo código) e devolve o id. */
+async function materialDoOrcamento(c: PoolClient, a: Ator, obraId: string, codigo: string): Promise<string> {
+  const existe = (await c.query("select id from material where codigo = $1 limit 1", [codigo])).rows[0];
+  if (existe) return existe.id;
+  const r = (await c.query(
+    `insert into material (orgao_id, codigo, descricao, unidade)
+     select $1::uuid, x.codigo, x.descricao, x.unidade
+       from orcamento o join orcamento_item oi on oi.orcamento_id = o.id
+       join orcamento_item_insumo x on x.item_id = oi.id and x.tipo = 'material'
+      where o.obra_id = $2 and o.situacao = 'aprovado' and x.codigo = $3
+      limit 1
+     on conflict do nothing returning id`, [a.orgaoId, obraId, codigo])).rows[0];
+  if (r) return r.id;
+  const depois = (await c.query("select id from material where codigo = $1 limit 1", [codigo])).rows[0];
+  if (!depois) throw new ErroDeRegra("Material não encontrado no orçamento da obra.");
+  return depois.id;
 }
 
 export async function definirMinimo(a: Ator, obraId: string, materialId: string, valor: string) {
