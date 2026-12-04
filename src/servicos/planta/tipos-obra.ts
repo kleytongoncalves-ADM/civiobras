@@ -73,7 +73,7 @@ const LOUCAS = G("Louças", "loucas", ["bacia", "lavatorio"]);
 const TERRENO = G("Terreno", "escavacao", ["escavacao", "aterro", "base"]);
 const CALCADAS = G("Calçadas e acessibilidade", "calcada", ["calcada", "guia", "pisoTatil", "rampa", "conj-calcada"]);
 const DRENAGEM = G("Drenagem", "drenagem", ["tubo", "caixa", "bocaDeLobo", "pocoVisita", "conj-drenagem"]);
-const MOBILIARIO = G("Mobiliário e paisagismo", "mobiliario", ["canteiro", "arvore", "lixeira", "placa"]);
+const MOBILIARIO = G("Mobiliário e paisagismo", "mobiliario", ["canteiro", "arvore", "lixeira", "placa", "poste"]);
 const MANUT_VIARIA = G("Reparos do pavimento", "asfalto", ["recapeamento", "fresagem", "tapaBuraco", "selagemTrinca", "reparoBorda"]);
 const PAVIMENTO = G("Pavimento", "asfalto", ["pista", "recapeamento"]);
 
@@ -149,7 +149,7 @@ export const TIPOS_OBRA: TipoObra[] = [
     sinonimos: { recapeamento: "asfalto cbuq capa faixa", tapaBuraco: "buraco remendo panela", selagemTrinca: "trinca fissura", reparoBorda: "borda remendo profundo", fresagem: "fresar raspagem" } }),
   T({ id: "calcadas", nome: "Calçadas e acessibilidade", categoria: "vias", resumo: "Remoção, base, piso, guia, rampas, acessos e piso tátil.",
     familia: "urbanizacao", cadastro: "urbanizacao", bdi: "edificacoes", inicios: ["mapa", "area", "pdf"], andares: false, contexto: "urbanizacao",
-    grupos: [CALCADAS, G("Arborização e mobiliário", "paisagismo", ["canteiro", "arvore", "lixeira", "placa"])],
+    grupos: [CALCADAS, G("Arborização e mobiliário", "paisagismo", ["canteiro", "arvore", "lixeira", "placa", "poste"])],
     sinonimos: { calcada: "passeio piso", guia: "meio fio", pisoTatil: "alerta direcional" } }),
   T({ id: "drenagem-viaria", nome: "Drenagem viária", categoria: "vias", resumo: "Vala, tubos, caixas, sarjeta, bocas de lobo, poços de visita e reaterro.",
     familia: "drenagem", cadastro: "saneamento", bdi: "saneamento", inicios: ["mapa", "area", "pdf"], andares: false, contexto: "drenagem",
@@ -302,7 +302,7 @@ const SINONIMOS_GERAIS: Record<string, string> = {
 export const IMAGEM_ITEM: Record<string, string> = {
   pista: "/biblioteca-3d/miniaturas/PAV-ASF-003.png", recapeamento: "/fotos/obra/p/asfalto.webp", fresagem: "/biblioteca-3d/miniaturas/PAV-ASF-004.png",
   tapaBuraco: "/biblioteca-3d/miniaturas/PAV-ASF-002.png", selagemTrinca: "/biblioteca-3d/miniaturas/PAV-ASF-001.png", reparoBorda: "/biblioteca-3d/miniaturas/PAV-BAS-001.png",
-  bocaDeLobo: "/biblioteca-3d/miniaturas/HID-DRN-005.png", pocoVisita: "/biblioteca-3d/miniaturas/HID-DRN-006.png", lixeira: "/biblioteca-3d/miniaturas/PAV-MOB-002.png",
+  bocaDeLobo: "/biblioteca-3d/miniaturas/HID-DRN-005.png", pocoVisita: "/biblioteca-3d/miniaturas/HID-DRN-006.png", lixeira: "/biblioteca-3d/miniaturas/PAV-MOB-002.png", poste: "/biblioteca-3d/miniaturas/ELE-IPU-004.png",
   arvore: "/biblioteca-3d/miniaturas/PAV-PAI-004.png", placa: "/biblioteca-3d/miniaturas/PAV-SIN-001.png", pisoTatil: "/biblioteca-3d/miniaturas/PAV-CAL-005.png",
   "conj-calcada": "/biblioteca-3d/miniaturas/PAV-CAL-002.png", "conj-drenagem": "/biblioteca-3d/miniaturas/HID-DRN-001.png",
 };

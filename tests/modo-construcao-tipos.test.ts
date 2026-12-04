@@ -26,7 +26,7 @@ describe("tipos de obra", () => {
     for (const i of ["recapeamento", "tapaBuraco"]) expect(IMAGEM_ITEM[i]).toBeTruthy();
   });
   it("estudo antigo recebe tipo sugerido sem perder elementos", () => {
-    const geo: Geometria = { versao: 1, terreno: { largura: 12, profundidade: 25 }, elementos: [{ id: "p1", item: "parede", situacao: "executar", pontos: [[0, 0], [5, 0]] }], manuais: [] };
+    const geo: Geometria = { versao: 1, terreno: { largura: 12, profundidade: 25 }, elementos: [{ id: "p1", item: "parede", situacao: "executar", props: {}, pontos: [[0, 0], [5, 0]] }], manuais: [] };
     const c = classificacaoDe("edificacao", geo);
     expect(tipoObra(c.tipo) && liberado(tipoObra(c.tipo)!)).toBe(true);
     expect(c.confirmada).toBeFalsy();
@@ -47,9 +47,9 @@ describe("terreno e pavimentos", () => {
   it("cópia de andar escolhida é independente e não deixa porta sem parede", () => {
     const geo: Geometria = { versao: 1, terreno: { largura: 20, profundidade: 20 }, manuais: [], elementos: [
       { id: "p1", item: "parede", situacao: "executar", pontos: [[0, 0], [5, 0]], props: { altura: 2.8 } },
-      { id: "d1", item: "porta", situacao: "executar", hospedeiro: "p1", posicao: 1 },
-      { id: "j1", item: "janela", situacao: "executar", hospedeiro: "p2", posicao: 1 },
-      { id: "f1", item: "piso", situacao: "executar", pontos: [[0, 0], [5, 0], [5, 4], [0, 4]] },
+      { id: "d1", item: "porta", situacao: "executar", props: {}, hospedeiro: "p1", posicao: 1 },
+      { id: "j1", item: "janela", situacao: "executar", props: {}, hospedeiro: "p2", posicao: 1 },
+      { id: "f1", item: "piso", situacao: "executar", props: {}, pontos: [[0, 0], [5, 0], [5, 4], [0, 4]] },
     ] };
     let n = 0;
     const so = copiarElementosDoPavimento(geo, "terreo", "sup", () => `n${++n}`, (e) => e.item !== "piso");
