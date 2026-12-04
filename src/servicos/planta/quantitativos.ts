@@ -4,7 +4,7 @@
  * Cadeia: elemento → medida → regra → serviço (código da base) → preço.
  */
 import { comprimentoDeBeiral, comprimentoDeCumeeira, geometriaDoTelhado, INCLINACAO_MINIMA, ROTULO_TELHA, type TelhaTipo } from "./telhado";
-import { CATALOGO, itemDoCatalogo, type ItemCatalogo, type Medida, type Regra, type Situacao } from "./catalogo";
+import { CATALOGO, PLACAS, itemDoCatalogo, type ItemCatalogo, type Medida, type Regra, type Situacao } from "./catalogo";
 import { mesmaUnidade } from "./referencias";
 import { automaticosDo, comAutomaticos, configDe, type ConfigProjeto } from "./automaticos";
 import { geometriaDaEscada } from "./escada";
@@ -548,6 +548,10 @@ export function medir(geo: Geometria, el: Elemento, medida: Medida): Resultado {
   }
 
   if (medida === "unidade") return { q: 1, memoria: "1 un" };
+  if (medida === "areaPlaca") {
+    const pl = PLACAS[String(p.modelo ?? "r1")] ?? PLACAS.r1;
+    return { q: pl.area, memoria: `${pl.nome}: chapa de ${n2(pl.area)} m²` };
+  }
   return { q: 0, memoria: "", aviso: "Medida não disponível para este elemento" };
 }
 
@@ -683,7 +687,7 @@ export function quantitativosDe(geo: Geometria): { lancamentos: Lancamento[]; av
 /** Medidas que um item avulso pode tomar de um elemento, conforme a unidade da referência. */
 export const MEDIDAS_POR_CLASSE: Record<string, Medida[]> = {
   comprimento: ["comprimento", "perimetro", "comprimentoReto", "comprimentoCurvo", "larguraVao", "beiral", "cumeeira"],
-  area: ["area", "areaParede", "areaFaces", "areaFacesPintadas", "areaFacesLatex", "areaFacesTextura", "areaFace", "areaTelhado", "areaVao", "piscinaSuperficie", "areaRampa", "areaExposta"],
+  area: ["area", "areaParede", "areaFaces", "areaFacesPintadas", "areaFacesLatex", "areaFacesTextura", "areaFace", "areaTelhado", "areaVao", "piscinaSuperficie", "areaRampa", "areaExposta", "areaPlaca"],
   volume: ["volume", "valaVolume", "reaterroVolume", "volumeParede", "piscinaEscavacao", "piscinaConcreto", "volumeConcreto", "escavacaoVolume", "volumeRevestimento", "volumeBase", "volumeSubbase"],
   contagem: ["unidade", "vaos"],
   massa: ["piscinaAco", "acoLongitudinal", "acoEstribo"],
@@ -693,7 +697,7 @@ export const ROTULO_MEDIDA: Partial<Record<Medida, string>> = {
   beiral: "Beiral", cumeeira: "Cumeeira", area: "Área", areaParede: "Área da parede (descontados os vãos)", areaFaces: "Área das faces revestidas", areaFacesPintadas: "Área das faces pintadas", areaFacesLatex: "Área das faces em látex", areaFacesTextura: "Área das faces em textura", areaFace: "Área da face",
   areaTelhado: "Área do telhado", areaVao: "Área do vão", piscinaSuperficie: "Superfície interna da piscina", areaRampa: "Área da rampa", areaExposta: "Área exposta",
   volume: "Volume", valaVolume: "Volume de escavação da vala", reaterroVolume: "Volume de reaterro", volumeParede: "Volume da parede", piscinaEscavacao: "Volume de escavação da piscina",
-  piscinaConcreto: "Volume de concreto da piscina", volumeConcreto: "Volume de concreto", escavacaoVolume: "Volume de escavação", unidade: "Unidade", vaos: "Quantidade de vãos",
+  piscinaConcreto: "Volume de concreto da piscina", volumeConcreto: "Volume de concreto", escavacaoVolume: "Volume de escavação", unidade: "Unidade", vaos: "Quantidade de vãos", areaPlaca: "Área da chapa da placa",
   piscinaAco: "Aço da piscina", acoLongitudinal: "Aço longitudinal", acoEstribo: "Aço dos estribos",
   volumeRevestimento: "Volume do revestimento", volumeBase: "Volume da base", volumeSubbase: "Volume da sub-base",
 };

@@ -56,7 +56,7 @@ export type Medida =
   | "vaos" | "areaOitao" | "areaVao" | "larguraVao" | "areaFace"
   | "area" | "perimetro" | "volume" | "perimetroReto" | "perimetroCurvo"
   | "valaVolume" | "reaterroVolume" | "unidade"
-  | "areaTelhado" | "cumeeira" | "beiral" | "rincao"
+  | "areaTelhado" | "cumeeira" | "beiral" | "rincao" | "areaPlaca"
   | "peitorilJanela" | "areaExposta"
   | "volumeEscada" | "alturaEscada" | "areaDegraus" | "corrimaoEscada"
   | "areaRampa" | "corrimaoRampa"
@@ -134,6 +134,16 @@ const criterioVaos: Propriedade = {
   opcoes: [{ valor: "integral", nome: "Desconta o vão inteiro" }, { valor: "acima2", nome: "Desconta o que passar de 2 m²" }, { valor: "nenhum", nome: "Não desconta" }],
 };
 
+/** Seções de sarjeta da SINAPI: base × altura em cm. */
+export const SARJETAS: [string, string][] = [["30x15", "30 × 15 cm"], ["45x15", "45 × 15 cm"], ["60x15", "60 × 15 cm"], ["30x10", "30 × 10 cm"]];
+/** Placas de sinalização vertical (CTB): área da chapa, que é a unidade da composição 103698. */
+export const PLACAS: Record<string, { nome: string; area: number }> = {
+  r1: { nome: "Parada obrigatória R-1, octogonal 60 cm", area: 0.298 },
+  circular: { nome: "Regulamentação, circular Ø 60 cm", area: 0.283 },
+  advertencia: { nome: "Advertência, quadrada 60 cm", area: 0.36 },
+  indicacao: { nome: "Indicação, retangular 100 × 50 cm", area: 0.5 },
+};
+
 export const CATALOGO: ItemCatalogo[] = [
   // ----------------------------------------------------------------- vedações
   {
@@ -181,10 +191,17 @@ export const CATALOGO: ItemCatalogo[] = [
   },
   {
     id: "guia", nome: "Meio-fio (guia)", grupo: "Pavimentação", desenho: "linha", tipos: URBANO.concat("edificacao"), cor: "#8c8c8c", principal: "comprimento",
-    props: [{ chave: "material", nome: "Material da guia", tipo: "opcao", padrao: "cimento", opcoes: [{ valor: "cimento", nome: "Concreto pré-moldado" }] }],
+    props: [{ chave: "material", nome: "Material da guia", tipo: "opcao", padrao: "cimento", opcoes: [{ valor: "cimento", nome: "Concreto pré-moldado" }] },
+      { chave: "sarjeta", nome: "Sarjeta", tipo: "opcao", padrao: "nenhuma", opcoes: [{ valor: "nenhuma", nome: "Sem sarjeta" }, ...SARJETAS.map(([v, n]) => ({ valor: v, nome: n }))] },
+      { chave: "ladoSarjeta", nome: "Lado da sarjeta", tipo: "opcao", padrao: "auto", opcoes: [{ valor: "auto", nome: "Do lado da pista" }, { valor: "A", nome: "Face A" }, { valor: "B", nome: "Face B" }] }],
     regras: [
       { chave: "reta", nome: "Guia reta", unidade: "M", medida: "comprimentoReto", codigo: "94273", etapa: "Pavimentação", se: { prop: "material", valores: ["cimento"] } },
       { chave: "curva", nome: "Guia curva", unidade: "M", medida: "comprimentoCurvo", codigo: "94274", etapa: "Pavimentação", se: { prop: "material", valores: ["cimento"] } },
+      // Sarjeta de concreto moldada no local junto à guia, nas seções da SINAPI (AF_01/2024).
+      { chave: "sarjetaReta", nome: "Sarjeta de concreto em trecho reto", unidade: "M", medida: "comprimentoReto", etapa: "Pavimentação", se: { prop: "sarjeta", valores: SARJETAS.map(([v]) => v) },
+        porOpcao: { prop: "sarjeta", codigos: { "30x15": "94281", "45x15": "94283", "60x15": "94285", "30x10": "94287" } } },
+      { chave: "sarjetaCurva", nome: "Sarjeta de concreto em trecho curvo", unidade: "M", medida: "comprimentoCurvo", etapa: "Pavimentação", se: { prop: "sarjeta", valores: SARJETAS.map(([v]) => v) },
+        porOpcao: { prop: "sarjeta", codigos: { "30x15": "94282", "45x15": "94284", "60x15": "94286", "30x10": "94288" } } },
     ],
   },
   // ----------------------------------------------------------------- vãos
@@ -485,6 +502,55 @@ export const CATALOGO: ItemCatalogo[] = [
       { chave: "caixa", nome: "Caixa de passagem de drenagem em tijolo maciço", unidade: "UN", medida: "unidade", porOpcao: { prop: "tamanho", codigos: { "0.3": "99250", "0.4": "99251", "0.6": "99253", "0.8": "99255", "1": "99257" } }, etapa: "Drenagem", se: { prop: "material", valores: ["tijolo"] } },
       { chave: "caixaConcreto", nome: "Caixa de passagem de drenagem em bloco de concreto", unidade: "UN", medida: "unidade", porOpcao: { prop: "tamanho", codigos: { "0.4": "99258", "0.6": "99260", "0.8": "99262", "1": "99264" } }, etapa: "Drenagem", se: [{ prop: "material", valores: ["concreto"] }, { prop: "tamanho", valores: ["0.4", "0.6", "0.8", "1"] }] },
     ],
+  },
+  {
+    // Boca de lobo junto à guia: caixa com a guia chapéu (SINAPI 97935 a 97957) e, se pedida, grelha de ferro fundido por cima.
+    id: "bocaDeLobo", nome: "Boca de lobo", grupo: "Drenagem", desenho: "ponto", tipos: ["drenagem", "urbanizacao", "manutencao"], cor: "#1f4f72", principal: "unidade",
+    props: [
+      { chave: "tipo", nome: "Tipo", tipo: "opcao", padrao: "simples", opcoes: [{ valor: "simples", nome: "Simples, 0,60 × 1,00 × 1,20 m" }, { valor: "dupla", nome: "Dupla, 0,60 × 2,20 × 1,20 m" }] },
+      { chave: "material", nome: "Caixa", tipo: "opcao", padrao: "premoldado", opcoes: [{ valor: "premoldado", nome: "Concreto pré-moldado" }, { valor: "tijolo", nome: "Tijolo cerâmico maciço" }, { valor: "bloco", nome: "Bloco de concreto" }] },
+      { chave: "grelha", nome: "Grelha", tipo: "opcao", padrao: "nao", opcoes: [{ valor: "nao", nome: "Só a abertura na guia" }, { valor: "sim", nome: "Com grelha de ferro fundido" }] },
+    ],
+    regras: [
+      { chave: "bocaPremoldada", nome: "Caixa de boca de lobo em concreto pré-moldado", unidade: "UN", medida: "unidade", etapa: "Drenagem", se: { prop: "material", valores: ["premoldado"] }, porOpcao: { prop: "tipo", codigos: { simples: "97935", dupla: "97936" } } },
+      { chave: "bocaTijolo", nome: "Caixa de boca de lobo em tijolo maciço", unidade: "UN", medida: "unidade", etapa: "Drenagem", se: { prop: "material", valores: ["tijolo"] }, porOpcao: { prop: "tipo", codigos: { simples: "97949", dupla: "97950" } } },
+      { chave: "bocaBloco", nome: "Caixa de boca de lobo em bloco de concreto", unidade: "UN", medida: "unidade", etapa: "Drenagem", se: { prop: "material", valores: ["bloco"] }, porOpcao: { prop: "tipo", codigos: { simples: "97956", dupla: "97957" } } },
+      { chave: "grelha", nome: "Grelha de ferro fundido 30 × 100 cm", unidade: "UN", medida: "unidade", codigo: "103003", etapa: "Drenagem", se: { prop: "grelha", valores: ["sim"] } },
+      { chave: "grelha2", nome: "Segunda grelha da boca de lobo dupla", unidade: "UN", medida: "unidade", codigo: "103003", etapa: "Drenagem", se: [{ prop: "grelha", valores: ["sim"] }, { prop: "tipo", valores: ["dupla"] }] },
+    ],
+  },
+  {
+    // Poço de visita de drenagem em anéis pré-moldados; a composição exclui o tampão, que entra como insumo.
+    id: "pocoVisita", nome: "Poço de visita", grupo: "Drenagem", desenho: "ponto", tipos: ["drenagem", "urbanizacao", "manutencao"], cor: "#1f4f72", principal: "unidade",
+    props: [{ chave: "diametro", nome: "Diâmetro interno", tipo: "opcao", padrao: "1.2", opcoes: [{ valor: "1.2", nome: "1,20 m, profundidade 1,60 m" }, { valor: "1.5", nome: "1,50 m, profundidade 1,35 m" }] }],
+    regras: [
+      { chave: "pv", nome: "Poço de visita circular em concreto pré-moldado", unidade: "UN", medida: "unidade", etapa: "Drenagem", porOpcao: { prop: "diametro", codigos: { "1.2": "102457", "1.5": "102142" } } },
+      { chave: "tampao", nome: "Tampão de ferro fundido Ø 60 cm, classe B125", unidade: "UN", medida: "unidade", codigo: "i:sinapi:6243", etapa: "Drenagem" },
+    ],
+  },
+  // ----------------------------------------------------------------- mobiliário urbano (só o que a SINAPI orça com a peça)
+  {
+    id: "lixeira", nome: "Lixeira", grupo: "Mobiliário urbano", desenho: "ponto", tipos: URBANO, cor: "#4f6f52", principal: "unidade", props: [],
+    regras: [{ chave: "lixeira", nome: "Lixeira metálica dupla 60 L sobre solo", unidade: "UN", medida: "unidade", codigo: "103310", etapa: "Urbanização" }],
+  },
+  {
+    id: "arvore", nome: "Árvore", grupo: "Mobiliário urbano", desenho: "ponto", tipos: URBANO.concat("edificacao"), cor: "#3f7d3a", principal: "unidade", props: [],
+    regras: [{ chave: "arvore", nome: "Plantio de árvore ornamental, muda de 2 a 4 m", unidade: "UN", medida: "unidade", codigo: "98511", etapa: "Urbanização" }],
+  },
+  {
+    id: "placa", nome: "Placa de sinalização", grupo: "Mobiliário urbano", desenho: "ponto", tipos: URBANO, cor: "#b8322a", principal: "areaPlaca",
+    props: [{ chave: "modelo", nome: "Placa", tipo: "opcao", padrao: "r1", opcoes: Object.entries(PLACAS).map(([v, x]) => ({ valor: v, nome: x.nome })) }],
+    // Na SINAPI a composição 103698 traz só a mão de obra de instalação: a chapa e o suporte entram em linhas próprias.
+    regras: [
+      { chave: "suporte", nome: "Suporte metálico galvanizado em solo, h = 2,5 m", unidade: "UN", medida: "unidade", codigo: "103690", etapa: "Sinalização" },
+      { chave: "chapa", nome: "Chapa de alumínio com pintura refletiva, e = 2 mm", unidade: "M2", medida: "areaPlaca", codigo: "i:sinapi:34721", etapa: "Sinalização" },
+      { chave: "placa", nome: "Instalação da placa no suporte metálico", unidade: "M2", medida: "areaPlaca", codigo: "103698", etapa: "Sinalização" },
+    ],
+  },
+  {
+    id: "pisoTatil", nome: "Piso tátil", grupo: "Pavimentação", desenho: "area", tipos: URBANO.concat("edificacao"), cor: "#d9a400", principal: "area",
+    props: [{ chave: "tipo", nome: "Tipo", tipo: "opcao", padrao: "alerta", opcoes: [{ valor: "alerta", nome: "Alerta" }, { valor: "direcional", nome: "Direcional" }] }],
+    regras: [{ chave: "pisoTatil", nome: "Piso podotátil de concreto assentado com argamassa", unidade: "M2", medida: "area", codigo: "104658", etapa: "Pavimentação" }],
   },
   // ----------------------------------------------------------------- forro, escada e rampa
   {

@@ -199,3 +199,45 @@ describe("drenagem sem profundidade", () => {
     expect(confirmado.lancamentos.some((l) => /vala/i.test(l.nome))).toBe(true);
   });
 });
+
+describe("drenagem e mobiliário com preço oficial", () => {
+  const lanc = (els: Elemento[]) => quantitativos(geo(els)).lancamentos;
+  it("guia com sarjeta lança a seção escolhida, reta e curva separadas", () => {
+    const l = lanc([{ id: "g", item: "guia", situacao: "executar", pontos: [[0, 0], [10, 0]], props: { sarjeta: "45x15" } }]);
+    const s = l.find((x) => x.regra === "sarjetaReta");
+    expect(s?.codigo).toBe("94283");
+    expect(s?.quantidade).toBeCloseTo(10, 3);
+    expect(l.some((x) => x.regra === "sarjetaCurva" && x.quantidade > 0)).toBe(false);
+    expect(lanc([{ id: "g", item: "guia", situacao: "executar", pontos: [[0, 0], [10, 0]], props: {} }]).some((x) => /sarjeta/i.test(x.regra))).toBe(false);
+  });
+  it("boca de lobo dupla em bloco com grelha: caixa da SINAPI e duas grelhas", () => {
+    const l = lanc([{ id: "b", item: "bocaDeLobo", situacao: "executar", pontos: [[5, 5]], props: { tipo: "dupla", material: "bloco", grelha: "sim" } }]);
+    expect(l.filter((x) => x.elementoId === "b").map((x) => x.codigo).sort()).toEqual(["103003", "103003", "97957"]);
+    const simples = lanc([{ id: "b", item: "bocaDeLobo", situacao: "executar", pontos: [[5, 5]], props: {} }]);
+    expect(simples.map((x) => x.codigo)).toEqual(["97935"]);
+  });
+  it("poço de visita lança a base pelo diâmetro e o tampão como insumo", () => {
+    const l = lanc([{ id: "p", item: "pocoVisita", situacao: "executar", pontos: [[5, 5]], props: { diametro: "1.5" } }]);
+    expect(l.map((x) => x.codigo)).toEqual(["102142", "i:sinapi:6243"]);
+  });
+  it("placa de sinalização: suporte, chapa e instalação pela área da chapa", () => {
+    const l = lanc([{ id: "s", item: "placa", situacao: "executar", pontos: [[5, 5]], props: { modelo: "indicacao" } }]);
+    expect(l.map((x) => x.codigo)).toEqual(["103690", "i:sinapi:34721", "103698"]);
+    const inst = l.find((x) => x.codigo === "103698")!;
+    expect(inst.unidade).toBe("M2");
+    expect(inst.quantidade).toBeCloseTo(0.5, 3);
+    expect(l.find((x) => x.codigo === "i:sinapi:34721")!.quantidade).toBeCloseTo(0.5, 3);
+  });
+  it("lixeira, árvore e piso tátil entram com a composição que inclui a peça", () => {
+    const l = lanc([
+      { id: "l", item: "lixeira", situacao: "executar", pontos: [[1, 1]], props: {} },
+      { id: "a", item: "arvore", situacao: "executar", pontos: [[3, 3]], props: {} },
+      { id: "t", item: "pisoTatil", situacao: "executar", pontos: ret(4, 0.4), props: {} },
+    ]);
+    expect(l.find((x) => x.elementoId === "l")?.codigo).toBe("103310");
+    expect(l.find((x) => x.elementoId === "a")?.codigo).toBe("98511");
+    const t = l.find((x) => x.elementoId === "t");
+    expect(t?.codigo).toBe("104658");
+    expect(t?.quantidade).toBeCloseTo(1.6, 3);
+  });
+});

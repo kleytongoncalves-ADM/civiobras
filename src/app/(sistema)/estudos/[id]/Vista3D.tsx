@@ -11,6 +11,7 @@ import { GLTFLoader, type GLTF } from "three/examples/jsm/loaders/GLTFLoader.js"
 import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { amostrarPercurso, arcoDoTrecho, faixasLivres, comprimentoTrecho, maisProximo, pontoNaPosicao, type Ponto, type Trecho } from "@/servicos/planta/geometria";
 import { ALTURA_DO_CORTE, alturaDe, espessuraDe, linhaDaFace, pontasLigadas } from "@/servicos/planta/desenho";
 import { geometriaDoTelhado } from "@/servicos/planta/telhado";
@@ -60,7 +61,6 @@ const MODELOS: Record<string, { codigo: string; largura: number; altura: number;
   "bacia": { codigo: "HID-LOU-001", largura: 0, altura: 0 },
   "lavatorio:louca": { codigo: "HID-LOU-003", largura: 0, altura: 0 },
   "lavatorio:inox": { codigo: "HID-LOU-007", largura: 0, altura: 0 },
-  "caixa": { codigo: "HID-CXS-005", largura: 0, altura: 0 },
 };
 const MATERIAL_PADRAO: Record<string, string> = { porta: "madeira", janela: "aluminio", portao: "ferro", lavatorio: "louca" };
 
@@ -72,7 +72,66 @@ function modeloDe(el: Elemento) {
     const abertura = String(p.abertura ?? (el.item === "janela" ? "correr" : "abrir"));
     return MODELOS[`${el.item}:${material}:${abertura}`] ?? MODELOS[`${el.item}:${MATERIAL_PADRAO[el.item]}:${abertura}`];
   }
+  if (el.item === "caixa") {
+    const t = String(p.tamanho ?? "0.6");
+    const codigo = (material === "concreto" ? CAIXA_BLOCO : CAIXA_TIJOLO)[t] ?? CAIXA_TIJOLO[t] ?? "HID-DRN-012";
+    return { codigo, largura: 0, altura: 0 };
+  }
   return MODELOS[`${el.item}:${material}`] ?? MODELOS[el.item];
+}
+/** Caixas de drenagem modeladas no Blender pelas composições SINAPI 99250 a 99264 (dimensões internas). */
+const CAIXA_TIJOLO: Record<string, string> = { "0.3": "HID-DRN-010", "0.4": "HID-DRN-011", "0.6": "HID-DRN-012", "0.8": "HID-DRN-013", "1": "HID-DRN-014" };
+const CAIXA_BLOCO: Record<string, string> = { "0.4": "HID-DRN-015", "0.6": "HID-DRN-016", "0.8": "HID-DRN-017", "1": "HID-DRN-018" };
+/** Tubo de concreto ponta e bolsa da biblioteca para cada diâmetro nominal (mm). */
+const TUBO_CONCRETO: Record<number, string> = { 300: "HID-DRN-019", 400: "HID-DRN-001", 500: "HID-DRN-020", 600: "HID-DRN-002", 700: "HID-DRN-021", 800: "HID-DRN-022", 900: "HID-DRN-023", 1000: "HID-DRN-003" };
+/** Peças enterradas: a tampa fica no nível do chão e a cava mostra as paredes. */
+const ENTERRADOS = new Set(["caixa", "bocaDeLobo", "pocoVisita"]);
+/** Peças da biblioteca para itens de ponto que não dependem de material. */
+const PECAS_NO_CHAO: Record<string, string> = { bocaDeLobo: "HID-DRN-005", pocoVisita: "HID-DRN-006", lixeira: "PAV-MOB-002", arvore: "PAV-PAI-004", placa: "PAV-SIN-001" };
+
+/** Ponto na face da parede do mesmo pavimento mais próxima de q, com a normal apontando para q. */
+function paredeMaisProxima(els: Elemento[], el: Elemento, q: Ponto): { ponto: Ponto; normal: Ponto } | null {
+  let melhor: { ponto: Ponto; normal: Ponto; d: number } | null = null;
+  for (const w of els) {
+    if (w.item !== "parede" || !w.pontos?.length || (w.pavimentoId ?? null) !== (el.pavimentoId ?? null) || w.situacao === "remover") continue;
+    const r = maisProximo(trechosDe(w), q);
+    if (!r) continue;
+    const d = Math.hypot(q[0] - r.ponto[0], q[1] - r.ponto[1]);
+    if (d < 1e-6 || (melhor && d >= melhor.d)) continue;
+    const nrm: Ponto = [(q[0] - r.ponto[0]) / d, (q[1] - r.ponto[1]) / d];
+    const e = espessuraDe(w) / 2;
+    melhor = { ponto: [r.ponto[0] + nrm[0] * e, r.ponto[1] + nrm[1] * e], normal: nrm, d };
+  }
+  return melhor ? { ponto: melhor.ponto, normal: melhor.normal } : null;
+}
+
+/** Placa de sinalização: a peça da biblioteca é a R-1 octogonal; as outras trocam só a chapa, no mesmo poste. */
+function trocarPlaca(o: THREE.Object3D, modelo: string) {
+  if (modelo === "r1") return;
+  let chapa: THREE.Object3D | null = null;
+  o.traverse((n) => { if (/_placa$/.test(n.name)) chapa = n; });
+  if (!chapa) return;
+  o.updateMatrixWorld(true);
+  const bb = new THREE.Box3().setFromObject(chapa);
+  (chapa as THREE.Object3D).visible = false;
+  // Frente refletiva voltada para a pista (+y da planta); o verso é a chapa de alumínio sem pintura.
+  const cor = (c: number) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.5, metalness: 0.3 });
+  const verso = new THREE.MeshStandardMaterial({ color: 0x9a9fa3, roughness: 0.6, metalness: 0.6, side: THREE.BackSide });
+  const g = new THREE.Group();
+  if (modelo === "circular") {
+    g.add(new THREE.Mesh(new THREE.CircleGeometry(0.3, 48), cor(0xb8322a)));
+    const miolo = new THREE.Mesh(new THREE.CircleGeometry(0.24, 48), cor(0xf4f4f2)); miolo.position.z = 0.002; g.add(miolo);
+  } else if (modelo === "advertencia") {
+    const q = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.6), cor(0xf2b705)); q.rotation.z = Math.PI / 4; g.add(q);
+  } else {
+    g.add(new THREE.Mesh(new THREE.PlaneGeometry(1.0, 0.5), cor(0x1f6b3a)));
+  }
+  for (const m of [...g.children] as THREE.Mesh[]) { const v = new THREE.Mesh(m.geometry, verso); v.rotation.copy(m.rotation); v.position.copy(m.position); g.add(v); }
+  const alt = new THREE.Box3().setFromObject(g).getSize(new THREE.Vector3()).y;
+  const c = bb.getCenter(new THREE.Vector3());
+  g.position.set(c.x, bb.max.y - alt / 2, bb.max.z + 0.002);
+  g.traverse((n) => { const m = n as THREE.Mesh; if (m.isMesh) m.castShadow = true; });
+  o.add(g);
 }
 function modeloDoVao(el: Elemento) {
   return modeloDe(el);
@@ -174,7 +233,7 @@ function alvenariaDe(el: Elemento) {
   const esp = espessuraDe(el);
   if (el.item === "parede") return p.material === "drywall" ? "drywall" : "bloco-ceramico-9";
   if (p.material === "tijolo") return esp >= 0.19 ? "tijolo-uma-vez" : "tijolo-meia-vez";
-  if (p.material === "concreto") return "bloco-concreto";
+  if (p.material === "concreto" || p.material === "premoldado") return "bloco-concreto";
   return esp >= 0.14 ? "bloco-ceramico-14" : "bloco-ceramico-9";
 }
 /** Faces com chapisco e massa [face A, face B]. Drywall não leva massa única. */
@@ -656,7 +715,18 @@ function peca(codigo: string): Promise<Peca> {
       gltf.scene.traverse((n) => {
         const m = n as THREE.Mesh;
         if (!m.isMesh) return;
-        partes.push({ geometria: m.geometry.clone().applyMatrix4(m.matrixWorld), material: Array.isArray(m.material) ? m.material[0] : m.material });
+        const material = Array.isArray(m.material) ? m.material[0] : m.material;
+        const im = m as THREE.InstancedMesh;
+        if (im.isInstancedMesh) {
+          // Peças com instâncias no próprio arquivo (pedras do gabião, telhas): junta todas numa geometria só.
+          const mi = new THREE.Matrix4();
+          const geos: THREE.BufferGeometry[] = [];
+          for (let i = 0; i < im.count; i++) { im.getMatrixAt(i, mi); geos.push(im.geometry.clone().applyMatrix4(mi.clone().premultiply(im.matrixWorld))); }
+          const junta = geos.length ? mergeGeometries(geos) : null;
+          if (junta) partes.push({ geometria: junta, material });
+          return;
+        }
+        partes.push({ geometria: m.geometry.clone().applyMatrix4(m.matrixWorld), material });
       });
       if (!partes.length) throw new Error(codigo);
       const caixaDe = () => { const bb = new THREE.Box3(); for (const q of partes) { q.geometria.computeBoundingBox(); bb.union(q.geometria.boundingBox!); } return bb; };
@@ -1096,6 +1166,65 @@ function guiasAoLongo(ts: Trecho[], codigo: string, g: THREE.Group, id: string, 
   }).catch(() => {});
 }
 
+/** Sarjeta de concreto moldada no local ao lado da guia, na seção escolhida, com a face 5 mm acima do revestimento da pista. */
+function sarjetaAoLongo(ts: Trecho[], w: number, h: number, lado: 1 | -1, g: THREE.Group, id: string) {
+  const mat = superficie("mat-concreto", { cor: 0xd6d2ca });
+  const afast = 0.075 + w / 2;
+  let inicio = 0;
+  for (const t of ts) {
+    const L = comprimentoTrecho(t);
+    if (L < 0.01) continue;
+    const n = Math.max(1, Math.round(L / 1));
+    for (let i = 0; i < n; i++) {
+      const a = pontoNaPosicao([t], (L * i) / n)!, b = pontoNaPosicao([t], (L * (i + 1)) / n)!;
+      const A = P(a.ponto), B = P(b.ponto);
+      const dir = B.clone().sub(A);
+      const nrm = new THREE.Vector3(-dir.z, 0, dir.x).normalize().multiplyScalar(afast * lado);
+      // Juntas de dilatação a cada metro, como na execução: 5 mm entre os panos.
+      g.add(caixa(Math.max(0.01, A.distanceTo(B) - 0.005), h, w, mat, A.clone().add(nrm), B.clone().add(nrm), 0.055 - h, id, inicio));
+      inicio += A.distanceTo(B);
+    }
+  }
+}
+
+/** Lado da guia onde está a pista (+1 à esquerda do sentido do desenho, -1 à direita); sem pista por perto, +1. */
+function ladoDaPista(els: Elemento[], guia: Elemento): 1 | -1 {
+  const ts = trechosDe(guia);
+  const L = ts.reduce((a, t) => a + comprimentoTrecho(t), 0);
+  const r = pontoNaPosicao(ts, L / 2);
+  if (!r) return 1;
+  const [tx, ty] = r.tangente;
+  const nl = Math.hypot(tx, ty) || 1;
+  const teste = (s: number): Ponto => [r.ponto[0] - (ty / nl) * 0.5 * s, r.ponto[1] + (tx / nl) * 0.5 * s];
+  const pistas = els.filter((e) => e.item === "pista" && (e.pontos?.length ?? 0) > 2);
+  if (pistas.some((e) => dentro(teste(1), e.pontos!))) return 1;
+  if (pistas.some((e) => dentro(teste(-1), e.pontos!))) return -1;
+  return 1;
+}
+
+/** Muro de gabião: caixas de 2 × 1 × 1 m (FUN-GAB-001) em fiadas até a altura, na espessura do muro. */
+function gabiaoAoLongo(ts: Trecho[], h: number, esp: number, g: THREE.Group, id: string, aoCarregar: () => void) {
+  peca("FUN-GAB-001").then((pc) => {
+    const matrizes: THREE.Matrix4[] = [];
+    const fiadas = Math.max(1, Math.round(h));
+    const hf = h / fiadas;
+    for (const t of ts) {
+      const L = comprimentoTrecho(t);
+      if (L < 0.01) continue;
+      const n = Math.max(1, Math.round(L / 2));
+      for (let i = 0; i < n; i++) {
+        const a = pontoNaPosicao([t], (L * i) / n)!, b = pontoNaPosicao([t], (L * (i + 1)) / n)!;
+        const A = P(a.ponto), B = P(b.ponto);
+        for (let k = 0; k < fiadas; k++) {
+          const meio = A.clone().add(B).multiplyScalar(0.5).setY(k * hf);
+          matrizes.push(matrizDaPeca(meio, B.clone().sub(A), new THREE.Vector3(0, 1, 0), Math.max(0.01, A.distanceTo(B) - 0.01) / pc.c).multiply(new THREE.Matrix4().makeScale(1, hf / pc.h, esp / pc.l)));
+        }
+      }
+    }
+    if (matrizes.length) { g.add(instanciasDaPeca(pc, matrizes, id)); aoCarregar(); }
+  }).catch(() => {});
+}
+
 function camadaNaFace(linha: Ponto[], ts: Trecho[], afastamento: number, de: number, ate: number,
   vaos: { posicao: number; largura: number; base: number; altura: number }[], mat: THREE.Material, id: string) {
   if (linha.length < 2 || ate - de <= 0.005) return null;
@@ -1494,7 +1623,8 @@ function montar(geo: Geometria, reforma: boolean, cortar: boolean, aoCarregar: (
 }
 
 /** Itens do terreno: ficam no chão quando a edificação sobe pela soleira. */
-const NO_TERRENO = new Set(["muro", "cerca", "guia", "portao", "calcada", "canteiro", "escavacao", "aterro", "base", "tubo", "caixa", "rampa", "piscina", "deck", "pista"]);
+const NO_TERRENO = new Set(["muro", "cerca", "guia", "portao", "calcada", "canteiro", "escavacao", "aterro", "base", "tubo", "caixa", "rampa", "piscina", "deck", "pista",
+  "bocaDeLobo", "pocoVisita", "lixeira", "arvore", "placa", "pisoTatil"]);
 
 function montarElementos(geo: Geometria, reforma: boolean, cortar: boolean, aoCarregar: () => void, soleira = 0, terreo = true) {
   const raiz = new THREE.Group();
@@ -1530,6 +1660,7 @@ function montarElementos(geo: Geometria, reforma: boolean, cortar: boolean, aoCa
     g.userData.id = el.id;
     g.userData.item = el.item;
     if (el.item === "telhado" && el.pontos?.length) g.add(telhado(el, aoCarregar));
+    else if (el.item === "muro" && p.material === "gabiao" && el.pontos?.length) gabiaoAoLongo(trechosDe(el), alturaDe(el), espessuraDe(el), g, el.id, aoCarregar);
     else if ((el.item === "parede" || el.item === "muro") && el.pontos?.length) g.add(parede(geo, el, ligadas.get(el.id) ?? [false, false], reforma, cortar));
     else if (el.item === "piso" && el.pontos?.length) {
       // Contrapiso (3 cm) quando escolhido e a placa por cima, na medida real da peça.
@@ -1561,6 +1692,9 @@ function montarElementos(geo: Geometria, reforma: boolean, cortar: boolean, aoCa
       }
     } else if (el.item === "deck" && el.pontos?.length) {
       g.add(deckEmTabuas(el, p.material === "wpc" ? 0xc4bab0 : 0xffffff));
+    } else if (el.item === "pisoTatil" && el.pontos?.length) {
+      // Placas de concreto podotátil amarelas, 2 cm acima do passeio.
+      const m = placa(el, 0.06, 0.025, superficie("intertravado", { cor: 0xf0b400, rug: 0.8 })); if (m) g.add(m);
     } else if (el.item === "calcada" && el.pontos?.length) {
       const inter = p.material === "intertravado";
       const m = placa(el, 0, inter ? 0.08 : 0.06, superficie(inter ? "intertravado" : "calcada-concreto")); if (m) g.add(m);
@@ -1613,6 +1747,8 @@ function montarElementos(geo: Geometria, reforma: boolean, cortar: boolean, aoCa
       // Peças da biblioteca de 1 m (concreto) ou 0,80 m (granito), enterradas até a metade.
       const codigo = p.material === "granito" ? "PAV-GUI-002" : "PAV-GUI-001";
       guiasAoLongo(trechosDe(el), codigo, g, el.id, aoCarregar);
+      const sj = String(p.sarjeta ?? "nenhuma").match(/^(\d+)x(\d+)$/);
+      if (sj) sarjetaAoLongo(trechosDe(el), Number(sj[1]) / 100, Number(sj[2]) / 100, p.ladoSarjeta === "B" ? -1 : p.ladoSarjeta === "A" ? 1 : ladoDaPista(els, el), g, el.id);
     } else if (el.item === "cerca" && el.pontos?.length) {
       // Alambrado: tela de arame em losango, tubo no topo e mourões da biblioteca a cada 2,5 m.
       const pts = amostrarPercurso(trechosDe(el));
@@ -1641,8 +1777,9 @@ function montarElementos(geo: Geometria, reforma: boolean, cortar: boolean, aoCa
       const terra = superficie("mat-terra-vegetal", { relevo: 1.2 });
       g.add(cava(contornoDaFaixa(pts, Number(p.largura ?? 1)), prof, terra, terra, el.id));
       const pead = p.material === "pead";
-      const codigo = pead ? "HID-DRN-004" : d >= 0.6 ? "HID-DRN-002" : "HID-DRN-001";
-      const raio = pead && d >= 0.6 ? 1.5 : 1;
+      // Concreto: peça modelada no diâmetro escolhido, sem esticar. PEAD: a peça de 400 mm na escala do diâmetro.
+      const codigo = pead ? "HID-DRN-004" : TUBO_CONCRETO[Math.round(d * 1000)] ?? (d >= 0.6 ? "HID-DRN-002" : "HID-DRN-001");
+      const raio = pead ? Math.max(0.5, d / 0.4) : TUBO_CONCRETO[Math.round(d * 1000)] ? 1 : d / (d >= 0.6 ? 0.6 : 0.4);
       const L = ts.reduce((a, t) => a + comprimentoTrecho(t), 0);
       peca(codigo).then((pc) => {
         const n = Math.max(1, Math.round(L / pc.c));
@@ -1718,15 +1855,58 @@ function montarElementos(geo: Geometria, reforma: boolean, cortar: boolean, aoCa
       }
     } else if (item.desenho === "ponto" && el.pontos?.[0]) {
       const [x, y] = el.pontos[0];
-      g.position.set(x, el.item === "caixa" ? -0.6 : 0.03, y);
+      const enterrado = ENTERRADOS.has(el.item);
+      g.position.set(x, enterrado || el.item in PECAS_NO_CHAO ? 0 : 0.03, y);
       // Louças: a peça da biblioteca já vem de frente para +y da planta (fundo na parede), como o símbolo da planta.
-      g.rotation.y = -((el.rotacao ?? 0) * Math.PI) / 180 + (el.item === "bacia" || el.item === "lavatorio" ? 0 : Math.PI);
-      const ref = modeloDe(el);
+      g.rotation.y = -((el.rotacao ?? 0) * Math.PI) / 180 + (el.item === "bacia" || el.item === "lavatorio" || el.item === "placa" ? 0 : Math.PI);
+      let ref = modeloDe(el);
+      if (!ref && PECAS_NO_CHAO[el.item]) ref = { codigo: PECAS_NO_CHAO[el.item], largura: 0, altura: 0 };
+      // Quadro de embutir: vai para a parede mais próxima do centro do cômodo, com o centro a 1,50 m do piso.
+      let naParede: { ponto: Ponto; normal: Ponto } | null = null;
+      if (el.item === "quadro") {
+        naParede = paredeMaisProxima(els, el, [x, y]);
+        if (naParede) {
+          g.position.set(naParede.ponto[0], 1.5, naParede.ponto[1]);
+          g.rotation.y = Math.atan2(naParede.normal[0], naParede.normal[1]);
+        }
+        ref = { codigo: "ELE-QDR-001", largura: 0, altura: 0 };
+      }
       const prov = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.4, 0.5), new THREE.MeshStandardMaterial({ color: 0xf2f4f5 }));
-      prov.position.y = 0.2; prov.userData.id = el.id; g.add(prov);
-      if (ref) carregar(ref.codigo).then((gltf) => {
+      prov.position.y = el.item === "quadro" ? 0 : 0.2; prov.userData.id = el.id;
+      if (el.item !== "quadro" || naParede) g.add(prov);
+      if (ref && (el.item !== "quadro" || naParede)) carregar(ref.codigo).then((gltf) => {
         const o = encaixarModelo(gltf, {});
-        if (el.item === "caixa") o.position.y = 0.6 - new THREE.Box3().setFromObject(o).getSize(new THREE.Vector3()).y + 0.62;
+        if (el.item === "bocaDeLobo") {
+          // Dupla: caixa de 2,20 m em vez de 1,00 m; sem grelha, só a abertura na guia chapéu.
+          if (p.tipo === "dupla") o.scale.x *= 2.5 / 1.3;
+          if (p.grelha !== "sim") o.traverse((n) => { if (/_g_/.test(n.name)) n.visible = false; });
+        }
+        if (el.item === "pocoVisita" && Number(p.diametro ?? 1.2) > 1.3) { o.scale.x *= 1.5 / 1.2; o.scale.z *= 1.5 / 1.2; }
+        if (enterrado) {
+          // Enterrada como na obra: tampa 1 cm acima do chão (boca de lobo no nível da guia) e cava aberta 15 cm além das paredes.
+          const tam = new THREE.Box3().setFromObject(o).getSize(new THREE.Vector3());
+          const topo = el.item === "bocaDeLobo" ? 0.15 : 0.01;
+          o.position.y = topo - tam.y;
+          // Tubos de entrada e saída avançam na terra; a cava acompanha só o corpo da caixa (a boca de lobo é retangular).
+          const m = tam.z / 2 + 0.15, n = el.item === "bocaDeLobo" ? tam.x / 2 + 0.15 : m;
+          const terra = superficie("mat-terra-vegetal", { relevo: 1.2 });
+          g.add(cava([[-n, -m], [n, -m], [n, m], [-n, m]], tam.y - topo, terra, terra, el.id));
+        }
+        if (el.item === "arvore") {
+          // Muda de 2 a 4 m (SINAPI 98511): a peça de 2 m ampliada para cerca de 3 m, com o torrão abaixo do chão.
+          const k = 1.4; o.scale.multiplyScalar(k); o.position.y = -1.05 * k;
+        }
+        if (el.item === "lixeira") {
+          // Lixeira dupla: segundo cesto do outro lado do mesmo poste.
+          const outro = encaixarModelo(gltf, {});
+          let pz = 0;
+          o.traverse((n) => { if (/_poste$/.test(n.name)) pz = new THREE.Box3().setFromObject(n).getCenter(new THREE.Vector3()).z; });
+          outro.scale.z = -1; outro.position.z = 2 * pz;
+          outro.traverse((n) => { if (/_poste$/.test(n.name)) n.visible = false; });
+          o.add(outro);
+        }
+        if (el.item === "placa") trocarPlaca(o, String(p.modelo ?? "r1"));
+        if (el.item === "quadro") o.position.set(0, -0.185, -0.045);
         // Lavatório de inox fica na parede: o sifão começa a 43 cm do piso e a borda fica a 85 cm.
         if (el.item === "lavatorio" && p.material === "inox") o.position.y += 0.43;
         o.traverse((n) => { n.userData = { ...n.userData, id: el.id }; });
