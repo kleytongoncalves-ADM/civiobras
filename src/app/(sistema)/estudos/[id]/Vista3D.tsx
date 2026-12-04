@@ -96,7 +96,7 @@ const TUBO_CONCRETO: Record<number, string> = { 300: "HID-DRN-019", 400: "HID-DR
 /** Peças enterradas: a tampa fica no nível do chão e a cava mostra as paredes. */
 const ENTERRADOS = new Set(["caixa", "bocaDeLobo", "pocoVisita"]);
 /** Peças da biblioteca para itens de ponto que não dependem de material. */
-const PECAS_NO_CHAO: Record<string, string> = { bocaDeLobo: "HID-DRN-005", pocoVisita: "HID-DRN-006", lixeira: "PAV-MOB-002", arvore: "PAV-PAI-004", placa: "PAV-SIN-001" };
+const PECAS_NO_CHAO: Record<string, string> = { bocaDeLobo: "HID-DRN-005", pocoVisita: "HID-DRN-006", lixeira: "PAV-MOB-007", arvore: "PAV-PAI-004", placa: "PAV-SIN-001" };
 
 /** Ponto na face da parede do mesmo pavimento mais próxima de q, com a normal apontando para q. */
 function paredeMaisProxima(els: Elemento[], el: Elemento, q: Ponto): { ponto: Ponto; normal: Ponto } | null {
@@ -1969,17 +1969,9 @@ function montarElementos(geo: Geometria, reforma: boolean, cortar: boolean, aoCa
           }
         }
         if (el.item === "arvore") {
-          // Muda de 2 a 4 m (SINAPI 98511): a peça de 2 m ampliada para cerca de 3 m, com o torrão abaixo do chão.
-          const k = 1.4; o.scale.multiplyScalar(k); o.position.y = -1.05 * k;
-        }
-        if (el.item === "lixeira") {
-          // Lixeira dupla: segundo cesto do outro lado do mesmo poste.
-          const outro = encaixarModelo(gltf, {});
-          let pz = 0;
-          o.traverse((n) => { if (/_poste$/.test(n.name)) pz = new THREE.Box3().setFromObject(n).getCenter(new THREE.Vector3()).z; });
-          outro.scale.z = -1; outro.position.z = 2 * pz;
-          outro.traverse((n) => { if (/_poste$/.test(n.name)) n.visible = false; });
-          o.add(outro);
+          // Muda de 2 a 4 m (SINAPI 98511) plantada: o torrão fica abaixo do chão e o coroamento rente a ele.
+          const torrao = caixaDe(/_torrao$/);
+          if (!torrao.isEmpty()) o.position.y = -(torrao.max.y - torrao.min.y);
         }
         if (el.item === "placa") trocarPlaca(o, String(p.modelo ?? "r1"));
         if (el.item === "quadro") o.position.set(0, -0.185, -0.045);
