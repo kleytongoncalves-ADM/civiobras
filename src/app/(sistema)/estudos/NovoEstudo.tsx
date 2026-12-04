@@ -2,11 +2,13 @@
 
 import { useMemo, useState } from "react";
 import dynamic from "next/dynamic";
+import Image from "next/image";
 import { ArrowRight, Check } from "lucide-react";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
 import {
-  CATEGORIAS_OBRA, ROTULO_INICIO, TIPOS_OBRA, liberado, tiposDaCategoria, tipoObra, type Inicio,
+  CATEGORIAS_OBRA, ROTULO_INICIO, liberado, tiposDaCategoria, tipoObra, type Inicio,
 } from "@/servicos/planta/tipos-obra";
+import { FOTO_TIPO_OBRA, fotoDaCategoria } from "@/servicos/planta/imagens-catalogo";
 import type { AreaReferencia } from "@/servicos/planta/quantitativos";
 import { acaoCriarEstudo } from "./acoes";
 
@@ -23,18 +25,21 @@ const DO_CADASTRO: Record<string, string> = { edificacao: "casa", reforma: "refo
 
 /** Novo estudo: Categoria → Tipo de obra → Forma de começar → Modo construção. */
 export function NovoEstudo({ tabelas, estudos, obra }: Props) {
-  const inicial = tipoObra(obra ? DO_CADASTRO[obra.tipo] : "casa")!;
+  const inicial = tipoObra(obra ? DO_CADASTRO[obra.tipo] ?? "casa" : "casa")!;
   const [categoria, setCategoria] = useState(inicial.categoria);
   const [tipo, setTipo] = useState(inicial.id);
-  const t = tipoObra(tipo)!;
-  const [inicio, setInicio] = useState<Inicio>(t.inicios[0]);
+  const t = tipoObra(tipo);
+  const [inicio, setInicio] = useState<Inicio>(inicial.inicios[0]);
   const [referencia, setReferencia] = useState<AreaReferencia | null>(null);
   const tipos = useMemo(() => tiposDaCategoria(categoria), [categoria]);
 
   const escolherCategoria = (c: string) => {
+    if (c === categoria) return;
     setCategoria(c);
     const primeiro = tiposDaCategoria(c).find(liberado);
-    if (primeiro) { setTipo(primeiro.id); setInicio(primeiro.inicios[0]); setReferencia(null); }
+    setTipo(primeiro?.id ?? "");
+    if (primeiro) setInicio(primeiro.inicios[0]);
+    setReferencia(null);
   };
   const escolherTipo = (id: string) => {
     const n = tipoObra(id)!;
@@ -46,7 +51,9 @@ export function NovoEstudo({ tabelas, estudos, obra }: Props) {
     : inicio === "ambiente" ? { l: "Largura do ambiente (m)", p: "Comprimento do ambiente (m)", dl: "2,4", dp: "3" }
     : { l: "Largura da área (m)", p: "Profundidade da área (m)", dl: "40", dp: "60" };
   const salvas = estudos;
-  const podeAbrir = inicio !== "mapa" || !!referencia;
+  const quantidadeDeTrechos = referencia?.ruas.filter((r) => r.selecionada).length ?? 0;
+  const iniciosDisponiveis = t?.inicios.filter((i) => i !== "salva" || salvas.length > 0) ?? [];
+  const podeAbrir = !!t && iniciosDisponiveis.includes(inicio) && (inicio !== "mapa" || quantidadeDeTrechos > 0);
 
   return (
     <FormAcao acao={acaoCriarEstudo} className="cartao nv">
@@ -58,10 +65,11 @@ export function NovoEstudo({ tabelas, estudos, obra }: Props) {
           <h3><span>1</span> Categoria</h3>
           <div className="nv-categorias" role="radiogroup" aria-label="Categoria">
             {CATEGORIAS_OBRA.map((c) => (
-              <button key={c.id} type="button" role="radio" aria-checked={c.id === categoria} className={`nv-categoria ${c.id === categoria ? "ativo" : ""}`} onClick={() => escolherCategoria(c.id)}>
-                <span className="nv-foto" style={{ backgroundImage: `url(/fotos/obra/p/${c.foto}.webp)` }} />
+              <label key={c.id} className={`nv-categoria ${c.id === categoria ? "ativo" : ""}`}>
+                <input type="radio" name="categoria" value={c.id} checked={c.id === categoria} onChange={() => escolherCategoria(c.id)} />
+                <Image className="nv-foto" src={fotoDaCategoria(c.id)} alt="" width={480} height={360} unoptimized />
                 <b>{c.nome}</b>
-              </button>
+              </label>
             ))}
           </div>
         </li>
@@ -73,16 +81,18 @@ export function NovoEstudo({ tabelas, estudos, obra }: Props) {
               return (
                 <label key={x.id} className={`nv-tipo ${x.id === tipo ? "ativo" : ""} ${ok ? "" : "preparo"}`}>
                   <input type="radio" name="tipoObra" value={x.id} checked={x.id === tipo} disabled={!ok} onChange={() => escolherTipo(x.id)} />
+                  <Image className="nv-tipo-foto" src={FOTO_TIPO_OBRA[x.id]} alt="" width={80} height={64} unoptimized />
                   <span><b>{x.nome}</b><small>{ok ? x.resumo : "Catálogo próprio em preparação."}</small></span>
                 </label>
               );
             })}
           </div>
+          {!t && <p className="nv-escolha" role="status">Os catálogos desta categoria estão em preparação. Escolha outra categoria para criar um estudo.</p>}
         </li>
-        <li>
+        {t && <li>
           <h3><span>3</span> Forma de começar</h3>
           <div className="nv-inicios" role="radiogroup" aria-label="Forma de começar">
-            {t.inicios.map((i) => (
+            {iniciosDisponiveis.map((i) => (
               <label key={i} className={`nv-inicio ${i === inicio ? "ativo" : ""}`}>
                 <input type="radio" name="inicio" value={i} checked={i === inicio} onChange={() => { setInicio(i); setReferencia(null); }} />
                 <span><b>{ROTULO_INICIO[i].nome}</b><small>{ROTULO_INICIO[i].texto}</small></span>
@@ -90,9 +100,9 @@ export function NovoEstudo({ tabelas, estudos, obra }: Props) {
             ))}
           </div>
 
-          {inicio === "mapa" && <MapaRua aoImportar={setReferencia} importada={referencia} />}
+          {inicio === "mapa" && <MapaRua key={t.id} aoImportar={setReferencia} importada={referencia} />}
           {inicio === "mapa" && referencia && (
-            <p className="nv-resumo-rua"><Check aria-hidden="true" /> {referencia.ruas.length} trecho{referencia.ruas.length > 1 ? "s" : ""} de rua na área. A planta abre com a área como base de trabalho, sem orçamento.</p>
+            <p className="nv-resumo-rua"><Check aria-hidden="true" /> {quantidadeDeTrechos} trecho{quantidadeDeTrechos === 1 ? "" : "s"} selecionado{quantidadeDeTrechos === 1 ? "" : "s"}. A área será usada como base da planta.</p>
           )}
 
           <div className="grade-form" style={{ marginTop: 12 }}>
@@ -126,18 +136,17 @@ export function NovoEstudo({ tabelas, estudos, obra }: Props) {
               </select>
             </div>
           </div>
-        </li>
+        </li>}
       </ol>
-      <input type="hidden" name="tipo" value={t.familia} />
+      {t && <input type="hidden" name="tipo" value={t.familia} />}
       {inicio === "salva" && <><input type="hidden" name="largura" value="20" /><input type="hidden" name="profundidade" value="20" /></>}
       {inicio === "mapa" && <><input type="hidden" name="largura" value="20" /><input type="hidden" name="profundidade" value="20" /></>}
       {referencia && <input type="hidden" name="referencia" value={JSON.stringify(referencia)} />}
       {obra && <input type="hidden" name="obraId" value={obra.id} />}
       <div className="nav-passos" style={{ marginTop: 16 }}>
-        <span className="nv-escolha">{CATEGORIAS_OBRA.find((c) => c.id === categoria)?.nome} → {t.nome} → {ROTULO_INICIO[inicio].nome}</span>
+        <span className="nv-escolha">{t && `${t.nome} · ${ROTULO_INICIO[inicio].nome}`}</span>
         <BotaoEnviar enviando="Abrindo…" desativado={!podeAbrir}>Abrir no modo construção <ArrowRight /></BotaoEnviar>
       </div>
-      <p className="nv-total-tipos">{TIPOS_OBRA.filter(liberado).length} tipos de obra com catálogo próprio.</p>
     </FormAcao>
   );
 }

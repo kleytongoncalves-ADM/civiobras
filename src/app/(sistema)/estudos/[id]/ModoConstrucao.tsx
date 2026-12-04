@@ -52,8 +52,9 @@ import { medir, type BasesDoEstudo } from "@/servicos/planta/quantitativos";
 import { mesmaUnidade as mesmaUnidadeTela } from "@/servicos/planta/referencias";
 import { numeroDigitado } from "@/lib/decimal";
 import {
-  FRENTE_PRINCIPAL, IMAGEM_ITEM, TIPOS_OBRA, buscarNoTipo, classificacaoDe, frentesDe, gruposDoTipo, itensDoTipo, liberado, tipoObra, CATEGORIAS_OBRA,
+  FRENTE_PRINCIPAL, TIPOS_OBRA, buscarNoTipo, classificacaoDe, frentesDe, gruposDoTipo, itensDoTipo, liberado, tipoObra, CATEGORIAS_OBRA,
 } from "@/servicos/planta/tipos-obra";
+import { FOTO_FERRAMENTA } from "@/servicos/planta/imagens-catalogo";
 import { comprimentoLinha, deslocarLinha, faixasDaVia, pistaDaVia, posicaoNaLinha, simplificarLinha, trechoDaLinha } from "@/servicos/planta/rua-mapa";
 
 /** Serviços desenhados ao longo da faixa da rua importada: o traço segue a faixa e pega a largura dela. */
@@ -134,7 +135,6 @@ function SeletorComFoto({ valor, opcoes, aoMudar }: { valor: string; opcoes: { v
   );
 }
 
-const fotosItem: Record<string,string> = { "conj-garagem":"calcada", "conj-banheiro":"loucas", "conj-sala":"piso-ceramico", "conj-servico":"azulejo", "conj-quarto":"piso-ceramico", "conj-cozinha":"bancada", "conj-varanda":"telha-ceramica", "conj-piscina":"piscina", parede:"tijolo-ceramico", porta:"porta", janela:"janela", piso:"piso-ceramico", pintura:"pintura", revestimento:"azulejo", impermeabilizacao:"impermeabilizacao", forro:"forro", laje:"concreto", escada:"escada", rampa:"calcada", telhado:"telha-ceramica", deck:"deck", canteiro:"paisagismo", muro:"bloco-concreto", portao:"portao", calcada:"calcada", guia:"meio-fio", quadro:"eletrica", bacia:"loucas", lavatorio:"bancada", tubo:"tubo-pvc", caixa:"drenagem", escavacao:"escavacao", aterro:"aterro", base:"aterro", cerca:"cerca", piscina:"piscina", pilar:"concreto", viga:"concreto", baldrame:"fundacao", estaca:"fundacao", sapata:"fundacao", platibanda:"tijolo-ceramico", guardacorpo:"corrimao" };
 /** Ponto do segmento a–b mais perto de p. */
 function projetarNoSegmento(p: Ponto, a: Ponto, b: Ponto): Ponto {
   const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy;
@@ -1814,8 +1814,8 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
     <button key={i.id} type="button" disabled={somenteLeitura}
       className={`mc-cartao-cat ${ferramenta.tipo === "item" && ferramenta.item === i.id ? "ativo" : ""}`}
       onClick={() => escolherItem(i)}>
-      {fotosItem[i.id] ? <span className="mc-cartao-foto" style={{ backgroundImage: `url(/fotos/obra/p/${fotosItem[i.id]}.webp)` }} />
-        : IMAGEM_ITEM[i.id] ? <span className="mc-cartao-foto" style={{ backgroundImage: `url(${IMAGEM_ITEM[i.id]})` }} /> : <span className="mc-cartao-foto sem"><Box /></span>}
+      {FOTO_FERRAMENTA[i.id] ? <span className="mc-cartao-foto" style={{ backgroundImage: `url(${FOTO_FERRAMENTA[i.id]})` }} />
+        : <span className="mc-cartao-foto sem"><Box aria-hidden="true" /></span>}
       <span className="mc-cartao-nome">{i.nome}</span>
     </button>
   );
