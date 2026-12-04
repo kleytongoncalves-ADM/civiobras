@@ -10,6 +10,7 @@ import { numeroDigitado } from "@/lib/decimal";
 import { acaoBuscarEndereco, acaoViasDaArea } from "./acoes";
 
 const SATELITE = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
+const RUAS = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 const NOMES = "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}";
 const CENTRO_RJ: [number, number] = [-22.9068, -43.1729];
 /** Abaixo desta aproximação a área visível passa do limite da busca de ruas. */
@@ -45,6 +46,7 @@ export function MapaRua({ aoImportar, importada }: { aoImportar: (r: AreaReferen
   const [fechada, setFechada] = useState(false);
   const [larguras, setLarguras] = useState<Record<string, number>>({});
   const [desmarcadas, setDesmarcadas] = useState<Set<string>>(new Set());
+  const [avisoFundo, setAvisoFundo] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [ocupado, iniciar] = useTransition();
   const clique = useRef<(p: LatLon) => void>(() => {});
@@ -82,8 +84,29 @@ export function MapaRua({ aoImportar, importada }: { aoImportar: (r: AreaReferen
       L.current = mod;
       const m = mod.map(caixa.current, { maxZoom: 20, zoomSnap: 1, tapTolerance: 20 }).setView(CENTRO_RJ, 12);
       m.attributionControl.setPrefix(false);
-      mod.tileLayer(SATELITE, { maxZoom: 20, maxNativeZoom: 17, attribution: "Imagens &copy; Esri, Maxar" }).addTo(m);
-      mod.tileLayer(NOMES, { maxZoom: 20, maxNativeZoom: 19, opacity: 0.8 }).addTo(m);
+      const fotos = mod.tileLayer(SATELITE, { maxZoom: 20, maxNativeZoom: 17, attribution: "Imagens &copy; Esri, Maxar" });
+      const satelite = mod.layerGroup([fotos, mod.tileLayer(NOMES, { maxZoom: 20, maxNativeZoom: 19, opacity: 0.8 })]);
+      const ruas = mod.tileLayer(RUAS, { maxZoom: 20, maxNativeZoom: 17, referrerPolicy: "strict-origin-when-cross-origin", attribution: 'Mapa &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' });
+      mod.control.layers({ "Satélite": satelite, "Mapa de ruas": ruas }, {}, { collapsed: false }).addTo(m);
+
+      let esperaFundo: ReturnType<typeof setTimeout> | undefined;
+      const trocarParaRuas = () => {
+        if (!m.hasLayer(satelite)) return;
+        m.removeLayer(satelite);
+        ruas.addTo(m);
+        setAvisoFundo("Imagem de satélite indisponível. Exibindo o mapa de ruas.");
+      };
+      fotos.on("loading", () => {
+        clearTimeout(esperaFundo);
+        esperaFundo = setTimeout(trocarParaRuas, 6500);
+      });
+      fotos.on("load remove", () => clearTimeout(esperaFundo));
+      fotos.on("tileerror", trocarParaRuas);
+      ruas.on("tileerror", () => setAvisoFundo("O fundo do mapa está indisponível. Tente trocar a visualização ou aproximar o mapa."));
+      ruas.on("tileload", () => setAvisoFundo((atual) => atual?.startsWith("O fundo") ? null : atual));
+      m.on("baselayerchange", () => setAvisoFundo(null));
+      m.on("unload", () => clearTimeout(esperaFundo));
+      satelite.addTo(m);
       m.attributionControl.addAttribution("Ruas &copy; colaboradores do OpenStreetMap");
       camadaVias.current = mod.layerGroup().addTo(m);
       camadaSel.current = mod.layerGroup().addTo(m);
@@ -307,6 +330,7 @@ export function MapaRua({ aoImportar, importada }: { aoImportar: (r: AreaReferen
           </div>
         )}
       </div>
+      {avisoFundo && <p className="nv-aviso-categoria" role="status">{avisoFundo}</p>}
       <div className="nv-mapa-acoes">
         {modo === "area" && !fechada && pontos.length >= 3 && <button type="button" className="botao" onClick={() => setFechada(true)}><Check aria-hidden="true" /> Concluir área</button>}
         {pontos.length > 0 && !importada && !fechada && <button type="button" className="botao secundario" onClick={desfazerPonto} disabled={ocupado}><Undo2 aria-hidden="true" /> Desfazer ponto</button>}
