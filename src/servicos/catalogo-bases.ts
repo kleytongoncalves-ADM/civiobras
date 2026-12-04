@@ -581,13 +581,21 @@ async function conferirCatalogo(c: import("pg").PoolClient, tabelas: { id: strin
     const ref = lerRef(p.ref);
     const fonte = ref?.fonte ?? "sinapi";
     const t = ultima.get(fonte);
-    const chave = `${fonte}:${ref?.codigo}`;
+    const chave = `${fonte}:${ref?.tipo}:${ref?.codigo}`;
     if (!cache.has(chave)) {
-      const r = t && ref ? (await c.query(
-        `select k.descricao, k.unidade, x.material + x.mao_de_obra + x.equipamento as custo, x.insumos, x.sem_preco
-           from composicao k left join lateral (select * from custo_composicao(k.id, $3)) x on true
-          where k.fonte::text = $1 and k.codigo = $2 and k.orgao_id is null`, [fonte, ref.codigo, t.id])).rows[0] : null;
-      cache.set(chave, r ? { descricao: r.descricao, unidade: r.unidade, custo: r.insumos > 0 && !r.sem_preco ? Number(r.custo) : null, semEstrutura: !r.insumos } : null);
+      const params = [fonte, ref?.codigo, t?.id];
+      const r = !t || !ref ? null
+        : ref.tipo === "insumo" ? (await c.query(
+          `select i.descricao, i.unidade, pi.preco::float8 as custo, false as "semEstrutura"
+             from insumo i left join preco_insumo pi on pi.insumo_id = i.id and pi.tabela_id = $3
+            where i.fonte::text = $1 and i.codigo = $2 and i.orgao_id is null`, params)).rows[0]
+        : (await c.query(
+          `select k.descricao, k.unidade,
+                  case when x.insumos > 0 and x.sem_preco = 0 then (x.material + x.mao_de_obra + x.equipamento)::float8 end as custo,
+                  coalesce(x.insumos, 0) = 0 as "semEstrutura"
+             from composicao k left join lateral (select * from custo_composicao(k.id, $3)) x on true
+            where k.fonte::text = $1 and k.codigo = $2 and k.orgao_id is null and k.aprovada`, params)).rows[0];
+      cache.set(chave, r ?? null);
     }
     const r = cache.get(chave);
     const base = { item: p.item, regra: p.regra, ref: p.ref, unidadeRegra: p.unidade };
@@ -595,8 +603,9 @@ async function conferirCatalogo(c: import("pg").PoolClient, tabelas: { id: strin
     if (r.custo == null || r.custo <= 0) { out.push({ ...base, situacao: "sem_preco", detalhe: r.semEstrutura ? "Sem composição analítica na competência" : "Insumo sem preço na competência" }); continue; }
     if (!mesmaUnidade(r.unidade, p.unidade)) { out.push({ ...base, situacao: "unidade", detalhe: `Composição em ${r.unidade}, desenho mede em ${p.unidade}` }); continue; }
     const esperado = APLICACAO_DO_GRUPO[p.grupo];
-    const aplicacao = caracteristicas(r.descricao).aplicacao;
-    if (esperado && aplicacao && !esperado.includes(aplicacao)) { out.push({ ...base, situacao: "aplicacao", detalhe: `Composição de ${aplicacao.toLowerCase()} usada em ${p.grupo.toLowerCase()}: ${nomeCurto(r.descricao, 90)}` }); continue; }
+    const aplicacao = caracteristicas(r.descricao, ref?.tipo).aplicacao;
+    const insumoDeUsoDuplo = ref?.tipo === "insumo" && /drenagem\s*\/\s*esgoto/i.test(r.descricao);
+    if (esperado && aplicacao && !esperado.includes(aplicacao) && !insumoDeUsoDuplo) { out.push({ ...base, situacao: "aplicacao", detalhe: `Composição de ${aplicacao.toLowerCase()} usada em ${p.grupo.toLowerCase()}: ${nomeCurto(r.descricao, 90)}` }); continue; }
     out.push({ ...base, situacao: "ok", detalhe: nomeCurto(r.descricao, 90) });
   }
   return out;

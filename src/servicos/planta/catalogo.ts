@@ -602,7 +602,7 @@ export const CATALOGO: ItemCatalogo[] = [
     regras: [
       // Fornecimento e assentamento: o assentamento já está na composição, não se soma outro.
       { chave: "tubo", nome: "Tubo de concreto para águas pluviais", unidade: "M", medida: "comprimento", porOpcao: { prop: "diametro", codigos: { "300": "95565", "400": "92210", "500": "92211", "600": "92212", "700": "92213", "800": "92214", "900": "92215", "1000": "92216" } }, etapa: "Drenagem", se: { prop: "material", valores: ["concreto"] } },
-      { chave: "tubo_pead", nome: "Tubo corrugado de dupla parede", unidade: "M", medida: "comprimento", porOpcao: { prop: "diametro", codigos: { "400": "90706", "600": "90708" } }, etapa: "Drenagem", se: [{ prop: "material", valores: ["pead"] }, { prop: "diametro", valores: ["400", "600"] }] },
+      { chave: "tubo_pead", nome: "Tubo PEAD corrugado para drenagem (fornecimento e instalação)", unidade: "M", medida: "comprimento", porOpcao: { prop: "diametro", codigos: { "400": "sicro:2003983", "600": "sicro:2003986" } }, etapa: "Drenagem", se: [{ prop: "material", valores: ["pead"] }, { prop: "diametro", valores: ["400", "600"] }] },
       { chave: "vala", nome: "Escavação de vala", unidade: "M3", medida: "valaVolume", codigo: "93358", etapa: "Drenagem" },
       { chave: "reaterro", nome: "Reaterro da vala", unidade: "M3", medida: "reaterroVolume", codigo: "93382", etapa: "Drenagem" },
     ],
