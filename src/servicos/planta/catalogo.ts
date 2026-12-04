@@ -58,18 +58,18 @@ export type Medida =
   | "valaVolume" | "reaterroVolume" | "unidade"
   | "areaTelhado" | "cumeeira" | "beiral" | "rincao" | "areaPlaca"
   | "peitorilJanela" | "areaExposta"
-  | "volumeEscada" | "alturaEscada" | "areaDegraus" | "corrimaoEscada"
+  | "volumeEscada" | "alturaEscada" | "acoEscadaHelicoidal" | "areaDegraus" | "corrimaoEscada" | "areaGuardaCorpo"
   | "areaRampa" | "corrimaoRampa"
   | "condutorPluvial" | "rufoEncosto"
   | "tomadas" | "interruptores" | "pontosLuz" | "caixas4x2" | "eletroduto" | "caboEletrico"
   | "volumeConcreto" | "areaForma" | "acoLongitudinal" | "acoEstribo" | "escavacaoVolume"
   | "piscinaEscavacao" | "piscinaSuperficie" | "piscinaConcreto" | "piscinaTubos" | "piscinaForma" | "piscinaAco"
-  | "volumeRevestimento" | "volumeBase" | "volumeSubbase";
+  | "volumeRevestimento" | "volumeBase" | "volumeSubbase" | "transporteCbuq";
 
 export type Regra = {
   chave: string;
   nome: string;
-  unidade: "M" | "M2" | "M3" | "UN" | "KG";
+  unidade: "M" | "M2" | "M3" | "UN" | "KG" | "TXKM";
   medida: Medida;
   /** Código da composição; quando depende de uma propriedade, usa `porOpcao`. */
   codigo?: string;
@@ -136,13 +136,55 @@ const criterioVaos: Propriedade = {
 
 /** Seções de sarjeta da SINAPI: base × altura em cm. */
 export const SARJETAS: [string, string][] = [["30x15", "30 × 15 cm"], ["45x15", "45 × 15 cm"], ["60x15", "60 × 15 cm"], ["30x10", "30 × 10 cm"]];
-/** Placas de sinalização vertical (CTB): área da chapa, que é a unidade da composição 103698. */
+/** Placas de sinalização vertical (CTB) e a área da chapa. */
 export const PLACAS: Record<string, { nome: string; area: number }> = {
   r1: { nome: "Parada obrigatória R-1, octogonal 60 cm", area: 0.298 },
   circular: { nome: "Regulamentação, circular Ø 60 cm", area: 0.283 },
   advertencia: { nome: "Advertência, quadrada 60 cm", area: 0.36 },
   indicacao: { nome: "Indicação, retangular 100 × 50 cm", area: 0.5 },
 };
+
+/**
+ * Poste de iluminação: composição completa da SINAPI quando a Caixa publica o preço no RJ (reto engastado 7 e 9 m,
+ * curvo simples flangeado 7 e 9 m, curvo engastado 9 m, duplo 9 m). Nas demais combinações o poste é montado com
+ * as composições da SCO-Rio (padrão RIOLUZ): poste reto de aço, assentamento ou base flangeada com fundação e,
+ * no curvo, braço curvo de 1,77 m com a colocação.
+ */
+const POSTE = (tipos: string[], alturas: string[], fixacao?: string) => [
+  { prop: "tipo", valores: tipos }, { prop: "altura", valores: alturas }, ...(fixacao ? [{ prop: "fixacao", valores: [fixacao] }] : []),
+];
+const IP = "Iluminação pública";
+const REGRAS_POSTE: Regra[] = [
+  { chave: "poste_reto_engastado", nome: "Poste de aço cônico contínuo reto, engastado, fornecimento e instalação", unidade: "UN", medida: "unidade", etapa: IP, se: POSTE(["reto"], ["7", "9"], "engastado"), porOpcao: { prop: "altura", codigos: { "7": "105953", "9": "105955" } } },
+  { chave: "poste_simples_flangeado", nome: "Poste de aço cônico contínuo curvo simples, flangeado, fornecimento e instalação", unidade: "UN", medida: "unidade", etapa: IP, se: POSTE(["simples"], ["7", "9"], "flangeado"), porOpcao: { prop: "altura", codigos: { "7": "105958", "9": "100620" } } },
+  { chave: "poste_simples_engastado", nome: "Poste de aço cônico contínuo curvo simples, engastado, fornecimento e instalação", unidade: "UN", medida: "unidade", etapa: IP, se: POSTE(["simples"], ["9"], "engastado"), codigo: "100622" },
+  { chave: "poste_duplo", nome: "Poste de aço cônico contínuo curvo duplo, fornecimento e instalação", unidade: "UN", medida: "unidade", etapa: IP, se: POSTE(["duplo"], ["9"]), porOpcao: { prop: "fixacao", codigos: { engastado: "100623", flangeado: "100621" } } },
+  // Montagem pela SCO-Rio: fornecimento do poste reto.
+  { chave: "poste_fornecimento", nome: "Poste de aço reto cônico contínuo, sem sapata (fornecimento)", unidade: "UN", medida: "unidade", etapa: IP, se: POSTE(["reto", "simples", "duplo"], ["6"]), codigo: "sco:IP 04.10.0450" },
+  { chave: "poste_fornecimento_reto", nome: "Poste de aço reto cônico contínuo, sem sapata (fornecimento)", unidade: "UN", medida: "unidade", etapa: IP, se: POSTE(["reto"], ["7", "9"], "flangeado"), porOpcao: { prop: "altura", codigos: { "7": "sco:IP 04.10.0500", "9": "sco:IP 04.10.0700" } } },
+  { chave: "poste_fornecimento_curvo", nome: "Poste de aço reto cônico contínuo, sem sapata (fornecimento)", unidade: "UN", medida: "unidade", etapa: IP, se: POSTE(["simples"], ["7"], "engastado"), codigo: "sco:IP 04.10.0500" },
+  { chave: "poste_fornecimento_duplo", nome: "Poste de aço reto cônico contínuo, sem sapata (fornecimento)", unidade: "UN", medida: "unidade", etapa: IP, se: POSTE(["duplo"], ["7"]), codigo: "sco:IP 04.10.0500" },
+  // Assentamento engastado no solo.
+  { chave: "assentamento", nome: "Assentamento do poste engastado no solo", unidade: "UN", medida: "unidade", etapa: IP, se: POSTE(["simples", "duplo"], ["6", "7"], "engastado"), porOpcao: { prop: "altura", codigos: { "6": "sco:IP 04.25.0150", "7": "sco:IP 04.25.0200" } } },
+  { chave: "assentamento_reto", nome: "Assentamento do poste engastado no solo", unidade: "UN", medida: "unidade", etapa: IP, se: POSTE(["reto"], ["6"], "engastado"), codigo: "sco:IP 04.25.0150" },
+  // Base flangeada: assentamento com chumbadores e fundação pré-moldada.
+  { chave: "flange_reto", nome: "Assentamento do poste flangeado em fundação de concreto", unidade: "UN", medida: "unidade", etapa: IP, se: POSTE(["reto"], ["6", "7", "9"], "flangeado"), porOpcao: { prop: "altura", codigos: { "6": "sco:IP 04.30.0200", "7": "sco:IP 04.30.0250", "9": "sco:IP 04.30.0250" } } },
+  { chave: "fundacao_reto", nome: "Fundação de concreto pré-moldado com chumbadores para poste", unidade: "UN", medida: "unidade", etapa: IP, se: POSTE(["reto"], ["6", "7", "9"], "flangeado"), porOpcao: { prop: "altura", codigos: { "6": "sco:IP 04.35.0100", "7": "sco:IP 04.35.0150", "9": "sco:IP 04.35.0150" } } },
+  { chave: "flange_curvo", nome: "Assentamento do poste flangeado em fundação de concreto", unidade: "UN", medida: "unidade", etapa: IP, se: POSTE(["simples"], ["6"], "flangeado"), codigo: "sco:IP 04.30.0200" },
+  { chave: "fundacao_curvo", nome: "Fundação de concreto pré-moldado com chumbadores para poste", unidade: "UN", medida: "unidade", etapa: IP, se: POSTE(["simples"], ["6"], "flangeado"), codigo: "sco:IP 04.35.0100" },
+  { chave: "flange_duplo", nome: "Assentamento do poste flangeado em fundação de concreto", unidade: "UN", medida: "unidade", etapa: IP, se: POSTE(["duplo"], ["6", "7"], "flangeado"), porOpcao: { prop: "altura", codigos: { "6": "sco:IP 04.30.0200", "7": "sco:IP 04.30.0250" } } },
+  { chave: "fundacao_duplo", nome: "Fundação de concreto pré-moldado com chumbadores para poste", unidade: "UN", medida: "unidade", etapa: IP, se: POSTE(["duplo"], ["6", "7"], "flangeado"), porOpcao: { prop: "altura", codigos: { "6": "sco:IP 04.35.0100", "7": "sco:IP 04.35.0150" } } },
+  // Braço curvo de 1,77 m e colocação (no duplo, dois).
+  { chave: "braco_curvo", nome: "Braço curvo de aço galvanizado, 1,77 m de projeção (fornecimento)", unidade: "UN", medida: "unidade", etapa: IP, se: POSTE(["simples"], ["6"]), codigo: "sco:IP 04.50.0506" },
+  { chave: "braco_curvo7", nome: "Braço curvo de aço galvanizado, 1,77 m de projeção (fornecimento)", unidade: "UN", medida: "unidade", etapa: IP, se: POSTE(["simples"], ["7"], "engastado"), codigo: "sco:IP 04.50.0506" },
+  { chave: "braco_duplo", nome: "Braços curvos de aço galvanizado, 1,77 m de projeção (fornecimento)", unidade: "UN", medida: "unidade", etapa: IP, se: POSTE(["duplo"], ["6", "7"]), codigo: "sco:IP 04.50.0506" },
+  { chave: "braco_duplo2", nome: "Segundo braço curvo de aço galvanizado (fornecimento)", unidade: "UN", medida: "unidade", etapa: IP, se: POSTE(["duplo"], ["6", "7"]), codigo: "sco:IP 04.50.0506" },
+  { chave: "colocacao", nome: "Colocação do braço no poste", unidade: "UN", medida: "unidade", etapa: IP, se: POSTE(["simples"], ["6"]), codigo: "sco:IP 04.55.0150" },
+  { chave: "colocacao7", nome: "Colocação do braço no poste", unidade: "UN", medida: "unidade", etapa: IP, se: POSTE(["simples"], ["7"], "engastado"), codigo: "sco:IP 04.55.0150" },
+  { chave: "colocacao_duplo", nome: "Colocação do braço no poste", unidade: "UN", medida: "unidade", etapa: IP, se: POSTE(["duplo"], ["6", "7"]), codigo: "sco:IP 04.55.0150" },
+  { chave: "colocacao_duplo2", nome: "Colocação do segundo braço no poste", unidade: "UN", medida: "unidade", etapa: IP, se: POSTE(["duplo"], ["6", "7"]), codigo: "sco:IP 04.55.0150" },
+  { chave: "braco", nome: "Braço de aço galvanizado de 1,50 m para poste metálico", unidade: "UN", medida: "unidade", codigo: "101637", etapa: IP, se: { prop: "tipo", valores: ["reto"] } },
+];
 
 export const CATALOGO: ItemCatalogo[] = [
   // ----------------------------------------------------------------- vedações
@@ -175,8 +217,8 @@ export const CATALOGO: ItemCatalogo[] = [
       { chave: "tijolo", nome: "Muro de tijolo maciço", unidade: "M2", medida: "areaParede", codigo: "101159", etapa: "Muros e fechamentos", se: { prop: "material", valores: ["tijolo"] } },
       { chave: "concreto", nome: "Muro de bloco de concreto", unidade: "M2", medida: "areaParede", porFaixa: { prop: "espessura", faixas: [{ ate: 0.115, codigo: "103316" }, { ate: 0.165, codigo: "103318" }, { ate: 9, codigo: "103320" }] }, etapa: "Muros e fechamentos", se: { prop: "material", valores: ["concreto"] } },
       // Muro fica ao tempo: chapisco e emboço de pano cego externo.
-      { chave: "estrutural", nome: "Muro de bloco de concreto estrutural", unidade: "M2", medida: "areaParede", codigo: "107373", etapa: "Muros e fechamentos", se: { prop: "material", valores: ["estrutural"] } },
-      { chave: "estruturalCeramico", nome: "Muro de bloco cerâmico estrutural", unidade: "M2", medida: "areaParede", codigo: "107355", etapa: "Muros e fechamentos", se: { prop: "material", valores: ["estruturalCeramico"] } },
+      { chave: "estrutural", nome: "Muro de bloco de concreto estrutural 14 × 19 × 39 cm, fbk 4,5 MPa", unidade: "M2", medida: "areaParede", codigo: "89453", etapa: "Muros e fechamentos", se: { prop: "material", valores: ["estrutural"] } },
+      { chave: "estruturalCeramico", nome: "Muro de bloco cerâmico estrutural 14 × 19 × 39 cm, fbk 6 MPa", unidade: "M2", medida: "areaParede", codigo: "89282", etapa: "Muros e fechamentos", se: { prop: "material", valores: ["estruturalCeramico"] } },
       { chave: "premoldado", nome: "Muro em blocos segmentais pré-moldados, até 4 m", unidade: "M2", medida: "areaParede", codigo: "sicro:1505930", etapa: "Muros e fechamentos", se: { prop: "material", valores: ["premoldado"] } },
       { chave: "gabiao", nome: "Muro de gabião com pedra rachão", unidade: "M3", medida: "volumeParede", codigo: "92743", etapa: "Muros e fechamentos", se: { prop: "material", valores: ["gabiao"] } },
       { chave: "chapisco", nome: "Chapisco externo", unidade: "M2", medida: "areaFaces", codigo: "87893", etapa: "Muros e fechamentos", se: { prop: "material", valores: ["ceramico", "tijolo", "concreto", "estrutural", "estruturalCeramico"] } },
@@ -325,7 +367,7 @@ export const CATALOGO: ItemCatalogo[] = [
     regras: [
       { chave: "tomadas", nome: "Tomadas de uso geral", unidade: "UN", medida: "tomadas", codigo: "91996", etapa: "Instalações elétricas", se: { prop: "eletrica", valores: ["sim"] } },
       { chave: "interruptores", nome: "Interruptores", unidade: "UN", medida: "interruptores", codigo: "91953", etapa: "Instalações elétricas", se: { prop: "eletrica", valores: ["sim"] } },
-      { chave: "luz", nome: "Pontos de luz (plafon LED 18 W)", unidade: "UN", medida: "pontosLuz", codigo: "103784", etapa: "Instalações elétricas", se: { prop: "eletrica", valores: ["sim"] } },
+      { chave: "luz", nome: "Pontos de luz (plafon LED 12/13 W)", unidade: "UN", medida: "pontosLuz", codigo: "103782", etapa: "Instalações elétricas", se: { prop: "eletrica", valores: ["sim"] } },
       { chave: "caixas", nome: "Caixas 4×2 das tomadas e interruptores", unidade: "UN", medida: "caixas4x2", codigo: "91941", etapa: "Instalações elétricas", se: { prop: "eletrica", valores: ["sim"] } },
       { chave: "eletroduto", nome: "Eletroduto corrugado 3/4\"", unidade: "M", medida: "eletroduto", codigo: "91854", etapa: "Instalações elétricas", se: { prop: "eletrica", valores: ["sim"] } },
       { chave: "cabo", nome: "Cabo de cobre 2,5 mm²", unidade: "M", medida: "caboEletrico", codigo: "91926", etapa: "Instalações elétricas", se: { prop: "eletrica", valores: ["sim"] } },
@@ -384,11 +426,11 @@ export const CATALOGO: ItemCatalogo[] = [
       { chave: "telhamento4", nome: "Telhamento, mais de 2 águas", unidade: "M2", medida: "areaTelhado", etapa: "Cobertura", se: { prop: "forma", valores: ["quatro"] },
         porOpcao: { prop: "telha", codigos: { ceramica: "94198", colonial: "94204", concreto: "94192", fibrocimento: "94207", metalica: "94213", termoacustica: "94216" } } },
       { chave: "cumeeira", nome: "Cumeeira", unidade: "M", medida: "cumeeira", etapa: "Cobertura", se: { prop: "forma", valores: ["duas"] },
-        porOpcao: { prop: "telha", codigos: { ceramica: "94221", colonial: "94221", concreto: "94222", fibrocimento: "94223", metalica: "100326", termoacustica: "100326" } } },
+        porOpcao: { prop: "telha", codigos: { ceramica: "94221", colonial: "94221", concreto: "94222", fibrocimento: "94223", metalica: "sco:CI 04.40.0250", termoacustica: "sco:CI 04.40.0250" } } },
       { chave: "cumeeira4", nome: "Cumeeira e espigões", unidade: "M", medida: "cumeeira", etapa: "Cobertura", se: { prop: "forma", valores: ["quatro"] },
-        porOpcao: { prop: "telha", codigos: { ceramica: "94219", colonial: "94219", concreto: "94220", fibrocimento: "94223", metalica: "100326", termoacustica: "100326" } } },
+        porOpcao: { prop: "telha", codigos: { ceramica: "94219", colonial: "94219", concreto: "94220", fibrocimento: "94223", metalica: "sco:CI 04.40.0250", termoacustica: "sco:CI 04.40.0250" } } },
       { chave: "rufoEncosto", nome: "Rufo no encontro com a parede, chapa galvanizada", unidade: "M", medida: "rufoEncosto", codigo: "100327", etapa: "Cobertura", se: { prop: "encostado", valores: ["sim"] } },
-      { chave: "frontal", nome: "Acabamento frontal da telha termoacústica", unidade: "M", medida: "beiral", codigo: "107146", etapa: "Cobertura", se: { prop: "telha", valores: ["termoacustica"] } },
+      { chave: "frontal", nome: "Rufo frontal em chapa galvanizada na telha termoacústica", unidade: "M", medida: "beiral", codigo: "100327", etapa: "Cobertura", se: { prop: "telha", valores: ["termoacustica"] } },
       { chave: "calha", nome: "Calha em chapa galvanizada, 50 cm", unidade: "M", medida: "beiral", codigo: "94228", etapa: "Cobertura", se: { prop: "calha", valores: ["sim"] } },
       { chave: "condutor", nome: "Condutor vertical de águas pluviais, PVC DN 100", unidade: "M", medida: "condutorPluvial", codigo: "89578", etapa: "Cobertura", se: { prop: "calha", valores: ["sim"] } },
       { chave: "rincao", nome: "Calha de rincão em chapa galvanizada", unidade: "M", medida: "rincao", codigo: "94228", etapa: "Cobertura" },
@@ -460,11 +502,68 @@ export const CATALOGO: ItemCatalogo[] = [
       { chave: "subbaseBgs", nome: "Sub-base de brita graduada simples", unidade: "M3", medida: "volumeSubbase", porFaixa: { prop: "espSubbase", faixas: [{ ate: 0.125, codigo: "105727" }, { ate: 0.175, codigo: "96396" }, { ate: 9, codigo: "105730" }] }, etapa: "Pavimentação", se: { prop: "subbase", valores: ["bgs"] } },
       { chave: "base", nome: "Base de brita graduada simples", unidade: "M3", medida: "volumeBase", porFaixa: { prop: "espBase", faixas: [{ ate: 0.125, codigo: "105727" }, { ate: 0.175, codigo: "96396" }, { ate: 9, codigo: "105730" }] }, etapa: "Pavimentação", se: { prop: "base", valores: ["bgs"] } },
       { chave: "baseBgtc", nome: "Base de brita graduada tratada com cimento", unidade: "M3", medida: "volumeBase", porFaixa: { prop: "espBase", faixas: [{ ate: 0.125, codigo: "105732" }, { ate: 0.175, codigo: "96397" }, { ate: 9, codigo: "105735" }] }, etapa: "Pavimentação", se: { prop: "base", valores: ["bgtc"] } },
-      { chave: "imprimacao", nome: "Imprimação com asfalto diluído CM-30", unidade: "M2", medida: "area", codigo: "102470", etapa: "Pavimentação", se: { prop: "base", valores: ["bgs", "bgtc"] } },
-      { chave: "ligacao", nome: "Pintura de ligação com emulsão RR-2C", unidade: "M2", medida: "area", codigo: "104375", etapa: "Pavimentação" },
+      { chave: "imprimacao", nome: "Imprimação com asfalto diluído CM-30", unidade: "M2", medida: "area", codigo: "sco:BP 04.05.0400(A)", etapa: "Pavimentação", se: { prop: "base", valores: ["bgs", "bgtc"] } },
+      { chave: "ligacao", nome: "Pintura de ligação com emulsão RR-2C", unidade: "M2", medida: "area", codigo: "sco:BP 09.05.0400(B)", etapa: "Pavimentação" },
       { chave: "revestimento", nome: "Revestimento em concreto asfáltico, camada de rolamento", unidade: "M3", medida: "volumeRevestimento", codigo: "95995", etapa: "Pavimentação", se: { prop: "revestimento", valores: ["cbuq"] } },
-      { chave: "revestimentoPmf", nome: "Revestimento em pré-misturado a frio, camada de rolamento", unidade: "M3", medida: "volumeRevestimento", codigo: "104371", etapa: "Pavimentação", se: { prop: "revestimento", valores: ["pmf"] } },
+      { chave: "revestimentoPmf", nome: "Revestimento em pré-misturado a frio, camada de rolamento", unidade: "M3", medida: "volumeRevestimento", codigo: "sco:BP 09.05.0150", etapa: "Pavimentação", se: { prop: "revestimento", valores: ["pmf"] } },
     ],
+  },
+  // ----------------------------------------------------------------- manutenção viária
+  {
+    // Faixa desenhada ao longo da via: a área é o comprimento do percurso vezes a largura da faixa (40 m × 3,20 m = 128 m²).
+    id: "recapeamento", nome: "Recapeamento por faixa", grupo: "Manutenção viária", desenho: "percurso", tipos: ["manutencao", "urbanizacao", "livre"], cor: "#2f2f2d", principal: "area",
+    props: [
+      { chave: "largura", nome: "Largura da faixa", tipo: "numero", unidade: "m", padrao: 3.2, min: 0.5, max: 30, passo: 0.05 },
+      { chave: "fresar", nome: "Fresagem antes do recapeamento", tipo: "opcao", padrao: "sim", opcoes: [{ valor: "sim", nome: "Fresar o revestimento existente" }, { valor: "nao", nome: "Sem fresagem (camada sobre o existente)" }] },
+      { chave: "via", nome: "Largura total da via (fresagem)", tipo: "opcao", padrao: "ate6", opcoes: [{ valor: "ate6", nome: "Até 6,00 m" }, { valor: "6a10", nome: "De 6,00 a 10,00 m" }, { valor: "mais10", nome: "Mais de 10,00 m" }] },
+      { chave: "interferencia", nome: "Interferência no local", tipo: "opcao", padrao: "baixa", opcoes: [{ valor: "baixa", nome: "Baixa (pouco tráfego e poucas tampas)" }, { valor: "alta", nome: "Alta (tráfego, tampas e acessos)" }] },
+      { chave: "espRevestimento", nome: "Espessura do concreto asfáltico", tipo: "numero", unidade: "m", padrao: 0.04, min: 0.02, max: 0.12, passo: 0.005 },
+      { chave: "dmt", nome: "Distância da usina (DMT)", tipo: "numero", unidade: "km", padrao: 15, min: 0, max: 30, passo: 0.5 },
+    ],
+    confirmarAoCriar: ["dmt"],
+    regras: [
+      { chave: "fresagem", nome: "Fresagem do revestimento asfáltico", unidade: "M2", medida: "area", etapa: "Pavimentação", se: [{ prop: "fresar", valores: ["sim"] }, { prop: "interferencia", valores: ["baixa"] }], porOpcao: { prop: "via", codigos: { ate6: "106134", "6a10": "96001", mais10: "106135" } } },
+      { chave: "fresagemAlta", nome: "Fresagem do revestimento asfáltico (interferência alta)", unidade: "M2", medida: "area", etapa: "Pavimentação", se: [{ prop: "fresar", valores: ["sim"] }, { prop: "interferencia", valores: ["alta"] }], porOpcao: { prop: "via", codigos: { ate6: "106136", "6a10": "106137", mais10: "106138" } } },
+      { chave: "ligacao", nome: "Pintura de ligação com emulsão RR-2C (pavimento existente)", unidade: "M2", medida: "area", codigo: "105757", etapa: "Pavimentação" },
+      { chave: "revestimento", nome: "Concreto asfáltico, camada de rolamento", unidade: "M3", medida: "volumeRevestimento", codigo: "95995", etapa: "Pavimentação" },
+      { chave: "transporte", nome: "Transporte do concreto asfáltico da usina (2,4 t/m³)", unidade: "TXKM", medida: "transporteCbuq", codigo: "95878", etapa: "Pavimentação" },
+    ],
+  },
+  {
+    id: "fresagem", nome: "Fresagem", grupo: "Manutenção viária", desenho: "area", tipos: ["manutencao", "urbanizacao", "livre"], cor: "#6b6b66", principal: "area",
+    props: [
+      { chave: "via", nome: "Largura total da via", tipo: "opcao", padrao: "ate6", opcoes: [{ valor: "ate6", nome: "Até 6,00 m" }, { valor: "6a10", nome: "De 6,00 a 10,00 m" }, { valor: "mais10", nome: "Mais de 10,00 m" }] },
+      { chave: "interferencia", nome: "Interferência no local", tipo: "opcao", padrao: "baixa", opcoes: [{ valor: "baixa", nome: "Baixa" }, { valor: "alta", nome: "Alta" }] },
+    ],
+    regras: [
+      { chave: "fresagem", nome: "Fresagem do revestimento asfáltico", unidade: "M2", medida: "area", etapa: "Pavimentação", se: { prop: "interferencia", valores: ["baixa"] }, porOpcao: { prop: "via", codigos: { ate6: "106134", "6a10": "96001", mais10: "106135" } } },
+      { chave: "fresagemAlta", nome: "Fresagem do revestimento asfáltico (interferência alta)", unidade: "M2", medida: "area", etapa: "Pavimentação", se: { prop: "interferencia", valores: ["alta"] }, porOpcao: { prop: "via", codigos: { ate6: "106136", "6a10": "106137", mais10: "106138" } } },
+    ],
+  },
+  {
+    // Polígono do buraco recortado; a composição já inclui a pintura de ligação (não lançar outra).
+    id: "tapaBuraco", nome: "Tapa-buraco", grupo: "Manutenção viária", desenho: "area", tipos: ["manutencao", "urbanizacao", "livre"], cor: "#1f1f1d", principal: "volume",
+    props: [
+      { chave: "material", nome: "Massa asfáltica", tipo: "opcao", padrao: "cbuq", opcoes: [{ valor: "cbuq", nome: "Concreto asfáltico (usina)" }, { valor: "pmf", nome: "Pré-misturado a frio (usina)" }] },
+      profundidade(0.05),
+    ],
+    regras: [
+      { chave: "tapaBuraco", nome: "Tapa-buraco com pintura de ligação", unidade: "M3", medida: "volume", etapa: "Pavimentação", porOpcao: { prop: "material", codigos: { cbuq: "104387", pmf: "102097" } } },
+    ],
+  },
+  {
+    id: "selagemTrinca", nome: "Selagem de trincas", grupo: "Manutenção viária", desenho: "linha", tipos: ["manutencao", "urbanizacao", "livre"], cor: "#d08b2c", principal: "comprimento",
+    props: [],
+    regras: [{ chave: "selagem", nome: "Selagem de trincas mecanizada com emulsão", unidade: "M", medida: "comprimento", codigo: "sicro:4915626", etapa: "Pavimentação" }],
+  },
+  {
+    // Remendo profundo ao longo da borda: corte com serra, demolição, base e revestimento numa só composição (SICRO).
+    id: "reparoBorda", nome: "Recuperação de borda", grupo: "Manutenção viária", desenho: "percurso", tipos: ["manutencao", "urbanizacao", "livre"], cor: "#7a5a3a", principal: "volume",
+    props: [
+      { chave: "largura", nome: "Largura do reparo", tipo: "numero", unidade: "m", padrao: 0.6, min: 0.2, max: 3, passo: 0.05 },
+      profundidade(0.3),
+    ],
+    regras: [{ chave: "remendo", nome: "Remendo profundo com corte com serra e demolição mecânica", unidade: "M3", medida: "volume", codigo: "sicro:4915631", etapa: "Pavimentação" }],
   },
   {
     id: "canteiro", nome: "Canteiro", grupo: "Pavimentação", desenho: "area", tipos: URBANO.concat("edificacao"), cor: "#7fae6b", principal: "area",
@@ -559,18 +658,12 @@ export const CATALOGO: ItemCatalogo[] = [
     id: "poste", nome: "Poste de iluminação", grupo: "Mobiliário urbano", desenho: "ponto", tipos: URBANO.concat("edificacao"), cor: "#6b7780", principal: "unidade",
     props: [
       { chave: "tipo", nome: "Tipo", tipo: "opcao", padrao: "simples", opcoes: [{ valor: "simples", nome: "Curvo simples (um braço)" }, { valor: "duplo", nome: "Curvo duplo (dois braços)" }, { valor: "reto", nome: "Reto (luminária no topo)" }] },
-      { chave: "altura", nome: "Altura útil", tipo: "opcao", padrao: "7", opcoes: ["5", "6", "7", "8", "9"].map((h) => ({ valor: h, nome: `${h} m` })) },
-      { chave: "fixacao", nome: "Fixação", tipo: "opcao", padrao: "engastado", opcoes: [{ valor: "engastado", nome: "Engastado no solo" }, { valor: "flangeado", nome: "Flangeado em base de concreto" }] },
+      { chave: "altura", nome: "Altura útil", tipo: "opcao", padrao: "7", opcoes: ["6", "7", "9"].map((h) => ({ valor: h, nome: `${h} m` })) },
+      { chave: "fixacao", nome: "Fixação", tipo: "opcao", padrao: "flangeado", opcoes: [{ valor: "engastado", nome: "Engastado no solo" }, { valor: "flangeado", nome: "Flangeado em base de concreto" }] },
       { chave: "potencia", nome: "Luminária LED", tipo: "opcao", padrao: "137", opcoes: [{ valor: "50", nome: "33 a 50 W" }, { valor: "67", nome: "51 a 67 W" }, { valor: "97", nome: "68 a 97 W" }, { valor: "137", nome: "98 a 137 W" }, { valor: "180", nome: "138 a 180 W" }, { valor: "239", nome: "181 a 239 W" }, { valor: "350", nome: "240 a 350 W" }] },
     ],
     regras: [
-      { chave: "poste_reto_engastado", nome: "Poste de aço cônico contínuo reto, engastado no solo", unidade: "UN", medida: "unidade", porOpcao: { prop: "altura", codigos: { "5": "105951", "6": "105952", "7": "105953", "8": "105954", "9": "105955" } }, etapa: "Iluminação pública", se: [{ prop: "tipo", valores: ["reto"] }, { prop: "fixacao", valores: ["engastado"] }] },
-      { chave: "poste_reto_flangeado", nome: "Poste de aço cônico contínuo reto, flangeado", unidade: "UN", medida: "unidade", porOpcao: { prop: "altura", codigos: { "5": "105946", "6": "105947", "7": "105948", "8": "105949", "9": "105950" } }, etapa: "Iluminação pública", se: [{ prop: "tipo", valores: ["reto"] }, { prop: "fixacao", valores: ["flangeado"] }] },
-      { chave: "poste_simples_engastado", nome: "Poste de aço cônico contínuo curvo simples, engastado no solo", unidade: "UN", medida: "unidade", porOpcao: { prop: "altura", codigos: { "5": "105960", "6": "105961", "7": "105962", "8": "105963", "9": "100622" } }, etapa: "Iluminação pública", se: [{ prop: "tipo", valores: ["simples"] }, { prop: "fixacao", valores: ["engastado"] }] },
-      { chave: "poste_simples_flangeado", nome: "Poste de aço cônico contínuo curvo simples, flangeado", unidade: "UN", medida: "unidade", porOpcao: { prop: "altura", codigos: { "5": "105956", "6": "105957", "7": "105958", "8": "105959", "9": "100620" } }, etapa: "Iluminação pública", se: [{ prop: "tipo", valores: ["simples"] }, { prop: "fixacao", valores: ["flangeado"] }] },
-      { chave: "poste_duplo_engastado", nome: "Poste de aço cônico contínuo curvo duplo, engastado no solo", unidade: "UN", medida: "unidade", porOpcao: { prop: "altura", codigos: { "5": "105967", "6": "105967", "7": "105968", "8": "105969", "9": "100623" } }, etapa: "Iluminação pública", se: [{ prop: "tipo", valores: ["duplo"] }, { prop: "fixacao", valores: ["engastado"] }] },
-      { chave: "poste_duplo_flangeado", nome: "Poste de aço cônico contínuo curvo duplo, flangeado", unidade: "UN", medida: "unidade", porOpcao: { prop: "altura", codigos: { "5": "105964", "6": "105964", "7": "105965", "8": "105966", "9": "100621" } }, etapa: "Iluminação pública", se: [{ prop: "tipo", valores: ["duplo"] }, { prop: "fixacao", valores: ["flangeado"] }] },
-      { chave: "braco", nome: "Braço de aço galvanizado de 1,20 m para poste metálico", unidade: "UN", medida: "unidade", codigo: "101635", etapa: "Iluminação pública", se: { prop: "tipo", valores: ["reto"] } },
+      ...REGRAS_POSTE,
       { chave: "luminaria", nome: "Luminária LED para iluminação pública", unidade: "UN", medida: "unidade", porOpcao: { prop: "potencia", codigos: { "50": "101654", "67": "101655", "97": "101656", "137": "101657", "180": "101658", "239": "101659", "350": "101660" } }, etapa: "Iluminação pública" },
       { chave: "luminaria2", nome: "Luminária LED do segundo braço", unidade: "UN", medida: "unidade", porOpcao: { prop: "potencia", codigos: { "50": "101654", "67": "101655", "97": "101656", "137": "101657", "180": "101658", "239": "101659", "350": "101660" } }, etapa: "Iluminação pública", se: { prop: "tipo", valores: ["duplo"] } },
       { chave: "rele", nome: "Relé fotoelétrico para comando de iluminação externa", unidade: "UN", medida: "unidade", codigo: "101632", etapa: "Iluminação pública" },
@@ -580,11 +673,13 @@ export const CATALOGO: ItemCatalogo[] = [
   {
     id: "placa", nome: "Placa de sinalização", grupo: "Mobiliário urbano", desenho: "ponto", tipos: URBANO, cor: "#b8322a", principal: "areaPlaca",
     props: [{ chave: "modelo", nome: "Placa", tipo: "opcao", padrao: "r1", opcoes: Object.entries(PLACAS).map(([v, x]) => ({ valor: v, nome: x.nome })) }],
-    // Na SINAPI a composição 103698 traz só a mão de obra de instalação: a chapa e o suporte entram em linhas próprias.
+    // SICRO: placa de aço com película retrorrefletiva e suporte galvanizado, cada um com fornecimento e implantação.
     regras: [
-      { chave: "suporte", nome: "Suporte metálico galvanizado em solo, h = 2,5 m", unidade: "UN", medida: "unidade", codigo: "103690", etapa: "Sinalização" },
-      { chave: "chapa", nome: "Chapa de alumínio com pintura refletiva, e = 2 mm", unidade: "M2", medida: "areaPlaca", codigo: "i:sinapi:34721", etapa: "Sinalização" },
-      { chave: "placa", nome: "Instalação da placa no suporte metálico", unidade: "M2", medida: "areaPlaca", codigo: "103698", etapa: "Sinalização" },
+      { chave: "suporte", nome: "Suporte metálico galvanizado da placa, fornecimento e implantação", unidade: "UN", medida: "unidade", etapa: "Sinalização",
+        porOpcao: { prop: "modelo", codigos: { r1: "sicro:5213855", circular: "sicro:5213863", advertencia: "sicro:5213863", indicacao: "sicro:5213865" } } },
+      { chave: "placa", nome: "Placa de aço com película retrorrefletiva, fornecimento e implantação", unidade: "UN", medida: "unidade", etapa: "Sinalização", se: { prop: "modelo", valores: ["r1", "circular", "advertencia"] },
+        porOpcao: { prop: "modelo", codigos: { r1: "sicro:5213444", circular: "sicro:5213440", advertencia: "sicro:5213464" } } },
+      { chave: "chapa", nome: "Placa de alumínio com película retrorrefletiva e fixação", unidade: "M2", medida: "areaPlaca", codigo: "sco:ST 69.05.0150", etapa: "Sinalização", se: { prop: "modelo", valores: ["indicacao"] } },
     ],
   },
   {
@@ -619,10 +714,11 @@ export const CATALOGO: ItemCatalogo[] = [
     regras: [
       { chave: "escada", nome: "Escada em concreto armado", unidade: "M3", medida: "volumeEscada", etapa: "Estrutura", se: { prop: "forma", valores: ["reta", "L", "U"] },
         porOpcao: { prop: "forma", codigos: { reta: "102073", L: "102075", U: "102074" } } },
-      { chave: "helicoidal", nome: "Escada helicoidal em aço galvanizado", unidade: "M", medida: "alturaEscada", codigo: "102084", etapa: "Estrutura", se: { prop: "forma", valores: ["helicoidal"] } },
+      { chave: "helicoidal", nome: "Escada helicoidal em estrutura metálica, fornecimento e montagem", unidade: "KG", medida: "acoEscadaHelicoidal", codigo: "sco:ET 24.05.0180(B)", etapa: "Estrutura", se: { prop: "forma", valores: ["helicoidal"] } },
       { chave: "granito", nome: "Revestimento dos degraus em granito", unidade: "M2", medida: "areaDegraus", codigo: "106791", etapa: "Pisos", se: [{ prop: "acabamento", valores: ["granito"] }, { prop: "forma", valores: ["reta", "L", "U"] }] },
       { chave: "protecao", nome: "Proteção da escada", unidade: "M", medida: "corrimaoEscada", etapa: "Esquadrias", se: [{ prop: "protecao", valores: ["corrimao", "guardacorpo", "vidro"] }, { prop: "forma", valores: ["reta", "L", "U"] }],
-        porOpcao: { prop: "protecao", codigos: { corrimao: "106210", guardacorpo: "106213", vidro: "106218" } } },
+        porOpcao: { prop: "protecao", codigos: { corrimao: "sco:ES 04.30.0050", guardacorpo: "99842", vidro: "sco:ES 04.30.0050" } } },
+      { chave: "vidro", nome: "Vidro laminado 10 mm do guarda-corpo (1,10 m de altura)", unidade: "M2", medida: "areaGuardaCorpo", codigo: "sco:ES 44.05.0262", etapa: "Esquadrias", se: [{ prop: "protecao", valores: ["vidro"] }, { prop: "forma", valores: ["reta", "L", "U"] }] },
     ],
   },
   {
@@ -634,7 +730,7 @@ export const CATALOGO: ItemCatalogo[] = [
     ],
     regras: [
       { chave: "piso", nome: "Rampa em concreto moldado in loco", unidade: "M2", medida: "areaRampa", codigo: "94992", etapa: "Pavimentação" },
-      { chave: "corrimao", nome: "Corrimão duplo de aço galvanizado", unidade: "M", medida: "corrimaoRampa", codigo: "106211", etapa: "Esquadrias", se: { prop: "corrimao", valores: ["sim"] } },
+      { chave: "corrimao", nome: "Corrimão duplo de aço galvanizado Ø 1 1/2\"", unidade: "M", medida: "corrimaoRampa", codigo: "99858", etapa: "Esquadrias", se: { prop: "corrimao", valores: ["sim"] } },
     ],
   },
   // ----------------------------------------------------------------- gerados pelo sistema (estrutura e cobertura)
@@ -688,7 +784,7 @@ export const CATALOGO: ItemCatalogo[] = [
       { chave: "alvenaria", nome: "Alvenaria da platibanda", unidade: "M2", medida: "areaParede", codigo: "103328", etapa: "Paredes e vedações" },
       { chave: "chapisco", nome: "Chapisco da platibanda", unidade: "M2", medida: "areaFaces", codigo: "87893", etapa: "Revestimentos" },
       { chave: "massa", nome: "Emboço da platibanda (25 mm)", unidade: "M2", medida: "areaFaces", codigo: "87794", etapa: "Revestimentos" },
-      { chave: "chapim", nome: "Chapim de concreto pré-moldado", unidade: "M", medida: "comprimento", codigo: "101970", etapa: "Cobertura" },
+      { chave: "chapim", nome: "Chapim de concreto 14 × 10 cm moldado no local", unidade: "M", medida: "comprimento", codigo: "sco:ET 04.45.0100", etapa: "Cobertura" },
       { chave: "rufo", nome: "Rufo em chapa galvanizada", unidade: "M", medida: "comprimentoReto", codigo: "100327", etapa: "Cobertura" },
     ],
   },
@@ -717,7 +813,7 @@ export const CATALOGO: ItemCatalogo[] = [
 
 // Ambientes e conjuntos: só opções; ao desenhar, viram os elementos comuns (ver conjuntos.ts).
 for (const c of CONJUNTOS) CATALOGO.push({
-  id: c.id, nome: c.nome, grupo: "Ambientes e conjuntos", desenho: "area", tipos: c.id === "conj-garagem" || c.id === "conj-piscina" ? TODOS : PREDIAL,
+  id: c.id, nome: c.nome, grupo: "Ambientes e conjuntos", desenho: "area", tipos: c.id === "conj-garagem" || c.id === "conj-piscina" ? TODOS : c.id === "conj-calcada" || c.id === "conj-drenagem" ? URBANO.concat("livre") : PREDIAL,
   cor: "#e58a3c", props: JSON.parse(JSON.stringify(c.props)) as Propriedade[], regras: [], principal: "area", conjunto: true,
 });
 

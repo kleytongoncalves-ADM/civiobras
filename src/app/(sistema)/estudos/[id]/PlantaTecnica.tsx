@@ -158,6 +158,23 @@ export function PlantaTecnica({ geo, u, camadas, reforma, selecionado, destacado
         );
       })}
 
+      {/* Recapeamento e recuperação de borda: faixa na largura informada; selagem: traço da trinca. */}
+      {els.filter((e) => (e.item === "recapeamento" || e.item === "reparoBorda") && e.pontos?.length).map((e) => {
+        const pts = amostrarPercurso(trechosDe(e));
+        const w = Number(propsDe(e).largura ?? (e.item === "reparoBorda" ? 0.6 : 3.2));
+        return (
+          <g key={e.id} opacity={opac(e)}>
+            {/* Capa nova: asfalto mais escuro que a pista existente, na largura da faixa e acompanhando a rua. */}
+            <path d={caminho(pts)} fill="none" stroke={e.item === "recapeamento" ? (humanizada ? "#1d1f21" : "#2a2d30") : (humanizada ? "#34373a" : "rgba(40,40,40,0.55)")} strokeWidth={w} strokeLinejoin="miter" strokeMiterlimit={3} />
+            <path d={caminho(deslocarPts(pts, w / 2))} fill="none" stroke="var(--mc-tinta)" strokeWidth={lw(PENA.vista)} />
+            <path d={caminho(deslocarPts(pts, -w / 2))} fill="none" stroke="var(--mc-tinta)" strokeWidth={lw(PENA.vista)} />
+          </g>
+        );
+      })}
+      {els.filter((e) => e.item === "selagemTrinca" && e.pontos?.length).map((e) => (
+        <path key={e.id} opacity={opac(e)} d={caminho(amostrarPercurso(trechosDe(e)))} fill="none" stroke="#111" strokeWidth={Math.max(0.03, lw(PENA.corte))} strokeLinejoin="round" />
+      ))}
+
       {/* 3. Guias, cercas e muretas: abaixo do corte, em vista */}
       {els.filter((e) => e.item === "guia" && e.pontos?.length).map((e) => {
         const ts = trechosDe(e);
@@ -358,6 +375,9 @@ function Area({ el, u, prefixo, reforma, opacidade, humanizada }: { el: Elemento
       </g>
     );
   }
+  // Reparos do pavimento: fresagem (fresado claro), tapa-buraco (remendo de concreto asfáltico).
+  if (el.item === "fresagem") return <g opacity={opacidade}><path d={d} fill={humanizada ? "#8b8b86" : "rgba(120,120,115,0.25)"} /><path d={d} fill={`url(#${prefixo}-terra)`} opacity={0.35} /><path d={d} fill="none" stroke="var(--mc-tinta)" strokeWidth={PENA.vista * u} strokeDasharray={`${6 * u} ${2 * u}`} /></g>;
+  if (el.item === "tapaBuraco") return <g opacity={opacidade}><path d={d} fill={humanizada ? "#262626" : "rgba(40,40,40,0.35)"} /><path d={d} fill="none" stroke="var(--mc-tinta)" strokeWidth={PENA.vista * u} /></g>;
   if (el.item === "laje") return <path d={d} fill="none" stroke="var(--mc-tinta)" strokeWidth={PENA.fina * u} strokeDasharray={`${8 * u} ${4 * u}`} opacity={opacidade} />;
   // Escavação, aterro, base: hachura de terra, contorno tracejado.
   return <g opacity={opacidade}><path d={d} fill={el.item === "base" ? "rgba(140,140,130,0.18)" : "rgba(169,129,79,0.12)"} /><path d={d} fill={`url(#${prefixo}-terra)`} /><path d={d} fill="none" stroke="#8a6a3d" strokeWidth={PENA.vista * u} strokeDasharray={`${8 * u} ${3 * u}`} /></g>;
@@ -657,8 +677,8 @@ function Peca({ el, u, opacidade }: { el: Elemento; u: number; opacidade?: numbe
       {el.item === "arvore" && <><circle r={1.2} fill="none" stroke={t} strokeWidth={f} strokeDasharray={`${0.15} ${0.08}`} /><circle r={0.12} fill="var(--mc-papel)" stroke={t} strokeWidth={v} /><path d="M -0.4 0 L 0.4 0 M 0 -0.4 L 0 0.4" stroke={t} strokeWidth={f} /></>}
       {el.item === "placa" && <><path d="M -0.3 0 L 0.3 0" stroke={t} strokeWidth={v} /><circle r={0.04} fill={t} /></>}
       {el.item === "poste" && (() => {
-        // Poste: pé do fuste, braço até a luminária (1,5 m no curvo, 1,2 m no reto) e o retângulo da luminária.
-        const a = String(el.props?.tipo ?? "simples") === "reto" ? 1.2 : 1.5;
+        // Poste: pé do fuste, braço de 1,5 m até a luminária e o retângulo da luminária.
+        const a = 1.5;
         const lados = String(el.props?.tipo) === "duplo" ? [1, -1] : [1];
         return <><circle r={0.12} fill="var(--mc-papel)" stroke={t} strokeWidth={v} />{lados.map((s) => <g key={s}><path d={`M ${0.12 * s} 0 L ${a * s} 0`} stroke={t} strokeWidth={v} /><rect x={s > 0 ? a : -a - 0.75} y={-0.14} width={0.75} height={0.28} fill="var(--mc-papel)" stroke={t} strokeWidth={f} /></g>)}</>;
       })()}
@@ -814,7 +834,7 @@ function Halo({ geo, el, u, destaque, sobre }: { geo: Geometria; el: Elemento; u
   const d = itemDoCatalogo(el.item)?.desenho;
   if (d === "linha" || d === "percurso") {
     const pts = amostrarPercurso(trechosDe(el));
-    const esp = d === "percurso" ? Number(propsDe(el).diametro ?? 400) / 1000 : espessuraDe(el);
+    const esp = d === "percurso" ? (propsDe(el).largura != null && el.item !== "tubo" ? Number(propsDe(el).largura) : Number(propsDe(el).diametro ?? 400) / 1000) : espessuraDe(el);
     return <path d={caminho(pts, el.fechado)} fill="none" stroke={cor} strokeWidth={esp + 10 * u} strokeLinejoin="round" strokeLinecap="round" pointerEvents="none" />;
   }
   if (d === "area") return <path d={caminho(amostrarPercurso(trechosDe(el)), true)} fill={cor} fillOpacity={0.5} stroke={cor} strokeWidth={4 * u} pointerEvents="none" />;

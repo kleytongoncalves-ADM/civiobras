@@ -5,6 +5,7 @@
  * e as peças da biblioteca 3D do CiviObras (portas, janelas, portões, louças e caixas).
  * Clique numa peça para selecioná-la; o painel lateral mostra medidas e serviços como na planta.
  */
+import { deslocarLinha, faixaEmVolta, faixasDaVia, pistaDaVia, simplificarLinha, trechosTracejados } from "@/servicos/planta/rua-mapa";
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { GLTFLoader, type GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
@@ -159,7 +160,7 @@ function posteDeIluminacao(el: Elemento, p: Record<string, number | string>, aoC
   const g = new THREE.Group();
   const tipo = String(p.tipo ?? "simples"), flange = p.fixacao === "flangeado";
   // Curvo duplo começa em 6 m na SINAPI (o orçamento usa a mesma altura).
-  const H = Math.max(tipo === "duplo" ? 6 : 5, Number(p.altura ?? 7) || 7);
+  const H = Math.max(6, Number(p.altura ?? 7) || 7);
   const aco = ACO_ESCADA(), concreto = superficie("mat-concreto", { relevo: 0.6 });
   const r0 = 0.06 + 0.004 * H, r1 = 0.03;
   const reto = tipo === "reto", curva = 1.0;
@@ -177,7 +178,7 @@ function posteDeIluminacao(el: Elemento, p: Record<string, number | string>, aoC
     // Engastado: colar de concreto no pé do poste, rente ao chão.
     add(new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.22, 0.05, 28), concreto)).position.y = 0.025;
   }
-  // Braços: curvos saem do fuste em arco; o reto leva braço de 1,20 m preso a 0,3 m do topo.
+  // Braços: curvos saem do fuste em arco; o reto leva braço de 1,50 m preso a 0,3 m do topo.
   const pontas: { pos: THREE.Vector3; dir: number }[] = [];
   const lados = tipo === "duplo" ? [0, Math.PI] : [0];
   for (const ang of lados) {
@@ -185,7 +186,7 @@ function posteDeIluminacao(el: Elemento, p: Record<string, number | string>, aoC
     let pts: THREE.Vector3[];
     if (reto) {
       const y = base + H - 0.3;
-      pts = [new THREE.Vector3(0, y, 0), d.clone().multiplyScalar(0.6).setY(y + 0.12), d.clone().multiplyScalar(1.2).setY(y + 0.18)];
+      pts = [new THREE.Vector3(0, y, 0), d.clone().multiplyScalar(0.75).setY(y + 0.12), d.clone().multiplyScalar(1.5).setY(y + 0.18)];
     } else {
       const y0 = base + hFuste;
       pts = [new THREE.Vector3(0, y0, 0), new THREE.Vector3(0, y0 + 0.7, 0), d.clone().multiplyScalar(0.45).setY(y0 + 0.98), d.clone().multiplyScalar(1.5).setY(y0 + curva + 0.08)];
@@ -1672,6 +1673,12 @@ function platibanda3D(el: Elemento) {
   return g;
 }
 
+/** Camadas do chão vistas de longe (rua de centenas de metros): desloca na profundidade para não piscarem. */
+function acimaDoChao(m: THREE.Mesh, nivel: number) {
+  const mat = m.material as THREE.Material;
+  mat.polygonOffset = true; mat.polygonOffsetFactor = -nivel; mat.polygonOffsetUnits = -nivel * 2;
+}
+
 function montar(geo: Geometria, reforma: boolean, cortar: boolean, aoCarregar: () => void, andares?: Andar[], cotaAtual = 0, soleira = 0) {
   avisarTextura = aoCarregar;
   const raiz = new THREE.Group();
@@ -1688,9 +1695,13 @@ function montar(geo: Geometria, reforma: boolean, cortar: boolean, aoCarregar: (
     mesh.receiveShadow = true;
     return mesh;
   };
+  // Lote com contorno ajustado: o polígono da divisa; sem contorno, o retângulo largura × profundidade.
+  const divisaPts = geo.terreno.contorno && geo.terreno.contorno.length >= 3
+    ? geo.terreno.contorno.map((q) => new THREE.Vector2(q[0], q[1])) : contorno(0, 0, TL, TP);
+  const horario = THREE.ShapeUtils.isClockWise(divisaPts);
   const externo = new THREE.Shape(contorno(-160, -160, TL + 320, TP + 320));
-  externo.holes.push(new THREE.Path(contorno(0, 0, TL, TP).reverse()));
-  const areaLote = new THREE.Shape(contorno(0, 0, TL, TP));
+  externo.holes.push(new THREE.Path(horario ? divisaPts : [...divisaPts].reverse()));
+  const areaLote = new THREE.Shape(divisaPts);
   for (const el of piscinas) {
     const f = forma(el);
     if (f && f.getPoints().every((p) => p.x > 0 && p.y > 0 && p.x < TL && p.y < TP)) areaLote.holes.push(new THREE.Path(f.getPoints()));
@@ -1699,12 +1710,44 @@ function montar(geo: Geometria, reforma: boolean, cortar: boolean, aoCarregar: (
   const lote = solo(areaLote, 0xe7e9eb, -0.005);
   raiz.add(entorno, lote);
   const malha: THREE.Vector3[] = [];
-  for (let x = 1; !piscinas.length && x < TL; x++) malha.push(P([x, 0], 0.002), P([x, TP], 0.002));
-  for (let y = 1; !piscinas.length && y < TP; y++) malha.push(P([0, y], 0.002), P([TL, y], 0.002));
+  const comGrade = !piscinas.length && !geo.terreno.contorno && Math.max(TL, TP) <= 150;
+  for (let x = 1; comGrade && x < TL; x++) malha.push(P([x, 0], 0.002), P([x, TP], 0.002));
+  for (let y = 1; comGrade && y < TP; y++) malha.push(P([0, y], 0.002), P([TL, y], 0.002));
   raiz.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(malha), furarChao(new THREE.LineBasicMaterial({ color: 0xd5d8db }))));
-  const divisa = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints([P([0, 0], 0.01), P([TL, 0], 0.01), P([TL, TP], 0.01), P([0, TP], 0.01)]), new THREE.LineDashedMaterial({ color: 0x7d858c, dashSize: 0.6, gapSize: 0.25 }));
+  const divisa = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(divisaPts.map((q) => P([q.x, q.y], 0.01))), new THREE.LineDashedMaterial({ color: 0x7d858c, dashSize: 0.6, gapSize: 0.25 }));
   divisa.computeLineDistances();
   raiz.add(divisa);
+  // Ruas existentes importadas do mapa: pista asfaltada no chão, só como referência (sem custo).
+  const ruas = new THREE.Group();
+  ruas.userData.fundo = true;
+  raiz.add(ruas);
+  for (const r of geo.referencia?.ruas ?? []) {
+    const pista = pistaDaVia(r);
+    if (pista.length < 4) continue;
+    const m = solo(new THREE.Shape(pista.map((q) => new THREE.Vector2(q[0], q[1]))), r.selecionada ? 0x5f6468 : 0x9ea3a7, -0.003);
+    m.position.y -= cotaAtual;
+    m.userData.referencia = r.id;
+    acimaDoChao(m, 2);
+    ruas.add(m);
+    if (!r.selecionada) continue;
+    // Sinalização horizontal: bordos brancos contínuos, divisão de faixas branca tracejada e eixo amarelo.
+    const eixo = simplificarLinha(r.eixo as [number, number][]);
+    const { n, largura: wf } = faixasDaVia(r);
+    const pintar = (d: number, cor: number, larg: number, tracejado: boolean) => {
+      const linha = deslocarLinha(eixo, d);
+      const pedacos = tracejado ? trechosTracejados(linha, cor === 0xf2c230 ? 3 : 2, cor === 0xf2c230 ? 3 : 4) : [linha];
+      for (const pd of pedacos) {
+        const f = faixaEmVolta(pd, larg / 2);
+        if (f.length < 4) continue;
+        const t = solo(new THREE.Shape(f.map((q) => new THREE.Vector2(q[0], q[1]))), cor, -0.001);
+        t.position.y -= cotaAtual;
+        acimaDoChao(t, 4);
+        ruas.add(t);
+      }
+    };
+    if (r.largura > 4) { pintar(r.largura / 2 - 0.3, 0xf4f4f2, 0.1, false); pintar(-(r.largura / 2 - 0.3), 0xf4f4f2, 0.1, false); }
+    for (let i = 1; i < n; i++) { const centro = r.sentidoUnico === false && n % 2 === 0 && i === n / 2; pintar(r.largura / 2 - wf * i, centro ? 0xf2c230 : 0xf4f4f2, centro ? 0.12 : 0.1, true); }
+  }
   // Pavimentos empilhados: o atual fica no nível 0 da cena; o chão e os outros andares descem ou sobem pela cota.
   for (const c of [entorno, lote]) c.position.y -= cotaAtual;
   malha.forEach((v) => (v.y -= cotaAtual));
@@ -1726,7 +1769,7 @@ function montar(geo: Geometria, reforma: boolean, cortar: boolean, aoCarregar: (
 
 /** Itens do terreno: ficam no chão quando a edificação sobe pela soleira. */
 const NO_TERRENO = new Set(["muro", "cerca", "guia", "portao", "calcada", "canteiro", "escavacao", "aterro", "base", "tubo", "caixa", "rampa", "piscina", "deck", "pista",
-  "bocaDeLobo", "pocoVisita", "lixeira", "arvore", "placa", "pisoTatil"]);
+  "bocaDeLobo", "pocoVisita", "lixeira", "arvore", "placa", "pisoTatil", "recapeamento", "fresagem", "tapaBuraco", "selagemTrinca", "reparoBorda"]);
 
 function montarElementos(geo: Geometria, reforma: boolean, cortar: boolean, aoCarregar: () => void, soleira = 0, terreo = true) {
   const raiz = new THREE.Group();
@@ -1807,6 +1850,14 @@ function montarElementos(geo: Geometria, reforma: boolean, cortar: boolean, aoCa
       const rev = placa(el, 0, Math.max(0.01, er), furarRebaixo(superficie("mat-asfalto-liquido", { cor: p.revestimento === "pmf" ? 0x4a4a48 : 0x3a3a3a, rug: 0.95 }).clone())); if (rev) g.add(rev);
       if (eb > 0) { const m = placa(el, -eb, eb, furarRebaixo(superficie("mat-brita-graduada", { cor: p.base === "bgtc" ? 0xb8b4ac : undefined }).clone())); if (m) g.add(m); }
       if (es > 0) { const m = placa(el, -eb - es, es, furarRebaixo(superficie(p.subbase === "bgs" ? "mat-brita-graduada" : "mat-solo-compactado").clone())); if (m) g.add(m); }
+    } else if ((el.item === "recapeamento" || el.item === "reparoBorda" || el.item === "selagemTrinca") && el.pontos?.length) {
+      // Camada nova sobre a pista existente: faixa na largura do serviço (a selagem é o traço da trinca).
+      const w = el.item === "selagemTrinca" ? 0.04 : Number(p.largura ?? (el.item === "reparoBorda" ? 0.6 : 3.2));
+      const faixa: Elemento = { ...el, pontos: contornoDaFaixa(amostrarPercurso(trechosDe(el)), w), flechas: undefined, fechado: true };
+      const esp = el.item === "recapeamento" ? Math.max(0.01, Number(p.espRevestimento ?? 0.04)) : 0.012;
+      const m = placa(faixa, 0.002, esp, superficie("mat-asfalto-liquido", { cor: el.item === "selagemTrinca" ? 0x111111 : 0x1f2022, rug: 0.9 }).clone()); if (m) { m.traverse((x) => { if ((x as THREE.Mesh).isMesh) acimaDoChao(x as THREE.Mesh, 8); }); g.add(m); }
+    } else if ((el.item === "fresagem" || el.item === "tapaBuraco") && el.pontos?.length) {
+      const m = placa(el, el.item === "fresagem" ? -0.01 : 0.001, 0.012, superficie("mat-asfalto-liquido", { cor: el.item === "fresagem" ? 0x7a7a75 : 0x242424, rug: 1 }).clone()); if (m) { m.traverse((x) => { if ((x as THREE.Mesh).isMesh) acimaDoChao(x as THREE.Mesh, 8); }); g.add(m); }
     } else if (el.item === "canteiro" && el.pontos?.length) {
       const m = placa(el, 0, 0.1, superficie("mat-grama", { relevo: 1.5 })); if (m) g.add(m);
       // A guia do contorno entra no orçamento (reta e curva); aparece aqui com as mesmas peças.
@@ -2253,7 +2304,7 @@ export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar, c
       // Enquadra a obra (ou o terreno, se vazio) na primeira montagem.
       if (!m.enquadrado) {
         const bb = new THREE.Box3();
-        novo.children.forEach((c, i) => { if (i > 3) bb.expandByObject(c); });
+        novo.children.forEach((c, i) => { if (i > 3 && !c.userData.fundo) bb.expandByObject(c); });
         if (bb.isEmpty()) bb.set(new THREE.Vector3(0, 0, 0), new THREE.Vector3(L, 0, Pz));
         const c = bb.getCenter(new THREE.Vector3());
         const eixo = new THREE.Vector3(0.75,0.98,1.15).normalize();
@@ -2267,6 +2318,10 @@ export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar, c
         }
         m.controles.target.copy(c);
         m.camera.position.copy(c).addScaledVector(eixo,distancia);
+        // Área grande (rua importada do mapa): o alcance da câmera acompanha o enquadramento.
+        m.camera.far = Math.max(600, distancia * 3); m.camera.near = Math.max(0.1, distancia / 1500); m.camera.updateProjectionMatrix();
+        // A névoa do horizonte começa depois da obra: numa rua de centenas de metros ela não pode apagar a cena.
+        if (m.cena.fog instanceof THREE.Fog) { m.cena.fog.near = Math.max(70, distancia * 1.1); m.cena.fog.far = Math.max(200, distancia * 3); }
         m.enquadrado = true;
       }
       const R = Math.max(L, Pz) * 0.75 + 10;
