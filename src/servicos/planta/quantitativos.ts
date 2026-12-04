@@ -102,11 +102,16 @@ export function atualizarPavimento(projeto: Geometria, id: string, desenho: Geom
   ] };
 }
 
-export function copiarElementosDoPavimento(projeto: Geometria, origem: string, destino: string, novoId: () => string): Elemento[] {
-  const elementos = geometriaDoPavimento(projeto, origem).elementos;
-  const ids = new Map(elementos.map((el) => [el.id, novoId()]));
-  return elementos.map((el) => ({
-    ...el, id: ids.get(el.id)!, pavimentoId: destino,
+/**
+ * Cópia independente dos elementos de um pavimento para outro: ids novos, encaixes religados às cópias.
+ * `incluir` filtra o que vai; porta ou janela cujo hospedeiro ficou de fora não é copiada (não fica solta no ar).
+ */
+export function copiarElementosDoPavimento(projeto: Geometria, origem: string, destino: string, novoId: () => string, incluir?: (el: Elemento) => boolean): Elemento[] {
+  const todos = geometriaDoPavimento(projeto, origem).elementos;
+  const escolhidos = incluir ? todos.filter(incluir) : todos;
+  const ids = new Map(escolhidos.map((el) => [el.id, novoId()]));
+  return escolhidos.filter((el) => !el.hospedeiro || ids.has(el.hospedeiro)).map((el) => ({
+    ...structuredClone(el), id: ids.get(el.id)!, pavimentoId: destino,
     hospedeiro: el.hospedeiro ? ids.get(el.hospedeiro) : undefined,
   }));
 }

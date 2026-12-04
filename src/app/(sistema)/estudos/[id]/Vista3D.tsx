@@ -1635,9 +1635,13 @@ function montar(geo: Geometria, reforma: boolean, cortar: boolean, aoCarregar: (
     mesh.receiveShadow = true;
     return mesh;
   };
+  // Lote com contorno ajustado: o polígono da divisa; sem contorno, o retângulo largura × profundidade.
+  const divisaPts = geo.terreno.contorno && geo.terreno.contorno.length >= 3
+    ? geo.terreno.contorno.map((q) => new THREE.Vector2(q[0], q[1])) : contorno(0, 0, TL, TP);
+  const horario = THREE.ShapeUtils.isClockWise(divisaPts);
   const externo = new THREE.Shape(contorno(-160, -160, TL + 320, TP + 320));
-  externo.holes.push(new THREE.Path(contorno(0, 0, TL, TP).reverse()));
-  const areaLote = new THREE.Shape(contorno(0, 0, TL, TP));
+  externo.holes.push(new THREE.Path(horario ? divisaPts : [...divisaPts].reverse()));
+  const areaLote = new THREE.Shape(divisaPts);
   for (const el of piscinas) {
     const f = forma(el);
     if (f && f.getPoints().every((p) => p.x > 0 && p.y > 0 && p.x < TL && p.y < TP)) areaLote.holes.push(new THREE.Path(f.getPoints()));
@@ -1646,10 +1650,11 @@ function montar(geo: Geometria, reforma: boolean, cortar: boolean, aoCarregar: (
   const lote = solo(areaLote, 0xe7e9eb, -0.005);
   raiz.add(entorno, lote);
   const malha: THREE.Vector3[] = [];
-  for (let x = 1; !piscinas.length && x < TL; x++) malha.push(P([x, 0], 0.002), P([x, TP], 0.002));
-  for (let y = 1; !piscinas.length && y < TP; y++) malha.push(P([0, y], 0.002), P([TL, y], 0.002));
+  const comGrade = !piscinas.length && !geo.terreno.contorno;
+  for (let x = 1; comGrade && x < TL; x++) malha.push(P([x, 0], 0.002), P([x, TP], 0.002));
+  for (let y = 1; comGrade && y < TP; y++) malha.push(P([0, y], 0.002), P([TL, y], 0.002));
   raiz.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(malha), furarChao(new THREE.LineBasicMaterial({ color: 0xd5d8db }))));
-  const divisa = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints([P([0, 0], 0.01), P([TL, 0], 0.01), P([TL, TP], 0.01), P([0, TP], 0.01)]), new THREE.LineDashedMaterial({ color: 0x7d858c, dashSize: 0.6, gapSize: 0.25 }));
+  const divisa = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(divisaPts.map((q) => P([q.x, q.y], 0.01))), new THREE.LineDashedMaterial({ color: 0x7d858c, dashSize: 0.6, gapSize: 0.25 }));
   divisa.computeLineDistances();
   raiz.add(divisa);
   // Ruas existentes importadas do mapa: pista asfaltada no chão, só como referência (sem custo).

@@ -171,6 +171,15 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
   const piso = pavimentos.find((p) => p.id === pisoId) ?? TERREO;
   const geo = useMemo(() => ajustarTelhados(geometriaDoPavimento(projeto, piso.id)), [projeto, piso.id]);
   const inferior = pavimentos.filter((p) => p.cota < piso.cota).at(-1);
+  /** Altura piso a piso: a informada; senão a distância até o pavimento de cima; senão parede mais alta + laje de 12 cm. */
+  const alturaPisoAPiso = (p: Pavimento) => {
+    if (p.altura) return p.altura;
+    const acima = pavimentos.find((x) => x.cota > p.cota + 1e-6);
+    if (acima) return Math.round((acima.cota - p.cota) * 100) / 100;
+    const alturas = projeto.elementos.filter((e) => pavimentoDo(e) === p.id && e.item === "parede").map((e) => Number(propsDe(e).altura ?? 2.8));
+    return Math.round(((alturas.length ? Math.max(...alturas) : 2.8) + 0.12) * 100) / 100;
+  };
+  const [copiaAndar, setCopiaAndar] = useState<{ origem: string; grupos: string[] } | null>(null);
   const [mostrarInferior, setMostrarInferior] = useState(true);
   const [menuAndar, setMenuAndar] = useState<{ x: number; y: number } | null>(null);
   useEffect(() => {
@@ -290,6 +299,9 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
     return () => { document.removeEventListener("pointerdown", fechar); document.removeEventListener("keydown", esc); };
   }, [menuFrente]);
   const [verReferencia, setVerReferencia] = useState(true);
+  // Contorno do lote: cantos arrastáveis na planta (grade, alinhamento com os vizinhos) e lados com medida digitada.
+  const [editandoLote, setEditandoLote] = useState(false);
+  const [arrasteLote, setArrasteLote] = useState<{ i: number; pts: Ponto[] } | null>(null);
   const itemFerramenta = ferramenta.tipo === "item" ? itemDoCatalogo(ferramenta.item) : undefined;
   const somenteLeitura = !podeEditar;
 
@@ -479,31 +491,84 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
     setGesto(null);
     setSelecionado(null);
   }, [historico, projeto]);
-  const criarPavimento = (copiar: boolean | "paredes") => {
+  const retanguloDoLote = (t: Geometria["terreno"]): Ponto[] => [[0, 0], [t.largura, 0], [t.largura, t.profundidade], [0, t.profundidade]];
+  const contornoLote: Ponto[] = arrasteLote?.pts ?? geo.terreno.contorno ?? retanguloDoLote(geo.terreno);
+  /** Grava o contorno (ou volta ao retângulo): a caixa do terreno acompanha o contorno, sempre a partir de 0,0. */
+  const gravarLote = (pts: Ponto[] | null, medidas?: { largura?: number; profundidade?: number }) => {
+    if (!pts) {
+      const t = { ...geo.terreno, ...medidas };
+      delete t.contorno;
+      registrar({ ...geo, terreno: t });
+      return;
+    }
+    const x0 = Math.min(...pts.map((q) => q[0])), y0 = Math.min(...pts.map((q) => q[1]));
+    const norm = pts.map((q) => [Math.round((q[0] - Math.min(0, x0)) * 1000) / 1000, Math.round((q[1] - Math.min(0, y0)) * 1000) / 1000] as Ponto);
+    registrar({ ...geo, terreno: { ...geo.terreno, largura: Math.max(1, r2(Math.max(...norm.map((q) => q[0])))), profundidade: Math.max(1, r2(Math.max(...norm.map((q) => q[1])))), contorno: norm } });
+  };
+  const encaixeDoLote = (p: Ponto, i: number, pts: Ponto[], semIma: boolean): Ponto => {
+    if (semIma || !imanLigado) return p;
+    let x = Math.round(p[0] / passo) * passo, y = Math.round(p[1] / passo) * passo;
+    const tol = 10 / vista.k, n = pts.length;
+    for (const v of [pts[(i - 1 + n) % n], pts[(i + 1) % n]]) { if (Math.abs(x - v[0]) < tol) x = v[0]; if (Math.abs(y - v[1]) < tol) y = v[1]; }
+    return [x, y];
+  };
+  const mudarLadoDoLote = (k: number, L: number) => {
+    const pts = [...contornoLote], n = pts.length, a = pts[k], b = pts[(k + 1) % n];
+    const atual = distancia(a, b);
+    if (!(L > 0) || atual < 1e-6) return;
+    pts[(k + 1) % n] = [a[0] + ((b[0] - a[0]) / atual) * L, a[1] + ((b[1] - a[1]) / atual) * L];
+    gravarLote(pts);
+  };
+  const esquadrarLote = () => {
+    const pts = contornoLote.map((q) => [...q] as Ponto), n = pts.length;
+    for (let k = 0; k < n; k++) {
+      const a = pts[k], b = pts[(k + 1) % n], L = distancia(a, b);
+      if (Math.abs(b[1] - a[1]) < 0.06 * L) b[1] = a[1]; else if (Math.abs(b[0] - a[0]) < 0.06 * L) b[0] = a[0];
+    }
+    gravarLote(pts);
+  };
+  const areaDoLote = Math.abs(contornoLote.reduce((s, q, i) => { const r = contornoLote[(i + 1) % contornoLote.length]; return s + q[0] * r[1] - r[0] * q[1]; }, 0)) / 2;
+
+  /** Grupos do catálogo presentes num pavimento, para escolher o que entra na cópia. */
+  const gruposDoPavimento = (id: string) => {
+    const conta = new Map<string, number>();
+    for (const e of projeto.elementos) if (pavimentoDo(e) === id) { const g = itemDoCatalogo(e.item)?.grupo ?? "Outros"; conta.set(g, (conta.get(g) ?? 0) + 1); }
+    return [...conta.entries()].map(([grupo, n]) => ({ grupo, n }));
+  };
+  /** Do chão: não sobem para o andar de cima numa cópia, salvo se a pessoa marcar. */
+  const SO_NO_CHAO = new Set(["Fundações", "Movimento de terra", "Pavimentação", "Drenagem", "Manutenção viária", "Área de lazer", "Mobiliário urbano"]);
+
+  const criarPavimento = (copiar: boolean | "paredes", escolha?: { origem: string; grupos: string[] }) => {
     const ultimo = pavimentos[pavimentos.length - 1];
     if (somenteLeitura || pendente || gesto || pavimentos.length >= 50 || ultimo.cota > 997) return;
-    const novosElementos = copiar ? geo.elementos.length : 0;
-    if (projeto.elementos.length + novosElementos > 3000) {
+    const origem = escolha?.origem ?? ultimo.id;
+    const grupos = escolha ? new Set(escolha.grupos) : null;
+    const incluir = copiar === "paredes" ? (e: Elemento) => e.item === "parede"
+      : grupos ? (e: Elemento) => grupos.has(itemDoCatalogo(e.item)?.grupo ?? "Outros") : undefined;
+    const copia = copiar ? copiarElementosDoPavimento(projeto, origem, "_", novoId, incluir) : [];
+    if (projeto.elementos.length + copia.length > 3000) {
       setSalvo("A cópia ultrapassa o limite de 3.000 elementos.");
       return;
     }
-    // Cota do novo andar: topo das paredes do último + laje de 12 cm (a laje se gera sozinha entre os dois).
+    // Cota do novo andar: altura piso a piso do último, se informada; senão topo das paredes + laje de 12 cm (a laje se gera sozinha).
     const paredesUltimo = projeto.elementos.filter((e) => pavimentoDo(e) === ultimo.id && e.item === "parede" && cortada(e));
     const pe = paredesUltimo.length ? Math.max(...paredesUltimo.map((e) => Number(propsDe(e).altura ?? 2.8))) : 2.8;
-    const novo = { id: novoId(), nome: pavimentos.length === 1 ? "Superior" : `Pavimento ${pavimentos.length}`, cota: Math.round((ultimo.cota + pe + 0.12) * 100) / 100 };
-    // O andar novo fica em cima do último: copia sempre do último pavimento, esteja onde estiver na tela.
-    const copia = copiar ? copiarElementosDoPavimento(projeto, ultimo.id, novo.id, novoId) : [];
-    registrarProjeto({ ...projeto, pavimentos: [...pavimentos, novo], elementos: [
-      ...projeto.elementos, ...(copiar === "paredes" ? copia.filter((e) => e.item === "parede") : copia),
-    ] });
+    const passo = ultimo.altura ?? pe + 0.12;
+    const novo: Pavimento = { id: novoId(), nome: pavimentos.length === 1 ? "Superior" : `Pavimento ${pavimentos.length}`, cota: Math.round((ultimo.cota + passo) * 100) / 100,
+      ...(ultimo.altura ? { altura: ultimo.altura } : {}) };
+    registrarProjeto({ ...projeto, pavimentos: [...pavimentos, novo], elementos: [...projeto.elementos, ...copia.map((e) => ({ ...e, pavimentoId: novo.id }))] });
     trocarPavimento(novo.id);
     setMostrarInferior(true);
     const temEscada = projeto.elementos.some((e) => e.item === "escada");
-    setAvisoDesenho(`${novo.nome} criado na cota ${n2(novo.cota)} m.${copiar === "paredes" ? " Paredes repetidas." : copiar ? " Andar copiado." : " Desenhe por cima das paredes em cinza."}${temEscada ? "" : ` Falta a escada: coloque-a em ${ultimo.nome} (Estrutura e cobertura).`}`);
+    const nomeOrigem = pavimentos.find((p) => p.id === origem)?.nome ?? ultimo.nome;
+    setAvisoDesenho(`${novo.nome} criado na cota ${n2(novo.cota)} m.${copiar === "paredes" ? " Paredes repetidas." : copiar ? ` ${copia.length} elementos copiados de ${nomeOrigem}.` : " Desenhe por cima das paredes em cinza."}${temEscada ? "" : ` Falta a escada: coloque-a em ${ultimo.nome} (Estrutura e cobertura).`}`);
   };
   const editarPavimento = (alteracao: Partial<Omit<Pavimento, "id">>) => {
     if (somenteLeitura || pendente || gesto) return;
-    registrarProjeto({ ...projeto, pavimentos: pavimentos.map((p) => p.id === piso.id ? { ...p, ...alteracao } : p) });
+    // Mudar a altura piso a piso sobe ou desce os pavimentos de cima pela diferença.
+    const delta = alteracao.altura != null ? alteracao.altura - (piso.altura ?? alturaPisoAPiso(piso)) : 0;
+    registrarProjeto({ ...projeto, pavimentos: pavimentos.map((p) => p.id === piso.id ? { ...p, ...alteracao }
+      : delta && p.cota > piso.cota + 1e-6 ? { ...p, cota: Math.round((p.cota + delta) * 100) / 100 } : p) });
   };
   const localizarElemento = (id: string) => {
     const elemento = projeto.elementos.find((e) => e.id === id);
@@ -1002,6 +1067,15 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
     if (ev.button !== 0) return;
     if (pendente) return;
     const mundo = paraMundo(ev.clientX, ev.clientY);
+    if (editandoLote && vePlanta && !somenteLeitura) {
+      const tol = 12 * fd / vista.k, n = contornoLote.length;
+      const i = contornoLote.findIndex((q) => distancia(q, mundo) < tol);
+      if (i >= 0) { setArrasteLote({ i, pts: contornoLote }); (ev.target as Element).setPointerCapture?.(ev.pointerId); return; }
+      for (let k = 0; k < n; k++) {
+        const a = contornoLote[k], b = contornoLote[(k + 1) % n], m: Ponto = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+        if (distancia(m, mundo) < tol && n < 60) { setArrasteLote({ i: k + 1, pts: [...contornoLote.slice(0, k + 1), m, ...contornoLote.slice(k + 1)] }); (ev.target as Element).setPointerCapture?.(ev.pointerId); return; }
+      }
+    }
     const tela: [number, number] = [ev.clientX, ev.clientY];
 
     if (ferramenta.tipo === "selecionar") {
@@ -1198,6 +1272,13 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
       return;
     }
     const mundo = paraMundo(ev.clientX, ev.clientY);
+    if (arrasteLote) {
+      const pts = [...arrasteLote.pts];
+      pts[arrasteLote.i] = encaixeDoLote(mundo, arrasteLote.i, pts, ev.altKey);
+      setArrasteLote({ ...arrasteLote, pts });
+      setCursor({ p: pts[arrasteLote.i], tipo: "grade" });
+      return;
+    }
     if (gesto?.tipo === "alca" && gesto.alca.tipo === "curva") { setCursor({ p: mundo, tipo: "livre" }); return; }
     setCursor(snapDoEvento(ev, mundo));
     if (ev.pointerType !== "touch") {
@@ -1211,6 +1292,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
       toques.current.delete(ev.pointerId);
       if (pinca.current) { if (toques.current.size < 2) pinca.current = null; return; }
     }
+    if (arrasteLote) { gravarLote(arrasteLote.pts); setArrasteLote(null); return; }
     if (!gesto) return;
     const mundoSolto = paraMundo(ev.clientX, ev.clientY);
     const snapSolto = snapDoEvento(ev, mundoSolto);
@@ -1771,6 +1853,12 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
                 <b>Vazio</b><small>As paredes de baixo aparecem em cinza para você desenhar por cima, encaixando nelas.</small></button>
               <button type="button" role="menuitem" disabled={!projeto.elementos.some((e) => pavimentoDo(e) === pavimentos[pavimentos.length - 1].id)} onClick={() => { setMenuAndar(null); criarPavimento(true); }}>
                 <b>Cópia completa</b><small>Paredes, portas, janelas, pisos e acabamentos iguais aos do andar de baixo.</small></button>
+              <button type="button" role="menuitem" disabled={!projeto.elementos.length} onClick={() => {
+                setMenuAndar(null);
+                const origem = [...pavimentos].reverse().find((p) => projeto.elementos.some((e) => pavimentoDo(e) === p.id))?.id ?? pavimentos[pavimentos.length - 1].id;
+                setCopiaAndar({ origem, grupos: gruposDoPavimento(origem).map((g) => g.grupo).filter((g) => !SO_NO_CHAO.has(g)) });
+              }}>
+                <b>Escolher o que copiar…</b><small>Escolha o andar de origem e quais grupos repetir. A cópia é independente: mudar um andar não muda o outro.</small></button>
             </div>}
           </span>}
         </div>}
@@ -1781,6 +1869,8 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
             aoMudar={(nome) => { if (nome.trim() && nome.trim() !== piso.nome) editarPavimento({ nome: nome.trim().slice(0, 60) }); }} /></label>
           <label>Cota (m) <CampoNumero key={piso.id + piso.cota} valor={piso.cota} min={-1000} max={1000} disabled={!!pendente || !!gesto}
             aoMudar={(cota) => { if (cota !== piso.cota) editarPavimento({ cota }); }} /></label>
+          <label title="Do piso deste andar ao piso do andar de cima. Mudar sobe ou desce os andares acima.">Altura (m) <CampoNumero key={piso.id + alturaPisoAPiso(piso)} valor={alturaPisoAPiso(piso)} min={2} max={20} disabled={!!pendente || !!gesto}
+            aoMudar={(altura) => { if (Math.abs(altura - alturaPisoAPiso(piso)) > 1e-6) editarPavimento({ altura }); }} /></label>
         </>}
       </div>
 
@@ -1884,10 +1974,47 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
               {grade && !colorida && k > 6 && <rect x={0} y={0} width={geo.terreno.largura} height={geo.terreno.profundidade} fill="url(#mc-grade)" />}
               {grade && <rect x={0} y={0} width={geo.terreno.largura} height={geo.terreno.profundidade} fill="url(#mc-grade5)" />}
               {/* Divisa do lote: traço e dois pontos */}
-              <rect x={0} y={0} width={geo.terreno.largura} height={geo.terreno.profundidade} className="mc-terreno-borda" strokeWidth={1.2 / k} strokeDasharray={`${14 / k} ${3 / k} ${2 / k} ${3 / k} ${2 / k} ${3 / k}`} />
+              {geo.terreno.contorno || arrasteLote
+                ? <path d={`M ${contornoLote.map((q) => q.join(" ")).join(" L ")} Z`} className="mc-terreno-borda" strokeWidth={1.2 / k} strokeDasharray={`${14 / k} ${3 / k} ${2 / k} ${3 / k} ${2 / k} ${3 / k}`} />
+                : <rect x={0} y={0} width={geo.terreno.largura} height={geo.terreno.profundidade} className="mc-terreno-borda" strokeWidth={1.2 / k} strokeDasharray={`${14 / k} ${3 / k} ${2 / k} ${3 / k} ${2 / k} ${3 / k}`} />}
+              {editandoLote && vePlanta && (
+                <g className="mc-lote-edicao">
+                  {contornoLote.map((a, i) => {
+                    const b = contornoLote[(i + 1) % contornoLote.length], m: Ponto = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+                    let ang = Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI; if (ang > 90) ang -= 180; if (ang < -90) ang += 180;
+                    const ant = contornoLote[(i - 1 + contornoLote.length) % contornoLote.length];
+                    const v1 = [ant[0] - a[0], ant[1] - a[1]], v2 = [b[0] - a[0], b[1] - a[1]];
+                    const interno = Math.round(Math.acos(Math.max(-1, Math.min(1, (v1[0] * v2[0] + v1[1] * v2[1]) / ((Math.hypot(v1[0], v1[1]) * Math.hypot(v2[0], v2[1])) || 1)))) * 180 / Math.PI);
+                    return (
+                      <g key={i}>
+                        <text x={m[0]} y={m[1]} transform={`rotate(${ang} ${m[0]} ${m[1]}) translate(0 ${-6 / k})`} textAnchor="middle" className="mc-lote-medida" style={{ fontSize: 11 / k }}>{n2(distancia(a, b))} m</text>
+                        <rect x={m[0] - 4 / k} y={m[1] - 4 / k} width={8 / k} height={8 / k} className="mc-lote-meio" strokeWidth={1 / k}><title>Arraste para criar um canto</title></rect>
+                        <circle cx={a[0]} cy={a[1]} r={6 * fd / k} className="mc-lote-canto" strokeWidth={1.5 / k} />
+                        <text x={a[0] + 8 / k} y={a[1] - 8 / k} className="mc-lote-angulo" style={{ fontSize: 10 / k }}>{interno}°</text>
+                      </g>
+                    );
+                  })}
+                </g>
+              )}
               {/* Embaixo e à direita: em cima e à esquerda ficam as cotas da edificação. */}
-              <text x={geo.terreno.largura / 2} y={geo.terreno.profundidade + 15 / k} className="mc-divisa-texto" style={{ fontSize: 10 / k }} textAnchor="middle">Divisa {n2(geo.terreno.largura)} m</text>
-              <text x={geo.terreno.largura + 7 / k} y={geo.terreno.profundidade / 2} className="mc-divisa-texto" style={{ fontSize: 10 / k }} textAnchor="middle" transform={`rotate(90 ${geo.terreno.largura + 7 / k} ${geo.terreno.profundidade / 2})`}>Divisa {n2(geo.terreno.profundidade)} m</text>
+              {!geo.terreno.contorno && !arrasteLote && !editandoLote && <>
+                <text x={geo.terreno.largura / 2} y={geo.terreno.profundidade + 15 / k} className="mc-divisa-texto" style={{ fontSize: 10 / k }} textAnchor="middle">Divisa {n2(geo.terreno.largura)} m</text>
+                <text x={geo.terreno.largura + 7 / k} y={geo.terreno.profundidade / 2} className="mc-divisa-texto" style={{ fontSize: 10 / k }} textAnchor="middle" transform={`rotate(90 ${geo.terreno.largura + 7 / k} ${geo.terreno.profundidade / 2})`}>Divisa {n2(geo.terreno.profundidade)} m</text>
+              </>}
+              {geo.terreno.contorno && !editandoLote && (() => {
+                // Lote com contorno: a medida de cada divisa do lado de fora.
+                const cx = contornoLote.reduce((t, q) => t + q[0], 0) / contornoLote.length, cy = contornoLote.reduce((t, q) => t + q[1], 0) / contornoLote.length;
+                return contornoLote.map((a, i) => {
+                  const b = contornoLote[(i + 1) % contornoLote.length], L = distancia(a, b);
+                  if (L * k < 40) return null;
+                  let nx = -(b[1] - a[1]) / L, ny = (b[0] - a[0]) / L;
+                  const m: Ponto = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+                  if ((m[0] - cx) * nx + (m[1] - cy) * ny < 0) { nx = -nx; ny = -ny; }
+                  const p: Ponto = [m[0] + nx * 11 / k, m[1] + ny * 11 / k];
+                  let ang = Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI; if (ang > 90) ang -= 180; if (ang < -90) ang += 180;
+                  return <text key={i} x={p[0]} y={p[1]} dominantBaseline="middle" textAnchor="middle" transform={`rotate(${ang} ${p[0]} ${p[1]})`} className="mc-divisa-texto" style={{ fontSize: 10 / k }}>Divisa {n2(L)} m</text>;
+                });
+              })()}
               {projeto.referencia && verReferencia && piso.id === TERREO.id && (
                 <g className="mc-referencia" pointerEvents="none" aria-label="Área de referência importada do mapa">
                   <path d={`M ${projeto.referencia.contorno.map((q) => q.join(" ")).join(" L ")} Z`} fill="none" stroke="#f08c2e" strokeWidth={1.2 / k} strokeDasharray={`${8 / k} ${4 / k}`} />
@@ -2298,6 +2425,33 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
                 {!itemPainel ? (
                   <>
                     <p className="mc-vazio">Escolha um item no catálogo para construir, ou clique num elemento da planta.</p>
+                    {piso.id === TERREO.id && !projeto.referencia && (
+                      <details className="mc-config-obra mc-lote" open={editandoLote}>
+                        <summary>Terreno · {n2(areaDoLote)} m²</summary>
+                        {!geo.terreno.contorno ? (
+                          <div className="mc-props">
+                            <label><span>Largura (m)</span><CampoNumero valor={geo.terreno.largura} min={1} max={2000} disabled={somenteLeitura} aoMudar={(v) => v !== geo.terreno.largura && gravarLote(null, { largura: v })} /></label>
+                            <label><span>Profundidade (m)</span><CampoNumero valor={geo.terreno.profundidade} min={1} max={2000} disabled={somenteLeitura} aoMudar={(v) => v !== geo.terreno.profundidade && gravarLote(null, { profundidade: v })} /></label>
+                          </div>
+                        ) : (
+                          <div className="mc-lote-lados">
+                            {contornoLote.map((a, i) => (
+                              <label key={i}><span>Lado {i + 1}</span><CampoNumero key={`${i}:${n2(distancia(a, contornoLote[(i + 1) % contornoLote.length]))}`} valor={distancia(a, contornoLote[(i + 1) % contornoLote.length])} min={0.1} max={2000} disabled={somenteLeitura} aoMudar={(v) => mudarLadoDoLote(i, v)} /> m
+                                {contornoLote.length > 3 && !somenteLeitura && <button type="button" className="mc-icone pequeno" title={`Tirar o canto ${i + 1}`} aria-label={`Tirar o canto ${i + 1}`} onClick={() => gravarLote(contornoLote.filter((_, j) => j !== i))}><X /></button>}
+                              </label>
+                            ))}
+                          </div>
+                        )}
+                        {!somenteLeitura && <div className="mc-lote-acoes">
+                          <button type="button" className={`botao botao-neutro botao-pequeno ${editandoLote ? "ativo" : ""}`} aria-pressed={editandoLote}
+                            onClick={() => { if (!editandoLote && !geo.terreno.contorno) gravarLote(retanguloDoLote(geo.terreno)); setEditandoLote((v) => !v); setFerramenta({ tipo: "selecionar" }); }}>
+                            {editandoLote ? "Concluir contorno" : "Ajustar contorno do lote"}</button>
+                          {geo.terreno.contorno && <button type="button" className="botao botao-neutro botao-pequeno" onClick={esquadrarLote} title="Endireita os lados quase retos em ângulo reto">Esquadrar</button>}
+                          {geo.terreno.contorno && <button type="button" className="botao botao-neutro botao-pequeno" onClick={() => { gravarLote(null); setEditandoLote(false); }}>Voltar ao retângulo</button>}
+                        </div>}
+                        {editandoLote && <p className="mc-nota">Arraste os cantos; o quadradinho no meio de um lado cria um canto novo. Os cantos encaixam na grade e se alinham com os vizinhos (Alt solta o ímã).</p>}
+                      </details>
+                    )}
                     {projeto.referencia && (
                       <details className="mc-config-obra" open={piso.id === TERREO.id && geo.elementos.length === 0}>
                         <summary>Ruas existentes ({projeto.referencia.ruas.filter((r) => r.selecionada).length})</summary>
@@ -2744,6 +2898,36 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
           abrir={importar.importacaoId ? { importacaoId: importar.importacaoId, candidato: importar.candidato, folha: importar.folha } : null}
         />
       )}
+      {copiaAndar && (() => {
+        const lista = gruposDoPavimento(copiaAndar.origem);
+        const total = lista.filter((g) => copiaAndar.grupos.includes(g.grupo)).reduce((t, g) => t + g.n, 0);
+        return (
+          <div className="mc-modal" role="dialog" aria-modal="true" aria-label="Novo andar com cópia">
+            <div className="mc-modal-caixa mc-copia-andar">
+              <div className="mc-modal-cabeca">
+                <h2>Novo andar: o que copiar</h2>
+                <button type="button" className="mc-icone" onClick={() => setCopiaAndar(null)} aria-label="Fechar"><X /></button>
+              </div>
+              <label className="mc-props"><span>Copiar de</span>
+                <select value={copiaAndar.origem} onChange={(e) => setCopiaAndar({ origem: e.target.value, grupos: gruposDoPavimento(e.target.value).map((g) => g.grupo).filter((g) => !SO_NO_CHAO.has(g)) })}>
+                  {pavimentos.map((p) => <option key={p.id} value={p.id}>{p.nome} · cota {n2(p.cota)} m</option>)}
+                </select></label>
+              {lista.length ? <div className="mc-copia-grupos">
+                {lista.map((g) => (
+                  <label key={g.grupo}><input type="checkbox" checked={copiaAndar.grupos.includes(g.grupo)}
+                    onChange={(e) => setCopiaAndar({ ...copiaAndar, grupos: e.target.checked ? [...copiaAndar.grupos, g.grupo] : copiaAndar.grupos.filter((x) => x !== g.grupo) })} />
+                    <span>{g.grupo}</span><small>{g.n}</small></label>
+                ))}
+              </div> : <p className="mc-nota">Este andar ainda não tem elementos.</p>}
+              <p className="mc-nota">Portas e janelas só vão junto com as paredes onde estão. O novo andar fica em cima de {pavimentos[pavimentos.length - 1].nome}.</p>
+              <div className="mc-pendente-acoes">
+                <button type="button" className="botao botao-neutro mc-botao" onClick={() => setCopiaAndar(null)}>Cancelar</button>
+                <button type="button" className="botao botao-primario mc-botao" disabled={!total} onClick={() => { criarPavimento(true, copiaAndar); setCopiaAndar(null); }}>Criar andar com {total} elementos</button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
       {gerando && (
         <div className="mc-modal" role="dialog" aria-modal="true" aria-label="Conferir e gerar orçamento">
           <div className="mc-modal-caixa">

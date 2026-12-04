@@ -145,6 +145,7 @@ export function validarGeometria(g: unknown): Geometria {
   const x = g as Geometria;
   if (!x || typeof x !== "object" || x.versao !== 1 || !x.terreno || !Array.isArray(x.elementos)) throw new ErroDeRegra("Desenho inválido.");
   if (!finito(x.terreno.largura) || !finito(x.terreno.profundidade)) throw new ErroDeRegra("Terreno inválido.");
+  if (x.terreno.contorno != null && (!Array.isArray(x.terreno.contorno) || x.terreno.contorno.length < 3 || x.terreno.contorno.length > 60 || !x.terreno.contorno.every(ponto))) throw new ErroDeRegra("Contorno do terreno inválido.");
   if (x.elementos.length > 3000) throw new ErroDeRegra("O desenho passou de 3.000 elementos.");
   const pavimentos = x.pavimentos;
   const idsPavimentos = new Set<string>();
@@ -152,7 +153,7 @@ export function validarGeometria(g: unknown): Geometria {
     if (!Array.isArray(pavimentos) || pavimentos.length < 1 || pavimentos.length > 50) throw new ErroDeRegra("Informe entre 1 e 50 pavimentos.");
     for (const p of pavimentos) {
       if (!p || typeof p.id !== "string" || !/^[A-Za-z0-9_-]{1,40}$/.test(p.id) || idsPavimentos.has(p.id)
-        || typeof p.nome !== "string" || !p.nome.trim() || p.nome.length > 60 || !finito(p.cota) || Math.abs(p.cota) > 1000) {
+        || typeof p.nome !== "string" || !p.nome.trim() || p.nome.length > 60 || !finito(p.cota) || Math.abs(p.cota) > 1000 || (p.altura != null && (!finito(p.altura) || p.altura < 2 || p.altura > 20))) {
         throw new ErroDeRegra("Pavimento com identificação, nome ou cota inválida.");
       }
       idsPavimentos.add(p.id);

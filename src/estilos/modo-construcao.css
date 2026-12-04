@@ -864,3 +864,23 @@ html.mc-aberto, html.mc-aberto body { overflow: hidden; overscroll-behavior: non
 .mc-rua-ref-largura { display: inline-flex; align-items: center; gap: 4px; flex: none; font-size: 12px; }
 .mc-rua-ref-largura input { width: 64px; text-align: right; padding: 4px 6px; border: 1px solid var(--linha); border-radius: 6px; background: var(--campo); color: inherit; }
 .mc-aguardando { margin: 10px 0; font-size: 13px; } .mc-aguardando ul { margin: 4px 0 0 18px; padding: 0; }
+
+/* Contorno do lote: cantos, meios de lado, medidas e ângulos. */
+.mc-lote-canto { fill: #fff; stroke: #e8742a; cursor: grab; }
+.mc-lote-canto:active { cursor: grabbing; }
+.mc-lote-meio { fill: #e8742a; stroke: #fff; cursor: copy; opacity: .85; }
+.mc-lote-medida { fill: #b4561a; font-weight: 600; paint-order: stroke; stroke: rgba(255,255,255,.9); stroke-width: .3em; pointer-events: none; }
+.mc-lote-angulo { fill: #5b636b; paint-order: stroke; stroke: rgba(255,255,255,.9); stroke-width: .3em; pointer-events: none; }
+.mc-lote-lados { display: grid; gap: 6px; margin: 6px 0 8px; }
+.mc-lote-lados label { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.mc-lote-lados label span { flex: 1; }
+.mc-lote-lados input { width: 76px; text-align: right; padding: 4px 6px; border: 1px solid var(--linha); border-radius: 6px; background: var(--campo); color: inherit; }
+.mc-lote-acoes { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+@media print { .mc-lote-edicao { display: none !important; } }
+
+/* Novo andar escolhendo o que copiar. */
+.mc-copia-andar { max-width: 460px; }
+.mc-copia-grupos { display: grid; gap: 4px; margin: 10px 0; }
+.mc-copia-grupos label { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--linha); border-radius: 8px; font-size: 13px; cursor: pointer; }
+.mc-copia-grupos label span { flex: 1; }
+.mc-copia-grupos label small { color: var(--texto-suave); }
