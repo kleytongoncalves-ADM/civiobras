@@ -49,3 +49,4 @@ next-env.d.ts
 .arquivos/
 .cache-sco
 /robo-paginas/
+/public/tesseract/

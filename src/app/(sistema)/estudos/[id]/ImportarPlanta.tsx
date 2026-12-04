@@ -124,7 +124,7 @@ export function ImportarPlanta({ estudoId, tipoEstudo, podeEditar, pavimentos, p
         const d = await abrirPdf(bytes.buffer);
         setDoc(d);
         setProgresso("Lendo os traços do original…");
-        const lidas = await lerFolhas(d);
+        const lidas = await lerFolhas(d, (n, t, e) => e && setProgresso(`Relendo a folha escaneada ${n} de ${t}: ${e}…`));
         setFolhasPdf(lidas.map((x) => x.folha));
       } catch { setAviso("O original não pôde ser carregado. A conferência mostra só o traçado reconhecido."); }
     } else setAviso("O original deste PDF não foi guardado (armazenamento de arquivos desligado). A conferência mostra só o traçado reconhecido.");
@@ -143,7 +143,7 @@ export function ImportarPlanta({ estudoId, tipoEstudo, podeEditar, pavimentos, p
       const bytes = await f.arrayBuffer();
       const hash = await hashDoArquivo(bytes);
       const d = await abrirPdf(bytes);
-      const lidas = await lerFolhas(d, (n, t) => setProgresso(`Lendo a folha ${n} de ${t}…`));
+      const lidas = await lerFolhas(d, (n, t, e) => setProgresso(e ? `Folha ${n} de ${t} escaneada: ${e}…` : `Lendo a folha ${n} de ${t}…`));
       setProgresso("Guardando a leitura…");
       const reg = await acaoRegistrarPlanta(estudoId, { arquivo: f.name, hash, tamanho: f.size, paginas: d.numPages, leitura: { folhas: lidas.map((x) => x.leitura) } });
       if (!("id" in reg) || !reg.id) throw new Error(("erro" in reg && reg.erro) || "Não foi possível registrar a planta.");
@@ -418,7 +418,7 @@ export function ImportarPlanta({ estudoId, tipoEstudo, podeEditar, pavimentos, p
               <div className="ip-painel">
                 {aba === "resumo" && contagem && (
                   <>
-                    <p className="ip-origem-folha">Folha {leitura.folha.numero} · {leitura.origem === "vetorial" ? "PDF vetorial" : leitura.origem === "escaneada" ? "Folha escaneada" : leitura.origem === "hibrida" ? "Folha híbrida" : "Folha sem desenho"}{leitura.escala.semEscalaDeclarada ? " · sem escala de impressão" : ""}</p>
+                    <p className="ip-origem-folha">Folha {leitura.folha.numero} · {leitura.lidaDaImagem ? "Folha escaneada, lida pela imagem" : leitura.origem === "vetorial" ? "PDF vetorial" : leitura.origem === "escaneada" ? "Folha escaneada" : leitura.origem === "hibrida" ? "Folha híbrida" : "Folha sem desenho"}{leitura.escala.semEscalaDeclarada ? " · sem escala de impressão" : ""}</p>
                     <ul className="ip-numeros">
                       <li><b>{contagem.paredes}</b> paredes</li><li><b>{contagem.portas}</b> portas</li><li><b>{contagem.janelas}</b> janelas</li>
                       <li><b>{contagem.ambientes}</b> ambientes</li><li><b>{contagem.loucas}</b> louças</li><li><b>{contagem.referencias}</b> referências</li>
@@ -586,8 +586,8 @@ export function ImportarPlanta({ estudoId, tipoEstudo, podeEditar, pavimentos, p
                     <thead><tr><th>Folha</th><th>Origem</th><th className="num">Paredes</th><th className="num">Ambientes</th><th>Situação</th></tr></thead>
                     <tbody>{leituras.map((l, i) => (
                       <tr key={i} className={i === folhaIdx ? "sel" : ""} onClick={() => { if (i !== folhaIdx) { setFolhaIdx(i); setExcluir(new Set()); setMapa({}); setResultado(null); setSel(null); } }}>
-                        <td>{l.folha.numero}</td><td>{l.origem}</td><td className="num">{l.paredes.length}</td><td className="num">{l.ambientes.length}</td>
-                        <td>{i === folhaIdx ? "Em conferência" : l.paredes.length ? "Pode ser aplicada" : l.origem === "escaneada" ? "Escaneada: traçado assistido" : "Sem planta reconhecida"}</td>
+                        <td>{l.folha.numero}</td><td>{l.lidaDaImagem ? "escaneada (lida)" : l.origem}</td><td className="num">{l.paredes.length}</td><td className="num">{l.ambientes.length}</td>
+                        <td>{i === folhaIdx ? "Em conferência" : l.paredes.length || l.levantamento ? "Pode ser aplicada" : l.origem === "escaneada" ? "Escaneada: traçado assistido" : "Sem planta reconhecida"}</td>
                       </tr>
                     ))}</tbody>
                   </table>

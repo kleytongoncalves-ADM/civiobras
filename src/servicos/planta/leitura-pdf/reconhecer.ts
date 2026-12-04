@@ -70,6 +70,8 @@ export type Leitura = {
   versao: string;
   folha: { numero: number; largura: number; altura: number; rotacao: number };
   origem: "vetorial" | "escaneada" | "hibrida" | "vazia";
+  /** Folha escaneada cujas linhas e textos vieram da leitura da imagem (o resto da leitura é o mesmo). */
+  lidaDaImagem?: boolean;
   escala: Escala;
   cotas: CotaLida[];
   paredes: ParedeLida[];
@@ -247,6 +249,8 @@ function lerFolha(folha: FolhaPdf, opcoes: OpcoesLeitura): Leitura {
   const sem = !!opcoes.semParedes;
   for (const t of comContorno) {
     if (sem || t.espessura < limiteParede || t.curvo || t.tracejado) continue;
+    // Contorno de polígono com preenchimento claro é a borda de uma área (canteiro, piso), não parede.
+    if (t.fechado && t.preenchimento && luz(t.preenchimento) >= 0.8 && luz(t.preenchimento) < 0.985) continue;
     for (const [a, b] of segmentosDe(t)) if (dist(a, b) >= t.espessura * 1.2) segParede.push({ a, b, w: t.espessura, traco: t.id });
   }
   // Traço de outra cor sobre a parede: janela marcada (ex.: "em azul: janelas"). Sai da parede e vira vão com janela.
@@ -506,7 +510,6 @@ function lerFolha(folha: FolhaPdf, opcoes: OpcoesLeitura): Leitura {
       if (h > t.altura * 1.8 || s0 < 0 || s0 > L) continue;
       lista.push({ de: f.a, ate: f.b, comp: L, tipo: "linha", distancia: h, traco: f.traco });
     }
-    if (process.env.DEPURAR_COTAS) console.log(t.texto, t.x.toFixed(1), t.y.toFixed(1), lista.map((x) => `${x.tipo}:${x.comp.toFixed(1)}`).join(" "));
     return lista;
   });
 
@@ -530,7 +533,9 @@ function lerFolha(folha: FolhaPdf, opcoes: OpcoesLeitura): Leitura {
     if (melhor && melhor.votos >= 2) {
       const usadas: number[] = [];
       cotasBrutas.forEach((k, j) => {
-        const best = candidatos[j].map((x) => ({ x, e: erroDe(x.comp, k.valor, melhor!.s) })).sort((a, b) => a.e - b.e)[0];
+        // A linha de cota desenhada é a medida do desenhista: vale antes das extensões, se concordar.
+        const ord = candidatos[j].map((x) => ({ x, e: erroDe(x.comp, k.valor, melhor!.s) })).sort((a, b) => a.e - b.e);
+        const best = (ord[0] && ord.find((c) => c.x.tipo === "linha" && c.e <= ord[0].e + 0.005)) || ord[0];
         if (best && best.e <= 0.05) usadas.push(best.x.comp / k.valor);
       });
       ptPorMetro = mediana(usadas);
@@ -707,7 +712,7 @@ function lerFolha(folha: FolhaPdf, opcoes: OpcoesLeitura): Leitura {
   const cruzamento = (p: ParedeT, q: ParedeT): P | null => {
     const d1: P = [p.b[0] - p.a[0], p.b[1] - p.a[1]], d2: P = [q.b[0] - q.a[0], q.b[1] - q.a[1]];
     const den = d1[0] * d2[1] - d1[1] * d2[0];
-    if (Math.abs(den) < 1e-9 * dist(p.a, p.b) * dist(q.a, q.b)) return null;
+    if (dist(p.a, p.b) < 1e-6 || dist(q.a, q.b) < 1e-6 || Math.abs(den) < 1e-9 * dist(p.a, p.b) * dist(q.a, q.b)) return null;
     const w: P = [q.a[0] - p.a[0], q.a[1] - p.a[1]];
     const t = (w[0] * d2[1] - w[1] * d2[0]) / den;
     return [p.a[0] + d1[0] * t, p.a[1] + d1[1] * t];
@@ -733,6 +738,8 @@ function lerFolha(folha: FolhaPdf, opcoes: OpcoesLeitura): Leitura {
       }
     }
   }
+  // Pedaço que encolheu até virar ponto nos encontros não é parede.
+  for (let i = paredesT.length - 1; i >= 0; i--) if (dist(paredesT[i].a, paredesT[i].b) < 1e-3) paredesT.splice(i, 1);
   paredesT.sort((p, q) => (Math.min(p.a[1], p.b[1]) - Math.min(q.a[1], q.b[1])) || (Math.min(p.a[0], p.b[0]) - Math.min(q.a[0], q.b[0])));
   const paredes: ParedeLida[] = paredesT.map((p, i) => {
     const alt = p.divisoria ? legenda.alturaDivisorias ?? legenda.alturaParedes : legenda.alturaParedes;
