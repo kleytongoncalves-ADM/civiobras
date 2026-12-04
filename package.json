@@ -23,6 +23,7 @@
     "catalogo-3d": "tsx scripts/gerar-catalogo-3d.ts"
   },
   "dependencies": {
+    "@tesseract.js-data/por": "^1.0.0",
     "@types/three": "^0.187.0",
     "cannon-es": "^0.20.0",
     "exceljs": "^4.4.0",
@@ -30,10 +31,12 @@
     "leaflet": "^1.9.4",
     "lucide-react": "^1.80.0",
     "next": "16.4.6",
+    "pdfjs-dist": "^5.7.284",
     "pg": "^8.23.1",
     "qrcode": "^1.5.4",
     "react": "19.3.0",
     "react-dom": "19.3.0",
+    "tesseract.js": "^7.0.0",
     "three": "^0.187.0",
     "web-ifc": "^0.0.78"
   },

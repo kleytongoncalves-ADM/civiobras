@@ -9,8 +9,11 @@ import { ehLouca, encostarNaParede } from "@/servicos/planta/loucas";
 import {
   ArrowLeft, Box, Building2, Check, Columns2, Copy, Hand, Layers, LayoutGrid, Magnet, Maximize2, Minimize2, MousePointer2, Palette, PanelRight, Printer, Redo2, RotateCw, Search, SquareDashed, Trash2, TriangleAlert, Undo2, X, ZoomIn, ZoomOut,
   Map as IconeTerreno, Focus,
-  Plus, Calculator, ChevronDown, ChevronLeft, ChevronRight,
+  Plus, Calculator, ChevronDown, ChevronLeft, ChevronRight, FileUp, FileSearch,
 } from "lucide-react";
+import { ImportarPlanta, type ResultadoAplicacao } from "./ImportarPlanta";
+import { origemDoElemento } from "@/servicos/planta/leitura-pdf/converter";
+import { acaoOrigemDoElemento } from "../acoes-planta";
 import { CAMADAS_PADRAO, CotaLinear, DefsPlanta, PlantaTecnica, usaConvencaoDeReforma, type Camadas } from "./PlantaTecnica";
 import { Prancha } from "./Prancha";
 import { ajustarTelhados, cortada, escalaDaTela, espessuraDe } from "@/servicos/planta/desenho";
@@ -31,7 +34,7 @@ import {
   amostrarPercurso, contornoValido, guiaOrtogonal, guiaDoQuadrado, alinharComPontas, type GuiaDeAlinhamento,
 } from "@/servicos/planta/geometria";
 import {
-  agrupar, atualizarPavimento, copiarElementosDoPavimento, geometriaDoPavimento, pavimentoDo, pavimentosDe, TERREO, medidaPrincipal, n2, propsDe, quantitativos, r2, totalDe, trechosDe, valorDoElemento,
+  agrupar, atualizarPavimento, copiarElementosDoPavimento, pendentesDe, geometriaDoPavimento, pavimentoDo, pavimentosDe, TERREO, medidaPrincipal, n2, propsDe, quantitativos, r2, totalDe, trechosDe, valorDoElemento,
   type Elemento, type Geometria, type Lancamento, type Linha, type Pavimento, type Preco,
 } from "@/servicos/planta/quantitativos";
 import { cronogramaPorAndar } from "@/servicos/planta/cronograma";
@@ -158,6 +161,9 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
   const [cotaEditada, setCotaEditada] = useState<{ i: number; texto: string } | null>(null);
   const [pendente, setPendente] = useState<Pendente | null>(null);
   const [destaque, setDestaque] = useState<string[]>(destacarInicial);
+  // Anexar planta: modal de importação (lista, conferência) e enquadramento do que acabou de entrar.
+  const [importar, setImportar] = useState<null | { importacaoId?: string; candidato?: string; folha?: number }>(null);
+  const [aEnquadrar, setAEnquadrar] = useState<string[] | null>(null);
   const [painel, setPainel] = useState<"elemento" | "orcamento" | "avisos">(destacarInicial.length ? "orcamento" : "elemento");
   const [passo, setPasso] = useState(0.05);
   const [imanLigado, setImanLigado] = useState(true);
@@ -335,6 +341,34 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
     setHistorico((h) => ({ antes: [...h.antes.slice(-80), projeto], depois: [] }));
     setProjeto(nova);
   }, [projeto]);
+  /** A planta foi aplicada no servidor: o desenho e a revisão vêm de lá (já gravados). */
+  const aplicouPlanta = (r: ResultadoAplicacao, ver: boolean) => {
+    confirmada.current = r.geometria;
+    revisaoRef.current = r.revisao;
+    setRevisao(r.revisao);
+    setSalvo("salvo");
+    if (r.resumo.novos > 0) registrarProjeto(r.geometria);
+    if (!ver) return;
+    const presentes = new Set(r.geometria.elementos.map((e) => e.id));
+    const ids = r.resumo.ids.filter((id) => presentes.has(id));
+    const primeiro = r.geometria.elementos.find((e) => presentes.has(e.id) && ids.includes(e.id));
+    setImportar(null);
+    setPisoId(primeiro?.pavimentoId ?? TERREO.id);
+    setSelecionado(null); setVarios([]); setDestaque(ids); setPainel("elemento");
+    setAEnquadrar(ids);
+  };
+  useEffect(() => {
+    if (!aEnquadrar) return;
+    const quadro = requestAnimationFrame(() => { aproximarDe(aEnquadrar); setAEnquadrar(null); });
+    return () => cancelAnimationFrame(quadro);
+  }, [aEnquadrar, aproximarDe]);
+  const verOrigemNaPlanta = async (id: string) => {
+    const o = origemDoElemento(id);
+    if (!o) return;
+    const r = await acaoOrigemDoElemento(estudo.id, o.prefixo);
+    if ("id" in r && r.id) setImportar({ importacaoId: r.id, candidato: o.candidato, folha: o.folha });
+    else setSalvo(("erro" in r && r.erro) || "A planta de origem deste elemento não foi encontrada.");
+  };
   const registrar = useCallback((nova: Geometria) => {
     registrarProjeto(atualizarPavimento(projeto, piso.id, ajustarTelhados(nova)));
   }, [registrarProjeto, projeto, piso.id]);
@@ -1268,6 +1302,20 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
     registrar({ ...geo, elementos: [...geo.elementos, ...novos] });
     setSelecionado(novos[0]?.id ?? null);
   };
+  /** Tira campos da lista "a confirmar" (o valor atual passa a valer). */
+  const semPendente = (props: Elemento["props"], campos: string[]) => {
+    if (!props || props.aConfirmar == null) return props;
+    const resto = [...pendentesDe({ props } as Elemento)].filter((c) => !campos.includes(c));
+    const outros = { ...props };
+    delete outros.aConfirmar;
+    return resto.length ? { ...outros, aConfirmar: resto.join(" ") } : outros;
+  };
+  const confirmarCampos = (ids: string[], campos: string[]) => {
+    const alvo = new Set(ids);
+    const mudar = (e: Elemento) => (alvo.has(e.id) ? { ...e, props: semPendente(e.props, campos) } : e);
+    // Pode atingir outros pavimentos: muda o projeto inteiro de uma vez.
+    registrarProjeto({ ...projeto, elementos: projeto.elementos.map(mudar) });
+  };
   const alterarElemento = (id: string, mudar: (e: Elemento) => Elemento, descricao: string) => {
     const nova = { ...geo, elementos: geo.elementos.map((e) => (e.id === id ? mudar(e) : e)) };
     setPendente({ geo: nova, descricao, ids: [id] });
@@ -1392,6 +1440,12 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
   const elementoPainel = selecionado ? geoVista.elementos.find((e) => e.id === selecionado) : previa?.el;
   const automatico = !!elementoPainel && elementoPainel.id.startsWith("auto:");
   const itemPainel = elementoPainel ? itemDoCatalogo(elementoPainel.item) : itemFerramenta;
+  const pendentesConfirmar = elementoPainel ? [...pendentesDe(elementoPainel)] : [];
+  // Elementos do mesmo arquivo e do mesmo tipo que ainda têm algum desses campos a confirmar.
+  const prefixoPainel = elementoPainel ? origemDoElemento(elementoPainel.id)?.prefixo : undefined;
+  const semelhantesPendentes = elementoPainel && prefixoPainel && pendentesConfirmar.length
+    ? projeto.elementos.filter((e) => e.item === elementoPainel.item && origemDoElemento(e.id)?.prefixo === prefixoPainel && pendentesConfirmar.some((c) => pendentesDe(e).has(c))).map((e) => e.id)
+    : [];
   const lancamentosDoPainel = elementoPainel ? (comparada ?? atual).lancamentos.filter((l) => l.elementoId === elementoPainel.id) : [];
   const valorDoPainel = r2(lancamentosDoPainel.reduce((s, l) => s + r2(l.quantidade) * ((l.codigo && precos[l.codigo]?.unitario) || 0), 0));
   const principal = previa ? medidaPrincipal(previa.geo, previa.el) : null;
@@ -1490,6 +1544,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
           <button type="button" className="mc-icone" onClick={refazer} disabled={!historico.depois.length} title="Refazer (Ctrl+Y)"><Redo2 /></button>
           <button type="button" className="mc-icone so-largo" onClick={async () => { if (await descarregar()) requestAnimationFrame(() => window.print()); }} title="Imprimir a planta (prancha com carimbo)"><Printer /></button>
           <button type="button" className="mc-icone so-largo" onClick={alternarTelaCheia} title={telaCheia ? "Sair da tela cheia" : "Tela cheia"}>{telaCheia ? <Minimize2 /> : <Maximize2 />}</button>
+          <button type="button" className="botao botao-neutro mc-botao" onClick={() => setImportar({})} title="Anexar a planta em PDF e conferir o que foi reconhecido"><FileUp aria-hidden="true" /><span className="so-largo">Anexar planta</span></button>
           {podeEditar && <button type="button" className="botao botao-primario mc-botao" onClick={abrirGeracao}><span className="so-largo">Conferir e gerar orçamento</span><span className="so-estreito">Gerar</span></button>}
         </div>
       </header>
@@ -1787,7 +1842,8 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
                   return y > H / 2 ? { left, bottom: Math.max(8, H - y + 14), maxHeight: Math.max(160, y - 22), overflowY: "auto" } : { left, top: Math.max(8, y + 14), maxHeight: Math.max(160, H - y - 22), overflowY: "auto" };
                 };
                 const pr = propsDe(el);
-                const mudar = (chave: string, v: string | number, rotulo: string) => alterarElemento(el.id, (x) => ({ ...x, props: { ...x.props, [chave]: v } }), rotulo);
+                const mudar = (chave: string, v: string | number, rotulo: string) => alterarElemento(el.id, (x) => ({ ...x, props: semPendente({ ...x.props, [chave]: v }, [chave]) }), rotulo);
+                const aConf = pendentesDe(el);
                 const pintar = (face: "A" | "B") => {
                   const ja = geo.elementos.find((x) => x.item === "pintura" && x.hospedeiro === el.id && x.face === face);
                   if (ja) { setSelecionado(ja.id); setDestaque([ja.id]); return; }
@@ -1799,6 +1855,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
                 return (
                   <div className="mc-cartao-planta" style={posicaoDoCartao(sx, sy)} role="group" aria-label={`Ajustar ${it.nome.toLowerCase()}`} onPointerDown={(e) => e.stopPropagation()}>
                     <b>{el.nome ?? it.nome}</b>
+                    {aConf.size > 0 && <small className="mc-cartao-confirmar">A confirmar: {[...aConf].map((c) => it.props.find((q) => q.chave === c)?.nome.toLocaleLowerCase("pt-BR") ?? c).join(", ")} (não consta na planta)</small>}
                     {(el.item === "parede" || el.item === "muro") && <>
                       {reta && <label><span>Comprimento</span><CampoNumero key={`c${el.id}${comprimento(trechosDe(el))}`} valor={r2(comprimento(trechosDe(el)))} min={0.1} max={200} aoMudar={(v) => {
                         const [a1, b1] = el.pontos!; const L1 = Math.hypot(b1[0] - a1[0], b1[1] - a1[1]) || 1; const f = v / L1;
@@ -2106,6 +2163,19 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
                       )}
                     </div>
   
+                    {selecionado && elementoPainel && !automatico && origemDoElemento(elementoPainel.id) && (
+                      <button type="button" className="mc-origem-pdf botao botao-neutro botao-pequeno" onClick={() => void verOrigemNaPlanta(elementoPainel.id)}><FileSearch aria-hidden="true" /> Ver na planta anexada</button>
+                    )}
+                    {selecionado && elementoPainel && !automatico && pendentesConfirmar.length > 0 && (
+                      <div className="mc-a-confirmar" role="note">
+                        <b>A confirmar: {pendentesConfirmar.map((c) => itemPainel.props.find((p) => p.chave === c)?.nome.toLocaleLowerCase("pt-BR") ?? c).join(", ")}</b>
+                        <span>A planta não informa. O valor abaixo é o usual; até você confirmar, {pendentesConfirmar.includes("altura") || pendentesConfirmar.includes("peitoril") ? "as áreas e quantidades que dependem dele ficam fora do orçamento" : "o serviço que depende dele fica fora do orçamento"}.</span>
+                        {!somenteLeitura && <span className="linha">
+                          <button type="button" className="botao botao-neutro botao-pequeno" onClick={() => confirmarCampos([elementoPainel.id], pendentesConfirmar)}>Confirmar valores</button>
+                          {semelhantesPendentes.length > 1 && <button type="button" className="botao botao-neutro botao-pequeno" onClick={() => confirmarCampos(semelhantesPendentes, pendentesConfirmar)}>Confirmar em todos da planta ({semelhantesPendentes.length})</button>}
+                        </span>}
+                      </div>
+                    )}
                     {automatico && <p className="mc-vazio">Calculado pelas paredes. Mude as paredes ou a estrutura e cobertura (clique fora de tudo) para ajustar.</p>}
                     {!automatico && <div className="mc-props">
                       {selecionado && elementoPainel && (() => {
@@ -2159,11 +2229,11 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
                       {itemPainel.props.map((p) => {
                         const valor = selecionado && elementoPainel ? propsDe(elementoPainel)[p.chave] : propsDaFerramenta(itemPainel)[p.chave];
                         const mudar = (v: number | string) => {
-                          if (selecionado) alterarElemento(selecionado, (x) => ({ ...x, props: { ...x.props, [p.chave]: v } }), `${p.nome}: ${p.opcoes?.find((o) => o.valor === v)?.nome ?? `${String(v).replace(".", ",")} ${p.unidade ?? ""}`}`);
+                          if (selecionado) alterarElemento(selecionado, (x) => ({ ...x, props: semPendente({ ...x.props, [p.chave]: v }, [p.chave]) }), `${p.nome}: ${p.opcoes?.find((o) => o.valor === v)?.nome ?? `${String(v).replace(".", ",")} ${p.unidade ?? ""}`}`);
                           else setPropsFerramenta((s) => ({ ...s, [itemPainel.id]: { ...(s[itemPainel.id] ?? {}), [p.chave]: v } }));
                         };
                         return (
-                          <label key={p.chave}>
+                          <label key={p.chave} className={pendentesConfirmar.includes(p.chave) ? "mc-campo-a-confirmar" : undefined}>
                             <span>{p.nome}{p.unidade ? ` (${p.unidade})` : ""}</span>
                             {p.tipo === "cor" ? (
                               <span className="mc-cor-tinta">
@@ -2362,6 +2432,17 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
 
       <Prancha geo={geoVista} estudo={pavimentos.length > 1 ? { ...estudo, nome: `${estudo.nome} · ${piso.nome}` } : estudo} reforma={reforma} base={base} revisao={revisao} orgao={orgao} autor={autor} />
 
+      {importar && (
+        <ImportarPlanta
+          key={importar.importacaoId ?? "novo"}
+          estudoId={estudo.id} tipoEstudo={estudo.tipo} podeEditar={podeEditar}
+          pavimentos={pavimentos.map((p) => ({ id: p.id, nome: p.nome }))} pavimentoAtual={piso.id}
+          revisaoAtual={async () => ((await descarregar()) ? revisaoRef.current : null)}
+          aoAplicar={aplicouPlanta}
+          aoFechar={() => setImportar(null)}
+          abrir={importar.importacaoId ? { importacaoId: importar.importacaoId, candidato: importar.candidato, folha: importar.folha } : null}
+        />
+      )}
       {gerando && (
         <div className="mc-modal" role="dialog" aria-modal="true" aria-label="Conferir e gerar orçamento">
           <div className="mc-modal-caixa">

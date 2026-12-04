@@ -97,6 +97,7 @@ const fmt = (v: number, casas = 2) => v.toLocaleString("pt-BR", { minimumFractio
 export const n2 = (v: number) => fmt(v, 2);
 const UN: Record<string, string> = { M: "m", M2: "m²", M3: "m³", UN: "un", KG: "kg" };
 export const un = (u: string) => UN[u] ?? u.toLowerCase();
+const juntar = (v: string[]) => (v.length > 1 ? `${v.slice(0, -1).join(", ")} e ${v[v.length - 1]}` : v[0] ?? "");
 
 // ------------------------------------------------------------------ propriedades e regras
 export function propsDe(el: Elemento, item = itemDoCatalogo(el.item)): Record<string, number | string> {
@@ -524,6 +525,39 @@ export function quantitativos(geo: Geometria): { lancamentos: Lancamento[]; avis
   return { lancamentos: r.lancamentos, avisos: [...automaticosDo(geo).avisos, ...r.avisos] };
 }
 
+// ------------------------------------------------------------------ dados a confirmar (planta importada)
+/** Campos que a planta importada não informava e ainda não foram confirmados (prop `aConfirmar`). */
+export const pendentesDe = (el: Elemento) => new Set(String(el.props?.aConfirmar ?? "").split(/[\s,]+/).filter(Boolean));
+/** Medida → propriedades do próprio elemento de que ela depende. */
+const DEPENDE: Partial<Record<Medida, string[]>> = {
+  areaParede: ["altura"], areaFaces: ["altura"], volumeParede: ["altura", "espessura"], areaOitao: ["altura"],
+  areaVao: ["largura", "altura"], larguraVao: ["largura"], peitorilJanela: ["largura"], areaFace: ["altura"],
+  valaVolume: ["profundidade", "largura"], reaterroVolume: ["profundidade", "largura"],
+};
+const MEDIDAS_COM_VAOS = new Set<Medida>(["areaParede", "areaFaces", "volumeParede"]);
+const propsDaRegra = (r: Regra) => [
+  ...(r.se ? (Array.isArray(r.se) ? r.se : [r.se]).map((c) => c.prop) : []), r.porOpcao?.prop, r.porFaixa?.prop,
+].filter(Boolean) as string[];
+
+/** O que falta confirmar para a regra valer: nomes legíveis dos campos, ou lista vazia. */
+export function faltaParaRegra(geo: Geometria, el: Elemento, r: Regra, item = itemDoCatalogo(el.item)): string[] {
+  const falta: string[] = [];
+  const nome = (it: ItemCatalogo | undefined, chave: string) => (it?.props.find((p) => p.chave === chave)?.nome ?? chave).toLowerCase();
+  const meus = pendentesDe(el);
+  if (meus.size) for (const c of new Set([...(DEPENDE[r.medida] ?? []), ...propsDaRegra(r)])) if (meus.has(c)) falta.push(nome(item, c));
+  if (MEDIDAS_COM_VAOS.has(r.medida)) {
+    for (const v of vaosDe(geo, el.id)) {
+      const pv = pendentesDe(v.el);
+      if (pv.has("altura") || pv.has("largura")) { falta.push(`altura ${v.el.item === "porta" ? "das portas" : "das janelas"} desta parede`); break; }
+    }
+  }
+  if (item?.desenho === "face" && r.medida === "areaFace" && el.hospedeiro) {
+    const host = geo.elementos.find((e) => e.id === el.hospedeiro);
+    if (host && pendentesDe(host).has("altura")) falta.push("altura da parede");
+  }
+  return [...new Set(falta)];
+}
+
 /** Quantitativos dos elementos como estão (sem gerar nada). */
 export function quantitativosDe(geo: Geometria): { lancamentos: Lancamento[]; avisos: Aviso[] } {
   const pisos = pavimentosDe(geo);
@@ -539,15 +573,25 @@ export function quantitativosDe(geo: Geometria): { lancamentos: Lancamento[]; av
   }
   const lancamentos: Lancamento[] = [];
   const avisos: Aviso[] = [];
+  // Estrutura e cobertura automáticas dependem da altura das paredes: esperam a confirmação.
+  const alturaPendente = geo.elementos.some((e) => e.item === "parede" && !e.id.startsWith("auto:") && pendentesDe(e).has("altura"));
+  let avisouAutomaticos = false;
   for (const el of geo.elementos) {
     const item = itemDoCatalogo(el.item);
     if (!item) { avisos.push({ elementoId: el.id, texto: `Item fora do catálogo: ${el.item}` }); continue; }
+    if (alturaPendente && el.id.startsWith("auto:")) {
+      if (!avisouAutomaticos) { avisos.push({ texto: "Estrutura e cobertura automáticas: confirme a altura das paredes importadas para liberar as quantidades." }); avisouAutomaticos = true; }
+      continue;
+    }
     const props = propsDe(el, item);
     const aplicaveis = regrasAplicaveis(item, el);
     const inicio = lancamentos.length;
     const medidas = new Map<Medida, Resultado>();
     let avisou = false;
+    const bloqueadas: { regra: string; falta: string[] }[] = [];
     for (const r of aplicaveis) {
+      const falta = faltaParaRegra(geo, el, r, item);
+      if (falta.length) { bloqueadas.push({ regra: r.nome.toLowerCase(), falta }); continue; }
       let m = medidas.get(r.medida);
       if (!m) {
         m = medir(geo, el, r.medida);
@@ -562,6 +606,11 @@ export function quantitativosDe(geo: Geometria): { lancamentos: Lancamento[]; av
         elementoId: el.id, item: el.item, regra: r.chave, nome: r.nome, codigoPadrao: padrao, codigo: typeof escolhido === "string" ? escolhido : padrao, unidade: r.unidade, etapa: r.etapa,
         situacao: remocao ? "remover" : "executar", quantidade: r4(m.q), memoria: `${el.nome ?? item.nome}: ${m.memoria}`,
       });
+    }
+    if (bloqueadas.length) {
+      const campos = [...new Set(bloqueadas.flatMap((b) => b.falta))];
+      avisos.push({ elementoId: el.id, texto: `${el.nome ?? item.nome}: confirme ${juntar(campos)} para liberar ${juntar(bloqueadas.map((b) => b.regra))}.` });
+      avisou = true;
     }
     if (el.situacao !== "existente" && aplicaveis.length && lancamentos.length === inicio && !avisou) {
       avisos.push({ elementoId: el.id, texto: `${el.nome ?? item.nome}: sem medida (desenho incompleto)` });
