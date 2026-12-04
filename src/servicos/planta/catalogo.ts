@@ -612,6 +612,29 @@ export const CATALOGO: ItemCatalogo[] = [
     regras: [{ chave: "arvore", nome: "Plantio de árvore ornamental, muda de 2 a 4 m", unidade: "UN", medida: "unidade", codigo: "98511", etapa: "Urbanização" }],
   },
   {
+    // Poste de aço cônico contínuo (SINAPI AF_04/2025): o tipo, a fixação e a altura escolhem a composição; a luminária LED e o relé entram por braço. A SINAPI não tem poste curvo duplo de 5 m: ele sai com 6 m, no preço e no 3D.
+    id: "poste", nome: "Poste de iluminação", grupo: "Mobiliário urbano", desenho: "ponto", tipos: URBANO.concat("edificacao"), cor: "#6b7780", principal: "unidade",
+    props: [
+      { chave: "tipo", nome: "Tipo", tipo: "opcao", padrao: "simples", opcoes: [{ valor: "simples", nome: "Curvo simples (um braço)" }, { valor: "duplo", nome: "Curvo duplo (dois braços)" }, { valor: "reto", nome: "Reto (luminária no topo)" }] },
+      { chave: "altura", nome: "Altura útil", tipo: "opcao", padrao: "7", opcoes: ["5", "6", "7", "8", "9"].map((h) => ({ valor: h, nome: `${h} m` })) },
+      { chave: "fixacao", nome: "Fixação", tipo: "opcao", padrao: "engastado", opcoes: [{ valor: "engastado", nome: "Engastado no solo" }, { valor: "flangeado", nome: "Flangeado em base de concreto" }] },
+      { chave: "potencia", nome: "Luminária LED", tipo: "opcao", padrao: "137", opcoes: [{ valor: "50", nome: "33 a 50 W" }, { valor: "67", nome: "51 a 67 W" }, { valor: "97", nome: "68 a 97 W" }, { valor: "137", nome: "98 a 137 W" }, { valor: "180", nome: "138 a 180 W" }, { valor: "239", nome: "181 a 239 W" }, { valor: "350", nome: "240 a 350 W" }] },
+    ],
+    regras: [
+      { chave: "poste_reto_engastado", nome: "Poste de aço cônico contínuo reto, engastado no solo", unidade: "UN", medida: "unidade", porOpcao: { prop: "altura", codigos: { "5": "105951", "6": "105952", "7": "105953", "8": "105954", "9": "105955" } }, etapa: "Iluminação pública", se: [{ prop: "tipo", valores: ["reto"] }, { prop: "fixacao", valores: ["engastado"] }] },
+      { chave: "poste_reto_flangeado", nome: "Poste de aço cônico contínuo reto, flangeado", unidade: "UN", medida: "unidade", porOpcao: { prop: "altura", codigos: { "5": "105946", "6": "105947", "7": "105948", "8": "105949", "9": "105950" } }, etapa: "Iluminação pública", se: [{ prop: "tipo", valores: ["reto"] }, { prop: "fixacao", valores: ["flangeado"] }] },
+      { chave: "poste_simples_engastado", nome: "Poste de aço cônico contínuo curvo simples, engastado no solo", unidade: "UN", medida: "unidade", porOpcao: { prop: "altura", codigos: { "5": "105960", "6": "105961", "7": "105962", "8": "105963", "9": "100622" } }, etapa: "Iluminação pública", se: [{ prop: "tipo", valores: ["simples"] }, { prop: "fixacao", valores: ["engastado"] }] },
+      { chave: "poste_simples_flangeado", nome: "Poste de aço cônico contínuo curvo simples, flangeado", unidade: "UN", medida: "unidade", porOpcao: { prop: "altura", codigos: { "5": "105956", "6": "105957", "7": "105958", "8": "105959", "9": "100620" } }, etapa: "Iluminação pública", se: [{ prop: "tipo", valores: ["simples"] }, { prop: "fixacao", valores: ["flangeado"] }] },
+      { chave: "poste_duplo_engastado", nome: "Poste de aço cônico contínuo curvo duplo, engastado no solo", unidade: "UN", medida: "unidade", porOpcao: { prop: "altura", codigos: { "5": "105967", "6": "105967", "7": "105968", "8": "105969", "9": "100623" } }, etapa: "Iluminação pública", se: [{ prop: "tipo", valores: ["duplo"] }, { prop: "fixacao", valores: ["engastado"] }] },
+      { chave: "poste_duplo_flangeado", nome: "Poste de aço cônico contínuo curvo duplo, flangeado", unidade: "UN", medida: "unidade", porOpcao: { prop: "altura", codigos: { "5": "105964", "6": "105964", "7": "105965", "8": "105966", "9": "100621" } }, etapa: "Iluminação pública", se: [{ prop: "tipo", valores: ["duplo"] }, { prop: "fixacao", valores: ["flangeado"] }] },
+      { chave: "braco", nome: "Braço de aço galvanizado de 1,20 m para poste metálico", unidade: "UN", medida: "unidade", codigo: "101635", etapa: "Iluminação pública", se: { prop: "tipo", valores: ["reto"] } },
+      { chave: "luminaria", nome: "Luminária LED para iluminação pública", unidade: "UN", medida: "unidade", porOpcao: { prop: "potencia", codigos: { "50": "101654", "67": "101655", "97": "101656", "137": "101657", "180": "101658", "239": "101659", "350": "101660" } }, etapa: "Iluminação pública" },
+      { chave: "luminaria2", nome: "Luminária LED do segundo braço", unidade: "UN", medida: "unidade", porOpcao: { prop: "potencia", codigos: { "50": "101654", "67": "101655", "97": "101656", "137": "101657", "180": "101658", "239": "101659", "350": "101660" } }, etapa: "Iluminação pública", se: { prop: "tipo", valores: ["duplo"] } },
+      { chave: "rele", nome: "Relé fotoelétrico para comando de iluminação externa", unidade: "UN", medida: "unidade", codigo: "101632", etapa: "Iluminação pública" },
+      { chave: "rele2", nome: "Relé fotoelétrico do segundo braço", unidade: "UN", medida: "unidade", codigo: "101632", etapa: "Iluminação pública", se: { prop: "tipo", valores: ["duplo"] } },
+    ],
+  },
+  {
     id: "placa", nome: "Placa de sinalização", grupo: "Mobiliário urbano", desenho: "ponto", tipos: URBANO, cor: "#b8322a", principal: "areaPlaca",
     props: [{ chave: "modelo", nome: "Placa", tipo: "opcao", padrao: "r1", opcoes: Object.entries(PLACAS).map(([v, x]) => ({ valor: v, nome: x.nome })) }],
     // Na SINAPI a composição 103698 traz só a mão de obra de instalação: a chapa e o suporte entram em linhas próprias.
