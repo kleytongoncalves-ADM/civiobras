@@ -1974,7 +1974,8 @@ function montarElementos(geo: Geometria, reforma: boolean, cortar: boolean, aoCa
           if (!torrao.isEmpty()) o.position.y = -(torrao.max.y - torrao.min.y);
         }
         if (el.item === "placa") trocarPlaca(o, String(p.modelo ?? "r1"));
-        if (el.item === "quadro") o.position.set(0, -0.185, -0.045);
+        // Quadro de embutir (27,5 cm de altura): caixa dentro da parede, moldura encostada no reboco.
+        if (el.item === "quadro") o.position.set(0, -0.1375, -0.019);
         // Lavatório de inox fica na parede: o sifão começa a 43 cm do piso e a borda fica a 85 cm.
         if (el.item === "lavatorio" && p.material === "inox") o.position.y += 0.43;
         o.traverse((n) => { n.userData = { ...n.userData, id: el.id }; });
