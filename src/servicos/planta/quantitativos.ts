@@ -111,6 +111,18 @@ export const un = (u: string) => UN[u] ?? u.toLowerCase();
 const juntar = (v: string[]) => (v.length > 1 ? `${v.slice(0, -1).join(", ")} e ${v[v.length - 1]}` : v[0] ?? "");
 
 // ------------------------------------------------------------------ propriedades e regras
+export type AcabamentoFace = "bruto" | "massa" | "latex" | "textura";
+/**
+ * Acabamento de cada face [A, B]. O muro escolhe face a face; a parede (e o muro salvo antes da escolha por face)
+ * usa "Chapisco e massa" nas duas faces, só na face A ou em nenhuma.
+ */
+export function acabamentosDasFaces(el: Elemento): [AcabamentoFace, AcabamentoFace] {
+  const v = (x: unknown): AcabamentoFace => (x === "bruto" || x === "latex" || x === "textura" ? x : "massa");
+  if (el.item === "muro" && (el.props.acabamentoA != null || el.props.acabamentoB != null || el.props.revestir == null)) return [v(el.props.acabamentoA), v(el.props.acabamentoB)];
+  const r = String(el.props.revestir ?? "2");
+  return [r === "0" ? "bruto" : "massa", r === "2" ? "massa" : "bruto"];
+}
+
 export function propsDe(el: Elemento, item = itemDoCatalogo(el.item)): Record<string, number | string> {
   const p: Record<string, number | string> = {};
   for (const d of item?.props ?? []) p[d.chave] = d.padrao;
@@ -367,15 +379,19 @@ export function medir(geo: Geometria, el: Elemento, medida: Medida): Resultado {
         const q = Math.max(0, Lc * h - totalDesc) * e;
         return { q, memoria: `(${n2(Lc)} × ${n2(h)}${txtDesc}) × ${n2(e)} m de espessura = ${n2(q)} m³` };
       }
-      case "areaFaces": {
-        const faces = String(p.revestir ?? "2");
-        if (faces === "0") return { q: 0, memoria: "Sem revestimento" };
+      case "areaFaces": case "areaFacesPintadas": case "areaFacesLatex": case "areaFacesTextura": {
+        const acab = acabamentosDasFaces(el);
+        const vale = (a: AcabamentoFace) => medida === "areaFaces" ? a !== "bruto" : medida === "areaFacesPintadas" ? a === "latex" || a === "textura" : medida === "areaFacesLatex" ? a === "latex" : a === "textura";
         const fator = Lc / (L || 1);
-        const fa = ts.reduce((s, t) => s + comprimentoFace(t, e, "A"), 0) * fator;
-        const fb = ts.reduce((s, t) => s + comprimentoFace(t, e, "B"), 0) * fator;
-        const partes = [`face A ${n2(fa)} × ${n2(h)}${txtDesc}`];
-        let q = Math.max(0, fa * h - totalDesc);
-        if (faces === "2") { q += Math.max(0, fb * h - totalDesc); partes.push(`face B ${n2(fb)} × ${n2(h)}${txtDesc}`); }
+        const partes: string[] = [];
+        let q = 0;
+        for (const [i, face] of (["A", "B"] as const).entries()) {
+          if (!vale(acab[i])) continue;
+          const f = ts.reduce((s, t) => s + comprimentoFace(t, e, face), 0) * fator;
+          q += Math.max(0, f * h - totalDesc);
+          partes.push(`face ${face} ${n2(f)} × ${n2(h)}${txtDesc}`);
+        }
+        if (!partes.length) return { q: 0, memoria: "Nenhuma face com este acabamento" };
         return { q, memoria: `${partes.join(" + ")} = ${n2(q)} m²` };
       }
     }
@@ -556,13 +572,13 @@ export function quantitativos(geo: Geometria): { lancamentos: Lancamento[]; avis
 export const pendentesDe = (el: Elemento) => new Set(String(el.props?.aConfirmar ?? "").split(/[\s,]+/).filter(Boolean));
 /** Medida → propriedades do próprio elemento de que ela depende. */
 const DEPENDE: Partial<Record<Medida, string[]>> = {
-  areaParede: ["altura"], areaFaces: ["altura"], volumeParede: ["altura", "espessura"], areaOitao: ["altura"],
+  areaParede: ["altura"], areaFaces: ["altura"], areaFacesPintadas: ["altura"], areaFacesLatex: ["altura"], areaFacesTextura: ["altura"], volumeParede: ["altura", "espessura"], areaOitao: ["altura"],
   areaVao: ["largura", "altura"], larguraVao: ["largura"], peitorilJanela: ["largura"], areaFace: ["altura"],
   valaVolume: ["profundidade", "largura"], reaterroVolume: ["profundidade", "largura"],
   volumeRevestimento: ["espRevestimento"], volumeBase: ["espBase"], volumeSubbase: ["espSubbase"],
   piscinaEscavacao: ["profundidade"], piscinaSuperficie: ["profundidade"], piscinaConcreto: ["profundidade"], piscinaForma: ["profundidade"], piscinaAco: ["profundidade"],
 };
-const MEDIDAS_COM_VAOS = new Set<Medida>(["areaParede", "areaFaces", "volumeParede"]);
+const MEDIDAS_COM_VAOS = new Set<Medida>(["areaParede", "areaFaces", "areaFacesPintadas", "areaFacesLatex", "areaFacesTextura", "volumeParede"]);
 const propsDaRegra = (r: Regra) => [
   ...(r.se ? (Array.isArray(r.se) ? r.se : [r.se]).map((c) => c.prop) : []), r.porOpcao?.prop, r.porFaixa?.prop,
 ].filter(Boolean) as string[];
@@ -649,6 +665,15 @@ export function quantitativosDe(geo: Geometria): { lancamentos: Lancamento[]; av
       avisos.push({ elementoId: el.id, texto: `${el.nome ?? item.nome}: sem medida (desenho incompleto)` });
     }
   }
+  // Pintura desenhada na face de um muro que já tem pintura escolhida nessa face: a mesma área seria paga duas vezes.
+  for (const pt of geo.elementos) {
+    if (pt.item !== "pintura" || !pt.hospedeiro || pt.situacao === "existente") continue;
+    const muro = geo.elementos.find((x) => x.id === pt.hospedeiro && x.item === "muro");
+    if (!muro) continue;
+    const i = pt.face === "B" ? 1 : 0;
+    if (acabamentosDasFaces(muro)[i] === "latex" || acabamentosDasFaces(muro)[i] === "textura")
+      avisos.push({ elementoId: pt.id, texto: `${pt.nome ?? "Pintura"}: a face ${i ? "B" : "A"} de ${muro.nome ?? "Muro"} já tem pintura no acabamento do muro. Retire uma das duas para não pagar a mesma área duas vezes.` });
+  }
   const manuais = lancamentosDosManuais(geo);
   lancamentos.push(...manuais.lancamentos);
   avisos.push(...manuais.avisos);
@@ -658,14 +683,14 @@ export function quantitativosDe(geo: Geometria): { lancamentos: Lancamento[]; av
 /** Medidas que um item avulso pode tomar de um elemento, conforme a unidade da referência. */
 export const MEDIDAS_POR_CLASSE: Record<string, Medida[]> = {
   comprimento: ["comprimento", "perimetro", "comprimentoReto", "comprimentoCurvo", "larguraVao", "beiral", "cumeeira"],
-  area: ["area", "areaParede", "areaFaces", "areaFace", "areaTelhado", "areaVao", "piscinaSuperficie", "areaRampa", "areaExposta"],
+  area: ["area", "areaParede", "areaFaces", "areaFacesPintadas", "areaFacesLatex", "areaFacesTextura", "areaFace", "areaTelhado", "areaVao", "piscinaSuperficie", "areaRampa", "areaExposta"],
   volume: ["volume", "valaVolume", "reaterroVolume", "volumeParede", "piscinaEscavacao", "piscinaConcreto", "volumeConcreto", "escavacaoVolume", "volumeRevestimento", "volumeBase", "volumeSubbase"],
   contagem: ["unidade", "vaos"],
   massa: ["piscinaAco", "acoLongitudinal", "acoEstribo"],
 };
 export const ROTULO_MEDIDA: Partial<Record<Medida, string>> = {
   comprimento: "Comprimento", perimetro: "Perímetro", comprimentoReto: "Comprimento em reta", comprimentoCurvo: "Comprimento em curva", larguraVao: "Largura do vão",
-  beiral: "Beiral", cumeeira: "Cumeeira", area: "Área", areaParede: "Área da parede (descontados os vãos)", areaFaces: "Área das faces revestidas", areaFace: "Área da face",
+  beiral: "Beiral", cumeeira: "Cumeeira", area: "Área", areaParede: "Área da parede (descontados os vãos)", areaFaces: "Área das faces revestidas", areaFacesPintadas: "Área das faces pintadas", areaFacesLatex: "Área das faces em látex", areaFacesTextura: "Área das faces em textura", areaFace: "Área da face",
   areaTelhado: "Área do telhado", areaVao: "Área do vão", piscinaSuperficie: "Superfície interna da piscina", areaRampa: "Área da rampa", areaExposta: "Área exposta",
   volume: "Volume", valaVolume: "Volume de escavação da vala", reaterroVolume: "Volume de reaterro", volumeParede: "Volume da parede", piscinaEscavacao: "Volume de escavação da piscina",
   piscinaConcreto: "Volume de concreto da piscina", volumeConcreto: "Volume de concreto", escavacaoVolume: "Volume de escavação", unidade: "Unidade", vaos: "Quantidade de vãos",
@@ -766,7 +791,7 @@ export function medidaPrincipal(geo: Geometria, el: Elemento): { valor: number; 
   const item = itemDoCatalogo(el.item);
   if (!item) return { valor: 0, unidade: "" };
   const m = medir(geo, el, item.principal);
-  const u: Record<string, string> = { areaOitao: "M2", volumeConcreto: "M3", areaRampa: "M2", areaTelhado: "M2", areaParede: "M2", areaFaces: "M2", areaFace: "M2", area: "M2", areaVao: "M2", volume: "M3", volumeParede: "M3", valaVolume: "M3", reaterroVolume: "M3", unidade: "UN" };
+  const u: Record<string, string> = { areaOitao: "M2", volumeConcreto: "M3", areaRampa: "M2", areaTelhado: "M2", areaParede: "M2", areaFaces: "M2", areaFacesPintadas: "M2", areaFacesLatex: "M2", areaFacesTextura: "M2", areaFace: "M2", area: "M2", areaVao: "M2", volume: "M3", volumeParede: "M3", valaVolume: "M3", reaterroVolume: "M3", unidade: "UN" };
   return { valor: m.q, unidade: u[item.principal] ?? "M" };
 }
 

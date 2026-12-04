@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { fecharPool, pool } from "../src/lib/db";
 import { gravarCargaSinapi, type CargaSinapi } from "../src/servicos/importador-sinapi";
 import type { Ator } from "../src/servicos/obras";
-import { basesParaEstudo, buscarNoCatalogo, coberturaDasBases, conferirDuplicidade, fichaDoRegistro, type BaseUsada } from "../src/servicos/catalogo-bases";
+import { basesParaEstudo, buscarNoCatalogo, coberturaDasBases, conferirDuplicidade, fichaDoRegistro, listaDeCompras, type BaseUsada } from "../src/servicos/catalogo-bases";
 import { criarEstudo, gerarOrcamento, obterEstudo, precosDoEstudo, salvarGeometria } from "../src/servicos/estudos-planta";
 import { obterOrcamento } from "../src/servicos/orcamentos";
 import type { Geometria } from "../src/servicos/planta/quantitativos";
@@ -164,6 +164,32 @@ describe("ficha e dupla contagem", () => {
     const assent = await conferirDuplicidade(eng, "990101", [{ ref: "990100", rotulo: "Tubo" }], bases);
     expect(assent[0]).toMatchObject({ nivel: "provavel" });
     expect(await conferirDuplicidade(eng, "990104", [{ ref: "990100", rotulo: "Tubo" }], bases)).toEqual([]);
+  });
+});
+
+describe("lista de compras", () => {
+  it("explode os serviços em materiais, deixa mão de obra fora e conta uma vez o material lançado em dobro", async () => {
+    const l = await listaDeCompras(eng, [
+      { ref: "990100", quantidade: 10, nome: "Tubo de concreto 400 mm", unidade: "M" },
+      { ref: "i:sinapi:990001", quantidade: 10, nome: "Tubo avulso", unidade: "M" },
+      { ref: "990102", quantidade: 5, nome: "Tubo PVC 100", unidade: "M" },
+      { ref: "sicro:990200", quantidade: 4, nome: "Tubo SICRO", unidade: "m" },
+      { ref: "990105", quantidade: 2, nome: "Rolo", unidade: "H" },
+      // Unidade do desenho diferente da referência: não entra (o orçamento também deixa pendente).
+      { ref: "990104", quantidade: 3, nome: "Escavação", unidade: "M" },
+    ], bases);
+    const concreto = l.linhas.find((x) => x.codigo === "990001")!;
+    expect(concreto.quantidade).toBeCloseTo(10.3, 4);
+    expect(concreto.total).toBeCloseTo(1854, 2);
+    expect(concreto.duplicado).toEqual({ quantidade: 10, valor: 1800 });
+    expect(concreto.origens.map((o) => o.via).sort()).toEqual(["composicao", "direto"]);
+    expect(l.linhas.find((x) => x.codigo === "990002")!.quantidade).toBeCloseTo(5.1, 4);
+    const sicro = l.linhas.find((x) => x.codigo === "M9901")!;
+    expect(sicro).toMatchObject({ fonte: "sicro", quantidade: 4, total: 164 });
+    expect(l.linhas.some((x) => x.natureza === "mao_de_obra")).toBe(false);
+    expect(l.semEstrutura).toEqual(["990105"]);
+    expect(l.duplicado).toBe(1800);
+    expect(l.total).toBeCloseTo(1854 + 153 + 164, 2);
   });
 });
 

@@ -52,7 +52,7 @@ export const ROTULO_SITUACAO: Record<Situacao, string> = {
 
 /** Medidas que o motor de quantitativos sabe calcular. */
 export type Medida =
-  | "areaParede" | "areaFaces" | "comprimento" | "comprimentoReto" | "comprimentoCurvo" | "volumeParede"
+  | "areaParede" | "areaFaces" | "areaFacesPintadas" | "areaFacesLatex" | "areaFacesTextura" | "comprimento" | "comprimentoReto" | "comprimentoCurvo" | "volumeParede"
   | "vaos" | "areaOitao" | "areaVao" | "larguraVao" | "areaFace"
   | "area" | "perimetro" | "volume" | "perimetroReto" | "perimetroCurvo"
   | "valaVolume" | "reaterroVolume" | "unidade"
@@ -102,6 +102,8 @@ export type ItemCatalogo = {
   cor: string;
   props: Propriedade[];
   regras: Regra[];
+  /** Campos que nascem "a confirmar" ao desenhar: o padrão é só uma estimativa e os serviços que dependem dele esperam. */
+  confirmarAoCriar?: string[];
   /** Para encaixes: em quais itens ele entra. */
   hospedeiros?: string[];
   /** Medida principal mostrada no cursor. */
@@ -118,6 +120,14 @@ const URBANO: TipoEstudo[] = ["urbanizacao", "drenagem", "manutencao"];
 
 const altura = (padrao: number): Propriedade => ({ chave: "altura", nome: "Altura", tipo: "numero", unidade: "m", padrao, min: 0.1, max: 12, passo: 0.05 });
 const espessura = (padrao: number): Propriedade => ({ chave: "espessura", nome: "Espessura", tipo: "numero", unidade: "m", padrao, min: 0.05, max: 0.6, passo: 0.01 });
+/** Materiais de alvenaria do muro: só eles levam chapisco, massa e pintura (pré-moldado e gabião ficam aparentes). */
+const ALVENARIA_MURO = ["ceramico", "tijolo", "concreto", "estrutural", "estruturalCeramico"];
+/** Acabamento escolhido para cada face do muro, independente da outra. */
+const acabamentoMuro = (face: "A" | "B"): Propriedade => ({
+  chave: `acabamento${face}`, nome: `Acabamento da face ${face}`, tipo: "opcao", padrao: "massa", opcoes: [
+    { valor: "bruto", nome: "Aparente" }, { valor: "massa", nome: "Massa única" },
+    { valor: "latex", nome: "Massa e látex" }, { valor: "textura", nome: "Massa e textura" },
+  ] });
 const profundidade = (padrao: number): Propriedade => ({ chave: "profundidade", nome: "Profundidade", tipo: "numero", unidade: "m", padrao, min: 0.02, max: 6, passo: 0.01 });
 const criterioVaos: Propriedade = {
   chave: "vaos", nome: "Desconto de vãos", tipo: "opcao", padrao: "integral",
@@ -146,7 +156,7 @@ export const CATALOGO: ItemCatalogo[] = [
     props: [{ chave: "material", nome: "Material do muro", tipo: "opcao", padrao: "ceramico", opcoes: [
       { valor: "ceramico", nome: "Bloco cerâmico de vedação" }, { valor: "tijolo", nome: "Tijolo maciço" }, { valor: "concreto", nome: "Bloco de concreto de vedação" },
       { valor: "estrutural", nome: "Bloco de concreto estrutural 14 cm" }, { valor: "estruturalCeramico", nome: "Bloco cerâmico estrutural 14 cm" },
-      { valor: "premoldado", nome: "Blocos segmentais pré-moldados (SICRO)" }, { valor: "gabiao", nome: "Gabião de pedra rachão" }] }, altura(2.0), espessura(0.15), { chave: "revestir", nome: "Chapisco e massa", tipo: "opcao", padrao: "2", opcoes: [{ valor: "2", nome: "Nas duas faces" }, { valor: "1", nome: "Só na face A" }, { valor: "0", nome: "Sem revestimento" }] }],
+      { valor: "premoldado", nome: "Blocos segmentais pré-moldados (SICRO)" }, { valor: "gabiao", nome: "Gabião de pedra rachão" }] }, altura(2.0), espessura(0.15), acabamentoMuro("A"), acabamentoMuro("B")],
     regras: [
       { chave: "alvenaria", nome: "Alvenaria do muro", unidade: "M2", medida: "areaParede", codigo: "103328", etapa: "Muros e fechamentos", se: { prop: "material", valores: ["ceramico"] } },
       { chave: "tijolo", nome: "Muro de tijolo maciço", unidade: "M2", medida: "areaParede", codigo: "101159", etapa: "Muros e fechamentos", se: { prop: "material", valores: ["tijolo"] } },
@@ -157,6 +167,9 @@ export const CATALOGO: ItemCatalogo[] = [
       { chave: "gabiao", nome: "Muro de gabião com pedra rachão", unidade: "M3", medida: "volumeParede", codigo: "92743", etapa: "Muros e fechamentos", se: { prop: "material", valores: ["gabiao"] } },
       { chave: "chapisco", nome: "Chapisco", unidade: "M2", medida: "areaFaces", codigo: "87878", etapa: "Muros e fechamentos", se: { prop: "material", valores: ["ceramico", "tijolo", "concreto", "estrutural", "estruturalCeramico"] } },
       { chave: "massa", nome: "Massa única", unidade: "M2", medida: "areaFaces", codigo: "104959", etapa: "Muros e fechamentos", se: { prop: "material", valores: ["ceramico", "tijolo", "concreto", "estrutural", "estruturalCeramico"] } },
+      { chave: "selador", nome: "Fundo selador nas faces pintadas", unidade: "M2", medida: "areaFacesPintadas", codigo: "88485", etapa: "Pintura", se: { prop: "material", valores: ALVENARIA_MURO } },
+      { chave: "latex", nome: "Pintura látex acrílica", unidade: "M2", medida: "areaFacesLatex", codigo: "104642", etapa: "Pintura", se: { prop: "material", valores: ALVENARIA_MURO } },
+      { chave: "textura", nome: "Textura acrílica", unidade: "M2", medida: "areaFacesTextura", codigo: "95305", etapa: "Pintura", se: { prop: "material", valores: ALVENARIA_MURO } },
       { chave: "demolicao", nome: "Demolição do muro", unidade: "M3", medida: "volumeParede", codigo: "97622", etapa: "Demolições e remoções", quando: "remover" },
     ],
   },
@@ -446,6 +459,8 @@ export const CATALOGO: ItemCatalogo[] = [
   // ----------------------------------------------------------------- redes
   {
     id: "tubo", nome: "Tubo de drenagem", grupo: "Drenagem", desenho: "percurso", tipos: ["drenagem", "urbanizacao", "manutencao"], cor: "#2f6f9f", principal: "comprimento",
+    // A profundidade da vala vem do perfil da rede; sem ela, escavação e reaterro ficam pendentes.
+    confirmarAoCriar: ["profundidade"],
     props: [{ chave: "material", nome: "Material do tubo", tipo: "opcao", padrao: "concreto", opcoes: [{ valor: "concreto", nome: "Concreto armado, junta rígida" }, { valor: "pead", nome: "Corrugado de dupla parede (composição de rede de esgoto)" }] },
       { chave: "diametro", nome: "Diâmetro", tipo: "opcao", padrao: "400", opcoes: ["300", "400", "500", "600", "700", "800", "900", "1000"].map((d) => ({ valor: d, nome: `${d} mm` })) },
       { chave: "largura", nome: "Largura da vala", tipo: "numero", unidade: "m", padrao: 1.0, min: 0.3, max: 3, passo: 0.05 },

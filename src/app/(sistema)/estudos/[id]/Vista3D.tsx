@@ -14,7 +14,7 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import { amostrarPercurso, arcoDoTrecho, faixasLivres, comprimentoTrecho, maisProximo, pontoNaPosicao, type Ponto, type Trecho } from "@/servicos/planta/geometria";
 import { ALTURA_DO_CORTE, alturaDe, espessuraDe, linhaDaFace, pontasLigadas } from "@/servicos/planta/desenho";
 import { geometriaDoTelhado } from "@/servicos/planta/telhado";
-import { propsDe, trechosDe, vaosDe, type Elemento, type Geometria } from "@/servicos/planta/quantitativos";
+import { acabamentosDasFaces, propsDe, trechosDe, vaosDe, type Elemento, type Geometria } from "@/servicos/planta/quantitativos";
 import { corDaPintura, itemDoCatalogo } from "@/servicos/planta/catalogo";
 import { geometriaDaEscada } from "@/servicos/planta/escada";
 import { geometriaDaRampa } from "@/servicos/planta/rampa";
@@ -181,8 +181,8 @@ function alvenariaDe(el: Elemento) {
 function facesRebocadas(el: Elemento): [boolean, boolean] {
   const p = propsDe(el);
   if (el.item === "parede" && p.material === "drywall") return [false, false];
-  const r = String(p.revestir ?? "2");
-  return [r !== "0", r === "2"];
+  const [a, b] = acabamentosDasFaces(el);
+  return [a !== "bruto", b !== "bruto"];
 }
 function dentro(q: Ponto, poli: Ponto[]) {
   let d = false;
@@ -254,7 +254,10 @@ function parede(geo: Geometria, el: Elemento, ligadas: [boolean, boolean], refor
   const bruto = especial ? corpo : superficie(alvenariaDe(el));
   const [fa, fb] = facesRebocadas(el);
   const ponta = fa || fb ? corpo : bruto;
-  const mat = [ponta, ponta, cortar ? TOPO_CORTADO : ponta, bruto, fa ? corpo : bruto, fb ? corpo : bruto];
+  // Muro com pintura escolhida na face: látex ou textura acrílica sobre a massa daquela face.
+  const acab = acabamentosDasFaces(el);
+  const pintada = (i: 0 | 1) => (especial || el.item !== "muro" ? null : acab[i] === "latex" ? tinta("mat-reboco", false, "#f1ece2") : acab[i] === "textura" ? tinta("mat-textura-acrilica", false, "#e9e2d4") : null);
+  const mat = [ponta, ponta, cortar ? TOPO_CORTADO : ponta, bruto, pintada(0) ?? (fa ? corpo : bruto), pintada(1) ?? (fb ? corpo : bruto)];
   // Nas emendas internas da parede curva, as pontas das peças ficam ocultas (senão aparecem como frestas).
   const matEmenda = (ini: boolean, fim: boolean) => (ini || fim ? [fim ? OCULTO : ponta, ini ? OCULTO : ponta, ...mat.slice(2)] : mat);
   // Rodapé só onde há piso com rodapé encostado na face, no material do piso.
@@ -1491,7 +1494,7 @@ function montar(geo: Geometria, reforma: boolean, cortar: boolean, aoCarregar: (
 }
 
 /** Itens do terreno: ficam no chão quando a edificação sobe pela soleira. */
-const NO_TERRENO = new Set(["muro", "cerca", "guia", "portao", "calcada", "canteiro", "escavacao", "aterro", "base", "tubo", "caixa", "rampa", "piscina", "deck"]);
+const NO_TERRENO = new Set(["muro", "cerca", "guia", "portao", "calcada", "canteiro", "escavacao", "aterro", "base", "tubo", "caixa", "rampa", "piscina", "deck", "pista"]);
 
 function montarElementos(geo: Geometria, reforma: boolean, cortar: boolean, aoCarregar: () => void, soleira = 0, terreo = true) {
   const raiz = new THREE.Group();
@@ -1561,6 +1564,12 @@ function montarElementos(geo: Geometria, reforma: boolean, cortar: boolean, aoCa
     } else if (el.item === "calcada" && el.pontos?.length) {
       const inter = p.material === "intertravado";
       const m = placa(el, 0, inter ? 0.08 : 0.06, superficie(inter ? "intertravado" : "calcada-concreto")); if (m) g.add(m);
+    } else if (el.item === "pista" && el.pontos?.length) {
+      // Pista asfáltica: revestimento rente ao chão e, abaixo dele, base e sub-base com as espessuras do orçamento.
+      const er = Number(p.espRevestimento ?? 0.05), eb = p.base === "nenhuma" ? 0 : Number(p.espBase ?? 0.15), es = p.subbase === "nenhuma" ? 0 : Number(p.espSubbase ?? 0.2);
+      const rev = placa(el, 0, Math.max(0.01, er), superficie("mat-asfalto-liquido", { cor: p.revestimento === "pmf" ? 0x4a4a48 : 0x3a3a3a, rug: 0.95 })); if (rev) g.add(rev);
+      if (eb > 0) { const m = placa(el, -eb, eb, superficie("mat-brita-graduada", { cor: p.base === "bgtc" ? 0xb8b4ac : undefined })); if (m) g.add(m); }
+      if (es > 0) { const m = placa(el, -eb - es, es, superficie(p.subbase === "bgs" ? "mat-brita-graduada" : "mat-solo-compactado")); if (m) g.add(m); }
     } else if (el.item === "canteiro" && el.pontos?.length) {
       const m = placa(el, 0, 0.1, superficie("mat-grama", { relevo: 1.5 })); if (m) g.add(m);
       // A guia do contorno entra no orçamento (reta e curva); aparece aqui com as mesmas peças.

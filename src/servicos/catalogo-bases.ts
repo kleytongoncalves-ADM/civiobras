@@ -601,3 +601,86 @@ async function conferirCatalogo(c: import("pg").PoolClient, tabelas: { id: strin
   }
   return out;
 }
+
+// ---------------------------------------------------------------------------
+// Lista de compras: materiais do estudo, sem custo duplicado
+// ---------------------------------------------------------------------------
+export type ItemParaCompra = { ref: string; quantidade: number; nome: string; unidade?: string };
+export type OrigemCompra = { ref: string; nome: string; via: "composicao" | "direto"; quantidade: number };
+export type LinhaCompra = {
+  fonte: FonteRef; codigo: string; descricao: string; unidade: string; natureza: string;
+  /** Quantidade a comprar: a que vem dos serviços; o lançamento avulso só soma quando nenhum serviço fornece o material. */
+  quantidade: number; preco: number | null; total: number | null;
+  origens: OrigemCompra[];
+  /** Material lançado avulso e também fornecido por um serviço: quantidade e valor que o orçamento paga a mais. */
+  duplicado: { quantidade: number; valor: number | null } | null;
+};
+export type ListaDeCompras = { linhas: LinhaCompra[]; total: number; semPreco: number; duplicado: number; servicos: number; semEstrutura: string[] };
+
+/**
+ * Explode cada serviço lançado em materiais (decomposição analítica até o último nível, como o custo da composição)
+ * e junta com os materiais lançados avulsos. Mão de obra, equipamento e encargos da mão de obra (taxas) não entram: são contratados, não comprados.
+ * Quando um material lançado avulso já vem dentro de um serviço, a lista conta uma vez só e mostra o valor em dobro.
+ */
+export async function listaDeCompras(a: Ator, itens: ItemParaCompra[], bases: BaseUsada[]): Promise<ListaDeCompras> {
+  const validos = itens.filter((x) => Number.isFinite(x.quantidade) && x.quantidade > 0);
+  const regs = await registrosDasRefs(a, [...new Set(validos.map((x) => x.ref))], bases);
+  type Acc = Omit<LinhaCompra, "quantidade" | "total" | "duplicado"> & { qServico: number; qDireto: number };
+  const mapa = new Map<string, Acc>();
+  const semEstrutura: string[] = [];
+  let servicos = 0;
+  await comContexto(ctx(a), async (c) => {
+    const folhasDe = new Map<string, { id: string; codigo: string; descricao: string; unidade: string; tipo: string; coeficiente: number; preco: number | null }[]>();
+    for (const it of validos) {
+      const r = regs.get(it.ref);
+      if (!r) continue;
+      // Unidade do desenho diferente da referência: a quantidade não serve para comprar (o orçamento também deixa pendente).
+      if (it.unidade && !mesmaUnidade(r.unidade, it.unidade)) continue;
+      const somar = (f: { id: string; codigo: string; descricao: string; unidade: string; tipo: string; preco: number | null }, q: number, via: "composicao" | "direto") => {
+        const chave = `${r.fonte}|${f.id}`;
+        let l = mapa.get(chave);
+        if (!l) { l = { fonte: r.fonte, codigo: f.codigo, descricao: f.descricao, unidade: f.unidade, natureza: f.tipo, preco: f.preco, origens: [], qServico: 0, qDireto: 0 }; mapa.set(chave, l); }
+        if (via === "composicao") l.qServico += q; else l.qDireto += q;
+        const o = l.origens.find((x) => x.ref === it.ref && x.via === via);
+        if (o) o.quantidade += q; else l.origens.push({ ref: it.ref, nome: it.nome, via, quantidade: q });
+      };
+      if (r.tipo === "insumo") {
+        if (r.natureza === "mao_de_obra" || r.natureza === "equipamento" || r.natureza === "taxa") continue;
+        somar({ id: r.id, codigo: r.codigo, descricao: r.descricao, unidade: r.unidade, tipo: r.natureza ?? "material", preco: r.custo == null ? null : Number(r.custo) }, it.quantidade, "direto");
+        continue;
+      }
+      servicos++;
+      const chaveF = `${r.id}|${r.tabelaId}`;
+      let folhas = folhasDe.get(chaveF);
+      if (!folhas) {
+        folhas = (await c.query(
+          `select i.id, i.codigo, i.descricao, i.unidade, i.tipo::text as tipo, x.coeficiente::float8 as coeficiente, p.preco::float8 as preco
+             from insumos_da_composicao($1, $2::date) x join insumo i on i.id = x.insumo_id
+             left join preco_insumo p on p.insumo_id = i.id and p.tabela_id = $3
+            where i.tipo not in ('mao_de_obra', 'equipamento', 'taxa')`, [r.id, `${r.mes}-01`, r.tabelaId])).rows;
+        folhasDe.set(chaveF, folhas);
+      }
+      if (!folhas.length) { if (!semEstrutura.includes(it.ref)) semEstrutura.push(it.ref); continue; }
+      for (const f of folhas) somar(f, f.coeficiente * it.quantidade, "composicao");
+    }
+  });
+  const q4 = (v: number) => Math.round(v * 10000) / 10000;
+  const m2 = (v: number) => Math.round(v * 100) / 100;
+  const linhas: LinhaCompra[] = [...mapa.values()].map(({ qServico, qDireto, ...l }) => {
+    const quantidade = q4(qServico > 0 ? qServico : qDireto);
+    const dobro = qServico > 0 && qDireto > 0 ? q4(qDireto) : 0;
+    return {
+      ...l, quantidade, origens: l.origens.map((o) => ({ ...o, quantidade: q4(o.quantidade) })),
+      total: l.preco == null ? null : m2(quantidade * l.preco),
+      duplicado: dobro ? { quantidade: dobro, valor: l.preco == null ? null : m2(dobro * l.preco) } : null,
+    };
+  }).filter((l) => l.quantidade > 0)
+    .sort((x, y) => Number(!!y.duplicado) - Number(!!x.duplicado) || (y.total ?? 0) - (x.total ?? 0) || x.descricao.localeCompare(y.descricao));
+  return {
+    linhas,
+    total: m2(linhas.reduce((s, l) => s + (l.total ?? 0), 0)),
+    semPreco: linhas.filter((l) => l.preco == null).length,
+    duplicado: m2(linhas.reduce((s, l) => s + (l.duplicado?.valor ?? 0), 0)),
+    servicos, semEstrutura,
+  };
+}

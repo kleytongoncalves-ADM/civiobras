@@ -40,6 +40,7 @@ import {
 import { cronogramaPorAndar } from "@/servicos/planta/cronograma";
 import { cortesAutomaticos } from "@/servicos/planta/elevacoes";
 import { MarcaDeCorte, PainelCortes } from "./Elevacoes";
+import { ListaCompras } from "./ListaCompras";
 import type { PlanoGeracao, ResultadoGeracao } from "@/servicos/estudos-planta";
 import { acaoConsultarPreco, acaoGerarOrcamento, acaoPlanoDeGeracao, acaoPrecosDasRefs, acaoSalvarGeometria } from "../acoes";
 import { CatalogoBases, type Troca } from "./CatalogoBases";
@@ -505,7 +506,11 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
   };
 
   // ------------------------------------------------------------------ ímã
-  const propsDaFerramenta = (item: ItemCatalogo) => ({ ...Object.fromEntries(item.props.map((p) => [p.chave, p.padrao])), ...(propsFerramenta[item.id] ?? {}) });
+  const propsDaFerramenta = (item: ItemCatalogo): Record<string, number | string> => {
+    const escolhidas = propsFerramenta[item.id] ?? {};
+    const pendentes = (item.confirmarAoCriar ?? []).filter((c) => escolhidas[c] == null);
+    return { ...Object.fromEntries(item.props.map((p) => [p.chave, p.padrao])), ...escolhidas, ...(pendentes.length ? { aConfirmar: pendentes.join(" ") } : {}) };
+  };
 
   const ancorar = useCallback((p: Ponto, anterior?: Ponto, semIma = false): Snap => {
     if (semIma || !imanLigado) return { p, tipo: "livre" };
@@ -2230,7 +2235,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
                     {selecionado && elementoPainel && !automatico && pendentesConfirmar.length > 0 && (
                       <div className="mc-a-confirmar" role="note">
                         <b>A confirmar: {pendentesConfirmar.map((c) => itemPainel.props.find((p) => p.chave === c)?.nome.toLocaleLowerCase("pt-BR") ?? c).join(", ")}</b>
-                        <span>A planta não informa. O valor abaixo é o usual; até você confirmar, {pendentesConfirmar.includes("altura") || pendentesConfirmar.includes("peitoril") ? "as áreas e quantidades que dependem dele ficam fora do orçamento" : "o serviço que depende dele fica fora do orçamento"}.</span>
+                        <span>Valor ainda não informado. O que aparece abaixo é o usual; até você confirmar, {pendentesConfirmar.includes("altura") || pendentesConfirmar.includes("peitoril") ? "as áreas e quantidades que dependem dele ficam fora do orçamento" : "o serviço que depende dele fica fora do orçamento"}.</span>
                         {!somenteLeitura && <span className="linha">
                           <button type="button" className="botao botao-neutro botao-pequeno" onClick={() => confirmarCampos([elementoPainel.id], pendentesConfirmar)}>Confirmar valores</button>
                           {semelhantesPendentes.length > 1 && <button type="button" className="botao botao-neutro botao-pequeno" onClick={() => confirmarCampos(semelhantesPendentes, pendentesConfirmar)}>Confirmar em todos da planta ({semelhantesPendentes.length})</button>}
@@ -2500,6 +2505,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
                 )}
                 <div className="mc-total-linha"><span>{semComposicao.length ? "Subtotal dos itens com preço" : "Total"}</span><b className="num">{moeda(totalDe(linhasOrcamento))}</b></div>
                 {semComposicao.length > 0 && <button type="button" className="mc-link-pendente" onClick={() => setPainel("avisos")}>+ {semComposicao.length} {semComposicao.length === 1 ? "serviço pendente" : "serviços pendentes"} de composição</button>}
+                <ListaCompras estudoId={estudo.id} itens={linhasOrcamento} escolhidas={projeto.bases} fontePrincipal={fontePrincipal} salvo={salvo === "salvo"} />
                 {estudo.orcamentoId && (
                   <p className="mc-nota">
                     Orçamento gerado: <Link href={`/orcamentos/${estudo.orcamentoId}`}>{String(estudo.orcamento?.numero ?? 0).padStart(3, "0")} v{estudo.orcamento?.versao}</Link>

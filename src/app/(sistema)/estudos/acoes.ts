@@ -7,7 +7,7 @@ import { comoAtor, exigirUsuario } from "@/lib/sessao";
 import { criarEstudo, excluirEstudo, gerarOrcamento, obterEstudo, planoDeGeracao, precosDoEstudo, renomearEstudo, salvarGeometria, type PlanoGeracao, type ResultadoGeracao } from "@/servicos/estudos-planta";
 import { SemPermissao } from "@/servicos/permissoes";
 import { numeroDigitado } from "@/lib/decimal";
-import { basesDisponiveis, basesParaEstudo, buscarNoCatalogo, conferirDuplicidade, fichaDoRegistro, type BaseUsada, type FiltroCatalogo } from "@/servicos/catalogo-bases";
+import { basesDisponiveis, basesParaEstudo, buscarNoCatalogo, conferirDuplicidade, fichaDoRegistro, listaDeCompras, type BaseUsada, type ItemParaCompra, type FiltroCatalogo } from "@/servicos/catalogo-bases";
 import { mesmaUnidade, refValida } from "@/servicos/planta/referencias";
 import type { BasesDoEstudo } from "@/servicos/planta/quantitativos";
 
@@ -135,5 +135,15 @@ export async function acaoPrecosDasRefs(id: string, refs: string[], escolhidas?:
     const { a, estudo, sel } = await basesDoEstudo(id, escolhidas);
     const lista = refs.filter(refValida).slice(0, 600);
     return await precosDoEstudo(a, { ...estudo, geometria: { ...estudo.geometria, bases: sel } }, lista);
+  } catch (e) { return falha(e); }
+}
+
+/** Lista de compras do desenho atual (antes de salvar): materiais dos serviços e avulsos, sem custo duplicado. */
+export async function acaoListaDeCompras(id: string, itens: ItemParaCompra[], escolhidas?: BasesDoEstudo) {
+  try {
+    const lista = itens.filter((x) => refValida(x.ref) && Number.isFinite(Number(x.quantidade)))
+      .slice(0, 600).map((x) => ({ ref: x.ref, quantidade: Number(x.quantidade), nome: String(x.nome ?? "").slice(0, 160), unidade: x.unidade ? String(x.unidade).slice(0, 12) : undefined }));
+    const { a, bases } = await basesDoEstudo(id, escolhidas);
+    return { lista: await listaDeCompras(a, lista, bases) };
   } catch (e) { return falha(e); }
 }

@@ -147,3 +147,55 @@ describe("garagem", () => {
     expect(els.filter((e) => e.item === "muro")).toHaveLength(3);
   });
 });
+
+describe("muro com acabamento por face", () => {
+  const muro = (props: Record<string, string | number>, flechas?: number[]): Elemento => ({ id: "m", item: "muro", situacao: "executar", pontos: [[0, 0], [10, 0]], flechas, props: { altura: 2, ...props } });
+  const soma = (g: Geometria, regra: string) => quantitativos(g).lancamentos.filter((l) => l.regra === regra).reduce((s, l) => s + l.quantidade, 0);
+
+  it("látex numa face e bloco aparente na outra: massa, selador e látex só na face A", () => {
+    const g = geo([muro({ acabamentoA: "latex", acabamentoB: "bruto" })]);
+    const massa = soma(g, "massa");
+    expect(massa).toBeGreaterThan(19);
+    expect(massa).toBeLessThan(21);
+    expect(soma(g, "latex")).toBeCloseTo(massa, 6);
+    expect(soma(g, "selador")).toBeCloseTo(massa, 6);
+    expect(soma(g, "textura")).toBe(0);
+  });
+
+  it("muro curvo: a face de fora é maior que a de dentro e cada uma leva o seu acabamento", () => {
+    const g = geo([muro({ acabamentoA: "latex", acabamentoB: "textura" }, [2])]);
+    const latex = soma(g, "latex"), textura = soma(g, "textura");
+    expect(latex).toBeGreaterThan(20);
+    expect(textura).toBeGreaterThan(20);
+    expect(Math.abs(latex - textura)).toBeGreaterThan(0.1);
+    expect(soma(g, "selador")).toBeCloseTo(latex + textura, 3);
+    expect(soma(g, "massa")).toBeCloseTo(latex + textura, 3);
+  });
+
+  it("muro antigo com 'revestir' continua medido como antes", () => {
+    const g = geo([muro({ revestir: "1" })]);
+    expect(soma(g, "massa")).toBeGreaterThan(19);
+    expect(soma(g, "massa")).toBeLessThan(21);
+    expect(soma(g, "latex")).toBe(0);
+  });
+
+  it("pintura desenhada numa face que já tem pintura do muro gera aviso de dupla contagem", () => {
+    const g = geo([muro({ acabamentoA: "latex", acabamentoB: "bruto" }), { id: "p", item: "pintura", situacao: "executar", hospedeiro: "m", face: "A", pontos: [[1, 0], [4, 0]], props: {} }]);
+    expect(quantitativos(g).avisos.some((a) => a.elementoId === "p" && /pagar a mesma área duas vezes/.test(a.texto))).toBe(true);
+    const ok = geo([muro({ acabamentoA: "latex", acabamentoB: "bruto" }), { id: "p", item: "pintura", situacao: "executar", hospedeiro: "m", face: "B", pontos: [[1, 0], [4, 0]], props: {} }]);
+    expect(quantitativos(ok).avisos.some((a) => /pagar a mesma área duas vezes/.test(a.texto))).toBe(false);
+  });
+});
+
+describe("drenagem sem profundidade", () => {
+  it("tubo novo sem profundidade avisa o que falta e não lança vala nem reaterro", () => {
+    expect(itemDoCatalogo("tubo")!.confirmarAoCriar).toContain("profundidade");
+    const g = geo([{ id: "t", item: "tubo", situacao: "executar", pontos: [[0, 0], [20, 0]], props: { diametro: "400", aConfirmar: "profundidade" } }]);
+    const r = quantitativos(g);
+    expect(r.avisos.some((a) => a.elementoId === "t" && /confirme profundidade/i.test(a.texto) && /vala/i.test(a.texto))).toBe(true);
+    expect(r.lancamentos.some((l) => /vala|reaterro/i.test(l.nome))).toBe(false);
+    expect(r.lancamentos.some((l) => l.regra === "tubo")).toBe(true);
+    const confirmado = quantitativos(geo([{ id: "t", item: "tubo", situacao: "executar", pontos: [[0, 0], [20, 0]], props: { diametro: "400", profundidade: 1.2 } }]));
+    expect(confirmado.lancamentos.some((l) => /vala/i.test(l.nome))).toBe(true);
+  });
+});
