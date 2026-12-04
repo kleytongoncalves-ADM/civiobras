@@ -2,10 +2,10 @@
 
 import "leaflet/dist/leaflet.css";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { Check, MapPin, Route, Search, SquareDashed, Undo2, X } from "lucide-react";
-import type { LayerGroup, Map as MapaLeaflet } from "leaflet";
+import { Check, Crop, MapPin, Route, Search, SquareDashed, Undo2, X } from "lucide-react";
+import type { LatLng, LayerGroup, Map as MapaLeaflet, Rectangle } from "leaflet";
 import type { AreaReferencia } from "@/servicos/planta/quantitativos";
-import { comprimentoLinha, encaixarNaVia, montarReferencia, paraLocal, viasPerto, type LatLon, type Selecao, type ViaOsm } from "@/servicos/planta/rua-mapa";
+import { comprimentoLinha, contornoRetangular, encaixarNaVia, montarReferencia, paraLocal, viasPerto, type LatLon, type Selecao, type ViaOsm } from "@/servicos/planta/rua-mapa";
 import { numeroDigitado } from "@/lib/decimal";
 import { acaoBuscarEndereco, acaoViasDaArea } from "./acoes";
 
@@ -16,7 +16,7 @@ const CENTRO_RJ: [number, number] = [-22.9068, -43.1729];
 const ZOOM_RUAS = 16;
 
 type Endereco = { nome: string; lat: number; lon: number; caixa?: [number, number, number, number] };
-type Modo = "trecho" | "area";
+type Modo = "trecho" | "area" | "recorte";
 type Escolha = { ponto: LatLon; opcoes: { id: number; nome: string }[]; qual: "inicio" | "fim" };
 
 const fmt = (n: number, c = 1) => n.toLocaleString("pt-BR", { minimumFractionDigits: c, maximumFractionDigits: c });
@@ -48,6 +48,7 @@ export function MapaRua({ aoImportar, importada }: { aoImportar: (r: AreaReferen
   const [erro, setErro] = useState<string | null>(null);
   const [ocupado, iniciar] = useTransition();
   const clique = useRef<(p: LatLon) => void>(() => {});
+  const gestoRecorte = useRef<{ ativo: boolean; concluir: (a: LatLon, b: LatLon) => void }>({ ativo: false, concluir: () => {} });
   const areaCarregada = useRef<[number, number, number, number] | null>(null);
 
   // Prévia da referência a partir da seleção.
@@ -55,9 +56,12 @@ export function MapaRua({ aoImportar, importada }: { aoImportar: (r: AreaReferen
     if (!vias) return { ref: null };
     let sel: Selecao | null = null;
     if (modo === "trecho" && pontos.length === 2) sel = { modo: "trecho", inicio: pontos[0], fim: pontos[1], viaInicio: viaIni, viaFim: viaFim };
-    if (modo === "area" && fechada && pontos.length >= 3) sel = { modo: "area", contorno: pontos };
+    if (modo !== "trecho" && fechada && pontos.length >= 3) sel = { modo: "area", contorno: pontos };
     if (!sel) return { ref: null };
-    try { return { ref: montarReferencia(sel, vias, { dataOrigem, agora: new Date().toISOString() }) }; }
+    try {
+      const ref = montarReferencia(sel, vias, { dataOrigem, agora: new Date().toISOString() });
+      return ref.ruas.length ? { ref } : { ref: null, erro: "Nenhuma rua mapeada dentro da área. Refaça o recorte sobre as ruas desejadas." };
+    }
     catch (e) { return { ref: null, erro: e instanceof Error ? e.message : String(e) }; }
   }, [vias, modo, pontos, viaIni, viaFim, fechada, dataOrigem]);
 
@@ -83,7 +87,34 @@ export function MapaRua({ aoImportar, importada }: { aoImportar: (r: AreaReferen
       m.attributionControl.addAttribution("Ruas &copy; colaboradores do OpenStreetMap");
       camadaVias.current = mod.layerGroup().addTo(m);
       camadaSel.current = mod.layerGroup().addTo(m);
-      m.on("click", (e) => clique.current([e.latlng.lat, e.latlng.lng]));
+      let inicioArraste: LatLng | null = null;
+      let caixaArraste: Rectangle | null = null;
+      let ignorarClique = false;
+      const limparArraste = () => {
+        inicioArraste = null;
+        caixaArraste?.remove();
+        caixaArraste = null;
+      };
+      m.on("mousedown", (e) => {
+        ignorarClique = false;
+        if (gestoRecorte.current.ativo && e.originalEvent.button === 0) inicioArraste = e.latlng;
+      });
+      m.on("mousemove", (e) => {
+        if (!inicioArraste || !gestoRecorte.current.ativo) return;
+        const bounds = mod.latLngBounds(inicioArraste, e.latlng);
+        if (caixaArraste) caixaArraste.setBounds(bounds);
+        else caixaArraste = mod.rectangle(bounds, { className: "nv-recorte-borda", color: "#f08c2e", weight: 2, fillOpacity: 0.17, interactive: false }).addTo(m);
+      });
+      m.on("mouseup", (e) => {
+        const a = inicioArraste;
+        limparArraste();
+        if (!a || !gestoRecorte.current.ativo || m.latLngToContainerPoint(a).distanceTo(e.containerPoint) < 6) return;
+        ignorarClique = true;
+        gestoRecorte.current.concluir([a.lat, a.lng], [e.latlng.lat, e.latlng.lng]);
+      });
+      mod.DomEvent.on(m.getContainer(), "mouseleave", limparArraste);
+      m.on("unload", () => { mod.DomEvent.off(m.getContainer(), "mouseleave", limparArraste); limparArraste(); });
+      m.on("click", (e) => { if (!ignorarClique) clique.current([e.latlng.lat, e.latlng.lng]); ignorarClique = false; });
       m.on("zoomend", () => setZoom(m.getZoom()));
       mapa.current = m;
       setPronto(true);
@@ -107,22 +138,60 @@ export function MapaRua({ aoImportar, importada }: { aoImportar: (r: AreaReferen
       Math.max(b.getNorth(), ...marcados.map(([lat]) => lat)),
       Math.max(b.getEast(), ...marcados.map(([, lon]) => lon)),
     ];
+    return consultarVias(limites);
+  }
+
+  function consultarVias(limites: [number, number, number, number]): Promise<ViaOsm[] | null> {
     return acaoViasDaArea(limites).then((r) => {
       if ("erro" in r) { setErro(r.erro); return null; }
+      if (!r.vias.length) {
+        areaCarregada.current = null;
+        setVias(null);
+        setErro("Nenhuma rua do OpenStreetMap nesta área. Aproxime em outro trecho.");
+        return null;
+      }
       areaCarregada.current = limites;
       setVias(r.vias); setDataOrigem(r.dataOrigem);
-      if (!r.vias.length) setErro("Nenhuma rua do OpenStreetMap nesta área. Aproxime em outro trecho.");
       return r.vias;
+    }).catch(() => {
+      setErro("A consulta de ruas foi interrompida. Tente buscar de novo.");
+      return null;
     });
+  }
+
+  function concluirRecorte(a: LatLon, b: LatLon) {
+    const contorno = contornoRetangular(a, b);
+    if (!contorno.length) { setErro("Marque dois cantos opostos para criar o recorte."); return; }
+    setErro(null);
+    setPontos(contorno);
+    setFechada(true);
+  }
+
+  const podeRecortar = modo === "recorte" && !fechada && !importada && zoom >= ZOOM_RUAS;
+  gestoRecorte.current = { ativo: podeRecortar, concluir: concluirRecorte };
+  useEffect(() => {
+    const m = mapa.current;
+    if (!m || !pronto) return;
+    if (podeRecortar) m.dragging.disable();
+    else m.dragging.enable();
+  }, [podeRecortar, pronto]);
+
+  function buscarRuasNaArea() {
+    if (!fechada || pontos.length < 3 || ocupado) return;
+    const lat = pontos.map(([a]) => a);
+    const lon = pontos.map(([, b]) => b);
+    setErro(null);
+    iniciar(async () => { await consultarVias([Math.min(...lat), Math.min(...lon), Math.max(...lat), Math.max(...lon)]); });
   }
 
   clique.current = (p) => {
     if (importada || escolha || ocupado) return;
     setErro(null);
     if (zoom < ZOOM_RUAS) { setErro("Aproxime o mapa até ver as quadras para marcar a rua."); return; }
-    if (modo === "area") {
+    if (modo !== "trecho") {
       if (fechada) return;
-      iniciar(async () => { if (await carregarVias(p)) setPontos((l) => [...l, p]); });
+      if (modo === "recorte" && pontos.length === 1) concluirRecorte(pontos[0], p);
+      else setPontos((l) => [...l, p]);
       return;
     }
     if (pontos.length >= 2) return;
@@ -186,8 +255,8 @@ export function MapaRua({ aoImportar, importada }: { aoImportar: (r: AreaReferen
     if (!pronto || !mod || !gv || !gs) return;
     gv.clearLayers(); gs.clearLayers();
     for (const v of vias ?? []) mod.polyline(v.geometria, { color: "#ffffff", weight: 2, opacity: 0.75, interactive: false }).addTo(gv);
-    if (modo === "area" && pontos.length) {
-      (fechada ? mod.polygon(pontos, { color: "#f08c2e", weight: 2, fillOpacity: 0.12 }) : mod.polyline(pontos, { color: "#f08c2e", weight: 2, dashArray: "6 4" })).addTo(gs);
+    if (modo !== "trecho" && pontos.length) {
+      (fechada ? mod.polygon(pontos, { className: modo === "recorte" ? "nv-recorte-borda" : undefined, color: "#f08c2e", weight: 2, fillOpacity: 0.12, interactive: false }) : mod.polyline(pontos, { color: "#f08c2e", weight: 2, dashArray: "6 4" })).addTo(gs);
     }
     pontos.forEach((p, i) => mod.circleMarker(p, { radius: 7, color: "#fff", weight: 2, fillColor: modo === "trecho" ? (i ? "#c2410c" : "#0f766e") : "#f08c2e", fillOpacity: 1 }).addTo(gs)
       .bindTooltip(modo === "trecho" ? (i ? "Fim" : "Início") : String(i + 1), { permanent: modo === "trecho", direction: "top", offset: [0, -6] }));
@@ -205,6 +274,7 @@ export function MapaRua({ aoImportar, importada }: { aoImportar: (r: AreaReferen
   const aviso = importada ? null
     : zoom < ZOOM_RUAS ? "Procure o endereço ou aproxime o mapa até ver as quadras."
     : modo === "trecho" ? (pontos.length === 0 ? "Toque no início do trecho, sobre a rua." : pontos.length === 1 ? "Agora toque no fim do trecho. O caminho acompanha a rua." : null)
+    : modo === "recorte" && !fechada ? (pontos.length ? "Toque no canto oposto." : "Arraste para recortar ou toque em dois cantos opostos.")
     : !fechada ? (pontos.length < 3 ? "Toque nos cantos da área, em volta das quadras." : "Continue marcando ou conclua a área.") : null;
 
   return (
@@ -216,8 +286,9 @@ export function MapaRua({ aoImportar, importada }: { aoImportar: (r: AreaReferen
           <button type="button" className="botao secundario" onClick={buscar} disabled={ocupado || termo.trim().length < 3}><Search aria-hidden="true" /> Buscar</button>
         </div>
         <div className="nv-modos" role="radiogroup" aria-label="Como marcar">
-          <button type="button" role="radio" aria-checked={modo === "trecho"} className={modo === "trecho" ? "ativo" : ""} onClick={() => { setModo("trecho"); recomecar(); }} disabled={!!importada}><Route aria-hidden="true" /> Trecho de rua</button>
-          <button type="button" role="radio" aria-checked={modo === "area"} className={modo === "area" ? "ativo" : ""} onClick={() => { setModo("area"); recomecar(); }} disabled={!!importada}><SquareDashed aria-hidden="true" /> Área com várias quadras</button>
+          <button type="button" role="radio" aria-checked={modo === "trecho"} className={modo === "trecho" ? "ativo" : ""} onClick={() => { setModo("trecho"); recomecar(); }} disabled={!!importada || ocupado}><Route aria-hidden="true" /> Trecho de rua</button>
+          <button type="button" role="radio" aria-checked={modo === "area"} className={modo === "area" ? "ativo" : ""} onClick={() => { setModo("area"); recomecar(); }} disabled={!!importada || ocupado}><SquareDashed aria-hidden="true" /> Área com várias quadras</button>
+          <button type="button" role="radio" aria-checked={modo === "recorte"} className={modo === "recorte" ? "ativo" : ""} onClick={() => { if (modo !== "recorte") { setModo("recorte"); recomecar(); } }} disabled={!!importada || ocupado}><Crop aria-hidden="true" /> Recortar área</button>
         </div>
       </div>
       {enderecos && enderecos.length > 1 && (
@@ -226,7 +297,7 @@ export function MapaRua({ aoImportar, importada }: { aoImportar: (r: AreaReferen
         </ul>
       )}
       <div className="nv-mapa-moldura">
-        <div ref={caixa} className="nv-mapa" data-testid="mapa-rua" />
+        <div ref={caixa} className={`nv-mapa ${podeRecortar ? "nv-mapa-recorte" : ""}`} data-testid="mapa-rua" />
         {aviso && <p className="nv-mapa-aviso">{ocupado ? "Carregando as ruas…" : aviso}</p>}
         {escolha && (
           <div className="nv-escolha-via" role="dialog" aria-label="Qual rua?">
@@ -239,7 +310,10 @@ export function MapaRua({ aoImportar, importada }: { aoImportar: (r: AreaReferen
       <div className="nv-mapa-acoes">
         {modo === "area" && !fechada && pontos.length >= 3 && <button type="button" className="botao" onClick={() => setFechada(true)}><Check aria-hidden="true" /> Concluir área</button>}
         {pontos.length > 0 && !importada && !fechada && <button type="button" className="botao secundario" onClick={desfazerPonto} disabled={ocupado}><Undo2 aria-hidden="true" /> Desfazer ponto</button>}
-        {(pontos.length > 0 || importada) && <button type="button" className="botao secundario" onClick={recomecar}>Recomeçar</button>}
+        {modo !== "trecho" && fechada && !final && !importada && (
+          <button type="button" className="botao" disabled={ocupado} onClick={buscarRuasNaArea}><Search aria-hidden="true" />{ocupado ? "Buscando ruas…" : erro ? "Tentar buscar ruas de novo" : "Buscar ruas na área"}</button>
+        )}
+        {(pontos.length > 0 || importada) && <button type="button" className="botao secundario" onClick={recomecar} disabled={ocupado}>Recomeçar</button>}
       </div>
       {erro && <p className="erro-campo" role="alert">{erro}</p>}
       {previa.erro && <p className="erro-campo" role="alert">{previa.erro}</p>}

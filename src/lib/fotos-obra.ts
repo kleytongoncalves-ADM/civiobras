@@ -12,6 +12,9 @@ export const CREDITOS = creditos as Record<string, CreditoFoto>;
 
 /** Regras por palavra da descrição (já em minúsculas, sem acento), da mais específica para a mais geral. */
 const REGRAS: [RegExp, string][] = [
+  // Pavimentação e drenagem precisam ganhar das regras amplas de pintura e concreto.
+  [/pintura de ligacao|imprimacao (com|de) asfalto/, "asfalto"],
+  [/\b(tubo[s]? (de|em) concreto|boca[s]? de lobo|poco[s]? de visita|bueiro[s]?)\b/, "drenagem"],
   // Serviços que começam pelo próprio nome (pintura, extintor) e palavras que enganavam regras mais gerais.
   [/^(pintura|emassamento|fundo selador|textura)\b(?! de ligacao)/, "pintura"],
   [/extintor|hidrante|sprinkler|chuveiro automatico|alarme de incendio|detector de fumaca/, "incendio"],

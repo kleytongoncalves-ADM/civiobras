@@ -46,7 +46,20 @@ export default async function Estudos({ searchParams }: { searchParams: Promise<
       </div>
 
       <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 16 }}>
-      {podeEditar && sinapi.length > 0 && (
+      {podeEditar && obra && !daObra && (
+        <div className="cartao vazio" role="status">
+          <b>Obra indisponível</b>
+          <p className="cartao-sub">Abra o Modo Construção pela ficha de uma obra à qual você tem acesso.</p>
+          <Link href="/estudos">Ver todos os estudos</Link>
+        </div>
+      )}
+      {podeEditar && sinapi.length === 0 && (
+        <div className="cartao vazio" role="status">
+          <b>Base de preços indisponível para novos estudos</b>
+          <p className="cartao-sub">Peça à equipe responsável pela base de preços para liberar uma referência SINAPI.</p>
+        </div>
+      )}
+      {podeEditar && sinapi.length > 0 && (!obra || daObra) && (
         <NovoEstudo
           tabelas={sinapi.map((x) => ({ id: x.id, rotulo: `${ROTULO_FONTE[x.fonte]} ${x.uf} ${mesAno(x.mes)} · ${ROTULO_REGIME[x.regime]}` }))}
           estudos={estudos.map((e) => ({ id: e.id, nome: e.nome, tipo: e.tipo }))}
@@ -57,7 +70,7 @@ export default async function Estudos({ searchParams }: { searchParams: Promise<
       <div className="cartao">
         <h2 className="cartao-titulo">Estudos de planta</h2>
         {estudos.length === 0 && !ofereceExemplo ? (
-          <p className="cartao-sub">Nenhum estudo ainda. Monte uma planta acima.</p>
+          <p className="cartao-sub">Nenhum estudo de planta encontrado.</p>
         ) : (
           <div className="tabela-caixa" style={{ boxShadow: "none" }}>
             <table className="tabela">
