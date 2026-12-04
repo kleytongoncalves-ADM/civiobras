@@ -77,8 +77,17 @@ function modeloDe(el: Elemento) {
     const codigo = (material === "concreto" ? CAIXA_BLOCO : CAIXA_TIJOLO)[t] ?? CAIXA_TIJOLO[t] ?? "HID-DRN-012";
     return { codigo, largura: 0, altura: 0 };
   }
+  if (el.item === "bocaDeLobo") return { codigo: BOCA_DE_LOBO[`${material || "premoldado"}:${p.tipo === "dupla" ? "dupla" : "simples"}`] ?? "HID-DRN-005", largura: 0, altura: 0 };
+  if (el.item === "pocoVisita") return { codigo: Number(p.diametro ?? 1.2) > 1.3 ? "HID-DRN-029" : "HID-DRN-006", largura: 0, altura: 0 };
   return MODELOS[`${el.item}:${material}`] ?? MODELOS[el.item];
 }
+/** Bocas de lobo modeladas pelas composições SINAPI 97935 a 97957 (caixa de 0,60 × 1,00 ou 2,20 × 1,20 m). */
+const BOCA_DE_LOBO: Record<string, string> = {
+  "premoldado:simples": "HID-DRN-005", "premoldado:dupla": "HID-DRN-024", "tijolo:simples": "HID-DRN-025",
+  "tijolo:dupla": "HID-DRN-026", "bloco:simples": "HID-DRN-027", "bloco:dupla": "HID-DRN-028",
+};
+/** Meio comprimento da guia chapéu que vem com a boca de lobo (1,70 m na simples e 2,90 m na dupla). */
+const meiaGuiaChapeu = (el: Elemento) => (propsDe(el).tipo === "dupla" ? 1.45 : 0.85);
 /** Caixas de drenagem modeladas no Blender pelas composições SINAPI 99250 a 99264 (dimensões internas). */
 const CAIXA_TIJOLO: Record<string, string> = { "0.3": "HID-DRN-010", "0.4": "HID-DRN-011", "0.6": "HID-DRN-012", "0.8": "HID-DRN-013", "1": "HID-DRN-014" };
 const CAIXA_BLOCO: Record<string, string> = { "0.4": "HID-DRN-015", "0.6": "HID-DRN-016", "0.8": "HID-DRN-017", "1": "HID-DRN-018" };
@@ -1148,19 +1157,25 @@ function laje(el: Elemento, aoCarregar: () => void) {
  * exatamente na borda de cada vão.
  */
 /** Guias da biblioteca ao longo dos trechos, enterradas até ficar 15 cm acima do chão. */
-function guiasAoLongo(ts: Trecho[], codigo: string, g: THREE.Group, id: string, aoCarregar: () => void) {
+function guiasAoLongo(ts: Trecho[], codigo: string, g: THREE.Group, id: string, aoCarregar: () => void, recortes: [number, number][] = []) {
   peca(codigo).then((pc) => {
     const matrizes: THREE.Matrix4[] = [];
+    let inicio = 0;
     for (const t of ts) {
       const L = comprimentoTrecho(t);
       if (L < 0.01) continue;
-      const n = Math.max(1, Math.round(L / pc.c));
-      for (let i = 0; i < n; i++) {
-        const a = pontoNaPosicao([t], (L * i) / n)!, b = pontoNaPosicao([t], (L * (i + 1)) / n)!;
-        const A = P(a.ponto), B = P(b.ponto);
-        const meio = A.clone().add(B).multiplyScalar(0.5).setY(0.15 - pc.h);
-        matrizes.push(matrizDaPeca(meio, B.clone().sub(A), new THREE.Vector3(0, 1, 0), Math.max(0.01, A.distanceTo(B) - 0.004) / pc.c));
+      // Onde há boca de lobo a guia comum para: ali entra a guia chapéu da própria boca.
+      for (const [de, ate] of faixasLivres(inicio, inicio + L, recortes)) {
+        if (ate - de < 0.02) continue;
+        const n = Math.max(1, Math.round((ate - de) / pc.c));
+        for (let i = 0; i < n; i++) {
+          const a = pontoNaPosicao(ts, de + ((ate - de) * i) / n)!, b = pontoNaPosicao(ts, de + ((ate - de) * (i + 1)) / n)!;
+          const A = P(a.ponto), B = P(b.ponto);
+          const meio = A.clone().add(B).multiplyScalar(0.5).setY(0.15 - pc.h);
+          matrizes.push(matrizDaPeca(meio, B.clone().sub(A), new THREE.Vector3(0, 1, 0), Math.max(0.01, A.distanceTo(B) - 0.004) / pc.c));
+        }
       }
+      inicio += L;
     }
     if (matrizes.length) { g.add(instanciasDaPeca(pc, matrizes, id)); aoCarregar(); }
   }).catch(() => {});
@@ -1168,7 +1183,7 @@ function guiasAoLongo(ts: Trecho[], codigo: string, g: THREE.Group, id: string, 
 
 /** Sarjeta de concreto moldada no local ao lado da guia, na seção escolhida, com a face 5 mm acima do revestimento da pista. */
 function sarjetaAoLongo(ts: Trecho[], w: number, h: number, lado: 1 | -1, g: THREE.Group, id: string) {
-  const mat = superficie("mat-concreto", { cor: 0xd6d2ca });
+  const mat = furarRebaixo(superficie("mat-concreto", { cor: 0xd6d2ca }).clone());
   const afast = 0.075 + w / 2;
   let inicio = 0;
   for (const t of ts) {
@@ -1200,6 +1215,29 @@ function ladoDaPista(els: Elemento[], guia: Elemento): 1 | -1 {
   if (pistas.some((e) => dentro(teste(1), e.pontos!))) return 1;
   if (pistas.some((e) => dentro(teste(-1), e.pontos!))) return -1;
   return 1;
+}
+
+/** Guia mais próxima da boca de lobo (até 1 m): a boca se encaixa nela, com a grelha do lado da pista. */
+function guiaDaBoca(els: Elemento[], q: Ponto) {
+  let melhor: { guia: Elemento; posicao: number; ponto: Ponto; pista: Ponto; distancia: number } | null = null;
+  for (const e of els) {
+    if (e.item !== "guia" || (e.pontos?.length ?? 0) < 2) continue;
+    const r = maisProximo(trechosDe(e), q);
+    if (!r || r.distancia > 1 || (melhor && r.distancia >= melhor.distancia)) continue;
+    const lado = ladoDaPista(els, e), nl = Math.hypot(r.tangente[0], r.tangente[1]) || 1;
+    melhor = { guia: e, posicao: r.posicao, ponto: r.ponto, pista: [(-r.tangente[1] / nl) * lado, (r.tangente[0] / nl) * lado], distancia: r.distancia };
+  }
+  return melhor;
+}
+/** Trechos da guia ocupados pela guia chapéu das bocas de lobo encaixadas nela. */
+function recortesDasBocas(els: Elemento[], guia: Elemento): [number, number][] {
+  const r: [number, number][] = [];
+  for (const e of els) {
+    if (e.item !== "bocaDeLobo" || !e.pontos?.[0]) continue;
+    const g = guiaDaBoca(els, e.pontos[0]);
+    if (g && g.guia.id === guia.id) r.push([g.posicao - meiaGuiaChapeu(e), g.posicao + meiaGuiaChapeu(e)]);
+  }
+  return r;
 }
 
 /** Muro de gabião: caixas de 2 × 1 × 1 m (FUN-GAB-001) em fiadas até a altura, na espessura do muro. */
@@ -1318,11 +1356,21 @@ function naFrente(mat: THREE.Material) {
  * por baixo ficam as paredes de terra e o fundo, na profundidade escolhida.
  */
 const MASCARA_DO_CHAO = new THREE.MeshBasicMaterial({
-  colorWrite: false, depthWrite: false, stencilWrite: true, stencilRef: 1, side: THREE.DoubleSide,
+  colorWrite: false, depthWrite: false, stencilWrite: true, stencilRef: 1, stencilWriteMask: 1, side: THREE.DoubleSide,
   stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp,
 });
+/** Segunda máscara (outro bit): abre o asfalto, a base e a sarjeta no rebaixo da boca de lobo, sem mexer no chão. */
+const MASCARA_DO_REBAIXO = new THREE.MeshBasicMaterial({
+  colorWrite: false, depthWrite: false, stencilWrite: true, stencilRef: 2, stencilWriteMask: 2, side: THREE.DoubleSide,
+  stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp,
+});
+function furarRebaixo<M extends THREE.Material>(m: M) {
+  m.stencilWrite = true; m.stencilRef = 2; m.stencilFuncMask = 2; m.stencilWriteMask = 0; m.stencilFunc = THREE.NotEqualStencilFunc;
+  m.stencilFail = THREE.KeepStencilOp; m.stencilZFail = THREE.KeepStencilOp; m.stencilZPass = THREE.KeepStencilOp;
+  return m;
+}
 function furarChao(m: THREE.Material) {
-  m.stencilWrite = true; m.stencilRef = 1; m.stencilFunc = THREE.NotEqualStencilFunc;
+  m.stencilWrite = true; m.stencilRef = 1; m.stencilFuncMask = 1; m.stencilFunc = THREE.NotEqualStencilFunc;
   m.stencilFail = THREE.KeepStencilOp; m.stencilZFail = THREE.KeepStencilOp; m.stencilZPass = THREE.KeepStencilOp;
   return m;
 }
@@ -1701,9 +1749,10 @@ function montarElementos(geo: Geometria, reforma: boolean, cortar: boolean, aoCa
     } else if (el.item === "pista" && el.pontos?.length) {
       // Pista asfáltica: revestimento rente ao chão e, abaixo dele, base e sub-base com as espessuras do orçamento.
       const er = Number(p.espRevestimento ?? 0.05), eb = p.base === "nenhuma" ? 0 : Number(p.espBase ?? 0.15), es = p.subbase === "nenhuma" ? 0 : Number(p.espSubbase ?? 0.2);
-      const rev = placa(el, 0, Math.max(0.01, er), superficie("mat-asfalto-liquido", { cor: p.revestimento === "pmf" ? 0x4a4a48 : 0x3a3a3a, rug: 0.95 })); if (rev) g.add(rev);
-      if (eb > 0) { const m = placa(el, -eb, eb, superficie("mat-brita-graduada", { cor: p.base === "bgtc" ? 0xb8b4ac : undefined })); if (m) g.add(m); }
-      if (es > 0) { const m = placa(el, -eb - es, es, superficie(p.subbase === "bgs" ? "mat-brita-graduada" : "mat-solo-compactado")); if (m) g.add(m); }
+      // As três camadas se abrem no rebaixo das bocas de lobo (máscara própria).
+      const rev = placa(el, 0, Math.max(0.01, er), furarRebaixo(superficie("mat-asfalto-liquido", { cor: p.revestimento === "pmf" ? 0x4a4a48 : 0x3a3a3a, rug: 0.95 }).clone())); if (rev) g.add(rev);
+      if (eb > 0) { const m = placa(el, -eb, eb, furarRebaixo(superficie("mat-brita-graduada", { cor: p.base === "bgtc" ? 0xb8b4ac : undefined }).clone())); if (m) g.add(m); }
+      if (es > 0) { const m = placa(el, -eb - es, es, furarRebaixo(superficie(p.subbase === "bgs" ? "mat-brita-graduada" : "mat-solo-compactado").clone())); if (m) g.add(m); }
     } else if (el.item === "canteiro" && el.pontos?.length) {
       const m = placa(el, 0, 0.1, superficie("mat-grama", { relevo: 1.5 })); if (m) g.add(m);
       // A guia do contorno entra no orçamento (reta e curva); aparece aqui com as mesmas peças.
@@ -1746,7 +1795,7 @@ function montarElementos(geo: Geometria, reforma: boolean, cortar: boolean, aoCa
     } else if (el.item === "guia" && el.pontos?.length) {
       // Peças da biblioteca de 1 m (concreto) ou 0,80 m (granito), enterradas até a metade.
       const codigo = p.material === "granito" ? "PAV-GUI-002" : "PAV-GUI-001";
-      guiasAoLongo(trechosDe(el), codigo, g, el.id, aoCarregar);
+      guiasAoLongo(trechosDe(el), codigo, g, el.id, aoCarregar, recortesDasBocas(els, el));
       const sj = String(p.sarjeta ?? "nenhuma").match(/^(\d+)x(\d+)$/);
       if (sj) sarjetaAoLongo(trechosDe(el), Number(sj[1]) / 100, Number(sj[2]) / 100, p.ladoSarjeta === "B" ? -1 : p.ladoSarjeta === "A" ? 1 : ladoDaPista(els, el), g, el.id);
     } else if (el.item === "cerca" && el.pontos?.length) {
@@ -1859,6 +1908,9 @@ function montarElementos(geo: Geometria, reforma: boolean, cortar: boolean, aoCa
       g.position.set(x, enterrado || el.item in PECAS_NO_CHAO ? 0 : 0.03, y);
       // Louças: a peça da biblioteca já vem de frente para +y da planta (fundo na parede), como o símbolo da planta.
       g.rotation.y = -((el.rotacao ?? 0) * Math.PI) / 180 + (el.item === "bacia" || el.item === "lavatorio" || el.item === "placa" ? 0 : Math.PI);
+      // Boca de lobo: encaixa na guia mais próxima, com a grelha e o rebaixo do lado da pista.
+      const naGuia = el.item === "bocaDeLobo" ? guiaDaBoca(els, [x, y]) : null;
+      if (naGuia) { g.position.set(naGuia.ponto[0], 0, naGuia.ponto[1]); g.rotation.y = Math.atan2(naGuia.pista[0], naGuia.pista[1]); }
       let ref = modeloDe(el);
       if (!ref && PECAS_NO_CHAO[el.item]) ref = { codigo: PECAS_NO_CHAO[el.item], largura: 0, altura: 0 };
       // Quadro de embutir: vai para a parede mais próxima do centro do cômodo, com o centro a 1,50 m do piso.
@@ -1876,21 +1928,45 @@ function montarElementos(geo: Geometria, reforma: boolean, cortar: boolean, aoCa
       if (el.item !== "quadro" || naParede) g.add(prov);
       if (ref && (el.item !== "quadro" || naParede)) carregar(ref.codigo).then((gltf) => {
         const o = encaixarModelo(gltf, {});
+        const caixaDe = (padrao: RegExp) => {
+          const b = new THREE.Box3();
+          o.updateMatrixWorld(true);
+          o.traverse((n) => { if (padrao.test(n.name)) b.expandByObject(n); });
+          return b;
+        };
         if (el.item === "bocaDeLobo") {
-          // Dupla: caixa de 2,20 m em vez de 1,00 m; sem grelha, só a abertura na guia chapéu.
-          if (p.tipo === "dupla") o.scale.x *= 2.5 / 1.3;
-          if (p.grelha !== "sim") o.traverse((n) => { if (/_g_/.test(n.name)) n.visible = false; });
+          // Com grelha de ferro fundido ou só a abertura na guia chapéu (laje de fechamento no lugar da grelha).
+          const comGrelha = p.grelha === "sim";
+          o.traverse((n) => { if (/_g_/.test(n.name)) n.visible = comGrelha; else if (/_s_/.test(n.name)) n.visible = !comGrelha; });
+          // O eixo da guia chapéu fica sobre o ponto (e sobre a guia desenhada).
+          const guia = caixaDe(/_guia$/);
+          if (!guia.isEmpty()) { const c = guia.getCenter(new THREE.Vector3()); o.position.x -= c.x; o.position.z -= c.z; }
         }
-        if (el.item === "pocoVisita" && Number(p.diametro ?? 1.2) > 1.3) { o.scale.x *= 1.5 / 1.2; o.scale.z *= 1.5 / 1.2; }
         if (enterrado) {
-          // Enterrada como na obra: tampa 1 cm acima do chão (boca de lobo no nível da guia) e cava aberta 15 cm além das paredes.
+          // Enterrada como na obra: tampa 1 cm acima do chão (na pista, rente ao asfalto; boca de lobo no nível da guia) e cava 15 cm além das paredes.
           const tam = new THREE.Box3().setFromObject(o).getSize(new THREE.Vector3());
-          const topo = el.item === "bocaDeLobo" ? 0.15 : 0.01;
+          const naPista = el.item === "pocoVisita" && els.some((e) => e.item === "pista" && (e.pontos?.length ?? 0) > 2 && dentro([x, y], e.pontos!));
+          const topo = el.item === "bocaDeLobo" ? 0.15 : naPista ? 0.056 : 0.01;
           o.position.y = topo - tam.y;
-          // Tubos de entrada e saída avançam na terra; a cava acompanha só o corpo da caixa (a boca de lobo é retangular).
-          const m = tam.z / 2 + 0.15, n = el.item === "bocaDeLobo" ? tam.x / 2 + 0.15 : m;
+          // Tubos de entrada e saída avançam na terra; a cava acompanha só o corpo da caixa.
+          const corpo = caixaDe(/_fundo$/);
           const terra = superficie("mat-terra-vegetal", { relevo: 1.2 });
-          g.add(cava([[-n, -m], [n, -m], [n, m], [-n, m]], tam.y - topo, terra, terra, el.id));
+          if (corpo.isEmpty()) {
+            const m = tam.z / 2 + 0.15;
+            g.add(cava([[-m, -m], [m, -m], [m, m], [-m, m]], tam.y - topo, terra, terra, el.id));
+          } else {
+            const a = corpo.min, b = corpo.max, f = 0.1;
+            g.add(cava([[a.x - f, a.z - f], [b.x + f, a.z - f], [b.x + f, b.z + f], [a.x - f, b.z + f]], tam.y - topo, terra, terra, el.id));
+          }
+          // Rebaixo da sarjeta: o asfalto, a base e a sarjeta se abrem no contorno do rebaixo que vem com a boca de lobo.
+          const reb = el.item === "bocaDeLobo" ? caixaDe(/_rebaixo$/) : null;
+          if (reb && !reb.isEmpty()) {
+            const fg = new THREE.ShapeGeometry(new THREE.Shape([[reb.min.x, reb.min.z], [reb.max.x, reb.min.z], [reb.max.x, reb.max.z], [reb.min.x, reb.max.z]].map(([u, v]) => new THREE.Vector2(u, v))));
+            fg.rotateX(Math.PI / 2);
+            const mascara = new THREE.Mesh(fg, MASCARA_DO_REBAIXO);
+            mascara.position.y = 0.052; mascara.renderOrder = -10;
+            g.add(mascara);
+          }
         }
         if (el.item === "arvore") {
           // Muda de 2 a 4 m (SINAPI 98511): a peça de 2 m ampliada para cerca de 3 m, com o torrão abaixo do chão.
