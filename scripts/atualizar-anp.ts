@@ -23,10 +23,11 @@ async function publicacoesRecentes() {
       try {
         const url = new URL(bruto, pasta);
         if (url.origin !== pasta.origin || !url.pathname.startsWith(pasta.pathname)) continue;
-        const arquivo = decodeURIComponent(url.pathname.slice(pasta.pathname.length));
-        const m = /^(0[1-9]|1[0-2])[-_. ][^/]*gasolina[^/]*\.csv(?:\/@@download\/file)?$/i.exec(arquivo);
+        const arquivo = decodeURIComponent(url.pathname.slice(pasta.pathname.length)).replace(/\/(?:view|@@download\/[^/]+)$/, "");
+        const m = /^(0[1-9]|1[0-2])[-_. ][^/]*gasolina[^/]*\.csv$/i.exec(arquivo);
         if (!m) continue;
         const id = `${a}-${m[1]}`;
+        url.pathname = url.pathname.replace(/\/(?:view|@@download\/[^/]+)$/, "") + "/@@download/file";
         arquivos.set(id, url.toString());
       } catch { continue; }
     }
