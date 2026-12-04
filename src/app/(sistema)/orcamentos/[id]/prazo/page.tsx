@@ -1,8 +1,8 @@
+import Link from "@/componentes/Ligacao";
 import type { Metadata } from "next";
 import { FileSpreadsheet } from "lucide-react";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
 import { numero, quantidade, unidadeMedida } from "@/lib/formato";
-import { pode } from "@/servicos/permissoes";
 import { JORNADA, prazoEstimado } from "@/servicos/prazo-estimado";
 import { acaoPrazoEstimado } from "../../acoes";
 import { carregarOrcamento } from "../carregar";
@@ -16,9 +16,9 @@ const rotuloJanela = (de: number, ate: number, u: "semana" | "mes") =>
 
 export default async function PrazoEstimado({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const { ator } = await carregarOrcamento(id);
+  const { ator, editavel } = await carregarOrcamento(id);
   const p = await prazoEstimado(ator, id);
-  const edita = pode(ator, "orcamento.editar");
+  const edita = editavel;
   const temServico = p.etapas.some((e) => e.linhas.length);
 
   if (!temServico) return <div className="cartao vazio"><b>Sem serviços</b>Inclua os serviços para estimar o prazo.</div>;
@@ -31,6 +31,7 @@ export default async function PrazoEstimado({ params }: { params: Promise<{ id: 
           O prazo da obra é o do cronograma do orçamento. Os serviços de uma etapa correm juntos dentro do período dela, por isso as durações não se somam:
           a conta abaixo confere se cada serviço cabe no período da etapa. Duração = horas do ofício principal ÷ (pessoas × {JORNADA} h por dia), mais a espera técnica.
         </p>
+        <p className="cartao-sub">Para simular outro prazo, ajuste os períodos no <Link className="botao-texto" href={`/orcamentos/${id}/cronograma`}>cronograma do orçamento</Link>. A equipe por ofício é estimada para cada serviço, considerando o tempo disponível e a espera técnica registrada.</p>
         <div className="indicadores" style={{ marginTop: 14 }}>
           <div className="indicador indicador-destaque"><span>Prazo da obra</span><b className="num">{periodo(p.periodos, p.unidade)}</b><small>pelo cronograma do orçamento, cerca de {dias(p.diasDoPrazo)} de trabalho</small></div>
           <div className="indicador"><span>Fora do período</span><b className="num">{p.fora}</b><small>{p.fora === 0 ? "todos os serviços cabem no período da etapa" : p.fora === 1 ? "serviço precisa de mais gente ou de mais prazo na etapa" : "serviços precisam de mais gente ou de mais prazo na etapa"}</small></div>
@@ -87,14 +88,15 @@ export default async function PrazoEstimado({ params }: { params: Promise<{ id: 
             </p>
             <div className="rolagem-x" style={{ marginTop: 10 }}>
               <table className="tabela tabela-compacta">
-                <thead><tr><th>Serviço</th><th className="dir">Quantidade</th><th>Ofício principal</th><th className="dir">Horas</th><th className="dir">Pessoas</th><th className="dir">Espera (dias)</th><th className="dir">Duração informada</th><th className="dir">Duração</th></tr></thead>
+                <thead><tr><th>Serviço</th><th className="dir">Quantidade</th><th>Equipe por ofício</th><th className="dir">Horas</th><th className="dir">Pessoas</th><th className="dir">Espera (dias)</th><th className="dir">Duração informada</th><th className="dir">Duração</th></tr></thead>
                 <tbody>
                   {e.linhas.map((l) => (
                     <tr key={l.itemId}>
                       <td style={{ minWidth: 240 }}><span className="forte num">{l.numero}</span> {l.descricao}</td>
                       <td className="dir num sem-quebra">{quantidade(l.quantidade)} {unidadeMedida(l.unidade)}</td>
                       <td style={{ minWidth: 150 }}>{l.oficio
-                        ? <>{l.oficio.replace(/ COM ENCARGOS COMPLEMENTARES/i, "")}<br /><span className="fraco num">{numero(l.coeficiente, 4)} h por {unidadeMedida(l.unidade)}</span></>
+                        ? <>{l.oficio.replace(/ COM ENCARGOS COMPLEMENTARES/i, "")}<br /><span className="fraco num">{numero(l.coeficiente, 4)} h por {unidadeMedida(l.unidade)}</span>
+                          <details><summary>Ver profissionais</summary><ul>{l.oficios.map((f) => <li key={f.nome}>{f.nome.replace(/ COM ENCARGOS COMPLEMENTARES/i, "")} · {numero(f.horas, 1)} h{f.pessoas ? ` · ${f.pessoas} ${f.pessoas === 1 ? "pessoa" : "pessoas"}` : ""}</li>)}</ul></details></>
                         : <span className="fraco">Sem mão de obra em horas</span>}</td>
                       <td className="dir num">{l.horas ? numero(l.horas, 1) : "—"}</td>
                       <td className="dir">{edita

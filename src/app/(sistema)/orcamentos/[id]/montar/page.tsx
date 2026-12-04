@@ -7,6 +7,8 @@ import { fotoDoAssunto, fotoDoServico, fotoTela } from "@/lib/fotos-obra";
 import { mesAno, moeda, nomeLegivel, resumir, unidadeMedida } from "@/lib/formato";
 import { buscarMateriais, buscarServicos, fichaDoServico, gruposDoAssunto, listarAssuntos, type ServicoComCusto } from "@/servicos/assistente";
 import { basesDisponiveis, medidasDaObra } from "@/servicos/orcamentos";
+import { filtroDoContexto } from "@/servicos/planta/contextos";
+import { categoriaObra, tipoObra } from "@/servicos/planta/tipos-obra";
 import { MEDIDAS_OBRA, medidasDerivadas, pacoteDoAssunto } from "@/servicos/pacotes";
 import { ROTULO_FONTE, ROTULO_REGIME, ROTULO_TIPO_INSUMO, type TipoInsumo } from "@/servicos/precos";
 import { acaoIncluirDoAssistente, acaoMedidasDaObra, acaoMontagem } from "../../acoes";
@@ -144,7 +146,10 @@ export default async function Montar({ params, searchParams }: { params: Promise
   // Os cartões grandes ajudam na primeira escolha; depois do primeiro serviço vira uma barra discreta.
   const temItens = o.etapas.some((e) => e.itens.length > 0);
   const assuntos = porAssunto ? await listarAssuntos(ator, tabelaIds) : [];
-  const comServicos = assuntos.filter((s) => s.servicos > 0);
+  const tipoObraOrcada = tipoObra(o.tipoConstrucao);
+  const assuntosSugeridos = new Set(filtroDoContexto(tipoObraOrcada?.contexto ?? null)?.assuntos ?? []);
+  const comServicos = assuntos.filter((s) => s.servicos > 0)
+    .sort((a, b) => Number(assuntosSugeridos.has(b.id)) - Number(assuntosSugeridos.has(a.id)));
   const assunto = comServicos.find((s) => s.id === q.assunto) ?? null;
   const grupos = assunto ? await gruposDoAssunto(ator, assunto.id, tabelaIds) : [];
   const grupo = grupos.find((g) => g.chave === q.grupo) ?? null;
@@ -246,12 +251,13 @@ export default async function Montar({ params, searchParams }: { params: Promise
                   {assunto && <input type="hidden" name="assunto" value={assunto.id} />}
                   <input name="busca" type="search" defaultValue={q.busca} placeholder={assunto ? `Buscar em ${assunto.nome.toLowerCase()}` : "Buscar em todos os assuntos"} aria-label="Buscar" />
                 </form>
+                {tipoObraOrcada && <p className="cartao-sub">{categoriaObra(tipoObraOrcada.categoria)?.nome} · {tipoObraOrcada.nome}</p>}
                 <ul>
                   {comServicos.map((s) => (
                     <li key={s.id}>
                       <Link href={link({ assunto: s.id, grupo: undefined, busca: undefined, calc: undefined })} className={s.id === assunto?.id ? "assunto-ativo" : ""} aria-current={s.id === assunto?.id ? "true" : undefined}>
                         <FotoOuIcone className="assunto-miniatura" src={fotoDoAssunto(s.id)} icone={s.icone} alt="" />
-                        <span>{s.nome}</span>
+                        <span>{s.nome}{assuntosSugeridos.has(s.id) && <small> · Sugerido</small>}</span>
                         <small className="num">{s.servicos.toLocaleString("pt-BR")}</small>
                       </Link>
                     </li>

@@ -30,7 +30,7 @@ function cenario(o: OrcamentoCompleto, n: number, pcts?: Map<string, Record<numb
 export default async function Cronograma({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const { orcamento: o, editavel, ator } = await carregarOrcamento(id);
-  const obra = await obterObra(ator, o.obraId).catch(() => null);
+  const obra = o.obraId ? await obterObra(ator, o.obraId).catch(() => null) : null;
   const sugestao = sugestaoDaObra(obra);
   const salvo = !!o.inicio;
   const difere = !!sugestao && (sugestao.periodos !== o.periodos || o.unidadePeriodo !== "mes" || (salvo && o.inicio !== sugestao.inicio) || !salvo);

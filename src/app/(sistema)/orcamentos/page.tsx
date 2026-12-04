@@ -47,7 +47,7 @@ export default async function Orcamentos({ searchParams }: { searchParams: Promi
               {lista.map((o) => (
                 <tr key={o.id}>
                   <td><Link href={`/orcamentos/${o.id}`}><span className="forte">{o.nome}</span><br /><span className="fraco num">{rotuloOrcamento(o)}</span></Link></td>
-                  <td><Link href={`/obras/${o.obraId}`}>{o.obraNome}<br /><span className="fraco num">{o.obraCodigo}</span></Link></td>
+                  <td>{o.obraId ? <Link href={`/obras/${o.obraId}`}>{o.obraNome}<br /><span className="fraco num">{o.obraCodigo}</span></Link> : <span className="fraco">Sem obra vinculada</span>}</td>
                   <td>{ROTULO_FONTE[o.fonte]} {o.uf} · data-base {mesAno(o.mes)}<br /><span className="fraco">{ROTULO_REGIME[o.regime]}</span></td>
                   <td className="num">{dataHora(o.criadoEm)}</td>
                   <td><EtiquetaOrcamento situacao={o.situacao} /></td>
