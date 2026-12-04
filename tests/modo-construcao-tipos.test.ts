@@ -1,0 +1,94 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { buscarNoTipo, CATEGORIAS_OBRA, classificacaoDe, IMAGEM_ITEM, itensDoTipo, liberado, TIPOS_OBRA, tipoObra } from "../src/servicos/planta/tipos-obra";
+import { itemDoCatalogo } from "../src/servicos/planta/catalogo";
+import { copiarElementosDoPavimento, quantitativos, type Geometria } from "../src/servicos/planta/quantitativos";
+import { comprimentoLinha, montarReferencia, recortarLinha } from "../src/servicos/planta/rua-mapa";
+import { lerOverpass } from "../src/servicos/mapa-ruas";
+import { validarGeometria } from "../src/servicos/estudos-planta";
+import { numeroDigitado } from "../src/lib/decimal";
+
+describe("tipos de obra", () => {
+  it("todo tipo pertence a uma categoria e todo item do tipo existe no catálogo", () => {
+    for (const t of TIPOS_OBRA) {
+      expect(CATEGORIAS_OBRA.some((c) => c.id === t.categoria)).toBe(true);
+      for (const i of itensDoTipo(t.id)) expect(itemDoCatalogo(i), `${t.id}: ${i}`).toBeTruthy();
+    }
+  });
+  it("busca respeita o tipo: telhado não aparece em Manutenção viária, piso tátil aparece em Calçadas", () => {
+    const via = TIPOS_OBRA.find((t) => t.nome === "Manutenção viária")!;
+    const calcadas = TIPOS_OBRA.find((t) => t.nome === "Calçadas e acessibilidade")!;
+    expect(buscarNoTipo(via.id, "telhado")).toEqual([]);
+    expect(buscarNoTipo(via.id, "asfalto").map((i) => i.id)).toContain("recapeamento");
+    expect(buscarNoTipo(calcadas.id, "piso tátil").map((i) => i.id)).toContain("pisoTatil");
+  });
+  it("itens novos da manutenção viária têm imagem", () => {
+    for (const i of ["recapeamento", "tapaBuraco"]) expect(IMAGEM_ITEM[i]).toBeTruthy();
+  });
+  it("estudo antigo recebe tipo sugerido sem perder elementos", () => {
+    const geo: Geometria = { versao: 1, terreno: { largura: 12, profundidade: 25 }, elementos: [{ id: "p1", item: "parede", situacao: "executar", pontos: [[0, 0], [5, 0]] }], manuais: [] };
+    const c = classificacaoDe("edificacao", geo);
+    expect(tipoObra(c.tipo) && liberado(tipoObra(c.tipo)!)).toBe(true);
+    expect(c.confirmada).toBeFalsy();
+    expect(geo.elementos).toHaveLength(1);
+  });
+});
+
+describe("terreno e pavimentos", () => {
+  it("aceita largura com vírgula ou ponto", () => {
+    expect(numeroDigitado("12,5")).toBe(12.5);
+    expect(numeroDigitado("12.5")).toBe(12.5);
+  });
+  it("guarda o contorno do lote e recusa contorno quebrado", () => {
+    const base = { versao: 1, terreno: { largura: 14.5, profundidade: 25, contorno: [[0, 0], [14.5, 0], [12.5, 25], [0, 25]] }, elementos: [], manuais: [] };
+    expect(validarGeometria(base).terreno.contorno).toHaveLength(4);
+    expect(() => validarGeometria({ ...base, terreno: { ...base.terreno, contorno: [[0, 0], [1, "x"]] } })).toThrow();
+  });
+  it("cópia de andar escolhida é independente e não deixa porta sem parede", () => {
+    const geo: Geometria = { versao: 1, terreno: { largura: 20, profundidade: 20 }, manuais: [], elementos: [
+      { id: "p1", item: "parede", situacao: "executar", pontos: [[0, 0], [5, 0]], props: { altura: 2.8 } },
+      { id: "d1", item: "porta", situacao: "executar", hospedeiro: "p1", posicao: 1 },
+      { id: "j1", item: "janela", situacao: "executar", hospedeiro: "p2", posicao: 1 },
+      { id: "f1", item: "piso", situacao: "executar", pontos: [[0, 0], [5, 0], [5, 4], [0, 4]] },
+    ] };
+    let n = 0;
+    const so = copiarElementosDoPavimento(geo, "terreo", "sup", () => `n${++n}`, (e) => e.item !== "piso");
+    expect(so.map((e) => e.item)).toEqual(["parede", "porta"]);
+    expect(so[1].hospedeiro).toBe(so[0].id);
+    expect(so.every((e) => e.pavimentoId === "sup" && !["p1", "d1"].includes(e.id))).toBe(true);
+    so[0].pontos![1][0] = 9;
+    expect(geo.elementos[0].pontos![1][0]).toBe(5);
+  });
+});
+
+describe("rua pelo mapa e intervenção parcial", () => {
+  const osm = lerOverpass(JSON.parse(readFileSync("tests/fixtures/osm-copacabana.json", "utf8")));
+  it("lê as vias do OpenStreetMap com a data da base", () => {
+    expect(osm.vias.length).toBeGreaterThan(20);
+    expect(osm.vias.some((v) => v.nome === "Rua Barata Ribeiro")).toBe(true);
+    expect(osm.dataOrigem).not.toBe("");
+  });
+  it("recorta a via no contorno escolhido", () => {
+    const partes = recortarLinha([[-10, 5], [30, 5]], [[0, 0], [20, 0], [20, 10], [0, 10]]);
+    expect(partes).toHaveLength(1);
+    expect(comprimentoLinha(partes[0])).toBeCloseTo(20, 6);
+  });
+  it("área com várias quadras vira base de trabalho sem orçamento", () => {
+    const br = osm.vias.filter((v) => v.nome === "Rua Barata Ribeiro").flatMap((v) => v.geometria);
+    const lat = br.map((p) => p[0]), lon = br.map((p) => p[1]);
+    const [s, n, w, e] = [Math.min(...lat), Math.max(...lat), Math.min(...lon), Math.max(...lon)];
+    const ref = montarReferencia({ modo: "area", contorno: [[s, w], [s, e], [n, e], [n, w]] }, osm.vias, { dataOrigem: osm.dataOrigem, agora: "2026-12-04T12:00:00Z" });
+    expect(ref.ruas.length).toBeGreaterThan(0);
+    const geo: Geometria = { versao: 1, terreno: { largura: 400, profundidade: 400 }, elementos: [], manuais: [], referencia: ref };
+    expect(quantitativos(geo).lancamentos).toEqual([]);
+  });
+  it("recapeamento de 40 m × 3,20 m dá 128 m² de fresagem e capa", () => {
+    const geo: Geometria = { versao: 1, terreno: { largura: 60, profundidade: 20 }, manuais: [], elementos: [
+      { id: "r1", item: "recapeamento", situacao: "executar", pontos: [[5, 10], [45, 10]], props: { largura: 3.2, fresar: "sim", via: "ate6", interferencia: "baixa", espRevestimento: 0.04, dmt: 15 } },
+    ] };
+    const l = quantitativos(geo).lancamentos;
+    const fres = l.find((x) => x.codigo === "106134");
+    expect(fres?.quantidade).toBeCloseTo(128, 2);
+    expect(l.filter((x) => x.unidade === "M2").every((x) => Math.abs(x.quantidade - 128) < 0.01)).toBe(true);
+  });
+});
