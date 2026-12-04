@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { buscarNoTipo, CATEGORIAS_OBRA, classificacaoDe, IMAGEM_ITEM, itensDoTipo, liberado, TIPOS_OBRA, tipoObra } from "../src/servicos/planta/tipos-obra";
 import { itemDoCatalogo } from "../src/servicos/planta/catalogo";
 import { copiarElementosDoPavimento, quantitativos, type Geometria } from "../src/servicos/planta/quantitativos";
-import { comprimentoLinha, faixasDaVia, juntarTrechos, montarReferencia, pistaDaVia, posicaoNaLinha, recortarLinha, simplificarLinha, trechoDaLinha } from "../src/servicos/planta/rua-mapa";
+import { comprimentoLinha, contornoRetangular, faixasDaVia, juntarTrechos, montarReferencia, pistaDaVia, posicaoNaLinha, recortarLinha, simplificarLinha, trechoDaLinha } from "../src/servicos/planta/rua-mapa";
 import { lerOverpass } from "../src/servicos/mapa-ruas";
 import { validarGeometria } from "../src/servicos/estudos-planta";
 import { numeroDigitado } from "../src/lib/decimal";
@@ -67,6 +67,14 @@ describe("rua pelo mapa e intervenção parcial", () => {
     expect(osm.vias.length).toBeGreaterThan(20);
     expect(osm.vias.some((v) => v.nome === "Rua Barata Ribeiro")).toBe(true);
     expect(osm.dataOrigem).not.toBe("");
+  });
+  it("dois cantos opostos formam o mesmo retângulo nos dois sentidos", () => {
+    const a: [number, number] = [-22.92, -43.19];
+    const b: [number, number] = [-22.91, -43.18];
+    const esperado = [a, [-22.92, -43.18], b, [-22.91, -43.19]];
+    expect(contornoRetangular(a, b)).toEqual(esperado);
+    expect(contornoRetangular(b, a)).toEqual(esperado);
+    expect(contornoRetangular(a, [-22.92, -43.18])).toEqual([]);
   });
   it("recorta a via no contorno escolhido", () => {
     const partes = recortarLinha([[-10, 5], [30, 5]], [[0, 0], [20, 0], [20, 10], [0, 10]]);

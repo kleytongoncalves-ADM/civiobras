@@ -87,7 +87,7 @@ export function NovoEstudo({ tabelas, estudos, obra }: Props) {
               );
             })}
           </div>
-          {!t && <p className="nv-escolha" role="status">Os catálogos desta categoria estão em preparação. Escolha outra categoria para criar um estudo.</p>}
+          {!t && <p className="nv-aviso-categoria" role="status">Os catálogos desta categoria estão em preparação. Escolha outra categoria para criar um estudo.</p>}
         </li>
         {t && <li>
           <h3><span>3</span> Forma de começar</h3>

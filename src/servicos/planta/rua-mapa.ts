@@ -10,6 +10,14 @@ import type { AreaReferencia, ViaReferencia } from "./quantitativos";
 export type LatLon = [number, number]; // [lat, lon]
 export type P = [number, number]; // metros locais
 
+/** Contorno em ordem perimetral, a partir de quaisquer dois cantos opostos. */
+export function contornoRetangular(a: LatLon, b: LatLon): LatLon[] {
+  const sul = Math.min(a[0], b[0]), norte = Math.max(a[0], b[0]);
+  const oeste = Math.min(a[1], b[1]), leste = Math.max(a[1], b[1]);
+  if (sul === norte || oeste === leste) return [];
+  return [[sul, oeste], [sul, leste], [norte, leste], [norte, oeste]];
+}
+
 /** Via como vem do OpenStreetMap (Overpass, `out geom`). */
 export type ViaOsm = { id: number; nome: string; highway: string; geometria: LatLon[]; largura?: number; faixas?: number; sentidoUnico?: boolean };
 

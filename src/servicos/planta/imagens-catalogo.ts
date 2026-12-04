@@ -8,7 +8,7 @@ export const fotoDaCategoria = fotoNova;
 
 /** Imagens ilustrativas das escolhas do assistente, inclusive dos tipos em preparação. */
 export const FOTO_TIPO_OBRA: Readonly<Record<string, string>> = {
-  casa: fotoNova("edificacoes"), predio: foto("modo-assunto"), comercial: foto("faixa-obra"), galpao: foto("estrutura-metalica"),
+  casa: fotoNova("casa"), predio: fotoNova("edificacoes"), comercial: foto("faixa-obra"), galpao: foto("estrutura-metalica"),
   "reforma-geral": fotoNova("reformas"), "reforma-banheiro": foto("loucas"), "reforma-cozinha": foto("bancada"),
   "manutencao-predial": foto("pintura"), fachada: foto("textura"), cobertura: foto("telha-ceramica"),
   acessibilidade: modelo("PAV-CAL-005"), demolicao: foto("demolicao"), "recuperacao-estrutural": foto("armacao"),
