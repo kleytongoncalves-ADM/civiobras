@@ -370,7 +370,13 @@ export function medir(geo: Geometria, el: Elemento, medida: Medida): Resultado {
       case "unidade": return { q: 1, memoria: `1 un (${resumo})`, aviso };
       case "volumeEscada": return { q: g.volume, memoria: `${resumo}; laje de 12 cm × ${n2(g.comprimentoInclinado)} m inclinados × ${n2(g.largura)} m + degraus${g.forma !== "reta" ? " + patamar" : ""} = ${n2(g.volume)} m³`, aviso };
       case "alturaEscada": return { q: g.altura, memoria: `Altura vencida: ${n2(g.altura)} m (${g.espelhos} degraus)`, aviso };
+      case "acoEscadaHelicoidal": {
+        // Tubo central Ø 4" (16 kg/m), degrau em chapa xadrez 3/16" com apoio (13,5 kg cada) e guarda-corpo helicoidal (15 kg/m).
+        const kg = 16 * g.altura + 13.5 * g.espelhos + 15 * g.altura;
+        return { q: kg, memoria: `Tubo central 16 kg/m × ${n2(g.altura)} m + ${g.espelhos} degraus × 13,5 kg + guarda-corpo 15 kg/m × ${n2(g.altura)} m = ${n2(kg)} kg`, aviso };
+      }
       case "areaDegraus": return { q: g.areaRevestimento, memoria: `Pisos e espelhos × ${n2(g.largura)} m de largura${g.forma !== "reta" ? " + patamar" : ""} = ${n2(g.areaRevestimento)} m²`, aviso };
+      case "areaGuardaCorpo": return { q: g.corrimao * lados * 1.1, memoria: `${lados > 1 ? "2 lados × " : ""}${n2(g.corrimao)} m × 1,10 m de altura = ${n2(g.corrimao * lados * 1.1)} m²`, aviso };
       case "corrimaoEscada": return { q: g.corrimao * lados, memoria: `${lados > 1 ? "2 lados × " : ""}${n2(g.corrimao)} m ao longo dos lances${g.forma !== "reta" ? " e do patamar" : ""} = ${n2(g.corrimao * lados)} m`, aviso };
     }
   }

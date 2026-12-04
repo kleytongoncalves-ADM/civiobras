@@ -159,7 +159,7 @@ function posteDeIluminacao(el: Elemento, p: Record<string, number | string>, aoC
   const g = new THREE.Group();
   const tipo = String(p.tipo ?? "simples"), flange = p.fixacao === "flangeado";
   // Curvo duplo começa em 6 m na SINAPI (o orçamento usa a mesma altura).
-  const H = Math.max(tipo === "duplo" ? 6 : 5, Number(p.altura ?? 7) || 7);
+  const H = Math.max(6, Number(p.altura ?? 7) || 7);
   const aco = ACO_ESCADA(), concreto = superficie("mat-concreto", { relevo: 0.6 });
   const r0 = 0.06 + 0.004 * H, r1 = 0.03;
   const reto = tipo === "reto", curva = 1.0;
@@ -177,7 +177,7 @@ function posteDeIluminacao(el: Elemento, p: Record<string, number | string>, aoC
     // Engastado: colar de concreto no pé do poste, rente ao chão.
     add(new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.22, 0.05, 28), concreto)).position.y = 0.025;
   }
-  // Braços: curvos saem do fuste em arco; o reto leva braço de 1,20 m preso a 0,3 m do topo.
+  // Braços: curvos saem do fuste em arco; o reto leva braço de 1,50 m preso a 0,3 m do topo.
   const pontas: { pos: THREE.Vector3; dir: number }[] = [];
   const lados = tipo === "duplo" ? [0, Math.PI] : [0];
   for (const ang of lados) {
@@ -185,7 +185,7 @@ function posteDeIluminacao(el: Elemento, p: Record<string, number | string>, aoC
     let pts: THREE.Vector3[];
     if (reto) {
       const y = base + H - 0.3;
-      pts = [new THREE.Vector3(0, y, 0), d.clone().multiplyScalar(0.6).setY(y + 0.12), d.clone().multiplyScalar(1.2).setY(y + 0.18)];
+      pts = [new THREE.Vector3(0, y, 0), d.clone().multiplyScalar(0.75).setY(y + 0.12), d.clone().multiplyScalar(1.5).setY(y + 0.18)];
     } else {
       const y0 = base + hFuste;
       pts = [new THREE.Vector3(0, y0, 0), new THREE.Vector3(0, y0 + 0.7, 0), d.clone().multiplyScalar(0.45).setY(y0 + 0.98), d.clone().multiplyScalar(1.5).setY(y0 + curva + 0.08)];

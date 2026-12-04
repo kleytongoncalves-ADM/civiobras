@@ -220,13 +220,14 @@ describe("drenagem e mobiliário com preço oficial", () => {
     const l = lanc([{ id: "p", item: "pocoVisita", situacao: "executar", pontos: [[5, 5]], props: { diametro: "1.5" } }]);
     expect(l.map((x) => x.codigo)).toEqual(["102142", "i:sinapi:6243"]);
   });
-  it("placa de sinalização: suporte, chapa e instalação pela área da chapa", () => {
+  it("placa de sinalização: suporte e placa da SICRO; a de indicação pela área da chapa (SCO-Rio)", () => {
+    const r1 = lanc([{ id: "s", item: "placa", situacao: "executar", pontos: [[5, 5]], props: { modelo: "r1" } }]);
+    expect(r1.map((x) => x.codigo)).toEqual(["sicro:5213855", "sicro:5213444"]);
     const l = lanc([{ id: "s", item: "placa", situacao: "executar", pontos: [[5, 5]], props: { modelo: "indicacao" } }]);
-    expect(l.map((x) => x.codigo)).toEqual(["103690", "i:sinapi:34721", "103698"]);
-    const inst = l.find((x) => x.codigo === "103698")!;
-    expect(inst.unidade).toBe("M2");
-    expect(inst.quantidade).toBeCloseTo(0.5, 3);
-    expect(l.find((x) => x.codigo === "i:sinapi:34721")!.quantidade).toBeCloseTo(0.5, 3);
+    expect(l.map((x) => x.codigo)).toEqual(["sicro:5213865", "sco:ST 69.05.0150"]);
+    const chapa = l.find((x) => x.codigo === "sco:ST 69.05.0150")!;
+    expect(chapa.unidade).toBe("M2");
+    expect(chapa.quantidade).toBeCloseTo(0.5, 3);
   });
   it("lixeira, árvore e piso tátil entram com a composição que inclui a peça", () => {
     const l = lanc([
