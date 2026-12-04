@@ -52,7 +52,7 @@ export const ROTULO_SITUACAO: Record<Situacao, string> = {
 
 /** Medidas que o motor de quantitativos sabe calcular. */
 export type Medida =
-  | "areaParede" | "areaFaces" | "areaFacesPintadas" | "areaFacesLatex" | "areaFacesTextura" | "comprimento" | "comprimentoReto" | "comprimentoCurvo" | "volumeParede"
+  | "areaParede" | "areaFaces" | "areaFacesInternas" | "areaFacesExternas" | "areaFacesPintadas" | "areaFacesLatex" | "areaFacesTextura" | "comprimento" | "comprimentoReto" | "comprimentoCurvo" | "volumeParede"
   | "vaos" | "areaOitao" | "areaVao" | "larguraVao" | "areaFace"
   | "area" | "perimetro" | "volume" | "perimetroReto" | "perimetroCurvo"
   | "valaVolume" | "reaterroVolume" | "unidade"
@@ -156,8 +156,11 @@ export const CATALOGO: ItemCatalogo[] = [
     regras: [
       { chave: "alvenaria", nome: "Alvenaria de vedação", unidade: "M2", medida: "areaParede", codigo: "103328", etapa: "Paredes e vedações", se: { prop: "material", valores: ["bloco"] } },
       { chave: "drywall", nome: "Parede de drywall", unidade: "M2", medida: "areaParede", codigo: "96360", etapa: "Paredes e vedações", se: { prop: "material", valores: ["drywall"] } },
-      { chave: "chapisco", nome: "Chapisco", unidade: "M2", medida: "areaFaces", codigo: "87878", etapa: "Revestimentos", se: { prop: "material", valores: ["bloco"] } },
-      { chave: "massa", nome: "Massa única", unidade: "M2", medida: "areaFaces", codigo: "104959", etapa: "Revestimentos", se: { prop: "material", valores: ["bloco"] } },
+      // Face voltada para um cômodo desenhado leva o revestimento interno; a que dá para fora, o de fachada.
+      { chave: "chapisco", nome: "Chapisco interno", unidade: "M2", medida: "areaFacesInternas", codigo: "87878", etapa: "Revestimentos", se: { prop: "material", valores: ["bloco"] } },
+      { chave: "massa", nome: "Massa única interna", unidade: "M2", medida: "areaFacesInternas", codigo: "104959", etapa: "Revestimentos", se: { prop: "material", valores: ["bloco"] } },
+      { chave: "chapiscoFachada", nome: "Chapisco de fachada", unidade: "M2", medida: "areaFacesExternas", codigo: "87904", etapa: "Revestimentos", se: { prop: "material", valores: ["bloco"] } },
+      { chave: "massaFachada", nome: "Emboço de fachada (25 mm)", unidade: "M2", medida: "areaFacesExternas", codigo: "87777", etapa: "Revestimentos", se: { prop: "material", valores: ["bloco"] } },
       { chave: "demolicao", nome: "Demolição de alvenaria", unidade: "M3", medida: "volumeParede", codigo: "97622", etapa: "Demolições e remoções", quando: "remover" },
     ],
   },
@@ -171,12 +174,13 @@ export const CATALOGO: ItemCatalogo[] = [
       { chave: "alvenaria", nome: "Alvenaria do muro", unidade: "M2", medida: "areaParede", codigo: "103328", etapa: "Muros e fechamentos", se: { prop: "material", valores: ["ceramico"] } },
       { chave: "tijolo", nome: "Muro de tijolo maciço", unidade: "M2", medida: "areaParede", codigo: "101159", etapa: "Muros e fechamentos", se: { prop: "material", valores: ["tijolo"] } },
       { chave: "concreto", nome: "Muro de bloco de concreto", unidade: "M2", medida: "areaParede", porFaixa: { prop: "espessura", faixas: [{ ate: 0.115, codigo: "103316" }, { ate: 0.165, codigo: "103318" }, { ate: 9, codigo: "103320" }] }, etapa: "Muros e fechamentos", se: { prop: "material", valores: ["concreto"] } },
+      // Muro fica ao tempo: chapisco e emboço de pano cego externo.
       { chave: "estrutural", nome: "Muro de bloco de concreto estrutural", unidade: "M2", medida: "areaParede", codigo: "107373", etapa: "Muros e fechamentos", se: { prop: "material", valores: ["estrutural"] } },
       { chave: "estruturalCeramico", nome: "Muro de bloco cerâmico estrutural", unidade: "M2", medida: "areaParede", codigo: "107355", etapa: "Muros e fechamentos", se: { prop: "material", valores: ["estruturalCeramico"] } },
       { chave: "premoldado", nome: "Muro em blocos segmentais pré-moldados, até 4 m", unidade: "M2", medida: "areaParede", codigo: "sicro:1505930", etapa: "Muros e fechamentos", se: { prop: "material", valores: ["premoldado"] } },
       { chave: "gabiao", nome: "Muro de gabião com pedra rachão", unidade: "M3", medida: "volumeParede", codigo: "92743", etapa: "Muros e fechamentos", se: { prop: "material", valores: ["gabiao"] } },
-      { chave: "chapisco", nome: "Chapisco", unidade: "M2", medida: "areaFaces", codigo: "87878", etapa: "Muros e fechamentos", se: { prop: "material", valores: ["ceramico", "tijolo", "concreto", "estrutural", "estruturalCeramico"] } },
-      { chave: "massa", nome: "Massa única", unidade: "M2", medida: "areaFaces", codigo: "104959", etapa: "Muros e fechamentos", se: { prop: "material", valores: ["ceramico", "tijolo", "concreto", "estrutural", "estruturalCeramico"] } },
+      { chave: "chapisco", nome: "Chapisco externo", unidade: "M2", medida: "areaFaces", codigo: "87893", etapa: "Muros e fechamentos", se: { prop: "material", valores: ["ceramico", "tijolo", "concreto", "estrutural", "estruturalCeramico"] } },
+      { chave: "massa", nome: "Emboço externo (25 mm)", unidade: "M2", medida: "areaFaces", codigo: "87794", etapa: "Muros e fechamentos", se: { prop: "material", valores: ["ceramico", "tijolo", "concreto", "estrutural", "estruturalCeramico"] } },
       { chave: "selador", nome: "Fundo selador nas faces pintadas", unidade: "M2", medida: "areaFacesPintadas", codigo: "88485", etapa: "Pintura", se: { prop: "material", valores: ALVENARIA_MURO } },
       { chave: "latex", nome: "Pintura látex acrílica", unidade: "M2", medida: "areaFacesLatex", codigo: "104642", etapa: "Pintura", se: { prop: "material", valores: ALVENARIA_MURO } },
       { chave: "textura", nome: "Textura acrílica", unidade: "M2", medida: "areaFacesTextura", codigo: "95305", etapa: "Pintura", se: { prop: "material", valores: ALVENARIA_MURO } },
@@ -212,9 +216,15 @@ export const CATALOGO: ItemCatalogo[] = [
       { chave: "abertura", nome: "Abertura", tipo: "opcao", padrao: "abrir", opcoes: [{ valor: "abrir", nome: "De abrir" }, { valor: "correr", nome: "De correr" }] },
       { chave: "lado", nome: "Dobradiça", tipo: "opcao", padrao: "esquerda", opcoes: [{ valor: "esquerda", nome: "À esquerda" }, { valor: "direita", nome: "À direita" }] },
       { chave: "sentido", nome: "Abre para", tipo: "opcao", padrao: "A", opcoes: [{ valor: "A", nome: "Face A" }, { valor: "B", nome: "Face B" }] },
+      { chave: "fechadura", nome: "Fechadura", tipo: "opcao", padrao: "interna", opcoes: [{ valor: "interna", nome: "Interna" }, { valor: "externa", nome: "Externa, com cilindro" }, { valor: "banheiro", nome: "De banheiro" }, { valor: "nenhuma", nome: "Sem fechadura" }] },
     ],
     regras: [
-      { chave: "porta", nome: "Kit de porta de madeira", unidade: "UN", medida: "unidade", codigo: "91332", etapa: "Esquadrias", se: { prop: "material", valores: ["madeira"] } },
+      // O kit SINAPI é por medida (60, 70, 80 ou 90 × 210). Acima de 95 cm, porta de 2 folhas 120 × 210 (100700).
+      { chave: "porta", nome: "Kit de porta de madeira", unidade: "UN", medida: "unidade", etapa: "Esquadrias", se: { prop: "material", valores: ["madeira"] },
+        porFaixa: { prop: "largura", faixas: [{ ate: 0.65, codigo: "91328" }, { ate: 0.75, codigo: "91330" }, { ate: 0.85, codigo: "91332" }, { ate: 0.95, codigo: "90844" }, { ate: 99, codigo: "100700" }] } },
+      { chave: "fechadura", nome: "Fechadura de embutir", unidade: "UN", medida: "unidade", etapa: "Esquadrias", se: [{ prop: "material", valores: ["madeira"] }, { prop: "fechadura", valores: ["interna", "externa", "banheiro"] }],
+        porOpcao: { prop: "fechadura", codigos: { interna: "91306", externa: "90830", banheiro: "90831" } } },
+      { chave: "verga", nome: "Verga", unidade: "M", medida: "larguraVao", codigo: "105024", etapa: "Paredes e vedações" },
       { chave: "porta_aluminio", nome: "Porta de alumínio de abrir com vidro", unidade: "UN", medida: "unidade", codigo: "94805", etapa: "Esquadrias", se: [{ prop: "material", valores: ["aluminio"] }, { prop: "abertura", valores: ["abrir"] }] },
       { chave: "porta_aluminio_correr", nome: "Porta de alumínio de correr com vidro", unidade: "M2", medida: "areaVao", codigo: "100702", etapa: "Esquadrias", se: [{ prop: "material", valores: ["aluminio"] }, { prop: "abertura", valores: ["correr"] }] },
       { chave: "remocao", nome: "Remoção de porta", unidade: "M2", medida: "areaVao", codigo: "97644", etapa: "Demolições e remoções", quando: "remover" },
@@ -229,7 +239,10 @@ export const CATALOGO: ItemCatalogo[] = [
       { chave: "acabamentoPeitoril", nome: "Peitoril (pedra)", tipo: "opcao", padrao: "granito", opcoes: [{ valor: "granito", nome: "Granito 15 cm" }, { valor: "concreto", nome: "Concreto pré-moldado" }, { valor: "nenhum", nome: "Sem peitoril" }] },
     ],
     regras: [
-      { chave: "janela", nome: "Janela de alumínio de correr", unidade: "M2", medida: "areaVao", codigo: "94570", etapa: "Esquadrias", se: { prop: "material", valores: ["aluminio"] } },
+      // Alumínio: o SINAPI publica só a de correr (94570) e a maxim-ar (94569). A basculante usa a maxim-ar (mesma família, de projetar)
+      // e a de abrir usa a de correr, como referência mais próxima.
+      { chave: "janela", nome: "Janela de alumínio", unidade: "M2", medida: "areaVao", etapa: "Esquadrias", se: { prop: "material", valores: ["aluminio"] },
+        porOpcao: { prop: "abertura", codigos: { correr: "94570", maximar: "94569", basculante: "94569", abrir: "94570" } } },
       { chave: "janela_madeira", nome: "Janela de madeira", unidade: "M2", medida: "areaVao", etapa: "Esquadrias", se: { prop: "material", valores: ["madeira"] },
         porOpcao: { prop: "abertura", codigos: { correr: "100672", basculante: "100669", maximar: "100668", abrir: "100666" } } },
       { chave: "verga", nome: "Verga", unidade: "M", medida: "larguraVao", codigo: "105024", etapa: "Paredes e vedações" },
@@ -317,7 +330,11 @@ export const CATALOGO: ItemCatalogo[] = [
       { chave: "eletroduto", nome: "Eletroduto corrugado 3/4\"", unidade: "M", medida: "eletroduto", codigo: "91854", etapa: "Instalações elétricas", se: { prop: "eletrica", valores: ["sim"] } },
       { chave: "cabo", nome: "Cabo de cobre 2,5 mm²", unidade: "M", medida: "caboEletrico", codigo: "91926", etapa: "Instalações elétricas", se: { prop: "eletrica", valores: ["sim"] } },
       { chave: "contrapiso", nome: "Contrapiso", unidade: "M2", medida: "area", codigo: "87624", etapa: "Pisos", se: { prop: "contrapiso", valores: ["sim"] } },
-      { chave: "piso", nome: "Revestimento de piso", unidade: "M2", medida: "area", porOpcao: { prop: "acabamento", codigos: { ceramico: "87255", porcelanato: "87263" } }, etapa: "Pisos" },
+      // O SINAPI separa o piso pela área do cômodo (menor que 5 m², de 5 a 10 m² e maior que 10 m²).
+      { chave: "piso", nome: "Revestimento de piso cerâmico", unidade: "M2", medida: "area", etapa: "Pisos", se: { prop: "acabamento", valores: ["ceramico"] },
+        porFaixa: { prop: "_area", faixas: [{ ate: 5, codigo: "87255" }, { ate: 10, codigo: "87256" }, { ate: 1e9, codigo: "87257" }] } },
+      { chave: "piso", nome: "Revestimento de piso porcelanato", unidade: "M2", medida: "area", etapa: "Pisos", se: { prop: "acabamento", valores: ["porcelanato"] },
+        porFaixa: { prop: "_area", faixas: [{ ate: 5, codigo: "87261" }, { ate: 10, codigo: "87262" }, { ate: 1e9, codigo: "87263" }] } },
       { chave: "rodape", nome: "Rodapé", unidade: "M", medida: "perimetro", codigo: "88648", etapa: "Pisos", se: { prop: "rodape", valores: ["sim"] } },
       { chave: "demolicao", nome: "Demolição de piso cerâmico", unidade: "M2", medida: "area", codigo: "97633", etapa: "Demolições e remoções", quando: "remover" },
     ],
@@ -646,8 +663,8 @@ export const CATALOGO: ItemCatalogo[] = [
     id: "platibanda", nome: "Platibanda", grupo: "Cobertura", desenho: "linha", tipos: [], cor: "#9a5b3c", principal: "areaParede", automatico: true, props: [],
     regras: [
       { chave: "alvenaria", nome: "Alvenaria da platibanda", unidade: "M2", medida: "areaParede", codigo: "103328", etapa: "Paredes e vedações" },
-      { chave: "chapisco", nome: "Chapisco da platibanda", unidade: "M2", medida: "areaFaces", codigo: "87878", etapa: "Revestimentos" },
-      { chave: "massa", nome: "Massa única da platibanda", unidade: "M2", medida: "areaFaces", codigo: "104959", etapa: "Revestimentos" },
+      { chave: "chapisco", nome: "Chapisco da platibanda", unidade: "M2", medida: "areaFaces", codigo: "87893", etapa: "Revestimentos" },
+      { chave: "massa", nome: "Emboço da platibanda (25 mm)", unidade: "M2", medida: "areaFaces", codigo: "87794", etapa: "Revestimentos" },
       { chave: "chapim", nome: "Chapim de concreto pré-moldado", unidade: "M", medida: "comprimento", codigo: "101970", etapa: "Cobertura" },
       { chave: "rufo", nome: "Rufo em chapa galvanizada", unidade: "M", medida: "comprimentoReto", codigo: "100327", etapa: "Cobertura" },
     ],
@@ -688,8 +705,8 @@ export function codigosDoCatalogo(): string[] {
   const s = new Set<string>();
   for (const i of CATALOGO) for (const r of i.regras) {
     if (r.codigo) s.add(r.codigo);
-    if (r.porOpcao) Object.values(r.porOpcao.codigos).forEach((c) => s.add(c));
-    if (r.porFaixa) r.porFaixa.faixas.forEach((f) => s.add(f.codigo));
+    if (r.porOpcao) Object.values(r.porOpcao.codigos).forEach((c) => { if (c) s.add(c); });
+    if (r.porFaixa) r.porFaixa.faixas.forEach((f) => { if (f.codigo) s.add(f.codigo); });
   }
   return [...s];
 }

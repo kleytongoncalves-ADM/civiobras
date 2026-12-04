@@ -2,7 +2,7 @@ import type { PoolClient } from "pg";
 import { comContexto, ErroDeRegra, type Contexto } from "../lib/db";
 import { ajustar, dec, lerNumeroBr, lerValorBr, mul, soma, texto, ZERO, type Dec, type Regra } from "../lib/decimal";
 import {
-  bdiPadrao, encargosDaBase, calcularBdi, calcularCronograma, calcularItem, conferirBdi, cprbDoAno, curvaAbc, custoUnitario,
+  bdiPadrao, encargosDaBase, calcularBdi, calcularCronograma, calcularItem, conferirBdi, cprbDoAno, curvaAbc, custoUnitario, comTotalPublicado,
   precoDasCotacoes, TIPOS_OBRA_BDI, type AvisoBdi, type Bdi, type TipoObraBdi,
 } from "./calculo";
 import { obterObra, type Ator } from "./obras";
@@ -412,8 +412,26 @@ type LinhaCongelada = {
   auxiliar_codigo?: string | null; auxiliar_descricao?: string | null; auxiliar_unidade?: string | null; auxiliar_coeficiente?: string | null;
 };
 
-function custoDasLinhas(linhas: LinhaCongelada[], regra: Regra) {
-  return custoUnitario(linhas.map((l) => ({ coeficiente: dec(l.coeficiente), preco: l.preco == null ? null : dec(l.preco), tipo: l.tipo })), regra);
+/** Custo publicado pela fonte oficial; exigido quando a base publica custos e a composição é dela (não própria). */
+type Publicado = { custo: string | null; exigido: boolean } | null;
+
+async function publicadoDe(c: PoolClient, composicaoId: string | null | undefined, tabelaId: string | null | undefined): Promise<Publicado> {
+  if (!composicaoId || !tabelaId) return null;
+  const r = (await c.query(
+    `select (select nullif(custo, 0)::text from custo_publicado where composicao_id = $1 and tabela_id = $2) as custo,
+            (select orgao_id is null from composicao where id = $1)
+              and exists (select 1 from custo_publicado where tabela_id = $2) as exigido`, [composicaoId, tabelaId])).rows[0];
+  return r ? { custo: r.custo, exigido: !!r.exigido } : null;
+}
+
+function custoDasLinhas(linhas: LinhaCongelada[], regra: Regra, pub?: Publicado) {
+  const cu = custoUnitario(linhas.map((l) => ({ coeficiente: dec(l.coeficiente), preco: l.preco == null ? null : dec(l.preco), tipo: l.tipo })), regra);
+  if (!pub || cu.semPreco) return cu;
+  // A Caixa publica o custo de cada composição: é ele que vale, e não o recálculo pelos insumos.
+  if (pub.custo != null) return comTotalPublicado(cu, dec(pub.custo));
+  // Composição sem custo publicado numa base que publica: a analítica vem incompleta, fica para precificar.
+  if (pub.exigido) return { ...cu, semPreco: true };
+  return cu;
 }
 
 async function linhasDaComposicao(c: PoolClient, composicaoId: string, tabelaId: string): Promise<LinhaCongelada[]> {
@@ -457,7 +475,8 @@ async function inserirItem(
        tabelaId?: string | null; assuntoId?: string | null; classificacao?: string | null },
   linhas: LinhaCongelada[],
 ) {
-  const cu = custoDasLinhas(linhas, o.arredondamento);
+  const pub = d.modo === "servico" ? await publicadoDe(c, d.composicaoId, d.tabelaId ?? o.tabelaId) : null;
+  const cu = custoDasLinhas(linhas, o.arredondamento, pub);
   const semPreco = cu.semPreco;
   const r = await c.query(
     `insert into orcamento_item (orgao_id, orcamento_id, etapa_id, ordem, modo, fonte, codigo, descricao, unidade, quantidade,
@@ -615,14 +634,14 @@ export async function removerItem(a: Ator, orcamentoId: string, itemId: string) 
 
 /** Recalcula o custo congelado de um item a partir das linhas dele (usado por cotação e mudança de regra). */
 async function recalcularItem(c: PoolClient, itemId: string, regra: Regra) {
-  const i = (await c.query("select modo, criterio_cotacao from orcamento_item where id = $1", [itemId])).rows[0];
+  const i = (await c.query("select modo, criterio_cotacao, composicao_id, tabela_id from orcamento_item where id = $1", [itemId])).rows[0];
   if (i.modo === "cotacao") {
     const v = (await c.query("select valor::text from cotacao where item_id = $1", [itemId])).rows.map((l) => dec(l.valor));
     const p = precoDasCotacoes(v, i.criterio_cotacao, regra);
     await c.query("update orcamento_item_insumo set preco = $2 where item_id = $1", [itemId, p == null ? null : texto(p)]);
   }
   const linhas = (await c.query("select codigo, descricao, unidade, tipo, coeficiente::text, preco::text from orcamento_item_insumo where item_id = $1", [itemId])).rows;
-  const cu = custoDasLinhas(linhas, regra);
+  const cu = custoDasLinhas(linhas, regra, i.modo === "servico" ? await publicadoDe(c, i.composicao_id, i.tabela_id) : null);
   await c.query(
     "update orcamento_item set custo_unitario = $2, custo_material = $3, custo_mao_obra = $4, custo_equipamento = $5 where id = $1",
     cu.semPreco ? [itemId, null, null, null, null] : [itemId, texto(cu.total), texto(cu.material), texto(cu.maoDeObra), texto(cu.equipamento)],
@@ -756,7 +775,7 @@ export async function compararRegimes(a: Ator, orcamentoId: string) {
       const daOutraBase = i.tabela_id && i.tabela_id !== o.tabelaId;
       const cu = daOutraBase
         ? custoDasLinhas(await precificarEm(c, i.id, { ...i, modo: "cotacao" }, outra.id), o.arredondamento)
-        : custoDasLinhas(await precificarEm(c, i.id, i, outra.id), o.arredondamento);
+        : custoDasLinhas(await precificarEm(c, i.id, i, outra.id), o.arredondamento, i.modo === "servico" ? await publicadoDe(c, i.composicao_id, outra.id) : null);
       if (cu.semPreco) semPrecoOutro++;
       outro += calcularItem({ quantidade: q, custoUnitario: cu.semPreco ? null : cu.total, material: ZERO, maoDeObra: ZERO, equipamento: ZERO, tipoBdi: i.tipo_bdi }, bdiOutro, o.arredondamento).total;
     }

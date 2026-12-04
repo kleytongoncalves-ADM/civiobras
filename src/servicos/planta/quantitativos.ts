@@ -3,7 +3,7 @@
  * Função pura, a mesma no navegador (prévia durante o gesto) e no servidor (o que vai para o orçamento).
  * Cadeia: elemento → medida → regra → serviço (código da base) → preço.
  */
-import { comprimentoDeBeiral, comprimentoDeCumeeira, geometriaDoTelhado, INCLINACAO_MINIMA, ROTULO_TELHA, type TelhaTipo } from "./telhado";
+import { comprimentoDeBeiral, comprimentoDeCumeeira, fracaoSobreposta, geometriaDoTelhado, INCLINACAO_MINIMA, ROTULO_TELHA, type TelhaTipo } from "./telhado";
 import { CATALOGO, PLACAS, itemDoCatalogo, type ItemCatalogo, type Medida, type Regra, type Situacao } from "./catalogo";
 import { mesmaUnidade } from "./referencias";
 import { automaticosDo, comAutomaticos, configDe, type ConfigProjeto } from "./automaticos";
@@ -134,11 +134,11 @@ const num = (v: number | string | undefined, padrao = 0) => {
 };
 
 export function codigoDaRegra(r: Regra, props: Record<string, number | string>): string | null {
-  if (r.porOpcao) return r.porOpcao.codigos[String(props[r.porOpcao.prop])] ?? null;
+  if (r.porOpcao) return r.porOpcao.codigos[String(props[r.porOpcao.prop])] || null;
   if (r.porFaixa) {
     const v = num(props[r.porFaixa.prop]);
     const fs = r.porFaixa.faixas;
-    return (fs.find((f) => v <= f.ate + 1e-9) ?? fs[fs.length - 1])?.codigo ?? null;
+    return (fs.find((f) => v <= f.ate + 1e-9) ?? fs[fs.length - 1])?.codigo || null;
   }
   return r.codigo ?? null;
 }
@@ -168,6 +168,65 @@ function descontoDoVao(criterio: string, a: number) {
   if (criterio === "acima2") return Math.max(0, a - 2);
   return a;
 }
+
+/** Fração da área do contorno `b` que fica dentro do contorno `a` (amostragem em malha, aceita curvas). */
+export function fracaoDentro(a: Elemento, b: Elemento): number {
+  if (!a.pontos?.length || !b.pontos?.length || fracaoSobreposta(a.pontos, b.pontos) === 0) return 0;
+  const ta = trechosDe(a), tb = trechosDe(b);
+  const xs = b.pontos.map((q) => q[0]), ys = b.pontos.map((q) => q[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const passo = Math.max(0.05, Math.sqrt(((x1 - x0) * (y1 - y0)) / 2500));
+  let dentroB = 0, comum = 0;
+  for (let y = y0 + passo / 2; y < y1; y += passo) for (let x = x0 + passo / 2; x < x1; x += passo) {
+    if (!dentro(tb, [x, y])) continue;
+    dentroB++;
+    if (dentro(ta, [x, y])) comum++;
+  }
+  return dentroB ? comum / dentroB : 0;
+}
+
+/**
+ * Outro elemento do mesmo item (telhado ou piso), desenhado antes no mesmo pavimento, que ocupa
+ * praticamente o mesmo lugar: cópia ou clique repetido. Na obra só existe um, então a cópia não soma.
+ */
+const CACHE_REPETIDOS = new WeakMap<Geometria, Map<string, Elemento | null>>();
+export function repeteOutro(geo: Geometria, el: Elemento): Elemento | null {
+  let cache = CACHE_REPETIDOS.get(geo);
+  if (!cache) { cache = new Map(); CACHE_REPETIDOS.set(geo, cache); }
+  const guardado = cache.get(el.id);
+  if (guardado !== undefined) return guardado;
+  const achado = procurarRepetido(geo, el);
+  cache.set(el.id, achado);
+  return achado;
+}
+function procurarRepetido(geo: Geometria, el: Elemento): Elemento | null {
+  for (const outro of geo.elementos) {
+    if (outro.id === el.id) break;
+    if (outro.item !== el.item || outro.situacao === "remover" || pavimentoDo(outro) !== pavimentoDo(el)) continue;
+    if (fracaoDentro(outro, el) > 0.9 && fracaoDentro(el, outro) > 0.9) return outro;
+  }
+  return null;
+}
+
+/**
+ * A face da parede dá para fora quando o ponto logo à frente dela não cai em nenhum piso de cômodo do mesmo pavimento.
+ * Sem nenhum cômodo desenhado não há como saber: a face conta como interna (como antes).
+ */
+export function faceDaParedeExterna(geo: Geometria, parede: Elemento, t: Trecho, espessura: number, face: "A" | "B"): boolean {
+  const comodos = geo.elementos.filter((x) => x.item === "piso" && x.situacao !== "remover" && x.pontos?.length && pavimentoDo(x) === pavimentoDo(parede));
+  if (!comodos.length) return false;
+  const c = distancia(t.a, t.b);
+  if (c < 1e-6) return false;
+  const n: Ponto = [-(t.b[1] - t.a[1]) / c, (t.b[0] - t.a[0]) / c]; // normal à esquerda = face A
+  const lado = face === "A" ? 1 : -1;
+  const meio: Ponto = [(t.a[0] + t.b[0]) / 2 + n[0] * t.flecha, (t.a[1] + t.b[1]) / 2 + n[1] * t.flecha];
+  const d = espessura / 2 + 0.1;
+  const p: Ponto = [meio[0] + n[0] * lado * d, meio[1] + n[1] * lado * d];
+  return !comodos.some((x) => dentro(trechosDe(x), p));
+}
+
+/** Largura média de um contorno (2 × área ÷ perímetro): abaixo de 15 cm é uma fresta entre paredes, não um cômodo. */
+export const LARGURA_MINIMA_DE_COMODO = 0.15;
 
 /** Trecho reto de outra parede, já desenhada antes, sobre o mesmo eixo: não se conta duas vezes. */
 export function sobreposicao(geo: Geometria, el: Elemento): { comprimento: number; com: Elemento[] } {
@@ -279,6 +338,20 @@ export function eletricaDoComodo(el: Elemento, medida: Medida): Resultado {
 }
 
 export function medir(geo: Geometria, el: Elemento, medida: Medida): Resultado {
+  if ((el.item === "telhado" || el.item === "piso") && el.situacao !== "remover" && !el.id.startsWith("auto:")) {
+    // Telhado ou piso repetido no mesmo lugar (cópia ou clique a mais): na obra só existe um, então não soma.
+    const copia = repeteOutro(geo, el);
+    const rotulo = el.item === "telhado" ? "Telhado" : "Piso";
+    if (copia) return { q: 0, memoria: `repete ${copia.nome ?? "outro elemento"} no mesmo lugar; não soma`, aviso: `${rotulo} repetido sobre ${copia.nome ?? "outro elemento"} neste pavimento. Exclua a cópia.` };
+    if (el.item === "piso") {
+      const m = medidasDoContorno(el);
+      const largura = m.perimetro > 0 ? (2 * m.area) / m.perimetro : 0;
+      if (m.area > 0 && largura < LARGURA_MINIMA_DE_COMODO) {
+        return { q: 0, memoria: `fresta de ${n2(m.area)} m² com ${Math.round(largura * 100)} cm de largura média; não soma`,
+          aviso: `${el.nome ?? "Cômodo"}: área de ${n2(m.area)} m² com ${Math.round(largura * 100)} cm de largura média. Parece uma fresta entre paredes; exclua ou corrija o contorno.` };
+      }
+    }
+  }
   const item = itemDoCatalogo(el.item);
   const p = propsDe(el, item);
   const ts = trechosDe(el);
@@ -378,6 +451,27 @@ export function medir(geo: Geometria, el: Elemento, medida: Medida): Resultado {
       case "volumeParede": {
         const q = Math.max(0, Lc * h - totalDesc) * e;
         return { q, memoria: `(${n2(Lc)} × ${n2(h)}${txtDesc}) × ${n2(e)} m de espessura = ${n2(q)} m³` };
+      }
+      case "areaFacesInternas":
+      case "areaFacesExternas": {
+        const faces = String(p.revestir ?? "2");
+        if (faces === "0") return { q: 0, memoria: "Sem revestimento" };
+        const fator = Lc / (L || 1);
+        const externa = medida === "areaFacesExternas";
+        const partes: string[] = [];
+        let q = 0;
+        for (const f of (faces === "2" ? ["A", "B"] : ["A"]) as ("A" | "B")[]) {
+          const total = ts.reduce((s, t) => s + comprimentoFace(t, e, f), 0);
+          const fora = ts.reduce((s, t) => s + (faceDaParedeExterna(geo, el, t, e, f) ? comprimentoFace(t, e, f) : 0), 0);
+          const parte = externa ? fora : total - fora;
+          if (parte <= 1e-6) continue;
+          // O desconto dos vãos acompanha a parte da face que leva este revestimento.
+          const desc = total > 0 ? totalDesc * (parte / total) : 0;
+          q += Math.max(0, parte * fator * h - desc);
+          partes.push(`face ${f} ${n2(parte * fator)} × ${n2(h)}${desc > 0 ? ` − vãos ${n2(desc)}` : ""}`);
+        }
+        if (!partes.length) return { q: 0, memoria: externa ? "Sem face voltada para fora" : "Sem face voltada para cômodo" };
+        return { q, memoria: `${externa ? "Fachada" : "Interna"}: ${partes.join(" + ")} = ${n2(q)} m²` };
       }
       case "areaFaces": case "areaFacesPintadas": case "areaFacesLatex": case "areaFacesTextura": {
         const acab = acabamentosDasFaces(el);
@@ -576,13 +670,13 @@ export function quantitativos(geo: Geometria): { lancamentos: Lancamento[]; avis
 export const pendentesDe = (el: Elemento) => new Set(String(el.props?.aConfirmar ?? "").split(/[\s,]+/).filter(Boolean));
 /** Medida → propriedades do próprio elemento de que ela depende. */
 const DEPENDE: Partial<Record<Medida, string[]>> = {
-  areaParede: ["altura"], areaFaces: ["altura"], areaFacesPintadas: ["altura"], areaFacesLatex: ["altura"], areaFacesTextura: ["altura"], volumeParede: ["altura", "espessura"], areaOitao: ["altura"],
+  areaParede: ["altura"], areaFaces: ["altura"], areaFacesInternas: ["altura"], areaFacesExternas: ["altura"], areaFacesPintadas: ["altura"], areaFacesLatex: ["altura"], areaFacesTextura: ["altura"], volumeParede: ["altura", "espessura"], areaOitao: ["altura"],
   areaVao: ["largura", "altura"], larguraVao: ["largura"], peitorilJanela: ["largura"], areaFace: ["altura"],
   valaVolume: ["profundidade", "largura"], reaterroVolume: ["profundidade", "largura"],
   volumeRevestimento: ["espRevestimento"], volumeBase: ["espBase"], volumeSubbase: ["espSubbase"],
   piscinaEscavacao: ["profundidade"], piscinaSuperficie: ["profundidade"], piscinaConcreto: ["profundidade"], piscinaForma: ["profundidade"], piscinaAco: ["profundidade"],
 };
-const MEDIDAS_COM_VAOS = new Set<Medida>(["areaParede", "areaFaces", "areaFacesPintadas", "areaFacesLatex", "areaFacesTextura", "volumeParede"]);
+const MEDIDAS_COM_VAOS = new Set<Medida>(["areaParede", "areaFaces", "areaFacesInternas", "areaFacesExternas", "areaFacesPintadas", "areaFacesLatex", "areaFacesTextura", "volumeParede"]);
 const propsDaRegra = (r: Regra) => [
   ...(r.se ? (Array.isArray(r.se) ? r.se : [r.se]).map((c) => c.prop) : []), r.porOpcao?.prop, r.porFaixa?.prop,
 ].filter(Boolean) as string[];
@@ -653,7 +747,8 @@ export function quantitativosDe(geo: Geometria): { lancamentos: Lancamento[]; av
       if (m.aviso && !avisou) { avisos.push({ elementoId: el.id, texto: m.aviso }); avisou = true; }
       if (m.q <= 1e-9) continue;
       const remocao = (r.quando ?? "executar") === "remover";
-      const padrao = codigoDaRegra(r, props);
+      // Faixa pela área do próprio contorno (piso por tamanho de cômodo).
+      const padrao = codigoDaRegra(r, r.porFaixa?.prop === "_area" ? { ...props, _area: m.q } : props);
       const escolhido = el.props[`composicao:${r.chave}:${padrao ?? ""}`];
       lancamentos.push({
         elementoId: el.id, item: el.item, regra: r.chave, nome: r.nome, codigoPadrao: padrao, codigo: typeof escolhido === "string" ? escolhido : padrao, unidade: r.unidade, etapa: r.etapa,
@@ -687,14 +782,14 @@ export function quantitativosDe(geo: Geometria): { lancamentos: Lancamento[]; av
 /** Medidas que um item avulso pode tomar de um elemento, conforme a unidade da referência. */
 export const MEDIDAS_POR_CLASSE: Record<string, Medida[]> = {
   comprimento: ["comprimento", "perimetro", "comprimentoReto", "comprimentoCurvo", "larguraVao", "beiral", "cumeeira"],
-  area: ["area", "areaParede", "areaFaces", "areaFacesPintadas", "areaFacesLatex", "areaFacesTextura", "areaFace", "areaTelhado", "areaVao", "piscinaSuperficie", "areaRampa", "areaExposta", "areaPlaca"],
+  area: ["area", "areaParede", "areaFaces", "areaFacesInternas", "areaFacesExternas", "areaFacesPintadas", "areaFacesLatex", "areaFacesTextura", "areaFace", "areaTelhado", "areaVao", "piscinaSuperficie", "areaRampa", "areaExposta", "areaPlaca"],
   volume: ["volume", "valaVolume", "reaterroVolume", "volumeParede", "piscinaEscavacao", "piscinaConcreto", "volumeConcreto", "escavacaoVolume", "volumeRevestimento", "volumeBase", "volumeSubbase"],
   contagem: ["unidade", "vaos"],
   massa: ["piscinaAco", "acoLongitudinal", "acoEstribo"],
 };
 export const ROTULO_MEDIDA: Partial<Record<Medida, string>> = {
   comprimento: "Comprimento", perimetro: "Perímetro", comprimentoReto: "Comprimento em reta", comprimentoCurvo: "Comprimento em curva", larguraVao: "Largura do vão",
-  beiral: "Beiral", cumeeira: "Cumeeira", area: "Área", areaParede: "Área da parede (descontados os vãos)", areaFaces: "Área das faces revestidas", areaFacesPintadas: "Área das faces pintadas", areaFacesLatex: "Área das faces em látex", areaFacesTextura: "Área das faces em textura", areaFace: "Área da face",
+  beiral: "Beiral", cumeeira: "Cumeeira", area: "Área", areaParede: "Área da parede (descontados os vãos)", areaFaces: "Área das faces revestidas", areaFacesInternas: "Área das faces internas", areaFacesExternas: "Área das faces de fachada", areaFacesPintadas: "Área das faces pintadas", areaFacesLatex: "Área das faces em látex", areaFacesTextura: "Área das faces em textura", areaFace: "Área da face",
   areaTelhado: "Área do telhado", areaVao: "Área do vão", piscinaSuperficie: "Superfície interna da piscina", areaRampa: "Área da rampa", areaExposta: "Área exposta",
   volume: "Volume", valaVolume: "Volume de escavação da vala", reaterroVolume: "Volume de reaterro", volumeParede: "Volume da parede", piscinaEscavacao: "Volume de escavação da piscina",
   piscinaConcreto: "Volume de concreto da piscina", volumeConcreto: "Volume de concreto", escavacaoVolume: "Volume de escavação", unidade: "Unidade", vaos: "Quantidade de vãos", areaPlaca: "Área da chapa da placa",
@@ -795,7 +890,7 @@ export function medidaPrincipal(geo: Geometria, el: Elemento): { valor: number; 
   const item = itemDoCatalogo(el.item);
   if (!item) return { valor: 0, unidade: "" };
   const m = medir(geo, el, item.principal);
-  const u: Record<string, string> = { areaOitao: "M2", volumeConcreto: "M3", areaRampa: "M2", areaTelhado: "M2", areaParede: "M2", areaFaces: "M2", areaFacesPintadas: "M2", areaFacesLatex: "M2", areaFacesTextura: "M2", areaFace: "M2", area: "M2", areaVao: "M2", volume: "M3", volumeParede: "M3", valaVolume: "M3", reaterroVolume: "M3", unidade: "UN" };
+  const u: Record<string, string> = { areaOitao: "M2", volumeConcreto: "M3", areaRampa: "M2", areaTelhado: "M2", areaParede: "M2", areaFaces: "M2", areaFacesInternas: "M2", areaFacesExternas: "M2", areaFacesPintadas: "M2", areaFacesLatex: "M2", areaFacesTextura: "M2", areaFace: "M2", area: "M2", areaVao: "M2", volume: "M3", volumeParede: "M3", valaVolume: "M3", reaterroVolume: "M3", unidade: "UN" };
   return { valor: m.q, unidade: u[item.principal] ?? "M" };
 }
 

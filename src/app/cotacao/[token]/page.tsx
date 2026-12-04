@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
+import { redeDosCabecalhos } from "@/lib/protecao-entrada";
 import { redirect } from "next/navigation";
 import { EntradaPeloConvite } from "@/componentes/fornecedor/EntradaPeloConvite";
 import { ErroDeRegra } from "@/lib/db";
@@ -18,7 +19,7 @@ export const dynamic = "force-dynamic";
 export default async function ConviteIndividual({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   const h = await headers();
-  const rede = (h.get("x-nf-client-connection-ip") ?? h.get("x-forwarded-for")?.split(",")[0] ?? "").trim() || null;
+  const rede = redeDosCabecalhos(h);
   const voltar = `/cotacao/${token}`;
   let preparo;
   try {

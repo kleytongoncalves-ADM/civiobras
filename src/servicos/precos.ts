@@ -3,6 +3,11 @@ import { ajustar, dec, mul, texto, type Regra } from "../lib/decimal";
 import type { Ator } from "./obras";
 import { exigir } from "./permissoes";
 
+/** Custo publicado da composição k na tabela t (zero conta como não publicado) e se a base o exige. */
+export const colunasPublicado = (k: string, t: string) =>
+  `(select nullif(cp.custo, 0)::text from custo_publicado cp where cp.composicao_id = ${k}.id and cp.tabela_id = ${t}) as publicado,
+   (${k}.orgao_id is null and exists (select 1 from custo_publicado cp where cp.tabela_id = ${t})) as exige_publicado`;
+
 const ctx = (a: Ator): Contexto => ({ usuarioId: a.id, orgaoId: a.orgaoId });
 const uuid = (v: string) => /^[0-9a-f-]{36}$/i.test(v);
 
@@ -112,12 +117,18 @@ export type ComposicaoComCusto = {
 };
 
 /** Ajusta o custo calculado pelo banco na regra do orçamento. */
-export function custoAjustado(l: { material: string; mao_de_obra: string; equipamento: string; sem_preco: number; insumos: number }, regra: Regra) {
+export function custoAjustado(
+  l: { material: string; mao_de_obra: string; equipamento: string; sem_preco: number; insumos: number; publicado?: string | null; exige_publicado?: boolean | null },
+  regra: Regra,
+) {
   const total = ajustar(dec(l.material) + dec(l.mao_de_obra) + dec(l.equipamento), 2, regra);
+  const incompleta = l.insumos === 0 || l.sem_preco > 0;
+  // Vale o custo publicado pela fonte oficial; numa base que publica, composição sem custo publicado fica para precificar.
+  const semPublicado = !l.publicado && !!l.exige_publicado;
   return {
-    custo: l.insumos === 0 || l.sem_preco > 0 ? null : texto(total),
+    custo: incompleta || semPublicado ? null : texto(l.publicado ? dec(l.publicado) : total),
     material: texto(dec(l.material)), maoDeObra: texto(dec(l.mao_de_obra)), equipamento: texto(dec(l.equipamento)),
-    semPreco: l.insumos === 0 ? 1 : l.sem_preco,
+    semPreco: l.insumos === 0 || semPublicado ? Math.max(1, l.sem_preco) : l.sem_preco,
   };
 }
 
@@ -132,7 +143,7 @@ export async function buscarComposicoes(
     cond.push(f.somentePropria ? "k.fonte = 'propria'" : "(k.fonte = t.fonte or k.fonte = 'propria')");
     const r = await c.query(
       // Primeiro escolhe as linhas da página; o custo (recursivo) é calculado só para elas.
-      `select k.id, k.fonte, k.codigo, k.descricao, k.unidade, k.grupo, k.aprovada, x.*
+      `select k.id, k.fonte, k.codigo, k.descricao, k.unidade, k.grupo, k.aprovada, x.*, ${colunasPublicado("k", "k.tabela")}
          from (select k.*, t.id as tabela
                  from composicao k
                  join tabela_preco t on t.id = $1
@@ -166,7 +177,7 @@ export async function obterComposicao(a: Ator, id: string, tabelaId: string): Pr
     const r = await c.query(
       `select k.id, k.fonte, k.codigo, k.descricao, k.unidade, k.grupo, k.aprovada, k.justificativa,
               k.aprovada_em as "aprovadaEm", k.criado_por as "criadoPorId",
-              uc.nome as "criadoPor", ua.nome as "aprovadaPor", x.*
+              uc.nome as "criadoPor", ua.nome as "aprovadaPor", x.*, ${colunasPublicado("k", "$2::uuid")}
          from composicao k
          left join usuario uc on uc.id = k.criado_por
          left join usuario ua on ua.id = k.aprovada_por
@@ -182,11 +193,13 @@ export async function obterComposicao(a: Ator, id: string, tabelaId: string): Pr
               coalesce(i.codigo, s.codigo) as codigo, coalesce(i.descricao, s.descricao) as descricao,
               coalesce(i.unidade, s.unidade) as unidade, i.tipo, ci.coeficiente::text as coeficiente,
               case when ci.insumo_id is not null then p.preco::text
+                   when sp.custo > 0 then sp.custo::text
                    when sc.insumos > 0 and sc.sem_preco = 0 then (sc.material + sc.mao_de_obra + sc.equipamento)::text end as "precoUnitario"
          from composicao_item ci
          left join insumo i on i.id = ci.insumo_id
          left join composicao s on s.id = ci.subcomposicao_id
          left join preco_insumo p on p.insumo_id = ci.insumo_id and p.tabela_id = $2
+         left join custo_publicado sp on sp.composicao_id = ci.subcomposicao_id and sp.tabela_id = $2
          left join lateral (select * from custo_composicao(ci.subcomposicao_id, $2)) sc on ci.subcomposicao_id is not null
         where ci.composicao_id = $1 and ci.mes is not distinct from mes_da_estrutura($1, $3::date)
         order by (ci.insumo_id is null), coalesce(i.tipo::text, 'z'), coalesce(i.descricao, s.descricao)`,

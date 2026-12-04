@@ -1,14 +1,14 @@
 "use server";
 
 import { headers } from "next/headers";
+import { redeDosCabecalhos } from "@/lib/protecao-entrada";
 import { ErroDeRegra } from "@/lib/db";
 import { declinar, enviarProposta, salvarRascunho, type DadosProposta } from "@/servicos/cotacoes";
 
 type Retorno = { erro?: string; ok?: string };
 
 async function rede() {
-  const h = await headers();
-  return (h.get("x-nf-client-connection-ip") ?? h.get("x-forwarded-for")?.split(",")[0] ?? h.get("x-real-ip") ?? "").trim() || null;
+  return redeDosCabecalhos(await headers());
 }
 
 async function executar(fn: (r: string | null) => Promise<unknown>): Promise<Retorno> {

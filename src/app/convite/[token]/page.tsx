@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
+import { redeDosCabecalhos } from "@/lib/protecao-entrada";
 import { redirect } from "next/navigation";
 import { EntradaPeloConvite } from "@/componentes/fornecedor/EntradaPeloConvite";
 import { ErroDeRegra } from "@/lib/db";
@@ -22,7 +23,7 @@ const FORA: Record<string, { titulo: string; texto: string }> = {
 export default async function LinkCompartilhado({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   const h = await headers();
-  const rede = (h.get("x-nf-client-connection-ip") ?? h.get("x-forwarded-for")?.split(",")[0] ?? "").trim() || null;
+  const rede = redeDosCabecalhos(h);
   const voltar = `/convite/${token}`;
   const cadastro = `/fornecedor/cadastro?link=${token}`;
   let preparo;
@@ -43,6 +44,7 @@ export default async function LinkCompartilhado({ params }: { params: Promise<{ 
       throw e;
     }
     if (r.tipo === "cotacao") redirect(`/fornecedor/cotacoes/${r.conviteId}`);
+    if (r.tipo === "confirmar_pelo_email") return <EntradaPeloConvite resumo={preparo.resumo} voltar={voltar} cadastro={cadastro} aviso={{ titulo: "Use o convite enviado por e-mail", texto: `Esta empresa já está cadastrada por quem solicitou a cotação com o e-mail ${r.email}. Abra o convite enviado para esse endereço ou peça a quem solicitou para atualizar o contato.` }} />;
     if (r.tipo === "indisponivel") return <EntradaPeloConvite resumo={preparo.resumo} voltar={voltar} cadastro={cadastro} aviso={FORA[r.situacao] ?? FORA.invalido} />;
   }
   if (preparo.resumo.situacao !== "aberta") return <EntradaPeloConvite resumo={preparo.resumo} voltar={voltar} cadastro={cadastro} aviso={FORA[preparo.resumo.situacao] ?? FORA.invalido} />;

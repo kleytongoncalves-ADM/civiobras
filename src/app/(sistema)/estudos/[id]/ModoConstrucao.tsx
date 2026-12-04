@@ -18,7 +18,7 @@ import { CAMADAS_PADRAO, CotaLinear, DefsPlanta, PlantaTecnica, usaConvencaoDeRe
 import { Prancha } from "./Prancha";
 import { ajustarTelhados, cortada, escalaDaTela, espessuraDe } from "@/servicos/planta/desenho";
 import { comAutomaticos, configDe, pontoDentro, trechosSemApoio, type ConfigAcabamento, type ConfigCobertura, type ConfigEstrutura } from "@/servicos/planta/automaticos";
-import { INCLINACAO_MINIMA, ROTULO_TELHA, geometriaDoTelhado, type TelhaTipo } from "@/servicos/planta/telhado";
+import { INCLINACAO_MINIMA, ROTULO_TELHA, fracaoSobreposta, geometriaDoTelhado, type TelhaTipo } from "@/servicos/planta/telhado";
 import { geometriaDaEscada } from "@/servicos/planta/escada";
 import type { Andar, VistaAndares } from "./Vista3D";
 
@@ -34,7 +34,7 @@ import {
   amostrarPercurso, contornoValido, guiaOrtogonal, guiaDoQuadrado, alinharComPontas, type GuiaDeAlinhamento,
 } from "@/servicos/planta/geometria";
 import {
-  agrupar, atualizarPavimento, copiarElementosDoPavimento, pendentesDe, geometriaDoPavimento, pavimentoDo, pavimentosDe, TERREO, medidaPrincipal, n2, propsDe, quantitativos, r2, totalDe, trechosDe, valorDoElemento,
+  agrupar, atualizarPavimento, fracaoDentro, LARGURA_MINIMA_DE_COMODO, medidasDoContorno, copiarElementosDoPavimento, pendentesDe, geometriaDoPavimento, pavimentoDo, pavimentosDe, TERREO, medidaPrincipal, n2, propsDe, quantitativos, r2, totalDe, trechosDe, valorDoElemento,
   type Elemento, type Geometria, type Lancamento, type Linha, type Pavimento, type Preco,
 } from "@/servicos/planta/quantitativos";
 import { cronogramaPorAndar } from "@/servicos/planta/cronograma";
@@ -1047,7 +1047,15 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
       const b = esp / 2 + Number(props.beiral ?? 0.5);
       const x0 = Math.min(...pts.map((q) => q[0])) - b, x1 = Math.max(...pts.map((q) => q[0])) + b;
       const y0 = Math.min(...pts.map((q) => q[1])) - b, y1 = Math.max(...pts.map((q) => q[1])) + b;
-      const el: Elemento = { id: novoId(), item: "telhado", situacao, props, pontos: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], fechado: true };
+      const pontosT: Ponto[] = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+      // Um clique a mais não pode criar outra cobertura no mesmo lugar: atualiza a que já existe.
+      const existente = geo.elementos.find((e) => e.item === "telhado" && e.situacao !== "remover" && e.pontos && fracaoSobreposta(e.pontos, pontosT) > 0.5);
+      if (existente) {
+        registrar({ ...geo, elementos: geo.elementos.map((e) => (e.id === existente.id ? { ...e, pontos: pontosT } : e)) });
+        setSalvo("Esta edificação já tem telhado. O contorno foi atualizado, sem criar outro.");
+        return;
+      }
+      const el: Elemento = { id: novoId(), item: "telhado", situacao, props, pontos: pontosT, fechado: true };
       registrar({ ...geo, elementos: [...geo.elementos, el] });
       return;
     }
@@ -1057,6 +1065,14 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
       if (!r) { setSalvo("Clique dentro de um ambiente fechado por paredes."); return; }
       const esp = paredes.map((x) => Number(propsDe(x).espessura ?? 0.15)).sort((a, b) => a - b);
       const el: Elemento = { id: novoId(), item: itemFerramenta.id, situacao, props: propsDaFerramenta(itemFerramenta), pontos: r.pontos, flechas: r.flechas, fechado: true, recuo: (esp[Math.floor(esp.length / 2)] ?? 0.15) / 2 };
+      const med = medidasDoContorno(el);
+      const largura = med.perimetro > 0 ? (2 * med.area) / med.perimetro : 0;
+      if (largura < LARGURA_MINIMA_DE_COMODO) {
+        setSalvo(`Este espaço tem ${n2(med.area)} m² e ${Math.round(largura * 100)} cm de largura média: é uma fresta entre paredes. Ajuste as paredes ou desenhe o contorno.`);
+        return;
+      }
+      const igual = geo.elementos.find((e) => e.item === el.item && e.situacao !== "remover" && fracaoDentro(e, el) > 0.9 && fracaoDentro(el, e) > 0.9);
+      if (igual) { setSalvo(`${igual.nome ?? "Este ambiente"} já está desenhado aqui.`); return; }
       registrar({ ...geo, elementos: [...geo.elementos, el] });
       return;
     }
