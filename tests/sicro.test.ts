@@ -152,7 +152,7 @@ describe("gravação do SICRO", () => {
 
     const eng = await novoUsuario(await novoOrgao(), "engenheiro");
     const tabelas = await listarTabelas(eng, { somenteLiberadas: true });
-    expect(tabelas.filter((t) => t.fonte === "sicro")).toHaveLength(2);
+    expect(tabelas.filter((t) => t.fonte === "sicro" && t.uf === "RJ")).toHaveLength(2);
     const [neoprene] = await buscarComposicoes(eng, { tabelaId: nd.tabelaId, busca: "neoprene" });
     expect(neoprene).toMatchObject({ codigo: "0307731", custo: "189.25" });
     const [vala] = await buscarComposicoes(eng, { tabelaId: d.tabelaId, busca: "valetadeira" });

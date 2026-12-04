@@ -7,11 +7,14 @@ import { comContexto, ErroDeRegra, type Contexto } from "../lib/db";
 import { ajustar, dec, mul, paraNumero, soma, texto, UM, div } from "../lib/decimal";
 import { bdiPadrao, calcularBdi, type Bdi, type TipoObraBdi } from "./calculo";
 import { criarObra, proximoCodigoObra, type Ator } from "./obras";
-import { adicionarComposicao, criarOrcamento, editarItem, etapaPeloNome, novaVersao, removerItem } from "./orcamentos";
+import { adicionarComposicao, adicionarInsumo, criarOrcamento, editarItem, etapaPeloNome, novaVersao, removerItem } from "./orcamentos";
 import { exigir } from "./permissoes";
-import { buscarServicos } from "./assistente";
 import { CATALOGO, corValida, codigosDoCatalogo, itemDoCatalogo, SITUACOES, TIPO_OBRA_DO_ESTUDO, TIPOS_ESTUDO, type TipoEstudo } from "./planta/catalogo";
-import { agrupar, n2, quantitativos, r2, totalDe, TERREO, pavimentoDo, type Geometria, type Linha, type Preco } from "./planta/quantitativos";
+import { agrupar, MEDIDAS_POR_CLASSE, n2, quantitativos, r2, totalDe, TERREO, pavimentoDo, type Geometria, type Linha, type Preco } from "./planta/quantitativos";
+import { refValida } from "./planta/referencias";
+import { basesParaEstudo, registrosDasRefs, type BaseUsada } from "./catalogo-bases";
+
+const MEDIDAS_DE_VINCULO = new Set<string>(Object.values(MEDIDAS_POR_CLASSE).flat());
 
 const ctx = (a: Ator): Contexto => ({ usuarioId: a.id, orgaoId: a.orgaoId });
 import { exemploPorId } from "./planta/exemplos";
@@ -148,8 +151,14 @@ export function validarGeometria(g: unknown): Geometria {
         if (e.item === "pintura" && corValida(v)) props.cor = v.toLowerCase();
         continue;
       }
+      // Referência escolhida para um serviço do elemento (troca de composição): qualquer fonte carregada.
       if (/^composicao:[A-Za-z0-9_-]{1,35}:[A-Za-z0-9./-]{0,20}$/.test(k)) {
-        if (typeof v === "string" && /^[A-Za-z0-9][A-Za-z0-9./-]{0,19}$/.test(v)) props[k] = v;
+        if (refValida(v) && v.length <= 60) props[k] = v;
+        continue;
+      }
+      // Parte do conjunto retirada pela pessoa.
+      if (/^omitir:[A-Za-z0-9_-]{1,35}$/.test(k)) {
+        if (v === 1 || v === "1") props[k] = 1;
         continue;
       }
       if (!/^[a-zA-Z]{1,30}$/.test(k)) continue;
@@ -171,11 +180,22 @@ export function validarGeometria(g: unknown): Geometria {
     const host = e.hospedeiro ? porId.get(e.hospedeiro) : undefined;
     if (host && pavimentoDo(host) !== pavimentoDo(e)) throw new ErroDeRegra("O elemento e seu encaixe devem estar no mesmo pavimento.");
   }
-  const manuais = (x.manuais ?? []).slice(0, 200).map((m) => {
-    if (!m || typeof m.id !== "string" || typeof m.nome !== "string" || !finito(m.quantidade) || m.quantidade <= 0) throw new ErroDeRegra("Item manual inválido.");
-    return { id: m.id.slice(0, 40), codigo: String(m.codigo ?? "").slice(0, 20), nome: m.nome.slice(0, 200), unidade: String(m.unidade ?? "UN").slice(0, 6).toUpperCase(), quantidade: m.quantidade, etapa: String(m.etapa || "Serviços complementares").slice(0, 80) };
+  const manuais = (x.manuais ?? []).slice(0, 400).map((m) => {
+    if (!m || typeof m.id !== "string" || typeof m.nome !== "string" || !finito(m.quantidade) || m.quantidade < 0) throw new ErroDeRegra("Item manual inválido.");
+    const codigo = String(m.codigo ?? "").trim().slice(0, 60);
+    if (codigo && !refValida(codigo)) throw new ErroDeRegra("Referência de item inválida.");
+    const vinculo = typeof m.elementoId === "string" && porId.has(m.elementoId) && typeof m.medida === "string" && MEDIDAS_DE_VINCULO.has(m.medida);
+    if (!vinculo && m.quantidade <= 0) throw new ErroDeRegra("Informe a quantidade do item.");
+    return {
+      id: m.id.slice(0, 40), codigo, nome: m.nome.slice(0, 200), unidade: String(m.unidade ?? "UN").slice(0, 12).toUpperCase(), quantidade: m.quantidade,
+      etapa: String(m.etapa || "Serviços complementares").slice(0, 80),
+      ...(vinculo ? { elementoId: m.elementoId, medida: m.medida, ...(finito(m.fator) && m.fator! > 0 && m.fator! <= 1000 ? { fator: m.fator } : {}) } : {}),
+      ...(typeof m.descricao === "string" && m.descricao.trim() ? { descricao: m.descricao.slice(0, 1000) } : {}),
+    };
   });
-  return { versao: 1, config: configValida(x.config), pavimentos: pavimentos?.map(({ id, nome, cota }) => ({ id, nome: nome.trim(), cota })), terreno: { largura: x.terreno.largura, profundidade: x.terreno.profundidade, nome: x.terreno.nome?.slice(0, 80), ...(finito(x.terreno.norte) ? { norte: ((Math.round(x.terreno.norte as number) % 360) + 360) % 360 } : {}) }, elementos, manuais };
+  const bases: Geometria["bases"] = {};
+  for (const f of ["sinapi", "sicro", "sco"] as const) if (uuid(x.bases?.[f])) bases[f] = x.bases![f];
+  return { versao: 1, config: configValida(x.config), pavimentos: pavimentos?.map(({ id, nome, cota }) => ({ id, nome: nome.trim(), cota })), terreno: { largura: x.terreno.largura, profundidade: x.terreno.profundidade, nome: x.terreno.nome?.slice(0, 80), ...(finito(x.terreno.norte) ? { norte: ((Math.round(x.terreno.norte as number) % 360) + 360) % 360 } : {}) }, elementos, manuais, ...(Object.keys(bases).length ? { bases } : {}) };
 }
 
 /** Opções da estrutura e da cobertura automáticas: só o que o sistema conhece, com limites. */
@@ -240,20 +260,19 @@ export const TIPO_BDI_DO_ESTUDO: Record<TipoEstudo, TipoObraBdi> = {
   edificacao: "edificacoes", reforma: "edificacoes", urbanizacao: "edificacoes", drenagem: "saneamento", manutencao: "edificacoes", livre: "edificacoes",
 };
 
-export type PrecosDoEstudo = { precos: Record<string, Preco>; bdi: string; origemBdi: string };
+export type PrecosDoEstudo = { precos: Record<string, Preco>; bdi: string; origemBdi: string; bases: BaseUsada[] };
 
 /**
- * Preço unitário com BDI de cada composição do catálogo, na base do estudo.
- * Com orçamento já gerado, vale o BDI dele; sem orçamento, o BDI padrão do tipo de obra (TCU).
+ * Preço unitário com BDI de cada referência usada no estudo (catálogo, trocas e itens lançados do catálogo das bases).
+ * Cada referência é resolvida na sua fonte e na versão guardada no estudo. Com orçamento já gerado, vale o BDI dele;
+ * sem orçamento, o BDI padrão do tipo de obra (TCU).
  */
-export async function precosDoEstudo(a: Ator, e: Pick<Estudo, "tabelaId" | "tipo" | "orcamentoId" | "tabela"> & { geometria?: Geometria }, extras: string[] = []): Promise<PrecosDoEstudo> {
-  const codigos = new Set([...codigosDoCatalogo(), ...extras]);
-  for (const l of e.geometria ? quantitativos(e.geometria).lancamentos : []) if (l.codigo) codigos.add(l.codigo);
-  const lista = [...codigos];
-  const servicos: Awaited<ReturnType<typeof buscarServicos>> = [];
-  for (let i = 0; i < lista.length; i += 100) {
-    servicos.push(...await buscarServicos(a, { tabelaIds: [e.tabelaId], codigos: lista.slice(i, i + 100), limite: 100 }));
-  }
+export async function precosDoEstudo(a: Ator, e: Pick<Estudo, "tabelaId" | "tipo" | "orcamentoId" | "tabela"> & { geometria?: Geometria }, extras: string[] = [], o: { apenasExtras?: boolean } = {}): Promise<PrecosDoEstudo> {
+  // apenasExtras: resolve só as referências pedidas (ficha e inclusão pelo catálogo), sem recalcular o catálogo inteiro.
+  const codigos = new Set([...(o.apenasExtras ? [] : codigosDoCatalogo()), ...extras.filter(refValida)]);
+  if (!o.apenasExtras) for (const l of e.geometria ? quantitativos(e.geometria).lancamentos : []) if (l.codigo && refValida(l.codigo)) codigos.add(l.codigo);
+  const bases = await basesParaEstudo(a, e.tabelaId, e.geometria?.bases ?? {});
+  const registros = await registrosDasRefs(a, [...codigos], bases);
   let bdiObj: Bdi;
   let origem: string;
   let regra: "arredondar" | "truncar" = "arredondar";
@@ -267,15 +286,16 @@ export async function precosDoEstudo(a: Ator, e: Pick<Estudo, "tabelaId" | "tipo
   const bdi = calcularBdi(bdiObj);
   const taxa = soma(UM, div(bdi, dec(100)));
   const precos: Record<string, Preco> = {};
-  for (const s of servicos) {
-    if (precos[s.codigo]) continue;
-    precos[s.codigo] = {
-      codigo: s.codigo, descricao: s.descricao, unidade: s.unidade, composicaoId: s.id,
-      unitario: s.custo == null ? null : paraNumero(ajustar(mul(dec(s.custo), taxa), 2, regra)),
+  for (const [ref, r] of registros) {
+    precos[ref] = {
+      codigo: ref, descricao: r.descricao, unidade: r.unidade, composicaoId: r.tipo === "composicao" ? r.id : "",
+      unitario: r.custo == null ? null : paraNumero(ajustar(mul(dec(r.custo), taxa), 2, regra)),
+      fonte: r.fonte, tipo: r.tipo, insumoId: r.tipo === "insumo" ? r.id : undefined, tabelaId: r.tabelaId, mes: r.mes, regime: r.regime,
+      localidade: r.localidade, natureza: r.natureza, motivo: r.motivo,
     };
   }
   // Ofício que mais trabalha em cada serviço, para o prazo estimado (mesma conta do prazo do orçamento).
-  const ids = Object.values(precos).map((p) => p.composicaoId);
+  const ids = Object.values(precos).map((p) => p.composicaoId).filter(Boolean);
   if (ids.length) {
     const r = await comContexto(ctx(a), (c) => c.query(
       `select k.id, m.descricao, m.coeficiente::float8 as coeficiente
@@ -291,7 +311,7 @@ export async function precosDoEstudo(a: Ator, e: Pick<Estudo, "tabelaId" | "tipo
       p.oficio = m ? m.descricao : null;
     }
   }
-  return { precos, bdi: texto(bdi), origemBdi: origem };
+  return { precos, bdi: texto(bdi), origemBdi: origem, bases };
 }
 
 // ---------------------------------------------------------------------------
@@ -414,7 +434,10 @@ export async function gerarOrcamento(a: Ator, id: string, d: { obraId?: string |
     const l = linhaDe.get(ac.chave);
     if (ac.tipo === "criar" && l && l.codigo) {
       const etapaId = await etapaPeloNome(a, orcId, l.etapa);
-      const itemId = await adicionarComposicao(a, orcId, precos[l.codigo].composicaoId, { etapaId, quantidade: qtd(l.quantidade), memoria: memoria(l) });
+      const p = precos[l.codigo];
+      const itemId = p.tipo === "insumo" && p.insumoId
+        ? await adicionarInsumo(a, orcId, p.insumoId, { etapaId, quantidade: qtd(l.quantidade), memoria: memoria(l), tabelaId: p.tabelaId })
+        : await adicionarComposicao(a, orcId, p.composicaoId, { etapaId, quantidade: qtd(l.quantidade), memoria: memoria(l), tabelaId: p.tabelaId });
       await comContexto(ctx(a), (c) => c.query(
         `insert into estudo_planta_item (orgao_id, estudo_id, orcamento_id, item_id, chave, codigo, quantidade_gerada) values ($1,$2,$3,$4,$5,$6,$7)
          on conflict (estudo_id, orcamento_id, chave) do update set item_id = excluded.item_id, quantidade_gerada = excluded.quantidade_gerada`,

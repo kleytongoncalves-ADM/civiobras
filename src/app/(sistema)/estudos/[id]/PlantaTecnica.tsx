@@ -646,7 +646,23 @@ function Peca({ el, u, opacidade }: { el: Elemento; u: number; opacidade?: numbe
           <circle cx={0} cy={-0.16} r={0.02} fill={t} />
         </>
       )}
-      {!["caixa", "bacia", "lavatorio"].includes(el.item) && <rect x={-0.3} y={-0.3} width={0.6} height={0.6} fill="var(--mc-papel)" stroke={t} strokeWidth={v} />}
+      {el.item === "bocaDeLobo" && (() => {
+        // Caixa (largura interna 1,00 ou 2,20 m) atrás da guia; a abertura fica na face voltada para a rua (y negativo).
+        const w = String(el.props?.tipo) === "dupla" ? 2.5 : 1.3;
+        return <><rect x={-w / 2} y={-0.45} width={w} height={0.9} fill="var(--mc-papel)" stroke={t} strokeWidth={v} /><rect x={-w / 2 + 0.15} y={-0.3} width={w - 0.3} height={0.6} fill="none" stroke={t} strokeWidth={f} />
+          {String(el.props?.grelha) === "sim" && <path d={Array.from({ length: Math.round((w - 0.3) / 0.08) }, (_, i) => `M ${r3(-w / 2 + 0.19 + i * 0.08)} -0.25 L ${r3(-w / 2 + 0.19 + i * 0.08)} 0.25`).join(" ")} stroke={t} strokeWidth={f} />}</>;
+      })()}
+      {el.item === "pocoVisita" && (() => { const r = Number(el.props?.diametro ?? 1.2) / 2; return <><circle r={r + 0.1} fill="var(--mc-papel)" stroke={t} strokeWidth={v} /><circle r={r} fill="none" stroke={t} strokeWidth={f} /><circle r={0.3} fill="none" stroke={t} strokeWidth={v} /></>; })()}
+      {el.item === "lixeira" && <><circle cx={-0.22} r={0.2} fill="var(--mc-papel)" stroke={t} strokeWidth={v} /><circle cx={0.22} r={0.2} fill="var(--mc-papel)" stroke={t} strokeWidth={v} /><circle r={0.03} fill={t} /></>}
+      {el.item === "arvore" && <><circle r={1.2} fill="none" stroke={t} strokeWidth={f} strokeDasharray={`${0.15} ${0.08}`} /><circle r={0.12} fill="var(--mc-papel)" stroke={t} strokeWidth={v} /><path d="M -0.4 0 L 0.4 0 M 0 -0.4 L 0 0.4" stroke={t} strokeWidth={f} /></>}
+      {el.item === "placa" && <><path d="M -0.3 0 L 0.3 0" stroke={t} strokeWidth={v} /><circle r={0.04} fill={t} /></>}
+      {el.item === "poste" && (() => {
+        // Poste: pé do fuste, braço até a luminária (1,5 m no curvo, 1,2 m no reto) e o retângulo da luminária.
+        const a = String(el.props?.tipo ?? "simples") === "reto" ? 1.2 : 1.5;
+        const lados = String(el.props?.tipo) === "duplo" ? [1, -1] : [1];
+        return <><circle r={0.12} fill="var(--mc-papel)" stroke={t} strokeWidth={v} />{lados.map((s) => <g key={s}><path d={`M ${0.12 * s} 0 L ${a * s} 0`} stroke={t} strokeWidth={v} /><rect x={s > 0 ? a : -a - 0.75} y={-0.14} width={0.75} height={0.28} fill="var(--mc-papel)" stroke={t} strokeWidth={f} /></g>)}</>;
+      })()}
+      {!["caixa", "bacia", "lavatorio", "bocaDeLobo", "pocoVisita", "lixeira", "arvore", "placa", "poste"].includes(el.item) && <rect x={-0.3} y={-0.3} width={0.6} height={0.6} fill="var(--mc-papel)" stroke={t} strokeWidth={v} />}
     </g>
   );
 }
