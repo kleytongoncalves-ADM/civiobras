@@ -11,7 +11,7 @@ import { comContexto, conferirPapelDoBanco, ErroDeRegra, pool } from "../lib/db"
 import { conferirSenha, gerarHashSenha, hashToken, validarSenhaNova } from "./auth";
 import { ligarConviteAConta } from "./avisos-cotacao";
 import { emailDaMesmaEmpresa } from "../lib/email-empresa";
-import { cnpjValido, cpfValido } from "../lib/documento";
+import { cnpjValido, cpfValido, mascaraTelefone, telefoneValido } from "../lib/documento";
 import { consultarCnpj, cpfDaRazaoSocial, responsavelNoQuadro } from "./receita";
 import {
   acesso, declinarConvite, encerrarVencidas, enviarPropostaDoConvite, evento, paginaDoConvite, salvarRascunhoDoConvite, solicitacaoDoLinkAberto, tokenDoConvite,
@@ -120,6 +120,8 @@ export async function cadastrarFornecedor(d: DadosCadastroFornecedor, rede: stri
   if (tipo === "fisica" ? !cpfValido(documento) : !cnpjValido(documento)) erros.documento = tipo === "fisica" ? "CPF inválido." : "CNPJ inválido.";
   if (d.nome.trim().split(/\s+/).length < 2) erros.nome = "Informe o nome completo.";
   if (tipo === "juridica" && !d.razaoSocial.trim()) erros.razaoSocial = "Informe o nome da empresa.";
+  if (!d.telefone?.trim()) erros.telefone = "Informe o telefone.";
+  else if (!telefoneValido(d.telefone)) erros.telefone = "Telefone com DDD, ex.: (21) 99999-9999.";
   if (cep.length !== 8) erros.cep = "CEP com 8 números.";
   if (!d.logradouro?.trim()) erros.logradouro = "Informe o endereço.";
   if (!d.numero?.trim()) erros.numero = "Informe o número (ou s/n).";
@@ -159,7 +161,7 @@ export async function cadastrarFornecedor(d: DadosCadastroFornecedor, rede: stri
     const conta = (await c.query(
       `insert into conta_fornecedor (cnpj, tipo_pessoa, razao_social, nome_fantasia, telefone, cep, logradouro, numero, complemento, bairro, cidade, uf, conferencia, conferido_em)
        values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) returning id`,
-      [documento, tipo, razaoSocial, fantasia, limpo(d.telefone, 40), cep, limpo(d.logradouro), limpo(d.numero, 20), limpo(d.complemento, 80), limpo(d.bairro, 80),
+      [documento, tipo, razaoSocial, fantasia, mascaraTelefone(d.telefone ?? ""), cep, limpo(d.logradouro), limpo(d.numero, 20), limpo(d.complemento, 80), limpo(d.bairro, 80),
         limpo(d.cidade, 80), uf, conferencia, dados ? new Date() : null])).rows[0].id as string;
     const acessoId = (await c.query(
       "insert into acesso_fornecedor (conta_id, nome, email, senha_hash, cpf) values ($1,$2,$3,$4,$5) returning id",

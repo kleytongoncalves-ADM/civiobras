@@ -4,7 +4,7 @@ import Link from "@/componentes/Ligacao";
 import { useActionState, useState } from "react";
 import { ArrowRight, BadgeCheck, CircleAlert, Eye, EyeOff, LogIn } from "lucide-react";
 import { acaoBuscarCep, acaoCadastrarFornecedor, acaoConferirCnpj, type EstadoCadastro } from "../acoes";
-import { cnpjValido, cpfValido, mascaraCep, mascaraDocumento, soDigitos } from "@/lib/documento";
+import { cnpjValido, cpfValido, mascaraCep, mascaraDocumento, mascaraTelefone, soDigitos } from "@/lib/documento";
 
 type Inicial = { cnpj?: string; razaoSocial?: string; email?: string };
 type Tipo = "juridica" | "fisica";
@@ -112,7 +112,12 @@ export function FormCadastro({ voltar, entrar, inicial }: { voltar: string; entr
             </div>
           )}
           {pj && cpfNoCnpj && <div className="campo c5"><label>CPF do responsável</label><span className="dica">Já consta no CNPJ (MEI).</span></div>}
-          <div className="campo c6"><label htmlFor="c-tel">Telefone</label><input id="c-tel" name="telefone" className="entrada-texto" inputMode="tel" autoComplete="tel" maxLength={40} defaultValue={v.telefone} /></div>
+          <div className="campo c6">
+            <label htmlFor="c-tel">Telefone</label>
+            <input id="c-tel" name="telefone" type="tel" className="entrada-texto" inputMode="tel" autoComplete="tel" required maxLength={15} placeholder="(21) 99999-9999"
+              defaultValue={mascaraTelefone(v.telefone ?? "")} onChange={(e) => { e.target.value = mascaraTelefone(e.target.value); }} />
+            {erro("telefone") ?? <span className="dica">Celular com WhatsApp, de preferência.</span>}
+          </div>
         </div>
       </fieldset>
 

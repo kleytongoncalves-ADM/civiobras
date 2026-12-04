@@ -100,4 +100,4 @@ export async function prepararExecucao(direcao: Ator, obraId: string, o: {
 }
 
 /** Endereço e CPF do responsável para o cadastro do fornecedor nos testes (CPF de exemplo, válido). */
-export const CADASTRO_FORNECEDOR = { cep: "28890000", logradouro: "Rua das Flores", numero: "10", bairro: "Centro", cidade: "Rio das Ostras", uf: "RJ", cpf: "52998224725" };
+export const CADASTRO_FORNECEDOR = { cep: "28890000", logradouro: "Rua das Flores", numero: "10", bairro: "Centro", cidade: "Rio das Ostras", uf: "RJ", cpf: "52998224725", telefone: "(22) 99876-5432" };

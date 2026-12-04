@@ -40,3 +40,16 @@ export function mascaraDocumento(v: string, tipo?: "cpf" | "cnpj") {
 export const cpfParcial = (v: string) => { const d = soDigitos(v); return d.length === 11 ? `***.${d.slice(3, 6)}.${d.slice(6, 9)}-**` : ""; };
 
 export const mascaraCep = (v: string) => soDigitos(v).slice(0, 8).replace(/^(\d{5})(\d)/, "$1-$2");
+
+/** Telefone brasileiro com DDD: fixo (10 números) ou celular (11, começando por 9). */
+export function telefoneValido(v: string): boolean {
+  const t = soDigitos(v);
+  if (!/^[1-9][1-9]/.test(t)) return false;
+  return t.length === 10 ? /^[2-5]/.test(t.slice(2)) : t.length === 11 && t[2] === "9";
+}
+export const mascaraTelefone = (v: string) => {
+  const t = soDigitos(v).slice(0, 11);
+  if (t.length <= 2) return t.length ? `(${t}` : "";
+  const resto = t.slice(2), corte = t.length === 11 ? 5 : 4;
+  return `(${t.slice(0, 2)}) ${resto.length > corte ? `${resto.slice(0, corte)}-${resto.slice(corte)}` : resto}`;
+};

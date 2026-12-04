@@ -1,6 +1,6 @@
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { fecharPool, pool } from "../src/lib/db";
-import { cnpjValido, cpfValido, formatarDocumento, mascaraDocumento } from "../src/lib/documento";
+import { cnpjValido, cpfValido, formatarDocumento, mascaraDocumento, mascaraTelefone, telefoneValido } from "../src/lib/documento";
 import { cadastrarFornecedor, fornecedorDaSessao } from "../src/servicos/fornecedores";
 import { DadosInvalidos } from "../src/servicos/obras";
 import { consultarCnpj, cpfDaRazaoSocial, responsavelNoQuadro } from "../src/servicos/receita";
@@ -54,6 +54,12 @@ describe("documento", () => {
     expect(formatarDocumento("52998224725")).toBe("529.982.247-25");
     expect(formatarDocumento("11222333000181")).toBe("11.222.333/0001-81");
     expect(mascaraDocumento("5299822", "cpf")).toBe("529.982.2");
+    expect(mascaraTelefone("22998765432")).toBe("(22) 99876-5432");
+    expect(mascaraTelefone("2133334444")).toBe("(21) 3333-4444");
+    expect(telefoneValido("(22) 99876-5432")).toBe(true);
+    expect(telefoneValido("(21) 3333-4444")).toBe(true);
+    expect(telefoneValido("(21) 8876-5432")).toBe(false);
+    expect(telefoneValido("(01) 99876-5432")).toBe(false);
   });
 });
 
@@ -101,6 +107,8 @@ describe("cadastro do fornecedor por CPF ou CNPJ", () => {
     await expect(cadastrarFornecedor({ ...base, cpf: "" }, null)).rejects.toMatchObject({ erros: { cpf: expect.any(String) } });
     await expect(cadastrarFornecedor({ ...base, repetirSenha: "Forn@124" }, null)).rejects.toMatchObject({ erros: { repetirSenha: expect.any(String) } });
     await expect(cadastrarFornecedor({ ...base, cep: "123" }, null)).rejects.toBeInstanceOf(DadosInvalidos);
+    await expect(cadastrarFornecedor({ ...base, telefone: "" }, null)).rejects.toMatchObject({ erros: { telefone: expect.any(String) } });
+    await expect(cadastrarFornecedor({ ...base, telefone: "9999-9999" }, null)).rejects.toMatchObject({ erros: { telefone: expect.any(String) } });
   });
 
   it("recusa CNPJ baixado ou inexistente na Receita", async () => {
