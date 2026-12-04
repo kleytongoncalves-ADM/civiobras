@@ -8,7 +8,7 @@ import { lancarMuro, sugerirMuro, type LinhaMuro, type ParametrosMuro } from "@/
 import type { TipoObraBdi } from "@/servicos/calculo";
 import {
   adicionarComposicao, adicionarCotacao, adicionarEtapa, adicionarInsumo, adicionarItemCotado, aprovarOrcamento,
-  cancelarOrcamento, criarOrcamento, editarItem, novaVersao, removerCotacao, removerEtapa, removerItem, renomearEtapa, salvarMedidas,
+  cancelarOrcamento, criarOrcamento, vincularOrcamentoAObra, editarItem, novaVersao, removerCotacao, removerEtapa, removerItem, renomearEtapa, salvarMedidas,
   salvarCronograma, salvarDadosGerais, trocarBase, type CriterioCotacao, obterOrcamento,
   configurarMontagem, etapaPeloNome, moverEtapa, moverItem, alterarQuantidade, salvarMedidasDaObra,
 } from "@/servicos/orcamentos";
@@ -48,16 +48,21 @@ export async function acaoCriarOrcamento(_: Estado, f: FormData): Promise<Estado
   let id: string;
   try {
     id = await criarOrcamento(a, {
-      obraId: t(f, "obraId"), nome: t(f, "nome"), tabelaId: t(f, "tabelaId"),
-      arredondamento: (t(f, "arredondamento") || null) as Regra | null, tipoObraBdi: t(f, "tipoObraBdi") as TipoObraBdi,
+      obraId: t(f, "obraId") === "livre" ? null : t(f, "obraId"), modo: t(f, "modo") === "livre" ? "livre" : "assunto", nome: t(f, "nome"), tabelaId: t(f, "tabelaId"),
+      tipoConstrucao: t(f, "tipoConstrucao"), arredondamento: (t(f, "arredondamento") || null) as Regra | null, tipoObraBdi: t(f, "tipoObraBdi") as TipoObraBdi,
     });
-    const modo = t(f, "modo");
-    if (modo === "assunto" || modo === "livre") await configurarMontagem(a, id, { modo, tabelasExtras: [] });
   } catch (e) {
     return falha(e);
   }
   revalidatePath("/orcamentos");
   redirect(`/orcamentos/${id}/montar`);
+}
+
+export async function acaoVincularOrcamento(id: string, _: Estado, f: FormData): Promise<Estado> {
+  const a = await ator();
+  const estado = await executar(id, () => vincularOrcamentoAObra(a, id, t(f, "obraId")), "Orçamento vinculado.");
+  if (estado.ok) revalidatePath("/orcamentos");
+  return estado;
 }
 
 export async function acaoEtapa(id: string, etapaId: string, _: Estado, f: FormData): Promise<Estado> {
@@ -139,11 +144,12 @@ export async function acaoCronograma(id: string, _: Estado, f: FormData): Promis
 }
 
 /** Aplica o prazo do cadastro da obra: redistribui os percentuais de cada etapa mantendo a curva. */
-export async function acaoAplicarSugestaoPrazo(id: string, _: Estado, _f: FormData): Promise<Estado> {
+export async function acaoAplicarSugestaoPrazo(id: string): Promise<Estado> {
   const a = await ator();
   let msg = "";
   return executar(id, async () => {
     const o = await obterOrcamento(a, id);
+    if (!o.obraId) throw new ErroDeRegra("Vincule uma obra para usar suas datas no cronograma.");
     const s = sugestaoDaObra(await obterObra(a, o.obraId));
     if (!s) throw new ErroDeRegra("A obra não tem início e término previstos no cadastro.");
     const de = o.periodos;

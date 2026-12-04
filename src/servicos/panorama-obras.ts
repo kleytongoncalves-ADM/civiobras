@@ -301,9 +301,9 @@ export async function panoramaDasObras(a: Ator, f: FiltrosPanorama = {}) {
 
   const orcs = verOrc && base.obras.length ? await listarOrcamentos(a, f.obraId ? { obraId: f.obraId } : {}) : [];
   const itensPorOrc = new Map(base.itens.map((r) => [r.id as string, r.itens as number]));
-  const porObra = <T extends { obraId: string }>(lista: T[]) => {
+  const porObra = <T extends { obraId: string | null }>(lista: T[]) => {
     const m = new Map<string, T[]>();
-    for (const x of lista) m.set(x.obraId, [...(m.get(x.obraId) ?? []), x]);
+    for (const x of lista) if (x.obraId) m.set(x.obraId, [...(m.get(x.obraId) ?? []), x]);
     return m;
   };
   const orcPorObra = porObra(orcs.filter((o) => o.situacao === "rascunho" || o.situacao === "aprovado")

@@ -10,6 +10,8 @@ import { ROTULO_TIPO_BDI, TIPOS_OBRA_BDI } from "@/servicos/calculo";
 import { listarObras } from "@/servicos/obras";
 import { pode } from "@/servicos/permissoes";
 import { listarTabelas, ROTULO_FONTE, ROTULO_REGIME, type Fonte } from "@/servicos/precos";
+import { CATEGORIAS_OBRA, TIPOS_OBRA } from "@/servicos/planta/tipos-obra";
+import { ClassificarOrcamento } from "./ClassificarOrcamento";
 import { acaoCriarOrcamento } from "../acoes";
 
 export const metadata: Metadata = { title: "Novo orçamento" };
@@ -46,20 +48,19 @@ export default async function NovoOrcamento({ searchParams }: { searchParams: Pr
         <span><b>Montar planta e estimar custo</b><small>Desenhe paredes, pisos, calçadas ou redes no terreno e veja o custo enquanto monta. Não precisa de obra cadastrada.</small></span>
         <ArrowRight aria-hidden="true" />
       </Link>
-      {abertas.length === 0 ? (
-        <div className="cartao vazio"><b>Nenhuma obra disponível</b><Link href="/obras/nova" className="botao botao-texto">Cadastrar obra</Link></div>
-      ) : tabelas.length === 0 ? (
+      {tabelas.length === 0 ? (
         <div className="cartao vazio"><b>Nenhuma base de preços liberada</b><Link href="/precos" className="botao botao-texto">Ver base de preços</Link></div>
       ) : (
         <FormAcao acao={acaoCriarOrcamento} className="cartao" style={{ maxWidth: 1000, marginTop: 16 }}>
           <div className="passo-cabecalho">
             <span className="passo-icone"><ClipboardList /></span>
-            <div><h2 className="cartao-titulo">Identificação do orçamento</h2><p className="cartao-sub">Diga de qual obra é o orçamento e em qual base de preços ele será feito. Tudo isso pode ser ajustado depois em BDI e dados.</p></div>
+            <div><h2 className="cartao-titulo">Identificação do orçamento</h2><p className="cartao-sub">Escolha a obra ou comece com um orçamento livre. Você pode vincular uma obra depois em BDI e dados.</p></div>
           </div>
           <div className="grade-form">
             <div className="campo c6">
               <label htmlFor="obraId">Obra</label>
-              <select id="obraId" name="obraId" className="entrada-texto" defaultValue={obra} required>
+              <select id="obraId" name="obraId" className="entrada-texto" defaultValue={abertas.some((o) => o.id === obra) ? obra : "livre"} required>
+                <option value="livre">Orçamento livre sem obra vinculada</option>
                 {abertas.map((o) => <option key={o.id} value={o.id}>{o.codigo} · {o.nome}</option>)}
               </select>
             </div>
@@ -68,6 +69,8 @@ export default async function NovoOrcamento({ searchParams }: { searchParams: Pr
               <input id="nome" name="nome" className="entrada-texto" required defaultValue="Orçamento básico" />
               <small className="ajuda">Exemplo: Orçamento básico, Projeto executivo, Reforma da cobertura.</small>
             </div>
+            <ClassificarOrcamento categorias={CATEGORIAS_OBRA.map(({ id, nome }) => ({ id, nome }))}
+              tipos={TIPOS_OBRA.map(({ id, nome, categoria }) => ({ id, nome, categoria }))} />
             <div className="campo c12">
               <label htmlFor="tabelaId">Base de preços principal e data-base</label>
               <select id="tabelaId" name="tabelaId" className="entrada-texto" required defaultValue={sugerida?.id}>
@@ -84,7 +87,7 @@ export default async function NovoOrcamento({ searchParams }: { searchParams: Pr
             <div className="campo c6">
               <label htmlFor="tipoObraBdi">Tipo de obra (para o BDI)</label>
               <select id="tipoObraBdi" name="tipoObraBdi" className="entrada-texto" defaultValue="">
-                <option value="">Conforme o cadastro da obra</option>
+                <option value="">Conforme o tipo selecionado ou o cadastro da obra</option>
                 {TIPOS_OBRA_BDI.filter((t) => t !== "fornecimento").map((t) => <option key={t} value={t}>{ROTULO_TIPO_BDI[t]}</option>)}
               </select>
               <small className="ajuda">O BDI começa com os valores de referência do Acórdão TCU 2.622/2013 para o tipo escolhido.</small>

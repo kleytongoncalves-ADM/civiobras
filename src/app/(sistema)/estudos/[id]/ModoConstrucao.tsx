@@ -11,6 +11,7 @@ import {
   Map as IconeTerreno, Focus,
   Plus, Calculator, ChevronDown, ChevronLeft, ChevronRight, FileUp, FileSearch,
 } from "lucide-react";
+import { ImportarDxf } from "./ImportarDxf";
 import { ImportarPlanta, type ResultadoAplicacao } from "./ImportarPlanta";
 import { origemDoElemento } from "@/servicos/planta/leitura-pdf/converter";
 import { acaoOrigemDoElemento } from "../acoes-planta";
@@ -220,6 +221,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
   const [pendente, setPendente] = useState<Pendente | null>(null);
   const [destaque, setDestaque] = useState<string[]>(destacarInicial);
   // Anexar planta: modal de importação (lista, conferência) e enquadramento do que acabou de entrar.
+  const [importarDxf, setImportarDxf] = useState(false);
   const [importar, setImportar] = useState<null | { importacaoId?: string; candidato?: string; folha?: number }>(null);
   const [aEnquadrar, setAEnquadrar] = useState<string[] | null>(null);
   // Estudo criado com "Importar planta em PDF": abre a importação já na entrada.
@@ -279,6 +281,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
   const [salvo, setSalvo] = useState<"salvo" | "salvando" | "pendente" | string>("salvo");
   const [gerando, setGerando] = useState<null | { plano?: PlanoGeracao; erro?: string; carregando: boolean; resultado?: ResultadoGeracao; obraId: string }>(null);
   const svgRef = useRef<SVGSVGElement>(null);
+  const [tamanhoDaPlanta, setTamanhoDaPlanta] = useState({ largura: 10000, altura: 10000 });
   const revisaoRef = useRef(estudo.revisao);
   const fila = useRef(Promise.resolve());
   const confirmada = useRef(projeto);
@@ -364,6 +367,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
     const ro = new ResizeObserver(() => {
       const r = svg.getBoundingClientRect();
       if (r.width <= 0 || r.height <= 0) return;
+      setTamanhoDaPlanta({ largura: r.width, altura: r.height });
       if (!antes) { antes = { w: r.width, h: r.height }; ajustarVista(); return; }
       const dw = r.width - antes.w, dh = r.height - antes.h;
       antes = { w: r.width, h: r.height };
@@ -1842,7 +1846,8 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
           <button type="button" className="mc-icone" onClick={refazer} disabled={!historico.depois.length} title="Refazer (Ctrl+Y)"><Redo2 /></button>
           <button type="button" className="mc-icone so-largo" onClick={async () => { if (await descarregar()) requestAnimationFrame(() => window.print()); }} title="Imprimir a planta (prancha com carimbo)"><Printer /></button>
           <button type="button" className="mc-icone so-largo" onClick={alternarTelaCheia} title={telaCheia ? "Sair da tela cheia" : "Tela cheia"}>{telaCheia ? <Minimize2 /> : <Maximize2 />}</button>
-          <button type="button" className="botao botao-neutro mc-botao" onClick={() => setImportar({})} title="Anexar a planta em PDF e conferir o que foi reconhecido"><FileUp aria-hidden="true" /><span className="so-largo">Anexar planta</span></button>
+          <button type="button" className="botao botao-neutro mc-botao" onClick={() => setImportar({})} title="Anexar a planta em PDF e conferir o que foi reconhecido" aria-label="Anexar PDF"><FileUp aria-hidden="true" /><span className="so-largo">Anexar PDF</span></button>
+          <button type="button" className="botao botao-neutro mc-botao" onClick={() => setImportarDxf(true)} title="Importar geometria editável de um DXF do AutoCAD">Importar DXF</button>
           {podeEditar && <button type="button" className="botao botao-primario mc-botao" onClick={abrirGeracao}><span className="so-largo">Conferir e gerar orçamento</span><span className="so-estreito">Gerar</span></button>}
         </div>
       </header>
@@ -2262,8 +2267,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
                 const sx = vista.x + ancora[0] * k, sy = vista.y + ancora[1] * k;
                 // Fica dentro da planta: na metade de baixo o cartão abre para cima; perto da direita, para a esquerda.
                 const posicaoDoCartao = (x: number, y: number): React.CSSProperties => {
-                  const r = svgRef.current?.getBoundingClientRect();
-                  const W = r?.width ?? 1e4, H = r?.height ?? 1e4;
+                  const { largura: W, altura: H } = tamanhoDaPlanta;
                   const left = x + 14 + 236 > W ? Math.max(8, x - 14 - 236) : Math.max(8, x + 14);
                   return y > H / 2 ? { left, bottom: Math.max(8, H - y + 14), maxHeight: Math.max(160, y - 22), overflowY: "auto" } : { left, top: Math.max(8, y + 14), maxHeight: Math.max(160, H - y - 22), overflowY: "auto" };
                 };
@@ -2974,6 +2978,22 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
 
       <Prancha geo={geoVista} estudo={pavimentos.length > 1 ? { ...estudo, nome: `${estudo.nome} · ${piso.nome}` } : estudo} reforma={reforma} base={base} revisao={revisao} orgao={orgao} autor={autor} />
 
+      {importarDxf && podeEditar && <ImportarDxf
+        pavimentos={pavimentos} limite={Math.max(0, 3000 - projeto.elementos.length)} podePiso={CATALOGO.some((item) => item.id === "piso" && item.tipos.includes(estudo.tipo))}
+        aoFechar={() => setImportarDxf(false)}
+        aoImportar={(elementos) => {
+          const terreno = { ...projeto.terreno };
+          if (!terreno.contorno) for (const el of elementos) for (const [x, y] of el.pontos ?? []) {
+            terreno.largura = Math.max(terreno.largura, Math.ceil(x + 1));
+            terreno.profundidade = Math.max(terreno.profundidade, Math.ceil(y + 1));
+          }
+          registrarProjeto({ ...projeto, terreno, elementos: [...projeto.elementos, ...elementos] });
+          setPisoId(elementos[0].pavimentoId ?? TERREO.id);
+          setImportarDxf(false);
+          setModoVista("planta");
+          setAEnquadrar(elementos.map((e) => e.id));
+        }}
+      />}
       {importar && (
         <ImportarPlanta
           key={importar.importacaoId ?? "novo"}

@@ -8,7 +8,7 @@ import { criarObra, obterObra, type Ator } from "../src/servicos/obras";
 import {
   adicionarComposicao, adicionarCotacao, adicionarEtapa, adicionarInsumo, adicionarItemCotado, aprovarOrcamento,
   compararComAnterior, compararRegimes, criarOrcamento, curvaAbcInsumos, curvaAbcServicos, cronogramaDo, editarItem,
-  listarOrcamentos, novaVersao, obterOrcamento, removerItem, salvarCronograma, salvarDadosGerais, trocarBase,
+  listarOrcamentos, novaVersao, obterOrcamento, removerItem, salvarCronograma, salvarDadosGerais, trocarBase, vincularOrcamentoAObra,
 } from "../src/servicos/orcamentos";
 import { SemPermissao } from "../src/servicos/permissoes";
 import { buscarComposicoes, buscarInsumos } from "../src/servicos/precos";
@@ -43,6 +43,24 @@ async function novo(nome = "Muro") {
 const comp = async (busca: string) => (await buscarComposicoes(eng, { tabelaId: nd, busca }))[0];
 
 describe("orçamento por serviço", () => {
+  it("cria orçamento sem obra, preserva os itens ao vincular e impede o vínculo repetido", async () => {
+    const id = await criarOrcamento(eng, { obraId: null, modo: "livre", nome: "Reforma de teste", tabelaId: nd });
+    const etapa = await adicionarEtapa(eng, id, "Alvenaria");
+    await adicionarComposicao(eng, id, (await comp("alvenaria")).id, { etapaId: etapa, quantidade: "20" });
+    const livre = await obterOrcamento(eng, id);
+    expect(livre.obraId).toBeNull();
+    expect(livre.modoMontagem).toBe("livre");
+    expect((await listarOrcamentos(eng)).some((o) => o.id === id)).toBe(true);
+    await expect(obterOrcamento(outro, id)).rejects.toThrow(/não encontrado/);
+    await expect(aprovarOrcamento(direcao, id)).rejects.toThrow(/Vincule/);
+    const obra = await criarObra(eng, dadosObra());
+    await vincularOrcamentoAObra(eng, id, obra);
+    const vinculado = await obterOrcamento(eng, id);
+    expect(vinculado.obraId).toBe(obra);
+    expect(vinculado.totais).toEqual(livre.totais);
+    await expect(vincularOrcamentoAObra(eng, id, obra)).rejects.toThrow(/já está vinculado/);
+  });
+
   it("calcula o custo unitário pelos insumos, com as composições auxiliares abertas", async () => {
     const alv = await comp("alvenaria");
     // 25 x 1,37 + 0,0105 x argamassa (182x0,92 + 145x1,05 + 1,16x125 + 0,25x9,80 + 10x19,41 + 0,6x3,90 = 663,58) + 0,8 x 27,13 + 0,4 x 19,41
@@ -195,7 +213,7 @@ describe("aprovação, nota e versões", () => {
     expect(cmp.diferenca).toBe("436.65"); // 5 m² x 87,33
     await aprovarOrcamento(direcao, v2);
     expect((await obterOrcamento(eng, id)).situacao).toBe("substituido");
-    const lista = await listarOrcamentos(eng, { obraId: nova.obraId });
+    const lista = await listarOrcamentos(eng, { obraId: nova.obraId ?? undefined });
     expect(lista.map((x) => `${x.versao}:${x.situacao}:${x.total}`)).toEqual(["2:aprovado:2183.25", "1:substituido:1746.60"]);
   });
 

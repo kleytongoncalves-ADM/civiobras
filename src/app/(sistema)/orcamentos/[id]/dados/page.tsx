@@ -4,7 +4,9 @@ import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
 import { mesAno, moeda, percentual } from "@/lib/formato";
 import { compararRegimes, predefinidos, responsavelTecnicoDaObra } from "@/servicos/orcamentos";
 import { listarTabelas, ROTULO_FONTE, ROTULO_REGIME } from "@/servicos/precos";
-import { acaoDadosGerais, acaoTrocarBase } from "../../acoes";
+import { listarObras } from "@/servicos/obras";
+import Link from "@/componentes/Ligacao";
+import { acaoDadosGerais, acaoTrocarBase, acaoVincularOrcamento } from "../../acoes";
 import { carregarOrcamento } from "../carregar";
 import { FormDados } from "./FormDados";
 import { NavPassos } from "../ResumoOrcamento";
@@ -15,11 +17,23 @@ export default async function Dados({ params }: { params: Promise<{ id: string }
   const { id } = await params;
   const { ator, orcamento: o, editavel } = await carregarOrcamento(id);
   const [regimes, tabelas] = await Promise.all([compararRegimes(ator, id), editavel ? listarTabelas(ator, { somenteLiberadas: true }) : Promise.resolve([])]);
-  const rt = editavel && !o.responsavelTecnico ? await responsavelTecnicoDaObra(ator, o.obraId).catch(() => null) : null;
+  const rt = editavel && o.obraId && !o.responsavelTecnico ? await responsavelTecnicoDaObra(ator, o.obraId).catch(() => null) : null;
+  const obras = editavel && !o.obraId ? (await listarObras(ator)).filter((obra) => !["concluida", "recebida_provisoriamente", "recebida_definitivamente", "cancelada"].includes(obra.situacao)) : [];
   const outras = tabelas.filter((t) => t.fonte === o.fonte && t.id !== o.tabelaId);
 
   return (
     <div className="grade">
+      {editavel && !o.obraId && <section className="cartao">
+        <h2 className="cartao-titulo">Vincular a uma obra</h2>
+        <p className="cartao-sub">Vincule este orçamento para aprovar, iniciar cotação de fornecedores e seguir para a contratação.</p>
+        {obras.length ? <FormAcao acao={acaoVincularOrcamento.bind(null, id)} className="form-linha" style={{ marginTop: 12 }} confirmar="Vincular este orçamento à obra selecionada?">
+          <select name="obraId" className="entrada-texto" aria-label="Obra para vincular" defaultValue="" required>
+            <option value="" disabled>Selecione uma obra</option>
+            {obras.map((obra) => <option key={obra.id} value={obra.id}>{obra.codigo} · {obra.nome}</option>)}
+          </select>
+          <BotaoEnviar enviando="Vinculando…">Vincular orçamento</BotaoEnviar>
+        </FormAcao> : <Link href="/obras" className="botao botao-neutro">Ver obras</Link>}
+      </section>}
       <FormDados
         acao={acaoDadosGerais.bind(null, id)}
         editavel={editavel}

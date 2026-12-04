@@ -4,6 +4,8 @@ import { ArrowRight, Building2, Calculator, History, ListChecks, Plus, UserPlus,
 import { Contador } from "@/componentes/Contador";
 import { dataCurta, dataExtenso, haQuantoTempo, horaLocal, moeda } from "@/lib/formato";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
+import { EtiquetaContrato } from "@/componentes/Etiquetas";
+import { fimDaExecucao, listarContratos, rotuloContrato } from "@/servicos/contratos";
 import { pendenciasDeCampo } from "@/servicos/campo";
 import { pendenciasDeDocumentos } from "@/servicos/documentos";
 import { pendenciasDeEquipes } from "@/servicos/equipes";
@@ -32,9 +34,10 @@ export default async function Inicio() {
   const u = await exigirUsuario();
   const ator = comoAtor(u);
   const tramitaMedicao = pode(ator, "medicao.atestar") || pode(ator, "medicao.aprovar") || pode(ator, "pagamento.registrar");
-  const [pan, eventos, deCampo, sup, eq, docs, medicoes] = await Promise.all([
+  const [pan, eventos, deCampo, sup, eq, docs, medicoes, contratos] = await Promise.all([
     panoramaDasObras(ator), eventosRecentes(ator, 7), pendenciasDeCampo(ator), pendenciasDeSuprimentos(ator), pendenciasDeEquipes(ator), pendenciasDeDocumentos(ator),
     tramitaMedicao ? listarMedicoes(ator) : Promise.resolve([]),
+    pode(ator, "contrato.ver") ? listarContratos(ator) : Promise.resolve(null),
   ]);
   const pendencias = [...deCampo];
   const n = (v: number, um: string, varios: string) => `${v} ${v === 1 ? um : varios}`;
@@ -98,6 +101,41 @@ export default async function Inicio() {
           </p>
         </div>
       </div>
+
+      {contratos && (
+        <section className="cartao" aria-labelledby="inicio-contratos">
+          <div className="cabecalho">
+            <h2 id="inicio-contratos" className="cartao-titulo">Contratos</h2>
+            <Link href="/contratos" className="botao botao-neutro">Abrir gestão de contratos <ArrowRight /></Link>
+          </div>
+          {contratos.length === 0 ? <p className="cartao-sub">Nenhum contrato disponível para o seu perfil.</p> : (
+            <>
+              <p className="cartao-sub">O saldo a executar está em preços contratuais. A coluna Pago soma os pagamentos registrados.</p>
+              <div className="tabela-caixa" tabIndex={0} role="region" aria-label="Resumo dos contratos">
+                <table className="tabela">
+                  <thead><tr><th scope="col">Contrato e empresa</th><th scope="col">Situação</th><th scope="col" className="dir">Valor atualizado</th><th scope="col" className="dir">Pago</th><th scope="col" className="dir">Saldo a executar</th><th scope="col">Fim previsto</th><th scope="col">Vigência até</th><th scope="col">Pendências</th></tr></thead>
+                  <tbody>{contratos.map((k) => {
+                    const vigencia = k.situacao === "vigente" ? k.diasParaVencer : null;
+                    const avisos = [
+                      vigencia != null && vigencia < 0 ? "Vigência vencida" : vigencia != null && vigencia <= 30 ? "Vence em até 30 dias" : "",
+                      k.medicoesAbertas ? n(k.medicoesAbertas, "medição em aberto", "medições em aberto") : "",
+                      k.aditivosAbertos ? n(k.aditivosAbertos, "aditivo em aberto", "aditivos em aberto") : "",
+                    ].filter(Boolean);
+                    return <tr key={k.id}>
+                      <th scope="row"><Link href={`/contratos/${k.id}`}>{rotuloContrato(k)}</Link><br /><span className="fraco">{k.empresaNome ?? "Equipe própria"}</span>{k.dataAssinatura && <><br /><small>Assinado em {dataCurta(k.dataAssinatura)}</small></>}</th>
+                      <td><EtiquetaContrato situacao={k.situacao} /></td>
+                      <td className="dir num">{moeda(k.valorAtual)}</td><td className="dir num">{moeda(k.pago)}</td><td className="dir num">{moeda(k.saldo)}</td>
+                      <td className="num">{dataCurta(fimDaExecucao(k))}</td>
+                      <td className="num">{dataCurta(k.vigenciaFim)}</td>
+                      <td>{avisos.length ? avisos.join(" · ") : "—"}</td>
+                    </tr>;
+                  })}</tbody>
+                </table>
+              </div>
+            </>
+          )}
+        </section>
+      )}
 
       <div className="atalhos">
         {atalhos.map((a, i) => (

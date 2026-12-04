@@ -12,6 +12,7 @@ export { equipeSugerida, estimarDias, JORNADA };
 export type LinhaPrazo = {
   itemId: string; numero: string; descricao: string; unidade: string; quantidade: string; fonte: string; codigo: string | null;
   oficio: string | null; coeficiente: number | null; horas: number; horasTodas: number;
+  oficios: { nome: string; horas: number; pessoas: number | null }[];
   equipe: number; equipeSalva: boolean; esperaDias: number; duracaoInformada: number | null;
   dias: number | null; origem: "calculada" | "informada" | "sem_mao_de_obra";
   /** O serviço termina dentro do período que o cronograma do orçamento reserva para a etapa. */
@@ -82,19 +83,23 @@ export function janelaDaEtapa(percentuais: Record<string, string>, periodos: num
 
 type Bruta = {
   itemId: string; etapaId: string; ordem: number; descricao: string; unidade: string; quantidade: string; fonte: string; codigo: string | null;
-  oficio: string | null; coeficiente: string | null; horasTodas: string | null; equipe: number | null; esperaDias: number | null; duracaoInformada: number | null;
+  oficio: string | null; coeficiente: string | null; horasTodas: string | null; oficios: { nome: string; coef: number }[] | null; equipe: number | null; esperaDias: number | null; duracaoInformada: number | null;
 };
 
 async function linhasBrutas(c: PoolClient, orcamentoId: string): Promise<Bruta[]> {
   return (await c.query(
     `select i.id as "itemId", i.etapa_id as "etapaId", i.ordem, i.descricao, i.unidade, i.quantidade::text, i.fonte, i.codigo,
-            m.descricao as oficio, m.coeficiente::text, t.horas::text as "horasTodas",
+            m.descricao as oficio, m.coeficiente::text, t.horas::text as "horasTodas", t.oficios,
             p.equipe, p.espera_dias as "esperaDias", p.duracao_informada as "duracaoInformada"
        from orcamento_item i
        left join lateral (select n.descricao, n.coeficiente from orcamento_item_insumo n
                            where n.item_id = i.id and n.tipo = 'mao_de_obra' and upper(n.unidade) = 'H' order by n.coeficiente desc, n.ordem limit 1) m on true
-       left join lateral (select sum(n.coeficiente) as horas from orcamento_item_insumo n
-                           where n.item_id = i.id and n.tipo = 'mao_de_obra' and upper(n.unidade) = 'H') t on true
+       left join lateral (
+         select sum(coef) as horas, jsonb_agg(jsonb_build_object('nome', nome, 'coef', coef) order by coef desc, nome) as oficios
+           from (select n.descricao as nome, sum(n.coeficiente) as coef from orcamento_item_insumo n
+                 where n.item_id = i.id and n.tipo = 'mao_de_obra' and upper(n.unidade) = 'H'
+                 group by n.descricao) ocupacoes
+       ) t on true
        left join orcamento_item_prazo p on p.item_id = i.id
       where i.orcamento_id = $1 order by i.ordem`, [orcamentoId])).rows;
 }
@@ -110,6 +115,9 @@ function montarLinha(b: Bruta, numero: string, janelaDias?: number): LinhaPrazo 
   const equipeParaCaber = cabe === false && b.duracaoInformada == null && horas > 0 && uteis > 0 ? Math.ceil(horas / (uteis * JORNADA) - 1e-9) : null;
   return {
     cabe, equipeParaCaber,
+    oficios: (b.oficios ?? []).filter(({ coef }) => coef > 0).map(({ nome, coef }) => ({
+      nome, horas: coef * q, pessoas: uteis > 0 ? Math.max(1, Math.ceil(coef * q / (uteis * JORNADA) - 1e-9)) : null,
+    })),
     itemId: b.itemId, numero, descricao: b.descricao, unidade: b.unidade, quantidade: b.quantidade, fonte: b.fonte, codigo: b.codigo,
     oficio: b.oficio, coeficiente: coef, horas: Math.round(horas * 10) / 10, horasTodas: Math.round(Number(b.horasTodas ?? 0) * q * 10) / 10,
     equipe, equipeSalva: b.equipe != null, esperaDias: b.esperaDias ?? 0, duracaoInformada: b.duracaoInformada,

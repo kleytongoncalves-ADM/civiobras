@@ -16,13 +16,13 @@ export default async function LayoutOrcamento({ children, params }: { children: 
         <div style={{ minWidth: 0 }}>
           <div className="sobretitulo">
             <Link href="/orcamentos">Orçamentos</Link><span>/</span>
-            <Link href={`/obras/${o.obraId}`} className="num">{o.obraCodigo}</Link><span>/</span>
+            {o.obraId ? <Link href={`/obras/${o.obraId}`} className="num">{o.obraCodigo}</Link> : <span>Sem obra vinculada</span>}<span>/</span>
             <span className="num">{rotuloOrcamento(o)}</span>
           </div>
           <h1 className="titulo">{o.nome}</h1>
           <p className="subtitulo" style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center" }}>
             <EtiquetaOrcamento situacao={o.situacao} />
-            <span>{o.obraNome}</span>
+            {o.obraId && <span>{o.obraNome}</span>}
             <span className="cabecalho-bases">{o.bases.map((b) => `${ROTULO_FONTE[b.fonte]} ${mesAno(b.mes)}`).join(" + ")} · {o.uf} ·{o.bases.some((b) => b.mes !== o.mes) && ` Data-base ${mesAno(o.mes)} ·`} {ROTULO_REGIME[o.regime]} · {o.arredondamento === "truncar" ? "Trunca" : "Arredonda"} em 2 casas</span>
           </p>
         </div>
@@ -33,7 +33,7 @@ export default async function LayoutOrcamento({ children, params }: { children: 
         </div>
       </div>
 
-      <AbasOrcamento id={id} servicos={o.etapas.reduce((n, e) => n + e.itens.length, 0)} modo={o.modoMontagem} />
+      <AbasOrcamento id={id} servicos={o.etapas.reduce((n, e) => n + e.itens.length, 0)} modo={o.modoMontagem} vinculado={!!o.obraId} />
       {children}
     </>
   );

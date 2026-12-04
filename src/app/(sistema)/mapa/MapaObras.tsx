@@ -9,6 +9,8 @@ import type { Circle, LayerGroup, Map as MapaLeaflet, Marker, TileLayer } from "
 import { EtiquetaSituacao } from "@/componentes/Situacao";
 import type { FichaObra, ObraNoMapa, SemaforoObra } from "@/servicos/mapa";
 import { ROTULO_SITUACAO, type Situacao } from "@/servicos/rotulos";
+import { Deslocamento } from "./Deslocamento";
+import type { Local } from "@/servicos/deslocamento";
 import { acaoDefinirLocal } from "./acoes";
 
 /** Imagem de satélite (Esri World Imagery) com ruas e nomes por cima; mapa de ruas da Esri como alternativa. */
@@ -49,14 +51,14 @@ const num = (v: number, casas = 0) => v.toLocaleString("pt-BR", { maximumFractio
 const coord = (v: number) => v.toFixed(6).replace(".", ",");
 
 type Props = {
-  obras: ObraNoMapa[];
+  obras: ObraNoMapa[]; sede: Local | null;
   /** Semáforo de cada obra; chega depois da página, sem atrasar o mapa. */
   semaforo: Promise<Record<string, SemaforoObra> | null> | null;
   comSemaforo: boolean; podeEditar: boolean; camadas: string | null;
 };
 type Fundo = "satelite" | "ruas";
 
-export function MapaObras({ obras: obrasBase, semaforo, comSemaforo, podeEditar, camadas }: Props) {
+export function MapaObras({ obras: obrasBase, semaforo, comSemaforo, podeEditar, camadas, sede }: Props) {
   const router = useRouter();
   const caixa = useRef<HTMLDivElement>(null);
   const mapa = useRef<MapaLeaflet | null>(null);
@@ -170,6 +172,15 @@ export function MapaObras({ obras: obrasBase, semaforo, comSemaforo, podeEditar,
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pronto, localizadas, corPor, semaforoPronto]);
+
+  useEffect(() => {
+    const mod = L.current, m = mapa.current;
+    if (!pronto || !sede || !mod || !m) return;
+    const pontoSede = mod.circleMarker([sede.latitude, sede.longitude], { radius: 9, color: "#fff", weight: 2, fillColor: "#502c83", fillOpacity: 1 })
+      .bindTooltip("Sede administrativa", { permanent: true, direction: "top" }).addTo(m);
+    if (!localizadas.length) m.setView([sede.latitude, sede.longitude], 14);
+    return () => { pontoSede.remove(); };
+  }, [pronto, sede, localizadas.length]);
 
   // Destaque do marcador da obra escolhida.
   useEffect(() => {
@@ -330,8 +341,13 @@ export function MapaObras({ obras: obrasBase, semaforo, comSemaforo, podeEditar,
         </section>
 
         {obraSel ? (
-          <Ficha obra={obraSel} ficha={ficha?.id === obraSel.id ? ficha : null} carregando={carregandoFicha} podeEditar={podeEditar}
-            aoFechar={fechar} aoCorrigirLocal={() => comecarMarcacao(obraSel)} />
+          <div className="grade">
+            <Ficha obra={obraSel} ficha={ficha?.id === obraSel.id ? ficha : null} carregando={carregandoFicha} podeEditar={podeEditar}
+              aoFechar={fechar} aoCorrigirLocal={() => comecarMarcacao(obraSel)} />
+            {sede && obraSel.latitude != null && obraSel.longitude != null && <div className="cartao">
+              <Deslocamento key={obraSel.id} obra={obraSel.id} codigo={obraSel.codigo} sede={sede} destino={{ latitude: obraSel.latitude, longitude: obraSel.longitude }} />
+            </div>}
+          </div>
         ) : (
           <aside className="cartao mapa-lista">
             <h2 className="cartao-titulo">Obras no mapa <span className="fraco num">{localizadas.length}</span></h2>

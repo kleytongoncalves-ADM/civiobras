@@ -17,13 +17,12 @@ const OUTRAS: [string, string, boolean][] = [
 ];
 const AVISO_BLOQUEIO = "Inclua pelo menos um serviço para liberar";
 
-export function AbasOrcamento({ id, servicos, modo }: { id: string; servicos: number; modo: "assunto" | "livre" | null }) {
+export function AbasOrcamento({ id, servicos, modo, vinculado }: { id: string; servicos: number; modo: "assunto" | "livre" | null; vinculado: boolean }) {
   const caminho = usePathname();
   const base = `/orcamentos/${id}`;
   const partes: Parte[] = [
     { chave: "dados", href: `${base}/dados`, rotulo: "Identificação", sub: "Dados e BDI", precisaServico: false },
-    { chave: "como", href: `${base}/montar#como-montar`, rotulo: "Como montar", sub: modo === "livre" ? "Orçamento livre" : modo === "assunto" || servicos > 0 ? "Por assunto" : "Escolha o método", precisaServico: false },
-    { chave: "servicos", href: `${base}/montar#servicos`, rotulo: "Serviços", sub: servicos ? `${servicos} ${servicos === 1 ? "selecionado" : "selecionados"}` : "Selecione os itens", precisaServico: false },
+    { chave: "servicos", href: `${base}/montar#servicos`, rotulo: "Montar orçamento", sub: servicos ? `${servicos} ${servicos === 1 ? "item" : "itens"}` : modo === "livre" ? "Busca livre" : "Escolher por assunto", precisaServico: false },
     { chave: "revisao", href: base, rotulo: "Revisão", sub: "Confira e organize", precisaServico: true },
     { chave: "resultado", href: `${base}/planilhas`, rotulo: "Resultado", sub: "Veja e baixe", precisaServico: true },
   ];
@@ -35,8 +34,7 @@ export function AbasOrcamento({ id, servicos, modo }: { id: string; servicos: nu
   const ordemAtual = partes.findIndex((p) => p.chave === atual);
   const feito = (p: Parte, i: number) =>
     p.chave === "dados" ? true
-      : p.chave === "como" ? !!modo || servicos > 0
-        : p.chave === "servicos" ? servicos > 0
+      : p.chave === "servicos" ? servicos > 0
           : p.chave === "revisao" ? servicos > 0 && ordemAtual > i
             : false;
   const ativaOutra = (s: string) => caminho.startsWith(base + s);
@@ -68,7 +66,7 @@ export function AbasOrcamento({ id, servicos, modo }: { id: string; servicos: nu
       </ol>
       <div className="secoes-outras">
         <span>Mais:</span>
-        {OUTRAS.map(([s, rotulo, precisaServico]) => precisaServico && servicos === 0 && !ativaOutra(s) ? (
+        {OUTRAS.filter(([s]) => vinculado || !["/cotacoes", "/contratacao", "/nota"].includes(s)).map(([s, rotulo, precisaServico]) => precisaServico && servicos === 0 && !ativaOutra(s) ? (
           <span key={s} className="chip chip-bloqueado" title={AVISO_BLOQUEIO} aria-disabled="true"><Lock /> {rotulo}</span>
         ) : (
           <Link key={s} href={base + s} className={`chip ${ativaOutra(s) ? "chip-ativo" : ""}`} aria-current={ativaOutra(s) ? "page" : undefined}>{rotulo}</Link>

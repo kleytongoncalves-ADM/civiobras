@@ -1,0 +1,24 @@
+name: Atualizar pesquisa de gasolina da ANP
+on:
+  schedule:
+    - cron: '0 12 * * 6'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: atualizar-anp
+jobs:
+  atualizar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      DATABASE_URL: ${{ secrets.SINAPI_DATABASE_URL }}
+      ANP_GASOLINA_CSV_URL: ${{ vars.ANP_GASOLINA_CSV_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: node_modules/.bin/tsx scripts/atualizar-anp.ts
