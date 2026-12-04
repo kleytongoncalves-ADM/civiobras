@@ -2065,7 +2065,7 @@ main.painel:focus { outline: none; }
 .nv-escolha-via { position: absolute; left: 10px; right: 10px; bottom: 10px; z-index: 600; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 10px; background: var(--cartao-solido, #fff); box-shadow: 0 8px 24px -8px rgba(0,0,0,.35); }
 .nv-mapa-acoes { display: flex; flex-wrap: wrap; gap: 8px; }
 .nv-mapa-acoes:empty { display: none; }
-.nv-ruas h4 { margin: 4px 0; font-size: 14px; }
+.nv-ruas h4 { margin: 4px 0; font-size: 14px; line-height: 1.4; }
 .nv-ruas .tabela { margin: 8px 0 12px; }
 .nv-largura { width: 84px; text-align: right; padding: 4px 6px; }
 @media (max-width: 640px) {

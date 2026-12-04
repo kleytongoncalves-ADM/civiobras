@@ -58,7 +58,10 @@ export function MapaRua({ aoImportar, importada }: { aoImportar: (r: AreaReferen
     if (modo === "trecho" && pontos.length === 2) sel = { modo: "trecho", inicio: pontos[0], fim: pontos[1], viaInicio: viaIni, viaFim: viaFim };
     if (modo !== "trecho" && fechada && pontos.length >= 3) sel = { modo: "area", contorno: pontos };
     if (!sel) return { ref: null };
-    try { return { ref: montarReferencia(sel, vias, { dataOrigem, agora: new Date().toISOString() }) }; }
+    try {
+      const ref = montarReferencia(sel, vias, { dataOrigem, agora: new Date().toISOString() });
+      return ref.ruas.length ? { ref } : { ref: null, erro: "Nenhuma rua mapeada dentro da área. Refaça o recorte sobre as ruas desejadas." };
+    }
     catch (e) { return { ref: null, erro: e instanceof Error ? e.message : String(e) }; }
   }, [vias, modo, pontos, viaIni, viaFim, fechada, dataOrigem]);
 
@@ -141,10 +144,18 @@ export function MapaRua({ aoImportar, importada }: { aoImportar: (r: AreaReferen
   function consultarVias(limites: [number, number, number, number]): Promise<ViaOsm[] | null> {
     return acaoViasDaArea(limites).then((r) => {
       if ("erro" in r) { setErro(r.erro); return null; }
+      if (!r.vias.length) {
+        areaCarregada.current = null;
+        setVias(null);
+        setErro("Nenhuma rua do OpenStreetMap nesta área. Aproxime em outro trecho.");
+        return null;
+      }
       areaCarregada.current = limites;
       setVias(r.vias); setDataOrigem(r.dataOrigem);
-      if (!r.vias.length) setErro("Nenhuma rua do OpenStreetMap nesta área. Aproxime em outro trecho.");
       return r.vias;
+    }).catch(() => {
+      setErro("A consulta de ruas foi interrompida. Tente buscar de novo.");
+      return null;
     });
   }
 
