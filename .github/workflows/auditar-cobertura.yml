@@ -2,7 +2,7 @@ name: Auditar cobertura das bases oficiais
 on:
   push:
     branches: [claude/elegant-cannon-c2dfry]
-    paths: ['.github/workflows/auditar-cobertura.yml', 'scripts/auditar-cobertura.ts']
+    paths: ['.github/workflows/auditar-cobertura.yml', 'scripts/auditar-cobertura.ts', 'src/servicos/planta/catalogo.ts', 'src/servicos/catalogo-bases.ts']
   workflow_dispatch:
 permissions:
   contents: read
