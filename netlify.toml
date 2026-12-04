@@ -1,6 +1,6 @@
 # Publicação no Netlify. O Netlify reconhece o Next.js e instala o adaptador sozinho.
 [build]
-  command = "npm run build"
+  command = "node --import tsx scripts/conferir-banco-producao.ts && npm run build"
   publish = ".next"
 
 [build.environment]

@@ -8,7 +8,6 @@ export async function migrar(url: string, opcoes: { recriar?: boolean } = {}) {
   const c = new Client(opcoesDeConexao(url));
   await c.connect();
   try {
-    await c.query("select pg_advisory_lock(126862122, 56382901)");
     if (opcoes.recriar) {
       await c.query("drop schema public cascade; create schema public;");
     }
@@ -17,10 +16,11 @@ export async function migrar(url: string, opcoes: { recriar?: boolean } = {}) {
     const arquivos = readdirSync(pasta).filter((a) => a.endsWith(".sql")).sort();
     const aplicadas: string[] = [];
     for (const arquivo of arquivos) {
-      const ja = await c.query("select 1 from migracao where nome = $1", [arquivo]);
-      if (ja.rowCount) continue;
       await c.query("begin");
       try {
+        await c.query("select pg_advisory_xact_lock(126862122, 56382901)");
+        const ja = await c.query("select 1 from migracao where nome = $1", [arquivo]);
+        if (ja.rowCount) { await c.query("commit"); continue; }
         await c.query(readFileSync(join(pasta, arquivo), "utf8"));
         await c.query("insert into migracao (nome) values ($1)", [arquivo]);
         await c.query("commit");
