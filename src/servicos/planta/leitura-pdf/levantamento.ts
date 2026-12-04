@@ -95,7 +95,8 @@ export function vistasAuxiliares(folha: FolhaPdf): Vista[] {
     const y0 = t.y - t.altura;
     const proximos = [...titulos, ...outros].filter((o) => o.y - o.altura > y0 + 3).map((o) => o.y - o.altura);
     const y1 = Math.min(folha.altura, ...proximos, ...horizontais.filter((y) => y > y0 + 3));
-    vistas.push({ titulo: t.texto, x0: 0, y0, x1: xMax, y1 });
+    // "ELEVAÇÃO LONGITUDINAL / ESQUEMA": o nome da vista é a primeira parte.
+    vistas.push({ titulo: t.texto.split(/\s+[/|]\s+/)[0].trim(), x0: 0, y0, x1: xMax, y1 });
   }
   return vistas;
 }
@@ -108,6 +109,21 @@ export function barrasDeEscala(folha: FolhaPdf): Caixa[] {
   for (const z of zeros) {
     const fim = folha.textos.find((t) => t !== z && Math.abs(t.y - z.y) < 1.5 && t.x > z.x && /^\d+(?:[.,]\d+)?\s*m$/.test(t.texto));
     if (fim) r.push({ x0: z.x - 8, y0: z.y - z.altura, x1: fim.x + fim.largura / 2 + 8, y1: z.y + z.altura * 2.5 });
+  }
+  // Sem o "0" (escaneada, o zero pequeno some na leitura do texto): o rótulo "N m" com a barra logo abaixo,
+  // terminando sob o rótulo e começando à esquerda dele.
+  for (const t of folha.textos) {
+    if (!/^\d{1,3}\s*m$/.test(t.texto) || Math.abs(t.angulo) > 2 || r.some((c) => t.x >= c.x0 && t.x <= c.x1 && t.y >= c.y0 && t.y <= c.y1)) continue;
+    const barra = folha.tracos.find((tr) => {
+      if (tr.pontos.length !== 2) return false;
+      const [a, b] = tr.pontos;
+      if (Math.abs(a[1] - b[1]) > 0.5) return false;
+      const x0 = Math.min(a[0], b[0]), x1 = Math.max(a[0], b[0]);
+      return a[1] > t.y && a[1] - t.y <= t.altura * 2.5 && Math.abs(x1 - t.x) <= Math.max(10, t.largura) && x1 - x0 >= 15;
+    });
+    if (!barra) continue;
+    const x0 = Math.min(barra.pontos[0][0], barra.pontos[1][0]);
+    r.push({ x0: x0 - 12, y0: t.y - t.altura, x1: t.x + t.largura / 2 + 8, y1: barra.pontos[0][1] + t.altura * 1.5 });
   }
   return r;
 }

@@ -20,7 +20,7 @@ export type Traco = {
   tracejado?: boolean;
 };
 export type TextoPdf = { id: number; texto: string; x: number; y: number; largura: number; altura: number; angulo: number };
-export type ImagemPdf = { x: number; y: number; largura: number; altura: number };
+export type ImagemPdf = { x: number; y: number; largura: number; altura: number; /** Largura da imagem em pixels, quando o PDF informa. */ pixels?: number };
 export type FolhaPdf = { numero: number; largura: number; altura: number; rotacao: number; tracos: Traco[]; textos: TextoPdf[]; imagens: ImagemPdf[] };
 
 type Matriz = [number, number, number, number, number, number];
@@ -74,7 +74,8 @@ export async function extrairFolha(pagina: PaginaPdfJs, OPS: Record<string, numb
         const m = multiplicar(tela, ctm);
         const cantos = [aplicar(m, 0, 0), aplicar(m, 1, 0), aplicar(m, 0, 1), aplicar(m, 1, 1)];
         const xs = cantos.map((c) => c[0]), ys = cantos.map((c) => c[1]);
-        imagens.push({ x: Math.min(...xs), y: Math.min(...ys), largura: Math.max(...xs) - Math.min(...xs), altura: Math.max(...ys) - Math.min(...ys) });
+        const px = nome === "paintImageXObject" ? Number(a[1]) : Number((a[0] as { width?: number } | undefined)?.width);
+        imagens.push({ x: Math.min(...xs), y: Math.min(...ys), largura: Math.max(...xs) - Math.min(...xs), altura: Math.max(...ys) - Math.min(...ys), ...(px > 0 ? { pixels: px } : {}) });
         break;
       }
       case "constructPath": {
