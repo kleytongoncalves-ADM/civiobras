@@ -25,7 +25,7 @@ import type { Andar, VistaAndares } from "./Vista3D";
 const Vista3D = dynamic(() => import("./Vista3D").then((m) => m.Vista3D), { ssr: false, loading: () => <div className="mc-3d-carregando">Montando a vista 3D…</div> });
 import { moeda, unidadeMedida } from "@/lib/formato";
 import {
-  ROTULO_SITUACAO, ROTULO_TIPO_ESTUDO, SITUACOES, catalogoDoTipo, categoriasDoTipo, corDaPintura, corValida, itemDoCatalogo,
+  ROTULO_SITUACAO, SITUACOES, corDaPintura, corValida, itemDoCatalogo,
   type ItemCatalogo, type Situacao, type TipoEstudo,
 } from "@/servicos/planta/catalogo";
 import {
@@ -51,6 +51,10 @@ import { CATALOGO } from "@/servicos/planta/catalogo";
 import { medir, type BasesDoEstudo } from "@/servicos/planta/quantitativos";
 import { mesmaUnidade as mesmaUnidadeTela } from "@/servicos/planta/referencias";
 import { numeroDigitado } from "@/lib/decimal";
+import {
+  FRENTE_PRINCIPAL, IMAGEM_ITEM, TIPOS_OBRA, buscarNoTipo, classificacaoDe, frentesDe, gruposDoTipo, itensDoTipo, liberado, tipoObra, CATEGORIAS_OBRA,
+} from "@/servicos/planta/tipos-obra";
+import { comprimentoLinha, pistaDaVia } from "@/servicos/planta/rua-mapa";
 
 type Props = {
   estudo: {
@@ -128,6 +132,12 @@ function SeletorComFoto({ valor, opcoes, aoMudar }: { valor: string; opcoes: { v
 }
 
 const fotosItem: Record<string,string> = { "conj-garagem":"calcada", "conj-banheiro":"loucas", "conj-sala":"piso-ceramico", "conj-servico":"azulejo", "conj-quarto":"piso-ceramico", "conj-cozinha":"bancada", "conj-varanda":"telha-ceramica", "conj-piscina":"piscina", parede:"tijolo-ceramico", porta:"porta", janela:"janela", piso:"piso-ceramico", pintura:"pintura", revestimento:"azulejo", impermeabilizacao:"impermeabilizacao", forro:"forro", laje:"concreto", escada:"escada", rampa:"calcada", telhado:"telha-ceramica", deck:"deck", canteiro:"paisagismo", muro:"bloco-concreto", portao:"portao", calcada:"calcada", guia:"meio-fio", quadro:"eletrica", bacia:"loucas", lavatorio:"bancada", tubo:"tubo-pvc", caixa:"drenagem", escavacao:"escavacao", aterro:"aterro", base:"aterro", cerca:"cerca", piscina:"piscina", pilar:"concreto", viga:"concreto", baldrame:"fundacao", estaca:"fundacao", sapata:"fundacao", platibanda:"tijolo-ceramico", guardacorpo:"corrimao" };
+/** Ponto do segmento a–b mais perto de p. */
+function projetarNoSegmento(p: Ponto, a: Ponto, b: Ponto): Ponto {
+  const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy;
+  const t = l2 < 1e-12 ? 0 : Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2));
+  return [a[0] + dx * t, a[1] + dy * t];
+}
 const normalizarBusca = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
 
 /** Etapas oferecidas para o item lançado do catálogo: as do catálogo do modo construção e as das disciplinas. */
@@ -178,7 +188,12 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
   const [situacao, setSituacao] = useState<Situacao>("executar");
   // Reforma e manutenção começam pelo que já existe: a parede desenhada entra como existente (sem custo);
   // acabamentos e o resto entram como serviço a executar. A situação continua trocável no painel.
-  const situacaoPadrao = (item: string): Situacao => (estudo.tipo === "reforma" || estudo.tipo === "manutencao") && item === "parede" ? "existente" : "executar";
+  const situacaoPadrao = (item: string): Situacao => {
+    const t = tipoObra(classificacaoDe(estudo.tipo, projeto).tipo);
+    const doTipo = t?.situacaoPadrao?.[item] ?? t?.situacaoPadrao?.["*"];
+    if (doTipo) return doTipo;
+    return (estudo.tipo === "reforma" || estudo.tipo === "manutencao") && item === "parede" ? "existente" : "executar";
+  };
   const [propsFerramenta, setPropsFerramenta] = useState<Record<string, Record<string, number | string>>>({});
   const [gesto, setGesto] = useState<Gesto | null>(null);
   const [cursor, setCursor] = useState<Snap | null>(null);
@@ -195,6 +210,15 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
   // Anexar planta: modal de importação (lista, conferência) e enquadramento do que acabou de entrar.
   const [importar, setImportar] = useState<null | { importacaoId?: string; candidato?: string; folha?: number }>(null);
   const [aEnquadrar, setAEnquadrar] = useState<string[] | null>(null);
+  // Estudo criado com "Importar planta em PDF": abre a importação já na entrada.
+  useEffect(() => {
+    const u = new URL(window.location.href);
+    if (u.searchParams.get("anexar") !== "1") return;
+    u.searchParams.delete("anexar");
+    window.history.replaceState(window.history.state, "", u.pathname + u.search);
+    const q = requestAnimationFrame(() => setImportar({}));
+    return () => cancelAnimationFrame(q);
+  }, []);
   const [painel, setPainel] = useState<"elemento" | "catalogo" | "orcamento" | "avisos">(destacarInicial.length ? "orcamento" : "elemento");
   const [basesEmUso, setBasesEmUso] = useState<BaseUsada[]>(basesIniciais);
   const [troca, setTroca] = useState<Troca | null>(null);
@@ -248,7 +272,24 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
   const confirmada = useRef(projeto);
   const timerGravacao = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
-  const catalogo = useMemo(() => catalogoDoTipo(estudo.tipo), [estudo.tipo]);
+  // Classificação (categoria e tipo de obra) e frentes de trabalho: o catálogo mostra o tipo da frente ativa.
+  const classificacao = classificacaoDe(estudo.tipo, projeto);
+  const tipoAtual = tipoObra(classificacao.tipo)!;
+  const frentes = frentesDe(estudo.tipo, projeto);
+  const [frenteId, setFrenteId] = useState(FRENTE_PRINCIPAL);
+  const frente = frentes.find((f) => f.id === frenteId) ?? frentes[0];
+  // Lida no momento de gravar (registrar), sem recriar as funções de desenho a cada troca de frente.
+  const frenteAtiva = useRef(frente);
+  useEffect(() => { frenteAtiva.current = frente; });
+  const [menuFrente, setMenuFrente] = useState<null | { x: number; y: number }>(null);
+  useEffect(() => {
+    if (!menuFrente) return;
+    const fechar = (e: PointerEvent) => { if (!(e.target as Element).closest?.(".mc-frente-nova")) setMenuFrente(null); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setMenuFrente(null); };
+    document.addEventListener("pointerdown", fechar); document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("pointerdown", fechar); document.removeEventListener("keydown", esc); };
+  }, [menuFrente]);
+  const [verReferencia, setVerReferencia] = useState(true);
   const itemFerramenta = ferramenta.tipo === "item" ? itemDoCatalogo(ferramenta.item) : undefined;
   const somenteLeitura = !podeEditar;
 
@@ -404,7 +445,12 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
     else setSalvo(("erro" in r && r.erro) || "A planta de origem deste elemento não foi encontrada.");
   };
   const registrar = useCallback((nova: Geometria) => {
-    registrarProjeto(atualizarPavimento(projeto, piso.id, ajustarTelhados(nova)));
+    // Elemento novo entra na frente de trabalho ativa quando o item é do catálogo dela.
+    const existentes = new Set(projeto.elementos.map((e) => e.id));
+    const f = frenteAtiva.current;
+    const daFrente = f.id !== FRENTE_PRINCIPAL ? itensDoTipo(f.tipo) : null;
+    const comFrente = daFrente ? { ...nova, elementos: nova.elementos.map((e) => (!existentes.has(e.id) && !e.frenteId && daFrente.has(e.item) ? { ...e, frenteId: f.id } : e)) } : nova;
+    registrarProjeto(atualizarPavimento(projeto, piso.id, ajustarTelhados(comFrente)));
   }, [registrarProjeto, projeto, piso.id]);
   const trocarPavimento = (id: string) => {
     setPisoId(id);
@@ -574,6 +620,21 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
       }
       if (sobre) return sobre;
     }
+    // Rua importada do mapa: encaixa no eixo e nos bordos da pista existente.
+    if (projeto.referencia && verReferencia && piso.id === TERREO.id) {
+      let rua: Snap | null = null, mr = tol;
+      for (const r of projeto.referencia.ruas) {
+        const pista = pistaDaVia(r), meio = pista.length / 2;
+        for (const [linha, nota] of [[r.eixo, `No eixo da ${r.nome}`], [pista.slice(0, meio), `No bordo da ${r.nome}`], [pista.slice(meio), `No bordo da ${r.nome}`]] as [Ponto[], string][]) {
+          for (let i = 0; i < linha.length - 1; i++) {
+            const q = projetarNoSegmento(p, linha[i], linha[i + 1]);
+            const d = distancia(p, q);
+            if (d < mr) { mr = d; rua = { p: q, tipo: "parede", nota }; }
+          }
+        }
+      }
+      if (rua) return rua;
+    }
     // Pontas de referência para as guias de alinhamento (fechar o quadrado com a parede ao lado).
     const pontosRef: Ponto[] = [];
     {
@@ -635,7 +696,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
     }
     if (!anterior) { const g = guiaDasPontas(); if (g) return g; }
     return { p: [naGrade(p[0], passo), naGrade(p[1], passo)], tipo: "grade" };
-  }, [geo.elementos, gesto, imanLigado, passo, vista.k, inferior, projeto.elementos, ferramenta, fd]);
+  }, [geo.elementos, gesto, imanLigado, passo, vista.k, inferior, projeto.elementos, projeto.referencia, verReferencia, piso.id, ferramenta, fd]);
 
   // ------------------------------------------------------------------ hospedeiros (encaixe e face)
   const hospedeiroPerto = useCallback((p: Ponto, item: ItemCatalogo) => {
@@ -1581,30 +1642,52 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
   const linhasOrcamento = (comparada ?? atual).linhas;
   const etapas = [...new Set(linhasOrcamento.map((l) => l.etapa))];
   // Catálogo do tipo de obra: categorias em cartões; ao abrir uma, os itens dela no mesmo trilho.
-  const categorias = categoriasDoTipo(estudo.tipo).map((c) => ({ ...c, ferramentas: c.itens.flatMap((id) => catalogo.filter((i) => i.id === id)) }));
+  const categorias = gruposDoTipo(frente.tipo).map((c) => ({ ...c, ferramentas: c.itens.flatMap((id) => CATALOGO.filter((i) => i.id === id)) }));
   const categoria = categoriaAtiva ? categorias.find((c) => c.nome === categoriaAtiva) ?? null : null;
   const termo = normalizarBusca(busca);
-  const resultadoBusca = termo
-    ? categorias.flatMap((c) => c.ferramentas.filter((i) => normalizarBusca([i.nome, i.grupo, c.nome, ...i.props.flatMap((q) => q.opcoes?.map((o) => o.nome) ?? [])].join(" ")).includes(termo)))
-      .filter((i, k, l) => l.findIndex((x) => x.id === i.id) === k)
+  // Busca só no catálogo da frente ativa; se o item é de outro tipo de obra, diz onde ele está.
+  const resultadoBusca = termo ? buscarNoTipo(frente.tipo, busca) : [];
+  const buscaEmOutros = termo && !resultadoBusca.length
+    ? TIPOS_OBRA.filter((t) => liberado(t) && t.id !== frente.tipo && buscarNoTipo(t.id, busca).length)
+      .sort((x, y) => Number(frentes.some((f) => f.tipo === y.id)) - Number(frentes.some((f) => f.tipo === x.id))).slice(0, 3)
     : [];
-  const escolherItem = (i: (typeof catalogo)[number]) => {
+  const adicionarFrente = (tipo: string) => {
+    const t = tipoObra(tipo);
+    if (!t || frentes.some((f) => f.tipo === tipo)) { const f = frentes.find((x) => x.tipo === tipo); if (f) setFrenteId(f.id); return; }
+    const id = novoId();
+    registrarProjeto({ ...projeto, frentes: [...(projeto.frentes ?? []), { id, tipo, nome: t.nome }] });
+    setFrenteId(id); setCategoriaAtiva(null); setBuscando(false); setBusca(""); setMenuFrente(null);
+  };
+  const removerFrente = (id: string) => {
+    if (projeto.elementos.some((e) => e.frenteId === id)) return;
+    registrarProjeto({ ...projeto, frentes: (projeto.frentes ?? []).filter((f) => f.id !== id) });
+    setFrenteId(FRENTE_PRINCIPAL);
+  };
+  const classificar = (tipo: string) => {
+    const t = tipoObra(tipo);
+    if (!t) return;
+    registrarProjeto({ ...projeto, classificacao: { categoria: t.categoria, tipo: t.id } });
+    setCategoriaAtiva(null);
+  };
+  const foraDoCatalogo = projeto.elementos.filter((e) => !e.frenteId && !itensDoTipo(classificacao.tipo).has(e.item) && !itemDoCatalogo(e.item)?.automatico).length;
+  const escolherItem = (i: ItemCatalogo) => {
     setFerramenta({ tipo: "item", item: i.id }); setSituacao(situacaoPadrao(i.id));
     if (i.conjunto) setModoArea("retangulo");
     if (i.id === "telhado" && geo.elementos.some((e) => e.item === "parede" && cortada(e))) setModoArea("preencher");
     setGesto(null); setSelecionado(null); setPainel("elemento"); setEntrada(""); setGaveta(null); setModoVista("planta");
   };
-  const cartaoItem = (i: (typeof catalogo)[number]) => (
+  const cartaoItem = (i: ItemCatalogo) => (
     <button key={i.id} type="button" disabled={somenteLeitura}
       className={`mc-cartao-cat ${ferramenta.tipo === "item" && ferramenta.item === i.id ? "ativo" : ""}`}
       onClick={() => escolherItem(i)}>
-      {fotosItem[i.id] ? <span className="mc-cartao-foto" style={{ backgroundImage: `url(/fotos/obra/p/${fotosItem[i.id]}.webp)` }} /> : <span className="mc-cartao-foto sem"><Box /></span>}
+      {fotosItem[i.id] ? <span className="mc-cartao-foto" style={{ backgroundImage: `url(/fotos/obra/p/${fotosItem[i.id]}.webp)` }} />
+        : IMAGEM_ITEM[i.id] ? <span className="mc-cartao-foto" style={{ backgroundImage: `url(${IMAGEM_ITEM[i.id]})` }} /> : <span className="mc-cartao-foto sem"><Box /></span>}
       <span className="mc-cartao-nome">{i.nome}</span>
     </button>
   );
   const reforma = usaConvencaoDeReforma(estudo.tipo, geo);
   // Drenagem e urbanização são obras no chão: sem andares nem cortes de edificação (a não ser que o estudo já tenha andares).
-  const comAndares = (estudo.tipo !== "drenagem" && estudo.tipo !== "urbanizacao") || pavimentos.length > 1;
+  const comAndares = tipoAtual.andares || pavimentos.length > 1;
   const precisaGerar = estudo.orcamentoId && estudo.geradoNaRevisao != null && revisao !== estudo.geradoNaRevisao;
 
   const ui = (
@@ -1614,7 +1697,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
         <strong className="mc-marca">CiviObras</strong>
         <div className="mc-titulo">
           <b>{estudo.nome}</b>
-          <span>{ROTULO_TIPO_ESTUDO[estudo.tipo]} · {base} · BDI {n2(Number(bdi))}%{estudo.obra ? ` · ${estudo.obra.codigo}` : " · sem obra"}</span>
+          <span>{tipoAtual.nome} · {base} · BDI {n2(Number(bdi))}%{estudo.obra ? ` · ${estudo.obra.codigo}` : " · sem obra"}</span>
         </div>
         <div className="mc-topo-acoes">
           <span className={`mc-salvo ${salvo !== "salvo" && salvo !== "salvando" && salvo !== "pendente" ? "erro" : ""}`} role="status">
@@ -1630,6 +1713,20 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
         </div>
       </header>
 
+      {!classificacao.confirmada && !somenteLeitura && (
+        <div className="mc-classificacao" role="status">
+          <span>Estudo criado antes da classificação por tipo de obra. Pelo que está desenhado, o tipo sugerido é <b>{tipoAtual.nome}</b>.
+            {foraDoCatalogo > 0 && <> {foraDoCatalogo} {foraDoCatalogo === 1 ? "elemento fica" : "elementos ficam"} fora desse catálogo e {foraDoCatalogo === 1 ? "continua" : "continuam"} no estudo e no orçamento.</>}</span>
+          <button type="button" className="botao botao-primario botao-pequeno" onClick={() => classificar(tipoAtual.id)}><Check /> Confirmar</button>
+          <label className="mc-classificacao-troca"><span>Outro tipo</span>
+            <select value="" onChange={(e) => e.target.value && classificar(e.target.value)} aria-label="Escolher outro tipo de obra">
+              <option value="">Escolher…</option>
+              {CATEGORIAS_OBRA.map((c) => <optgroup key={c.id} label={c.nome}>{TIPOS_OBRA.filter((t) => t.categoria === c.id && liberado(t)).map((t) => <option key={t.id} value={t.id}>{t.nome}</option>)}</optgroup>)}
+            </select>
+          </label>
+        </div>
+      )}
+
       <div className="mc-pavimentos" aria-label="Pavimentos do projeto">
         {comAndares && <span className="mc-andar-setas">
           <button type="button" className="mc-icone pequeno" disabled={!!pendente || !!gesto || indicePiso >= pavimentos.length - 1} onClick={() => trocarPavimento(pavimentos[indicePiso + 1].id)} title="Subir um pavimento (Page Up)" aria-label="Subir um pavimento">▲</button>
@@ -1641,6 +1738,25 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
             <button type="button" role="tab" aria-selected={modoVista === "3d"} className={modoVista === "3d" ? "ativo" : ""} onClick={() => { setModoVista("3d"); setGesto(null); setFerramenta({ tipo: "selecionar" }); }}><Box /> 3D</button>
             {comAndares && <button type="button" role="tab" aria-selected={modoVista === "cortes"} className={modoVista === "cortes" ? "ativo" : ""} onClick={() => { setModoVista("cortes"); setGesto(null); setFerramenta({ tipo: "selecionar" }); }} title="Cortes AA e BB e as quatro fachadas"><Building2 /> Cortes e fachadas</button>}
           </div>
+            <div className="mc-frentes" role="tablist" aria-label="Frentes de trabalho">
+              {frentes.map((f) => (
+                <span key={f.id} className={`mc-frente ${f.id === frente.id ? "ativo" : ""}`}>
+                  <button type="button" role="tab" aria-selected={f.id === frente.id} onClick={() => { setFrenteId(f.id); setCategoriaAtiva(null); setBusca(""); }}
+                    title={f.id === FRENTE_PRINCIPAL ? "Tipo de obra do estudo" : "Frente de trabalho"}>{f.nome}</button>
+                  {f.id !== FRENTE_PRINCIPAL && !somenteLeitura && !projeto.elementos.some((e) => e.frenteId === f.id) &&
+                    <button type="button" className="mc-frente-tirar" onClick={() => removerFrente(f.id)} aria-label={`Tirar a frente ${f.nome}`}><X /></button>}
+                </span>
+              ))}
+              {!somenteLeitura && <span className="mc-frente-nova">
+                <button type="button" className="mc-frente-mais" aria-expanded={!!menuFrente} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenuFrente((v) => v ? null : { x: Math.min(r.left, window.innerWidth - 276), y: r.bottom + 6 }); }} title="Adicionar outra frente de trabalho ao estudo"><Plus /> Frente</button>
+                {menuFrente && <div className="mc-menu-frente" role="menu" style={{ left: menuFrente.x, top: menuFrente.y }}>
+                  {CATEGORIAS_OBRA.map((c) => {
+                    const tipos = TIPOS_OBRA.filter((t) => t.categoria === c.id && liberado(t) && !frentes.some((f) => f.tipo === t.id));
+                    return tipos.length ? <div key={c.id}><small>{c.nome}</small>{tipos.map((t) => <button key={t.id} type="button" role="menuitem" onClick={() => adicionarFrente(t.id)}>{t.nome}</button>)}</div> : null;
+                  })}
+                </div>}
+              </span>}
+            </div>
         {comAndares && <div className="mc-andares" role="tablist" aria-label="Pavimento">
           {[...pavimentos].reverse().map((p) => (
             <button key={p.id} type="button" role="tab" aria-selected={p.id === piso.id} className={p.id === piso.id ? "ativo" : ""} disabled={!!pendente || !!gesto}
@@ -1706,7 +1822,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
             <div className="mc-cartoes" ref={prenderTrilho} onScroll={medirTrilho}>
               {buscando ? <>
                 <label className="mc-busca"><Search /><input autoFocus value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar no catálogo" aria-label="Buscar no catálogo" /></label>
-                {termo && !resultadoBusca.length && <span className="mc-vazio-trilho">Nada encontrado.</span>}
+                {termo && !resultadoBusca.length && <span className="mc-vazio-trilho">Nada em {frente.nome}.{buscaEmOutros.length > 0 && !somenteLeitura && <> Está em {buscaEmOutros.map((t, k) => <span key={t.id}>{k ? ", " : " "}<button type="button" className="botao-linha mc-link" onClick={() => adicionarFrente(t.id)}>{t.nome}</button></span>)}.</>}</span>}
               </> : categoria && (
                 <button type="button" className="mc-cartao-voltar" onClick={() => setCategoriaAtiva(null)} aria-label="Voltar às categorias"><ChevronLeft /><span>{categoria.nome}</span></button>
               )}
@@ -1772,6 +1888,21 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
               {/* Embaixo e à direita: em cima e à esquerda ficam as cotas da edificação. */}
               <text x={geo.terreno.largura / 2} y={geo.terreno.profundidade + 15 / k} className="mc-divisa-texto" style={{ fontSize: 10 / k }} textAnchor="middle">Divisa {n2(geo.terreno.largura)} m</text>
               <text x={geo.terreno.largura + 7 / k} y={geo.terreno.profundidade / 2} className="mc-divisa-texto" style={{ fontSize: 10 / k }} textAnchor="middle" transform={`rotate(90 ${geo.terreno.largura + 7 / k} ${geo.terreno.profundidade / 2})`}>Divisa {n2(geo.terreno.profundidade)} m</text>
+              {projeto.referencia && verReferencia && piso.id === TERREO.id && (
+                <g className="mc-referencia" pointerEvents="none" aria-label="Área de referência importada do mapa">
+                  <path d={`M ${projeto.referencia.contorno.map((q) => q.join(" ")).join(" L ")} Z`} fill="none" stroke="#f08c2e" strokeWidth={1.2 / k} strokeDasharray={`${8 / k} ${4 / k}`} />
+                  {projeto.referencia.ruas.map((r) => (
+                    <path key={r.id} d={`M ${pistaDaVia(r).map((q) => q.join(" ")).join(" L ")} Z`} fill={r.selecionada ? "#6b7178" : "#a9aeb3"} fillOpacity={r.selecionada ? 0.45 : 0.25} stroke="#4b5158" strokeOpacity={0.5} strokeWidth={0.8 / k} />
+                  ))}
+                  {projeto.referencia.ruas.filter((r, _, l) => r.selecionada && comprimentoLinha(r.eixo) > 20
+                    && !l.some((o) => o !== r && o.selecionada && o.nome === r.nome && comprimentoLinha(o.eixo) > comprimentoLinha(r.eixo))).map((r) => {
+                    const m = Math.floor((r.eixo.length - 1) / 2), a = r.eixo[m], b = r.eixo[m + 1];
+                    let ang = Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI; if (ang > 90) ang -= 180; if (ang < -90) ang += 180;
+                    const c: [number, number] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+                    return <text key={`t${r.id}`} x={c[0]} y={c[1]} className="mc-rua-nome" style={{ fontSize: 11 / k }} textAnchor="middle" dominantBaseline="middle" transform={`rotate(${ang} ${c[0]} ${c[1]})`}>{r.nome} · {n2(r.largura)} m</text>;
+                  })}
+                </g>
+              )}
 
               {fantasma.length > 0 && (
                 <g className="mc-fantasma" pointerEvents="none" aria-label={`Paredes do ${pisoAbaixo?.nome}`}>
@@ -2100,6 +2231,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
                       <label key={c}><input type="checkbox" checked={camadas[c]} onChange={(e) => setCamadas((x) => ({ ...x, [c]: e.target.checked }))} /> {nome}</label>
                     ))}
                     <label><input type="checkbox" checked={grade} onChange={(e) => setGrade(e.target.checked)} /> Grade</label>
+                    {projeto.referencia && <label><input type="checkbox" checked={verReferencia} onChange={(e) => setVerReferencia(e.target.checked)} /> Ruas e área do mapa</label>}
                     {podeEditar && (
                       <label className="mc-norte-campo">Norte
                         <select value={geo.terreno.norte ?? 0} onChange={(e) => registrar({ ...geo, terreno: { ...geo.terreno, norte: Number(e.target.value) } })}>
@@ -2166,6 +2298,24 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
                 {!itemPainel ? (
                   <>
                     <p className="mc-vazio">Escolha um item no catálogo para construir, ou clique num elemento da planta.</p>
+                    {projeto.referencia && (
+                      <details className="mc-config-obra" open={piso.id === TERREO.id && geo.elementos.length === 0}>
+                        <summary>Ruas existentes ({projeto.referencia.ruas.filter((r) => r.selecionada).length})</summary>
+                        <p className="mc-nota">Base de trabalho importada do mapa: não entra no orçamento. Larguras da pista sem calçadas; corrija pela medida de campo.</p>
+                        <div className="mc-ruas-ref">
+                          {projeto.referencia.ruas.map((r) => (
+                            <div key={r.id} className="mc-rua-ref">
+                              <label className="mc-rua-ref-nome"><input type="checkbox" disabled={somenteLeitura} checked={!!r.selecionada}
+                                onChange={(e) => registrarProjeto({ ...projeto, referencia: { ...projeto.referencia!, ruas: projeto.referencia!.ruas.map((x) => x.id === r.id ? { ...x, selecionada: e.target.checked || undefined } : x) } })} />
+                                <span>{r.nome}<small>{n2(comprimentoLinha(r.eixo))} m · {r.origemLargura === "osm" ? "largura do OpenStreetMap" : r.origemLargura === "campo" ? "medida de campo" : r.origemLargura === "projeto" ? "largura de projeto" : "largura estimada"}</small></span></label>
+                              <label className="mc-rua-ref-largura"><CampoNumero valor={r.largura} min={2} max={60} disabled={somenteLeitura}
+                                aoMudar={(v) => { if (v !== r.largura) registrarProjeto({ ...projeto, referencia: { ...projeto.referencia!, ruas: projeto.referencia!.ruas.map((x) => x.id === r.id ? { ...x, largura: v, origemLargura: "campo" } : x) } }); }} /> m</label>
+                            </div>
+                          ))}
+                        </div>
+                        <small className="mc-nota">{projeto.referencia.atribuicao} · base de {projeto.referencia.dataOrigem ? new Date(projeto.referencia.dataOrigem).toLocaleDateString("pt-BR") : "data não informada"}</small>
+                      </details>
+                    )}
                     {comAndares && <details className="mc-config-obra"><summary>Configurar estrutura e cobertura</summary>
                     <div className="mc-props">
                       <label><span>Estrutura de concreto</span>
@@ -2646,7 +2796,13 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
                     </tbody>
                   </table>
                 </div>
-                {gerando.plano.acoes.some((a) => a.tipo === "precificar") && <p role="status">Abra Avisos e vincule as composições pendentes para liberar a geração.</p>}
+                {gerando.plano.acoes.some((a) => a.tipo === "precificar") && <p role="status">Abra Pendências e vincule as composições que faltam para liberar a geração.</p>}
+                {atual.avisos.some((a) => a.aConfirmar) && (
+                  <div className="aviso mc-aguardando" role="status">
+                    <b>Fora desta geração até a confirmação:</b>
+                    <ul>{atual.avisos.filter((a) => a.aConfirmar).map((a, i) => <li key={i}>{a.texto}</li>)}</ul>
+                  </div>
+                )}
                 <div className="mc-total-linha"><span>{gerando.plano.acoes.some((a) => a.tipo === "precificar") ? "Subtotal com preço" : "Total da planta"}</span><b className="num">{moeda(gerando.plano.total)}</b></div>
                 <div className="mc-pendente-acoes">
                   <button type="button" className="botao botao-neutro mc-botao" onClick={() => setGerando(null)}>Voltar</button>

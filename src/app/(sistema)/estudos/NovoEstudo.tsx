@@ -135,7 +135,7 @@ export function NovoEstudo({ tabelas, estudos, obra }: Props) {
       {obra && <input type="hidden" name="obraId" value={obra.id} />}
       <div className="nav-passos" style={{ marginTop: 16 }}>
         <span className="nv-escolha">{CATEGORIAS_OBRA.find((c) => c.id === categoria)?.nome} → {t.nome} → {ROTULO_INICIO[inicio].nome}</span>
-        <BotaoEnviar enviando="Abrindo…" disabled={!podeAbrir}>Abrir no modo construção <ArrowRight /></BotaoEnviar>
+        <BotaoEnviar enviando="Abrindo…" desativado={!podeAbrir}>Abrir no modo construção <ArrowRight /></BotaoEnviar>
       </div>
       <p className="nv-total-tipos">{TIPOS_OBRA.filter(liberado).length} tipos de obra com catálogo próprio.</p>
     </FormAcao>

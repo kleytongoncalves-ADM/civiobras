@@ -18,12 +18,12 @@ const MEDIDAS_DE_VINCULO = new Set<string>(Object.values(MEDIDAS_POR_CLASSE).fla
 
 const ctx = (a: Ator): Contexto => ({ usuarioId: a.id, orgaoId: a.orgaoId });
 import { exemploPorId } from "./planta/exemplos";
-import { FRENTE_PRINCIPAL, classificacaoDe, frentesDe, itensDoTipo, liberado, tipoObra, type Inicio } from "./planta/tipos-obra";
+import { FRENTE_PRINCIPAL, frentesDe, itensDoTipo, liberado, tipoObra, type Inicio } from "./planta/tipos-obra";
 
 const uuid = (v: string | null | undefined) => !!v && /^[0-9a-f-]{36}$/i.test(v);
 
 export type ResumoEstudo = {
-  id: string; nome: string; tipo: TipoEstudo; obraId: string | null; obra: string | null; orcamentoId: string | null;
+  id: string; nome: string; tipo: TipoEstudo; obraId: string | null; obra: string | null; orcamentoId: string | null; tipoObra: string | null;
   elementos: number; alteradoEm: Date; geradoEm: Date | null;
 };
 
@@ -43,6 +43,7 @@ export async function listarEstudos(a: Ator, f: { obraId?: string } = {}): Promi
     if (uuid(f.obraId)) { params.push(f.obraId); onde = "where e.obra_id = $1"; }
     const r = await c.query(
       `select e.id, e.nome, e.tipo, e.obra_id as "obraId", concat_ws(' · ', o.codigo, o.nome) as obra, e.orcamento_id as "orcamentoId",
+              e.geometria->'classificacao'->>'tipo' as "tipoObra",
               jsonb_array_length(coalesce(e.geometria->'elementos', '[]'::jsonb))::int as elementos,
               coalesce(e.alterado_em, e.criado_em) as "alteradoEm", e.gerado_em as "geradoEm"
          from estudo_planta e left join obra o on o.id = e.obra_id ${onde}
@@ -290,8 +291,10 @@ export function conferirCatalogo(familia: TipoEstudo, g: Geometria, anterior?: G
   const frentes = frentesDe(familia, g);
   const itens = new Map(frentes.map((f) => [f.id, autorizadosComPecas(f.tipo)]));
   const antes = new Map((anterior?.elementos ?? []).map((e) => [e.id, e.item]));
+  // Cópia de um elemento que já estava no estudo (duplicar, andar acima) segue valendo, mesmo fora do catálogo novo.
+  const jaUsados = new Set((anterior?.elementos ?? []).map((e) => `${e.frenteId ?? FRENTE_PRINCIPAL}|${e.item}`));
   for (const e of g.elementos) {
-    if (antes.get(e.id) === e.item) continue;
+    if (antes.get(e.id) === e.item || jaUsados.has(`${e.frenteId ?? FRENTE_PRINCIPAL}|${e.item}`)) continue;
     const permitidos = itens.get(e.frenteId ?? FRENTE_PRINCIPAL);
     if (!permitidos) throw new ErroDeRegra("Elemento ligado a uma frente que não existe.");
     if (!permitidos.has(e.item)) {

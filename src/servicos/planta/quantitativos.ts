@@ -125,7 +125,7 @@ export type Lancamento = {
   memoria: string;
 };
 
-export type Aviso = { elementoId?: string; texto: string };
+export type Aviso = { elementoId?: string; texto: string; /** Serviço segurado até a pessoa confirmar um campo (DMT, altura...). */ aConfirmar?: true };
 
 // ------------------------------------------------------------------ números e memória
 export const r2 = (v: number) => Math.round((v + Number.EPSILON) * 100) / 100;
@@ -759,6 +759,8 @@ export function quantitativosDe(geo: Geometria): { lancamentos: Lancamento[]; av
   // Estrutura e cobertura automáticas dependem da altura das paredes: esperam a confirmação.
   const alturaPendente = geo.elementos.some((e) => e.item === "parede" && !e.id.startsWith("auto:") && pendentesDe(e).has("altura"));
   let avisouAutomaticos = false;
+  // Frente de trabalho somada ao estudo (calçadas, drenagem...): entra na memória de cálculo.
+  const frenteDe = (el: Elemento) => { const f = el.frenteId ? geo.frentes?.find((x) => x.id === el.frenteId) : undefined; return f ? `${f.nome} · ` : ""; };
   for (const el of geo.elementos) {
     const item = itemDoCatalogo(el.item);
     if (!item) { avisos.push({ elementoId: el.id, texto: `Item fora do catálogo: ${el.item}` }); continue; }
@@ -790,12 +792,12 @@ export function quantitativosDe(geo: Geometria): { lancamentos: Lancamento[]; av
       const escolhido = el.props[`composicao:${r.chave}:${padrao ?? ""}`];
       lancamentos.push({
         elementoId: el.id, item: el.item, regra: r.chave, nome: r.nome, codigoPadrao: padrao, codigo: typeof escolhido === "string" ? escolhido : padrao, unidade: r.unidade, etapa: r.etapa,
-        situacao: remocao ? "remover" : "executar", quantidade: r4(m.q), memoria: `${el.nome ?? item.nome}: ${m.memoria}`,
+        situacao: remocao ? "remover" : "executar", quantidade: r4(m.q), memoria: `${frenteDe(el)}${el.nome ?? item.nome}: ${m.memoria}`,
       });
     }
     if (bloqueadas.length) {
       const campos = [...new Set(bloqueadas.flatMap((b) => b.falta))];
-      avisos.push({ elementoId: el.id, texto: `${el.nome ?? item.nome}: confirme ${juntar(campos)} para liberar ${juntar(bloqueadas.map((b) => b.regra))}.` });
+      avisos.push({ elementoId: el.id, aConfirmar: true, texto: `${el.nome ?? item.nome}: confirme ${juntar(campos)} para liberar ${juntar(bloqueadas.map((b) => b.regra))}.` });
       avisou = true;
     }
     if (el.situacao !== "existente" && aplicaveis.length && lancamentos.length === inicio && !avisou) {

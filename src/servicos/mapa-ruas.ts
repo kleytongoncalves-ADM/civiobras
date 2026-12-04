@@ -5,6 +5,7 @@
  * - Ruas: Overpass API, só as vias (`highway`) do retângulo da seleção, com a data da base.
  * Os endereços podem ser trocados por um serviço próprio pelas variáveis GEOCODIFICADOR_URL e OVERPASS_URL.
  */
+import { readFile } from "node:fs/promises";
 import { ErroDeRegra } from "../lib/db";
 import type { LatLon, ViaOsm } from "./planta/rua-mapa";
 import { TIPOS_DE_VIA } from "./planta/rua-mapa";
@@ -19,6 +20,12 @@ const cache = new Map<string, { em: number; valor: unknown }>();
 const VALIDADE = 24 * 3600 * 1000;
 let ultimaBusca = 0;
 
+/** Endereço `file:` aponta um JSON local no lugar do serviço (homologação sem acesso à internet). */
+async function arquivoLocal(url: string): Promise<unknown | null> {
+  if (!url.startsWith("file:")) return null;
+  return JSON.parse(await readFile(new URL(url), "utf8"));
+}
+
 async function guardado<T>(chave: string, f: () => Promise<T>): Promise<T> {
   const c = cache.get(chave);
   if (c && Date.now() - c.em < VALIDADE) return c.valor as T;
@@ -32,6 +39,8 @@ export async function buscarEndereco(termo: string): Promise<Endereco[]> {
   const q = termo.trim().slice(0, 160);
   if (q.length < 3) throw new ErroDeRegra("Digite pelo menos 3 letras do endereço.");
   return guardado(`end:${q.toLowerCase()}`, async () => {
+    const local = (await arquivoLocal(NOMINATIM)) as { termo: string; resultados: Endereco[] }[] | null;
+    if (local) return local.find((x) => q.toLowerCase().includes(x.termo))?.resultados ?? [];
     // Uma requisição por segundo no máximo (política do Nominatim).
     const espera = 1100 - (Date.now() - ultimaBusca);
     if (espera > 0) await new Promise((r) => setTimeout(r, espera));
@@ -51,6 +60,8 @@ export async function viasNaCaixa(caixa: [number, number, number, number]): Prom
   if (![s, w, n, e].every(Number.isFinite) || s >= n || w >= e) throw new ErroDeRegra("Área inválida.");
   if ((n - s) * 111 > 2.5 || (e - w) * 111 * Math.cos(s * Math.PI / 180) > 2.5) throw new ErroDeRegra("A área passou de 2,5 km de lado. Selecione um trecho menor.");
   return guardado(`vias:${s},${w},${n},${e}`, async () => {
+    const local = await arquivoLocal(OVERPASS);
+    if (local) return lerOverpass(local as Parameters<typeof lerOverpass>[0]);
     const filtro = TIPOS_DE_VIA.join("|");
     const consulta = `[out:json][timeout:25];way["highway"~"^(${filtro})$"](${s},${w},${n},${e});out tags geom;`;
     const r = await fetch(OVERPASS, { method: "POST", headers: { "User-Agent": AGENTE, "Content-Type": "application/x-www-form-urlencoded" },

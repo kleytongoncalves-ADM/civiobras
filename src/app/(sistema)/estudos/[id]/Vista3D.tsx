@@ -5,6 +5,7 @@
  * e as peças da biblioteca 3D do CiviObras (portas, janelas, portões, louças e caixas).
  * Clique numa peça para selecioná-la; o painel lateral mostra medidas e serviços como na planta.
  */
+import { pistaDaVia } from "@/servicos/planta/rua-mapa";
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { GLTFLoader, type GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
@@ -1651,6 +1652,18 @@ function montar(geo: Geometria, reforma: boolean, cortar: boolean, aoCarregar: (
   const divisa = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints([P([0, 0], 0.01), P([TL, 0], 0.01), P([TL, TP], 0.01), P([0, TP], 0.01)]), new THREE.LineDashedMaterial({ color: 0x7d858c, dashSize: 0.6, gapSize: 0.25 }));
   divisa.computeLineDistances();
   raiz.add(divisa);
+  // Ruas existentes importadas do mapa: pista asfaltada no chão, só como referência (sem custo).
+  const ruas = new THREE.Group();
+  ruas.userData.fundo = true;
+  raiz.add(ruas);
+  for (const r of geo.referencia?.ruas ?? []) {
+    const pista = pistaDaVia(r);
+    if (pista.length < 4) continue;
+    const m = solo(new THREE.Shape(pista.map((q) => new THREE.Vector2(q[0], q[1]))), r.selecionada ? 0x5f6468 : 0x9ea3a7, -0.003);
+    m.position.y -= cotaAtual;
+    m.userData.referencia = r.id;
+    ruas.add(m);
+  }
   // Pavimentos empilhados: o atual fica no nível 0 da cena; o chão e os outros andares descem ou sobem pela cota.
   for (const c of [entorno, lote]) c.position.y -= cotaAtual;
   malha.forEach((v) => (v.y -= cotaAtual));
@@ -1672,7 +1685,7 @@ function montar(geo: Geometria, reforma: boolean, cortar: boolean, aoCarregar: (
 
 /** Itens do terreno: ficam no chão quando a edificação sobe pela soleira. */
 const NO_TERRENO = new Set(["muro", "cerca", "guia", "portao", "calcada", "canteiro", "escavacao", "aterro", "base", "tubo", "caixa", "rampa", "piscina", "deck", "pista",
-  "bocaDeLobo", "pocoVisita", "lixeira", "arvore", "placa", "pisoTatil"]);
+  "bocaDeLobo", "pocoVisita", "lixeira", "arvore", "placa", "pisoTatil", "recapeamento", "fresagem", "tapaBuraco", "selagemTrinca", "reparoBorda"]);
 
 function montarElementos(geo: Geometria, reforma: boolean, cortar: boolean, aoCarregar: () => void, soleira = 0, terreo = true) {
   const raiz = new THREE.Group();
@@ -1753,6 +1766,14 @@ function montarElementos(geo: Geometria, reforma: boolean, cortar: boolean, aoCa
       const rev = placa(el, 0, Math.max(0.01, er), furarRebaixo(superficie("mat-asfalto-liquido", { cor: p.revestimento === "pmf" ? 0x4a4a48 : 0x3a3a3a, rug: 0.95 }).clone())); if (rev) g.add(rev);
       if (eb > 0) { const m = placa(el, -eb, eb, furarRebaixo(superficie("mat-brita-graduada", { cor: p.base === "bgtc" ? 0xb8b4ac : undefined }).clone())); if (m) g.add(m); }
       if (es > 0) { const m = placa(el, -eb - es, es, furarRebaixo(superficie(p.subbase === "bgs" ? "mat-brita-graduada" : "mat-solo-compactado").clone())); if (m) g.add(m); }
+    } else if ((el.item === "recapeamento" || el.item === "reparoBorda" || el.item === "selagemTrinca") && el.pontos?.length) {
+      // Camada nova sobre a pista existente: faixa na largura do serviço (a selagem é o traço da trinca).
+      const w = el.item === "selagemTrinca" ? 0.04 : Number(p.largura ?? (el.item === "reparoBorda" ? 0.6 : 3.2));
+      const faixa: Elemento = { ...el, pontos: contornoDaFaixa(amostrarPercurso(trechosDe(el)), w), flechas: undefined, fechado: true };
+      const esp = el.item === "recapeamento" ? Math.max(0.01, Number(p.espRevestimento ?? 0.04)) : 0.012;
+      const m = placa(faixa, 0.002, esp, superficie("mat-asfalto-liquido", { cor: el.item === "selagemTrinca" ? 0x111111 : 0x2c2c2c, rug: 0.9 }).clone()); if (m) g.add(m);
+    } else if ((el.item === "fresagem" || el.item === "tapaBuraco") && el.pontos?.length) {
+      const m = placa(el, el.item === "fresagem" ? -0.01 : 0.001, 0.012, superficie("mat-asfalto-liquido", { cor: el.item === "fresagem" ? 0x7a7a75 : 0x242424, rug: 1 }).clone()); if (m) g.add(m);
     } else if (el.item === "canteiro" && el.pontos?.length) {
       const m = placa(el, 0, 0.1, superficie("mat-grama", { relevo: 1.5 })); if (m) g.add(m);
       // A guia do contorno entra no orçamento (reta e curva); aparece aqui com as mesmas peças.
@@ -2194,7 +2215,7 @@ export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar, c
       // Enquadra a obra (ou o terreno, se vazio) na primeira montagem.
       if (!m.enquadrado) {
         const bb = new THREE.Box3();
-        novo.children.forEach((c, i) => { if (i > 3) bb.expandByObject(c); });
+        novo.children.forEach((c, i) => { if (i > 3 && !c.userData.fundo) bb.expandByObject(c); });
         if (bb.isEmpty()) bb.set(new THREE.Vector3(0, 0, 0), new THREE.Vector3(L, 0, Pz));
         const c = bb.getCenter(new THREE.Vector3());
         const eixo = new THREE.Vector3(0.75,0.98,1.15).normalize();
@@ -2208,6 +2229,8 @@ export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar, c
         }
         m.controles.target.copy(c);
         m.camera.position.copy(c).addScaledVector(eixo,distancia);
+        // Área grande (rua importada do mapa): o alcance da câmera acompanha o enquadramento.
+        m.camera.far = Math.max(600, distancia * 3); m.camera.updateProjectionMatrix();
         m.enquadrado = true;
       }
       const R = Math.max(L, Pz) * 0.75 + 10;

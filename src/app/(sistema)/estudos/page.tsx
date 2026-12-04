@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "@/componentes/Ligacao";
-import { ArrowRight, PencilRuler, Trash2 } from "lucide-react";
+import { Trash2 } from "lucide-react";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
 import { dataHora, mesAno } from "@/lib/formato";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
@@ -8,9 +8,11 @@ import { listarEstudos } from "@/servicos/estudos-planta";
 import { listarObras } from "@/servicos/obras";
 import { pode } from "@/servicos/permissoes";
 import { listarTabelas, ROTULO_FONTE, ROTULO_REGIME } from "@/servicos/precos";
-import { DESCRICAO_TIPO_ESTUDO, ROTULO_TIPO_ESTUDO, TIPOS_ESTUDO } from "@/servicos/planta/catalogo";
+import { ROTULO_TIPO_ESTUDO } from "@/servicos/planta/catalogo";
+import { tipoObra } from "@/servicos/planta/tipos-obra";
 import { EXEMPLOS } from "@/servicos/planta/exemplos";
-import { acaoAbrirExemplo, acaoCriarEstudo, acaoExcluirEstudo } from "./acoes";
+import { acaoAbrirExemplo, acaoExcluirEstudo } from "./acoes";
+import { NovoEstudo } from "./NovoEstudo";
 
 export const metadata: Metadata = { title: "Modo construção" };
 
@@ -45,49 +47,11 @@ export default async function Estudos({ searchParams }: { searchParams: Promise<
 
       <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 16 }}>
       {podeEditar && sinapi.length > 0 && (
-        <FormAcao acao={acaoCriarEstudo} className="cartao">
-          <div className="passo-cabecalho">
-            <span className="passo-icone"><PencilRuler /></span>
-            <div>
-              <h2 className="cartao-titulo">{daObra ? `Montar planta de ${daObra.codigo}` : "Montar planta e estimar custo"}</h2>
-              <p className="cartao-sub">{daObra ? "A planta fica ligada a esta obra." : "Não precisa de obra cadastrada. A obra e o orçamento são criados quando você gerar o orçamento."}</p>
-            </div>
-          </div>
-          <div className="grade-form">
-            <div className="campo c12">
-              <label htmlFor="nome">Nome do estudo</label>
-              <input id="nome" name="nome" className="entrada-texto" required defaultValue={daObra ? daObra.nome : ""} placeholder="Ex.: Reforma da recepção" />
-            </div>
-            <fieldset className="campo c12 tipos-estudo">
-              <legend>Tipo de obra</legend>
-              <div className="tipos-estudo-grade">
-                {TIPOS_ESTUDO.map((x) => (
-                  <label key={x} className="tipo-estudo">
-                    <input type="radio" name="tipo" value={x} defaultChecked={x === (daObra?.tipo === "reforma" ? "reforma" : "edificacao")} />
-                    <span><b>{ROTULO_TIPO_ESTUDO[x]}</b><small>{DESCRICAO_TIPO_ESTUDO[x]}</small></span>
-                  </label>
-                ))}
-              </div>
-              <small className="ajuda">O catálogo do modo construção mostra só os itens do tipo escolhido.</small>
-            </fieldset>
-            <div className="campo c4">
-              <label htmlFor="largura">Largura do terreno ou sala (m)</label>
-              <input id="largura" name="largura" className="entrada-texto" inputMode="decimal" required defaultValue="20" />
-            </div>
-            <div className="campo c4">
-              <label htmlFor="profundidade">Profundidade (m)</label>
-              <input id="profundidade" name="profundidade" className="entrada-texto" inputMode="decimal" required defaultValue="30" />
-            </div>
-            <div className="campo c4">
-              <label htmlFor="tabelaId">Base de preços</label>
-              <select id="tabelaId" name="tabelaId" className="entrada-texto" required defaultValue={sinapi[0]?.id}>
-                {sinapi.map((x) => <option key={x.id} value={x.id}>{ROTULO_FONTE[x.fonte]} {x.uf} {mesAno(x.mes)} · {ROTULO_REGIME[x.regime]}</option>)}
-              </select>
-            </div>
-            {daObra && <input type="hidden" name="obraId" value={daObra.id} />}
-          </div>
-          <div className="nav-passos" style={{ marginTop: 16 }}><BotaoEnviar enviando="Abrindo…">Abrir no terreno <ArrowRight /></BotaoEnviar></div>
-        </FormAcao>
+        <NovoEstudo
+          tabelas={sinapi.map((x) => ({ id: x.id, rotulo: `${ROTULO_FONTE[x.fonte]} ${x.uf} ${mesAno(x.mes)} · ${ROTULO_REGIME[x.regime]}` }))}
+          estudos={estudos.map((e) => ({ id: e.id, nome: e.nome, tipo: e.tipo }))}
+          obra={daObra ? { id: daObra.id, codigo: daObra.codigo, nome: daObra.nome, tipo: daObra.tipo } : null}
+        />
       )}
 
       <div className="cartao">
@@ -119,7 +83,7 @@ export default async function Estudos({ searchParams }: { searchParams: Promise<
                 {estudos.map((e) => (
                   <tr key={e.id}>
                     <td><Link href={`/estudos/${e.id}`}>{e.nome}</Link></td>
-                    <td>{ROTULO_TIPO_ESTUDO[e.tipo]}</td>
+                    <td>{tipoObra(e.tipoObra ?? "")?.nome ?? ROTULO_TIPO_ESTUDO[e.tipo]}</td>
                     <td>{e.obra ?? "Sem obra"}</td>
                     <td className="num">{e.elementos}</td>
                     <td>{dataHora(e.alteradoEm)}</td>

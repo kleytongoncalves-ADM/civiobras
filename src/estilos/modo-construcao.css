@@ -827,3 +827,40 @@ html.mc-aberto, html.mc-aberto body { overflow: hidden; overscroll-behavior: non
 .mc-compra-nome small { font-size: 10.5px; color: var(--texto-suave); }
 .mc-compra.dobro .mc-compra-dobro { color: var(--laranja-escuro); }
 .mc-compra-desc { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* Frentes de trabalho: o tipo de obra do estudo e as frentes somadas (recapeamento + calçadas + drenagem). */
+.mc-frentes { display: flex; align-items: center; gap: 4px; flex: none; padding-left: 8px; border-left: 1px solid var(--linha); }
+.mc-frente { display: inline-flex; align-items: center; border: 1px solid var(--linha); border-radius: 8px; background: var(--cartao-solido, #fff); }
+.mc-frente > button:first-child { border: 0; background: none; font: inherit; font-size: 12.5px; font-weight: 600; color: var(--texto); padding: 6px 10px; cursor: pointer; white-space: nowrap; }
+.mc-frente.ativo { background: var(--petroleo); border-color: var(--petroleo); }
+.mc-frente.ativo > button { color: #fff; }
+.mc-frente-tirar { border: 0; background: none; padding: 0 6px 0 0; cursor: pointer; color: inherit; display: inline-flex; }
+.mc-frente-tirar svg { width: 13px; height: 13px; }
+.mc-frente-nova { position: relative; flex: none; }
+.mc-frente-mais { display: inline-flex; align-items: center; gap: 4px; border: 1px dashed var(--campo-borda, var(--linha)); border-radius: 8px; background: none; font: inherit; font-size: 12.5px; padding: 6px 10px; color: var(--texto); cursor: pointer; white-space: nowrap; }
+.mc-frente-mais svg { width: 14px; height: 14px; }
+.mc-menu-frente { position: fixed; z-index: 60; width: 270px; max-height: 60vh; overflow: auto; background: var(--cartao-solido, #fff); border: 1px solid var(--linha); border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.18); padding: 6px; }
+.mc-menu-frente small { display: block; font-size: 11px; font-weight: 650; text-transform: uppercase; letter-spacing: .04em; color: var(--texto-suave); padding: 8px 10px 2px; }
+.mc-menu-frente button { display: block; width: 100%; text-align: left; border: 0; background: transparent; border-radius: 7px; padding: 7px 10px; font: inherit; font-size: 13px; color: var(--texto); cursor: pointer; }
+.mc-menu-frente button:hover { background: var(--chip); }
+.mc-link { color: var(--destaque); text-decoration: underline; }
+
+/* Estudo antigo: tipo de obra sugerido para conferir. */
+.mc-classificacao { flex-shrink: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 12px; background: #fff7f0; border-bottom: 1px solid #f3d3b4; font-size: 13px; }
+.mc-classificacao > span { flex: 1 1 380px; }
+.mc-classificacao-troca { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; }
+.mc-classificacao-troca select { padding: 4px 6px; border: 1px solid var(--linha); border-radius: 6px; background: var(--campo); color: inherit; }
+:root[data-tema="escuro"] .mc-classificacao { background: rgba(232,137,66,.12); border-color: rgba(232,137,66,.3); }
+@media print { .mc-classificacao { display: none !important; } }
+
+/* Ruas importadas do mapa. */
+.mc-rua-nome { fill: #2f353b; font-weight: 600; paint-order: stroke; stroke: rgba(255,255,255,.85); stroke-width: .25em; }
+.mc-ruas-ref { display: grid; gap: 6px; margin: 8px 0; }
+.mc-rua-ref { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--linha); }
+.mc-rua-ref-nome { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; min-width: 0; }
+.mc-rua-ref-nome input { margin-top: 2px; flex: none; }
+.mc-rua-ref-nome span { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.mc-rua-ref-nome small { color: var(--texto-suave); font-size: 11.5px; }
+.mc-rua-ref-largura { display: inline-flex; align-items: center; gap: 4px; flex: none; font-size: 12px; }
+.mc-rua-ref-largura input { width: 64px; text-align: right; padding: 4px 6px; border: 1px solid var(--linha); border-radius: 6px; background: var(--campo); color: inherit; }
+.mc-aguardando { margin: 10px 0; font-size: 13px; } .mc-aguardando ul { margin: 4px 0 0 18px; padding: 0; }

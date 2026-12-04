@@ -300,8 +300,8 @@ const SINONIMOS_GERAIS: Record<string, string> = {
 
 /** Imagem de cada item: foto da obra ou miniatura do modelo 3D da biblioteca (o mesmo usado na cena). */
 export const IMAGEM_ITEM: Record<string, string> = {
-  pista: "/biblioteca-3d/miniaturas/PAV-ASF-003.png", recapeamento: "/biblioteca-3d/miniaturas/PAV-ASF-002.png", fresagem: "/biblioteca-3d/miniaturas/PAV-ASF-004.png",
-  tapaBuraco: "/fotos/obra/p/asfalto.webp", selagemTrinca: "/biblioteca-3d/miniaturas/PAV-ASF-001.png", reparoBorda: "/biblioteca-3d/miniaturas/PAV-BAS-001.png",
+  pista: "/biblioteca-3d/miniaturas/PAV-ASF-003.png", recapeamento: "/fotos/obra/p/asfalto.webp", fresagem: "/biblioteca-3d/miniaturas/PAV-ASF-004.png",
+  tapaBuraco: "/biblioteca-3d/miniaturas/PAV-ASF-002.png", selagemTrinca: "/biblioteca-3d/miniaturas/PAV-ASF-001.png", reparoBorda: "/biblioteca-3d/miniaturas/PAV-BAS-001.png",
   bocaDeLobo: "/biblioteca-3d/miniaturas/HID-DRN-005.png", pocoVisita: "/biblioteca-3d/miniaturas/HID-DRN-006.png", lixeira: "/biblioteca-3d/miniaturas/PAV-MOB-002.png",
   arvore: "/biblioteca-3d/miniaturas/PAV-PAI-004.png", placa: "/biblioteca-3d/miniaturas/PAV-SIN-001.png", pisoTatil: "/biblioteca-3d/miniaturas/PAV-CAL-005.png",
   "conj-calcada": "/biblioteca-3d/miniaturas/PAV-CAL-002.png", "conj-drenagem": "/biblioteca-3d/miniaturas/HID-DRN-001.png",
