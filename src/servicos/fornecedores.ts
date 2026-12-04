@@ -10,6 +10,7 @@ import type { PoolClient } from "pg";
 import { comContexto, conferirPapelDoBanco, ErroDeRegra, pool } from "../lib/db";
 import { conferirSenha, gerarHashSenha, hashToken, validarSenhaNova } from "./auth";
 import { ligarConviteAConta } from "./avisos-cotacao";
+import { emailDaMesmaEmpresa } from "../lib/email-empresa";
 import { cnpjValido } from "./contratos";
 import {
   acesso, declinarConvite, encerrarVencidas, enviarPropostaDoConvite, evento, paginaDoConvite, salvarRascunhoDoConvite, solicitacaoDoLinkAberto, tokenDoConvite,
@@ -168,6 +169,8 @@ export async function sairFornecedor(token: string | undefined) {
 export type Chegada =
   | { tipo: "cotacao"; conviteId: string }
   | { tipo: "outra_empresa"; cnpjFinal: string }
+  /** A empresa já está no órgão com outro e-mail: só entra pelo convite enviado a esse e-mail. */
+  | { tipo: "confirmar_pelo_email"; email: string }
   | { tipo: "indisponivel"; situacao: SituacaoSolicitacao | "invalido" };
 
 /** Convite individual (o link do e-mail): só a empresa convidada pode abrir. */
@@ -196,10 +199,19 @@ export async function chegarPeloLinkAberto(f: Fornecedor, token: string, rede: s
     const s = (await c.query("select situacao, prazo from solicitacao_cotacao where id = $1", [l.solicitacaoId])).rows[0];
     if (!s) return { tipo: "indisponivel", situacao: "invalido" } as const;
     const conta = (await c.query("select telefone from conta_fornecedor where id = $1", [f.contaId])).rows[0];
-    let empresa = (await c.query("select id, ativa from empresa where cnpj = $1", [f.cnpj])).rows[0];
+    let empresa = (await c.query("select id, ativa, email, conta_fornecedor_id from empresa where cnpj = $1", [f.cnpj])).rows[0];
     const existente = empresa
-      ? (await c.query("select id from convite_cotacao where solicitacao_id = $1 and empresa_id = $2", [l.solicitacaoId, empresa.id])).rows[0]
+      ? (await c.query("select id, email from convite_cotacao where solicitacao_id = $1 and empresa_id = $2", [l.solicitacaoId, empresa.id])).rows[0]
       : null;
+    // O cadastro por CNPJ não prova que a pessoa é da empresa. Fornecedor que o órgão já tem só é ligado
+    // a esta conta quando já era dela ou quando o e-mail confere com o que o órgão cadastrou.
+    const representa = !empresa || (empresa.conta_fornecedor_id
+      ? empresa.conta_fornecedor_id === f.contaId
+      : emailDaMesmaEmpresa(f.email, [empresa.email, existente?.email]));
+    if (!representa) {
+      await evento(c, l.orgaoId, l.solicitacaoId, "convite", `Entrada pelo link recusada: CNPJ ${f.cnpj.slice(-6)} já cadastrado com outro e-mail`, { rede });
+      return { tipo: "confirmar_pelo_email", email: mascararEmail(empresa.email ?? existente?.email ?? "") } as const;
+    }
     if (existente) {
       await ligarConviteAConta(c, l.orgaoId, existente.id, empresa.id, f.contaId);
       return { tipo: "cotacao", conviteId: existente.id } as const;

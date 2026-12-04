@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "@/componentes/Ligacao";
 import { headers } from "next/headers";
+import { redeDosCabecalhos } from "@/lib/protecao-entrada";
 import { redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { ResumoCotacao } from "@/componentes/fornecedor/ResumoCotacao";
@@ -20,7 +21,7 @@ export default async function Cadastro({ searchParams }: { searchParams: Promise
   const voltar = convite && TOKEN.test(convite) ? `/cotacao/${convite}` : link && TOKEN.test(link) ? `/convite/${link}` : "/fornecedor";
   if (await fornecedorAtual()) redirect(voltar);
   const h = await headers();
-  const rede = (h.get("x-nf-client-connection-ip") ?? h.get("x-forwarded-for")?.split(",")[0] ?? "").trim() || null;
+  const rede = redeDosCabecalhos(h);
   const preparo = convite && TOKEN.test(convite) ? await preparoDoConvite(convite, rede).catch(() => null)
     : link && TOKEN.test(link) ? await preparoDoLinkAberto(link, rede).catch(() => null) : null;
   const empresa = preparo && "empresa" in preparo ? (preparo.empresa as { cnpj: string; razaoSocial: string; email: string }) : null;

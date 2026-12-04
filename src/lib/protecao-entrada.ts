@@ -5,10 +5,17 @@ import { emailComMuitasRecusas, redeTravada, registrarAcesso, type AreaDeAcesso 
 export const AVISO_MUITAS_TENTATIVAS = "Muitas tentativas. Aguarde alguns minutos e tente de novo.";
 export const AVISO_BLOQUEIO = "Acesso bloqueado por 15 minutos após várias tentativas.";
 
-/** Endereço de rede de quem fez a requisição, como o Netlify informa. */
+/**
+ * Endereço de rede de quem fez a requisição. Na Vercel, x-real-ip e x-forwarded-for são reescritos pela
+ * própria plataforma; cabeçalhos de outra hospedagem (como x-nf-client-connection-ip) chegam como o
+ * visitante mandou e por isso não são lidos.
+ */
 export async function redeDaRequisicao(): Promise<string | null> {
-  const h = await headers();
-  return (h.get("x-nf-client-connection-ip") ?? h.get("x-forwarded-for")?.split(",")[0] ?? h.get("x-real-ip") ?? "").trim() || null;
+  return redeDosCabecalhos(await headers());
+}
+
+export function redeDosCabecalhos(h: Pick<Headers, "get">): string | null {
+  return (h.get("x-real-ip") ?? h.get("x-forwarded-for")?.split(",")[0] ?? "").trim() || null;
 }
 
 /** Antes de conferir a senha: a rede já passou do limite de recusas? */

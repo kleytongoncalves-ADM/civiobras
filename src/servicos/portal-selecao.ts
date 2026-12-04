@@ -2,6 +2,7 @@
  * Portal da seleção: o órgão convida a empresa e ela envia a própria proposta pela área do fornecedor.
  * A proposta cai na mesma tabela das lançadas pelo órgão, marcada como enviada pelo portal.
  */
+import { contaRepresentaEmpresa } from "../lib/email-empresa";
 import type { PoolClient } from "pg";
 import { comContexto, ErroDeRegra, pool, type Contexto } from "../lib/db";
 import { ajustar, dec, lerNumeroBr, lerValorBr, texto, ZERO, type Dec } from "../lib/decimal";
@@ -25,11 +26,17 @@ export type ConviteDaSelecao = { id: string; empresaId: string; empresaNome: str
 export async function convitesDaSelecao(a: Ator, contratacaoId: string): Promise<ConviteDaSelecao[]> {
   if (!pode(a, "cotacao.ver") || !uuid(contratacaoId)) return [];
   const linhas = await comContexto(ctx(a), async (c) => (await c.query(
-    `select v.id, v.empresa_id as "empresaId", e.razao_social as "empresaNome", e.cnpj, v.aberto_em as "abertoEm", v.criado_em as "convidadaEm",
+    `select v.id, v.empresa_id as "empresaId", e.razao_social as "empresaNome", e.cnpj, e.email, e.conta_fornecedor_id as "contaId", v.aberto_em as "abertoEm", v.criado_em as "convidadaEm",
             (select p.enviada_em from contratacao_proposta p where p.contratacao_id = v.contratacao_id and p.empresa_id = v.empresa_id) as "enviadaEm"
        from contratacao_convite v join empresa e on e.id = v.empresa_id where v.contratacao_id = $1 order by e.razao_social`, [contratacaoId])).rows);
-  const contas = new Set((await pool().query("select cnpj from conta_fornecedor where cnpj = any($1::text[]) and ativa", [linhas.map((l) => l.cnpj)])).rows.map((r) => r.cnpj as string));
-  return linhas.map((l) => ({ ...l, temConta: contas.has(l.cnpj) }));
+  const contas = (await pool().query(
+    `select c.id, c.cnpj, coalesce(array_agg(x.email) filter (where x.ativo), '{}') as emails
+       from conta_fornecedor c left join acesso_fornecedor x on x.conta_id = c.id where c.cnpj = any($1::text[]) and c.ativa group by c.id`,
+    [linhas.map((l) => l.cnpj)])).rows as { id: string; cnpj: string; emails: string[] }[];
+  // "Tem conta" só quando a conta de fato representa a empresa (mesma regra que libera o portal para ela).
+  return linhas.map(({ email, contaId, ...l }) => ({
+    ...l, temConta: contas.some((k) => k.cnpj === l.cnpj && contaRepresentaEmpresa(k.id, k.emails, { email, contaId })),
+  }));
 }
 
 async function selecaoAberta(c: PoolClient, contratacaoId: string) {
@@ -47,7 +54,7 @@ export async function convidarParaASelecao(a: Ator, contratacaoId: string, empre
   if (!uuid(contratacaoId) || !uuid(empresaId)) throw new ErroDeRegra("Escolha a empresa.");
   return comContexto(ctx(a), async (c) => {
     const k = await selecaoAberta(c, contratacaoId);
-    const e = (await c.query("select cnpj, ativa from empresa where id = $1", [empresaId])).rows[0];
+    const e = (await c.query("select cnpj, ativa, email, conta_fornecedor_id as \"contaId\" from empresa where id = $1", [empresaId])).rows[0];
     if (!e?.ativa) throw new ErroDeRegra("Empresa não encontrada ou inativa.");
     if ((await c.query("select 1 from contratacao_proposta where contratacao_id = $1 and empresa_id = $2", [contratacaoId, empresaId])).rowCount) {
       throw new ErroDeRegra("Esta empresa já tem proposta lançada.");
@@ -60,7 +67,9 @@ export async function convidarParaASelecao(a: Ator, contratacaoId: string, empre
       throw err;
     }
     await c.query("insert into contratacao_convite_portal (convite_id, orgao_id, cnpj) values ($1,$2,$3)", [conviteId, a.orgaoId, e.cnpj]);
-    const conta = (await c.query("select id from conta_fornecedor where cnpj = $1 and ativa", [e.cnpj])).rows[0];
+    const achada = (await c.query("select id from conta_fornecedor where cnpj = $1 and ativa", [e.cnpj])).rows[0];
+    // Só avisa a conta que de fato representa a empresa (ligação feita ou e-mail que confere).
+    const conta = achada && contaRepresentaEmpresa(achada.id, await emailsDaConta(achada.id), e) ? achada : null;
     if (conta) {
       await c.query(
         "insert into mensagem_fornecedor (conta_id, orgao_id, contratacao_convite_id, tipo, titulo, texto) values ($1,$2,$3,'aviso',$4,$5)",
@@ -104,10 +113,26 @@ function estadoDe(l: { situacao: SituacaoContratacao; prazo: string | null; envi
   return l.prazo && l.prazo < hoje() ? "encerrada" : "aberta";
 }
 
-async function convitesDoCnpj(cnpj: string) {
-  const r = await pool().query("select convite_id, orgao_id from contratacao_convite_portal where cnpj = $1", [cnpj]);
+async function emailsDaConta(contaId: string): Promise<string[]> {
+  return (await pool().query("select email from acesso_fornecedor where conta_id = $1 and ativo", [contaId])).rows.map((l) => l.email as string);
+}
+
+/**
+ * Convites de seleção que esta conta pode ver. O CNPJ sozinho não basta (o cadastro não prova que a pessoa
+ * é da empresa): vale a ligação já feita com a empresa no órgão, ou o e-mail que o órgão cadastrou para ela.
+ */
+async function convitesDoCnpj(f: Fornecedor) {
+  const r = await pool().query("select convite_id, orgao_id from contratacao_convite_portal where cnpj = $1", [f.cnpj]);
   const porOrgao = new Map<string, string[]>();
   for (const l of r.rows) porOrgao.set(l.orgao_id, [...(porOrgao.get(l.orgao_id) ?? []), l.convite_id]);
+  if (!porOrgao.size) return porOrgao;
+  const emails = await emailsDaConta(f.contaId);
+  for (const [orgaoId, ids] of porOrgao) {
+    const ok = await comContexto({ usuarioId: null, orgaoId }, async (c) => (await c.query(
+      `select v.id, e.email, e.conta_fornecedor_id as "contaId" from contratacao_convite v join empresa e on e.id = v.empresa_id where v.id = any($1::uuid[])`, [ids])).rows
+      .filter((l) => contaRepresentaEmpresa(f.contaId, emails, l)).map((l) => l.id as string));
+    if (ok.length) porOrgao.set(orgaoId, ok); else porOrgao.delete(orgaoId);
+  }
   return porOrgao;
 }
 
@@ -115,7 +140,7 @@ const VENCEU = `(t.vencedora_id = p.id or exists (select 1 from contratacao_venc
 
 export async function selecoesDoFornecedor(f: Fornecedor): Promise<SelecaoNaArea[]> {
   const lista: SelecaoNaArea[] = [];
-  for (const [orgaoId, ids] of await convitesDoCnpj(f.cnpj)) {
+  for (const [orgaoId, ids] of await convitesDoCnpj(f)) {
     const linhas = await comContexto({ usuarioId: null, orgaoId }, async (c) => (await c.query(
       `select v.id as "conviteId", g.nome as orgao, b.nome as obra, t.numero, t.objeto, to_char(t.prazo_propostas, 'YYYY-MM-DD') as prazo, t.situacao,
               p.enviada_em as "enviadaEm", p.valor_total::text as valor, coalesce(${VENCEU}, false) as venceu
@@ -132,7 +157,9 @@ async function orgaoDoConvite(f: Fornecedor, conviteId: string) {
   if (!uuid(conviteId)) throw new ErroDeRegra("Seleção não encontrada.");
   const r = await pool().query("select orgao_id from contratacao_convite_portal where convite_id = $1 and cnpj = $2", [conviteId, f.cnpj]);
   if (!r.rows[0]) throw new ErroDeRegra("Seleção não encontrada.");
-  return r.rows[0].orgao_id as string;
+  const orgaoId = r.rows[0].orgao_id as string;
+  if (!(await convitesDoCnpj(f)).get(orgaoId)?.includes(conviteId)) throw new ErroDeRegra("Seleção não encontrada.");
+  return orgaoId;
 }
 
 type Base = {

@@ -177,11 +177,24 @@ describe("link compartilhado", () => {
     expect(await cotacoesDoFornecedor(conta.f)).toHaveLength(1);
   });
 
-  it("empresa já cadastrada no órgão e já convidada por e-mail entra no mesmo convite", async () => {
+  it("empresa cadastrada no órgão com outro e-mail: a conta pelo CNPJ não entra no convite dela", async () => {
     const id = await rascunho();
     const conta = await contaNova();
     const e = await salvarEmpresa(direcao, { razaoSocial: "Nome no órgão", cnpj: conta.cnpj, tipo: "fornecedor" });
     await adicionarConvite(eng, id, { empresaId: e, email: "compras@x.co" });
+    await gerarLinkAberto(eng, id);
+    await enviarSolicitacao(eng, id);
+    const s = await obterSolicitacao(eng, id);
+    const r = await chegarPeloLinkAberto(conta.f, s.linkAberto!.replace("/convite/", ""), null);
+    expect(r).toEqual({ tipo: "confirmar_pelo_email", email: expect.stringContaining("@x.co") });
+    expect(await cotacoesDoFornecedor(conta.f)).toEqual([]);
+  });
+
+  it("empresa já cadastrada no órgão e já convidada pelo e-mail da empresa entra no mesmo convite", async () => {
+    const id = await rascunho();
+    const conta = await contaNova();
+    const e = await salvarEmpresa(direcao, { razaoSocial: "Nome no órgão", cnpj: conta.cnpj, tipo: "fornecedor" });
+    await adicionarConvite(eng, id, { empresaId: e, email: "compras@fornecedor.exemplo" });
     await gerarLinkAberto(eng, id);
     await enviarSolicitacao(eng, id);
     const s = await obterSolicitacao(eng, id);

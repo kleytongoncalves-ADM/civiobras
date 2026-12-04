@@ -23,7 +23,7 @@ export function resumoDaRede(rede: string | null | undefined): string | null {
 export async function registrarAcesso(area: AreaDeAcesso, evento: EventoDeAcesso, d: { email?: string | null; rede?: string | null } = {}) {
   try {
     await pool().query("insert into registro_acesso (area, evento, email, rede_hash) values ($1, $2, $3, $4)",
-      [area, evento, d.email?.trim().toLowerCase().slice(0, 200) || null, resumoDaRede(d.rede)]);
+      [area, evento, d.email?.trim().toLowerCase().slice(0, 200) || null, resumoDaRede(d.rede ?? "sem-endereco")]);
   } catch (e) {
     console.error("registro de acesso não gravado:", e instanceof Error ? e.message : e);
   }
@@ -43,7 +43,8 @@ async function contar(area: AreaDeAcesso, eventos: EventoDeAcesso[], coluna: "re
 
 /** Muitas entradas recusadas vindas da mesma rede: segura novas tentativas por alguns minutos. */
 export async function redeTravada(area: AreaDeAcesso, rede: string | null): Promise<boolean> {
-  const h = resumoDaRede(rede);
+  // Sem endereço informado, as tentativas contam juntas: o limite vale do mesmo jeito.
+  const h = resumoDaRede(rede ?? "sem-endereco");
   return h ? (await contar(area, ["entrada_recusada"], "rede_hash", h)) >= MAX_RECUSAS_POR_REDE : false;
 }
 
@@ -58,6 +59,6 @@ export async function emailComMuitasRecusas(area: AreaDeAcesso, email: string): 
 
 /** Cadastros e pedidos de nova senha em série vindos da mesma rede. */
 export async function pedidosDemais(area: AreaDeAcesso, rede: string | null): Promise<boolean> {
-  const h = resumoDaRede(rede);
+  const h = resumoDaRede(rede ?? "sem-endereco");
   return h ? (await contar(area, ["cadastro", "senha_pedida"], "rede_hash", h)) >= MAX_PEDIDOS_POR_REDE : false;
 }

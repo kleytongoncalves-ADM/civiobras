@@ -7,7 +7,7 @@
 import { comContexto, type Contexto } from "../lib/db";
 import type { Regra } from "../lib/decimal";
 import type { Ator } from "./obras";
-import { custoAjustado, filtroBusca, obterComposicao, type DetalheComposicao, type Fonte, type Regime, type TipoInsumo } from "./precos";
+import { colunasPublicado, custoAjustado, filtroBusca, obterComposicao, type DetalheComposicao, type Fonte, type Regime, type TipoInsumo } from "./precos";
 
 const ctx = (a: Ator): Contexto => ({ usuarioId: a.id, orgaoId: a.orgaoId });
 const uuid = (v: string) => /^[0-9a-f-]{36}$/i.test(v);
@@ -90,7 +90,7 @@ export async function buscarServicos(
     const r = await c.query(
       // Primeiro escolhe as linhas da página; o custo (recursivo) é calculado só para elas.
       `select k.id, k.fonte, k.tabela as "tabelaId", to_char(k.mes, 'YYYY-MM') as mes, k.regime, k.codigo, k.descricao, k.unidade,
-              k.classificacao, k.assunto_id as "assuntoId", x.*
+              k.classificacao, k.assunto_id as "assuntoId", x.*, ${colunasPublicado("k", "k.tabela")}
          from (select k.*, t.id as tabela, t.mes, t.regime, nullif(case when cl.codigo = cl.nome then cl.nome else concat_ws(' ', cl.codigo, cl.nome) end, '') as classificacao
                  from composicao k
                  join tabela_preco t on t.id = any($1::uuid[]) and t.fonte = k.fonte
