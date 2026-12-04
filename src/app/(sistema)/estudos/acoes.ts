@@ -10,6 +10,9 @@ import { numeroDigitado } from "@/lib/decimal";
 import { basesDisponiveis, basesParaEstudo, buscarNoCatalogo, conferirDuplicidade, fichaDoRegistro, listaDeCompras, type BaseUsada, type ItemParaCompra, type FiltroCatalogo } from "@/servicos/catalogo-bases";
 import { mesmaUnidade, refValida } from "@/servicos/planta/referencias";
 import type { BasesDoEstudo } from "@/servicos/planta/quantitativos";
+import type { Inicio } from "@/servicos/planta/tipos-obra";
+import { buscarEndereco, viasNaCaixa } from "@/servicos/mapa-ruas";
+import { pode } from "@/servicos/permissoes";
 
 export type Estado = { erro?: string; ok?: string };
 
@@ -25,12 +28,16 @@ function falha(e: unknown): { erro: string } {
 export async function acaoCriarEstudo(_: Estado, f: FormData): Promise<Estado> {
   let id: string;
   try {
+    let referencia;
+    try { referencia = t(f, "referencia") ? JSON.parse(t(f, "referencia")) : undefined; } catch { throw new ErroDeRegra("Área do mapa inválida. Selecione de novo."); }
     id = await criarEstudo(await ator(), {
       nome: t(f, "nome"), tipo: t(f, "tipo"), tabelaId: t(f, "tabelaId"),
       largura: n(f, "largura"), profundidade: n(f, "profundidade"), obraId: t(f, "obraId") || null,
+      tipoObra: t(f, "tipoObra") || undefined, inicio: (t(f, "inicio") || undefined) as Inicio | undefined,
+      origemId: t(f, "origemId") || null, referencia,
     });
   } catch (e) { return falha(e); }
-  redirect(`/estudos/${id}`);
+  redirect(`/estudos/${id}${t(f, "inicio") === "pdf" ? "?anexar=1" : ""}`);
 }
 
 /** Abre um dos estudos de exemplo; na primeira vez ele é criado com o desenho pronto. */
@@ -146,4 +153,14 @@ export async function acaoListaDeCompras(id: string, itens: ItemParaCompra[], es
     const { a, bases } = await basesDoEstudo(id, escolhidas);
     return { lista: await listaDeCompras(a, lista, bases) };
   } catch (e) { return falha(e); }
+}
+
+/** Busca de endereço para a importação da rua (uma por vez, sem busca automática). */
+export async function acaoBuscarEndereco(termo: string) {
+  try { const a = await ator(); if (!pode(a, "orcamento.editar")) throw new ErroDeRegra("Seu perfil não cria estudos."); return { lista: await buscarEndereco(String(termo ?? "")) }; } catch (e) { return falha(e); }
+}
+
+/** Vias do OpenStreetMap no retângulo da seleção (sul, oeste, norte, leste). */
+export async function acaoViasDaArea(caixa: [number, number, number, number]) {
+  try { const a = await ator(); if (!pode(a, "orcamento.editar")) throw new ErroDeRegra("Seu perfil não cria estudos."); return await viasNaCaixa(caixa); } catch (e) { return falha(e); }
 }

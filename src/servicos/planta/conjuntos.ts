@@ -88,6 +88,26 @@ export const CONJUNTOS = [
       { chave: "deck", nome: "Largura do deck em volta", tipo: "numero" as const, unidade: "m", padrao: 1.2, min: 0, max: 5, passo: 0.1 },
     ],
   },
+  {
+    id: "conj-calcada", nome: "Calçada completa", resumo: "Passeio, meio-fio com sarjeta do lado da rua, faixa de piso tátil direcional e rampa de travessia",
+    props: [
+      { chave: "material", nome: "Pavimento do passeio", tipo: "opcao" as const, padrao: "cimento", opcoes: [{ valor: "cimento", nome: "Concreto" }, { valor: "intertravado", nome: "Bloco intertravado" }] },
+      { chave: "guia", nome: "Meio-fio do lado da rua", tipo: "opcao" as const, padrao: "30x15", opcoes: [{ valor: "30x15", nome: "Com sarjeta 30 × 15 cm" }, { valor: "nenhuma", nome: "Sem sarjeta" }, { valor: "nao", nome: "Sem meio-fio (existente)" }] },
+      { chave: "tatil", nome: "Piso tátil direcional", tipo: "opcao" as const, padrao: "sim", opcoes: [{ valor: "sim", nome: "Faixa de 25 cm no meio do passeio" }, { valor: "nao", nome: "Sem piso tátil" }] },
+      { chave: "rampa", nome: "Rampa de travessia (NBR 9050)", tipo: "opcao" as const, padrao: "sim", opcoes: [{ valor: "sim", nome: "Uma rampa de 1,20 m no início" }, { valor: "nao", nome: "Sem rampa" }] },
+      { ...FRENTE, nome: "Lado da rua" },
+    ],
+  },
+  {
+    id: "conj-drenagem", nome: "Rede de drenagem", resumo: "Tubo ao longo do trecho, poços de visita a cada 80 m no máximo e bocas de lobo junto aos poços",
+    props: [
+      { chave: "diametro", nome: "Diâmetro do tubo", tipo: "opcao" as const, padrao: "400", opcoes: ["300", "400", "500", "600", "800", "1000"].map((d) => ({ valor: d, nome: `${d} mm` })) },
+      { chave: "profundidade", nome: "Profundidade média da vala", tipo: "numero" as const, unidade: "m", padrao: 1.2, min: 0.6, max: 6, passo: 0.05 },
+      { chave: "espacamento", nome: "Distância máxima entre poços", tipo: "numero" as const, unidade: "m", padrao: 80, min: 20, max: 120, passo: 5 },
+      { chave: "bocas", nome: "Bocas de lobo", tipo: "opcao" as const, padrao: "sim", opcoes: [{ valor: "sim", nome: "Uma junto a cada poço" }, { valor: "nao", nome: "Sem bocas de lobo" }] },
+      { ...FRENTE, nome: "Lado do meio-fio" },
+    ],
+  },
 ] as const;
 
 export const ehConjunto = (id: string) => id.startsWith("conj-");
@@ -281,6 +301,56 @@ export function montarConjunto(id: string, pontos: Ponto[], props: Record<string
       const aoLongoDeX = frente === "baixo" || frente === "cima";
       const alto = frente === "baixo" || frente === "direita" ? "inicio" : "fim";
       add({ item: "telhado", nome: "Telhado da varanda", props: { ...ctx.padrao("telhado"), ajuste: "livre", forma: "uma", cumeeira: aoLongoDeX ? "x" : "y", alto, altura: 2.7, beiral: 0.3 }, pontos: ret, fechado: true });
+      break;
+    }
+    case "conj-calcada": {
+      // O lado da rua recebe o meio-fio; o passeio vai até o lado oposto (alinhamento dos lotes).
+      add({ item: "calcada", nome: "Passeio", props: { ...ctx.padrao("calcada"), material: String(props.material ?? "cimento") }, pontos: ret, fechado: true });
+      if (props.guia !== "nao") add({ item: "guia", nome: "Meio-fio do passeio", props: { ...ctx.padrao("guia"), sarjeta: String(props.guia ?? "30x15") === "nenhuma" ? "nenhuma" : "30x15" }, pontos: [ladoFrente.a, ladoFrente.b] });
+      const ao = frente === "baixo" || frente === "cima"; // passeio ao longo de x
+      if (props.tatil !== "nao") {
+        // Faixa direcional de 25 cm no meio da largura livre (NBR 16537).
+        const m = ao ? (y0 + y1) / 2 : (x0 + x1) / 2, h = 0.125;
+        add({ item: "pisoTatil", nome: "Piso tátil direcional", props: { ...ctx.padrao("pisoTatil"), tipo: "direcional" }, fechado: true,
+          pontos: ao ? [[x0, m - h], [x1, m - h], [x1, m + h], [x0, m + h]] : [[m - h, y0], [m + h, y0], [m + h, y1], [m - h, y1]] });
+      }
+      if (props.rampa !== "nao") {
+        // Rampa de 1,20 m de largura no início do trecho, encostada no meio-fio, vencendo 15 cm (8,33%: 1,80 m de projeção).
+        const c = Math.min(1.8, ao ? P : L), w = 1.2;
+        const pts: Ponto[] = frente === "baixo" ? [[x0 + 0.3, y1 - c], [x0 + 0.3 + w, y1 - c], [x0 + 0.3 + w, y1], [x0 + 0.3, y1]]
+          : frente === "cima" ? [[x0 + 0.3, y0], [x0 + 0.3 + w, y0], [x0 + 0.3 + w, y0 + c], [x0 + 0.3, y0 + c]]
+          : frente === "direita" ? [[x1 - c, y0 + 0.3], [x1, y0 + 0.3], [x1, y0 + 0.3 + w], [x1 - c, y0 + 0.3 + w]]
+          : [[x0, y0 + 0.3], [x0 + c, y0 + 0.3], [x0 + c, y0 + 0.3 + w], [x0, y0 + 0.3 + w]];
+        const sobe = frente === "baixo" ? "y0" : frente === "cima" ? "y1" : frente === "direita" ? "x0" : "x1";
+        add({ item: "rampa", nome: "Rampa de travessia", props: { ...ctx.padrao("rampa"), desnivel: 0.15, sobe, corrimao: "nao" }, pontos: pts, fechado: true });
+        add({ item: "pisoTatil", nome: "Piso tátil de alerta da rampa", props: { ...ctx.padrao("pisoTatil"), tipo: "alerta" }, fechado: true,
+          pontos: frente === "baixo" ? [[x0 + 0.3, y1 - c - 0.25], [x0 + 0.3 + w, y1 - c - 0.25], [x0 + 0.3 + w, y1 - c], [x0 + 0.3, y1 - c]]
+            : frente === "cima" ? [[x0 + 0.3, y0 + c], [x0 + 0.3 + w, y0 + c], [x0 + 0.3 + w, y0 + c + 0.25], [x0 + 0.3, y0 + c + 0.25]]
+            : frente === "direita" ? [[x1 - c - 0.25, y0 + 0.3], [x1 - c, y0 + 0.3], [x1 - c, y0 + 0.3 + w], [x1 - c - 0.25, y0 + 0.3 + w]]
+            : [[x0 + c, y0 + 0.3], [x0 + c + 0.25, y0 + 0.3], [x0 + c + 0.25, y0 + 0.3 + w], [x0 + c, y0 + 0.3 + w]] });
+      }
+      break;
+    }
+    case "conj-drenagem": {
+      // Eixo da rede a 1,00 m do lado do meio-fio; poços nas pontas e a cada `espacamento` no máximo.
+      const ao = frente === "baixo" || frente === "cima";
+      const off = Math.min(1, (ao ? P : L) / 2);
+      const linha = frente === "baixo" ? y1 - off : frente === "cima" ? y0 + off : frente === "direita" ? x1 - off : x0 + off;
+      const ini: Ponto = ao ? [x0, linha] : [linha, y0], fim: Ponto = ao ? [x1, linha] : [linha, y1];
+      const comprimento = ao ? L : P;
+      const n = Math.max(1, Math.ceil(comprimento / Math.max(20, Number(props.espacamento ?? 80))));
+      const pvs: Ponto[] = Array.from({ length: n + 1 }, (_, i) => [ini[0] + (fim[0] - ini[0]) * i / n, ini[1] + (fim[1] - ini[1]) * i / n]);
+      const prof = Number(props.profundidade ?? 1.2);
+      const d = String(props.diametro ?? "400");
+      const larg = Math.max(0.6, Math.min(2.5, Number(d) / 1000 + 0.6)); // vala: diâmetro + 0,30 m de cada lado
+      for (let i = 0; i < n; i++) add({ item: "tubo", nome: `Rede de drenagem, trecho ${i + 1}`, props: { ...ctx.padrao("tubo"), diametro: d, profundidade: prof, largura: Math.round(larg * 100) / 100 }, pontos: [pvs[i], pvs[i + 1]] });
+      pvs.forEach((p, i) => add({ item: "pocoVisita", nome: `PV ${i + 1}`, pontos: [p], props: ctx.padrao("pocoVisita") }));
+      if (props.bocas !== "nao") {
+        // Boca de lobo junto ao meio-fio, ao lado de cada poço.
+        const borda = frente === "baixo" ? y1 - 0.5 : frente === "cima" ? y0 + 0.5 : frente === "direita" ? x1 - 0.5 : x0 + 0.5;
+        pvs.forEach((p, i) => add({ item: "bocaDeLobo", nome: `Boca de lobo ${i + 1}`, pontos: [ao ? [Math.min(x1 - 0.6, Math.max(x0 + 0.6, p[0] + 1.5)), borda] : [borda, Math.min(y1 - 0.6, Math.max(y0 + 0.6, p[1] + 1.5))]],
+          rotacao: ao ? 0 : 90, props: ctx.padrao("bocaDeLobo") }));
+      }
       break;
     }
     case "conj-piscina": {

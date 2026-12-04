@@ -18,6 +18,7 @@ const MEDIDAS_DE_VINCULO = new Set<string>(Object.values(MEDIDAS_POR_CLASSE).fla
 
 const ctx = (a: Ator): Contexto => ({ usuarioId: a.id, orgaoId: a.orgaoId });
 import { exemploPorId } from "./planta/exemplos";
+import { FRENTE_PRINCIPAL, classificacaoDe, frentesDe, itensDoTipo, liberado, tipoObra, type Inicio } from "./planta/tipos-obra";
 
 const uuid = (v: string | null | undefined) => !!v && /^[0-9a-f-]{36}$/i.test(v);
 
@@ -51,7 +52,15 @@ export async function listarEstudos(a: Ator, f: { obraId?: string } = {}): Promi
 }
 
 /** `exemplo`: id de um dos estudos de exemplo; o desenho, o tipo e o terreno vêm dele. */
-export type NovoEstudo = { exemplo?: string; nome: string; tipo: string; tabelaId: string; largura: number; profundidade: number; obraId?: string | null };
+export type NovoEstudo = {
+  exemplo?: string; nome: string; tipo: string; tabelaId: string; largura: number; profundidade: number; obraId?: string | null;
+  /** Tipo de obra da nova classificação (casa, predio, manutencao-viaria...). Quando vem, define a família (`tipo`). */
+  tipoObra?: string; inicio?: Inicio;
+  /** Começar de uma planta salva: estudo de origem (o original fica como está). */
+  origemId?: string | null;
+  /** Começar pelo mapa: área de referência já recortada e convertida em metros locais. */
+  referencia?: Geometria["referencia"];
+};
 
 export async function criarEstudo(a: Ator, d: NovoEstudo): Promise<string> {
   exigir(a, "orcamento.editar");
@@ -59,9 +68,16 @@ export async function criarEstudo(a: Ator, d: NovoEstudo): Promise<string> {
   if (d.exemplo && !exemplo) throw new ErroDeRegra("Exemplo não encontrado.");
   const geoExemplo = exemplo ? validarGeometria(exemplo.gerar()) : null;
   const nome = (exemplo ? exemplo.nome : d.nome).trim();
-  const tipo = exemplo ? exemplo.tipo : d.tipo;
-  const largura = geoExemplo ? geoExemplo.terreno.largura : d.largura;
-  const profundidade = geoExemplo ? geoExemplo.terreno.profundidade : d.profundidade;
+  const novo = !exemplo && d.tipoObra ? tipoObra(d.tipoObra) : undefined;
+  if (!exemplo && d.tipoObra && (!novo || !liberado(novo))) throw new ErroDeRegra("Escolha um tipo de obra disponível.");
+  if (novo && d.inicio && !novo.inicios.includes(d.inicio)) throw new ErroDeRegra("Esta forma de começar não vale para o tipo de obra escolhido.");
+  const tipo = exemplo ? exemplo.tipo : novo ? novo.familia : d.tipo;
+  const referencia = novo && d.inicio === "mapa" ? (d.referencia ? referenciaValida(d.referencia) : null) : null;
+  if (novo && d.inicio === "mapa" && !referencia) throw new ErroDeRegra("Selecione a área no mapa antes de abrir a planta.");
+  // A rua importada vira o terreno de trabalho: o retângulo que envolve a seleção, com 10 m de folga.
+  const caixa = referencia ? limitesDaReferencia(referencia) : null;
+  const largura = geoExemplo ? geoExemplo.terreno.largura : caixa ? caixa.largura : d.largura;
+  const profundidade = geoExemplo ? geoExemplo.terreno.profundidade : caixa ? caixa.profundidade : d.profundidade;
   if (!nome) throw new ErroDeRegra("Dê um nome ao estudo.");
   if (!TIPOS_ESTUDO.includes(tipo as TipoEstudo)) throw new ErroDeRegra("Escolha o tipo de obra.");
   if (!uuid(d.tabelaId)) throw new ErroDeRegra("Escolha a base de preços.");
@@ -79,7 +95,14 @@ export async function criarEstudo(a: Ator, d: NovoEstudo): Promise<string> {
       const anterior = await c.query("select id from estudo_planta where orgao_id = $1 and geometria->'terreno'->>'nome' = $2 and obra_id is null order by criado_em limit 1", [a.orgaoId, exemplo.nome]);
       if (anterior.rowCount) return anterior.rows[0].id as string;
     }
-    const geo: Geometria = geoExemplo ?? { versao: 1, terreno: { largura, profundidade }, elementos: [], manuais: [] };
+    let geo: Geometria = geoExemplo ?? { versao: 1, terreno: { largura, profundidade }, elementos: [], manuais: [] };
+    if (novo && d.inicio === "salva") {
+      if (!uuid(d.origemId)) throw new ErroDeRegra("Escolha a planta salva.");
+      const o = (await c.query("select geometria from estudo_planta where id = $1", [d.origemId])).rows[0];
+      if (!o) throw new ErroDeRegra("Planta salva não encontrada.");
+      geo = validarGeometria(o.geometria);
+    }
+    if (novo) geo = { ...geo, classificacao: { categoria: novo.categoria, tipo: novo.id }, ...(referencia ? { referencia: deslocarReferencia(referencia, caixa!) } : {}) };
     const r = await c.query(
       "insert into estudo_planta (orgao_id, obra_id, nome, tipo, tabela_id, geometria) values ($1,$2,$3,$4,$5,$6) returning id",
       [a.orgaoId, exemplo ? null : d.obraId || null, nome.slice(0, 160), tipo, d.tabelaId, JSON.stringify(geo)]);
@@ -173,6 +196,7 @@ export function validarGeometria(g: unknown): Geometria {
       posicao: e.posicao, face: e.face === "B" ? "B" as const : e.face === "A" ? "A" as const : undefined,
       intervalo: Array.isArray(e.intervalo) && e.intervalo.length === 2 && e.intervalo.every(finito) ? e.intervalo : undefined,
       rotacao: e.rotacao, props,
+      ...(typeof e.frenteId === "string" && /^[A-Za-z0-9_-]{1,40}$/.test(e.frenteId) && e.frenteId !== FRENTE_PRINCIPAL ? { frenteId: e.frenteId } : {}),
     };
   });
   const porId = new Map(elementos.map((e) => [e.id, e]));
@@ -195,7 +219,97 @@ export function validarGeometria(g: unknown): Geometria {
   });
   const bases: Geometria["bases"] = {};
   for (const f of ["sinapi", "sicro", "sco"] as const) if (uuid(x.bases?.[f])) bases[f] = x.bases![f];
-  return { versao: 1, config: configValida(x.config), pavimentos: pavimentos?.map(({ id, nome, cota }) => ({ id, nome: nome.trim(), cota })), terreno: { largura: x.terreno.largura, profundidade: x.terreno.profundidade, nome: x.terreno.nome?.slice(0, 80), ...(finito(x.terreno.norte) ? { norte: ((Math.round(x.terreno.norte as number) % 360) + 360) % 360 } : {}) }, elementos, manuais, ...(Object.keys(bases).length ? { bases } : {}) };
+  // Classificação e frentes de trabalho: só tipos conhecidos.
+  let classificacao: Geometria["classificacao"];
+  if (x.classificacao != null) {
+    const t = tipoObra(x.classificacao.tipo);
+    if (!t) throw new ErroDeRegra("Tipo de obra desconhecido.");
+    classificacao = { categoria: t.categoria, tipo: t.id, ...(x.classificacao.confirmada === false ? { confirmada: false } : {}) };
+  }
+  const idsFrentes = new Set<string>([FRENTE_PRINCIPAL]);
+  const frentes = (Array.isArray(x.frentes) ? x.frentes : []).slice(0, 12).flatMap((f) => {
+    if (!f || typeof f.id !== "string" || !/^[A-Za-z0-9_-]{1,40}$/.test(f.id) || idsFrentes.has(f.id) || !tipoObra(f.tipo) || !liberado(tipoObra(f.tipo)!)) throw new ErroDeRegra("Frente de trabalho inválida.");
+    idsFrentes.add(f.id);
+    return [{ id: f.id, tipo: f.tipo, nome: String(f.nome || tipoObra(f.tipo)!.nome).trim().slice(0, 60) }];
+  });
+  for (const e of elementos) if (e.frenteId && !idsFrentes.has(e.frenteId)) throw new ErroDeRegra("Elemento ligado a uma frente que não existe.");
+  const contorno = Array.isArray(x.terreno.contorno) && x.terreno.contorno.length >= 3 && x.terreno.contorno.length <= 60 && x.terreno.contorno.every(ponto) ? x.terreno.contorno : undefined;
+  return {
+    versao: 1, config: configValida(x.config),
+    pavimentos: pavimentos?.map(({ id, nome, cota, altura }) => ({ id, nome: nome.trim(), cota, ...(finito(altura) && altura! >= 1.8 && altura! <= 20 ? { altura } : {}) })),
+    terreno: { largura: x.terreno.largura, profundidade: x.terreno.profundidade, nome: x.terreno.nome?.slice(0, 80), ...(finito(x.terreno.norte) ? { norte: ((Math.round(x.terreno.norte as number) % 360) + 360) % 360 } : {}), ...(contorno ? { contorno } : {}) },
+    elementos, manuais, ...(Object.keys(bases).length ? { bases } : {}),
+    ...(classificacao ? { classificacao } : {}), ...(frentes.length ? { frentes } : {}),
+    ...(x.referencia ? { referencia: referenciaValida(x.referencia) } : {}),
+  };
+}
+
+const FOLGA_DA_RUA = 10;
+/** Retângulo que envolve a seleção do mapa, com folga, para virar o terreno de trabalho. */
+function limitesDaReferencia(r: NonNullable<Geometria["referencia"]>) {
+  const pts = [...r.contorno, ...r.ruas.flatMap((v) => v.eixo)];
+  const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+  const x0 = Math.min(...xs) - FOLGA_DA_RUA, y0 = Math.min(...ys) - FOLGA_DA_RUA;
+  const largura = Math.min(2000, Math.max(20, Math.max(...xs) + FOLGA_DA_RUA - x0)), profundidade = Math.min(2000, Math.max(20, Math.max(...ys) + FOLGA_DA_RUA - y0));
+  return { x0, y0, largura: Math.round(largura * 100) / 100, profundidade: Math.round(profundidade * 100) / 100 };
+}
+/** Leva a seleção para dentro do terreno (canto superior esquerdo em 0,0), guardando o deslocamento na origem. */
+function deslocarReferencia(r: NonNullable<Geometria["referencia"]>, c: { x0: number; y0: number }): NonNullable<Geometria["referencia"]> {
+  const m = (p: [number, number]): [number, number] => [Math.round((p[0] - c.x0) * 1000) / 1000, Math.round((p[1] - c.y0) * 1000) / 1000];
+  // A origem geográfica passa a corresponder ao novo 0,0 (x leste, y sul, em metros).
+  const origem = { lat: r.origem.lat - c.y0 / 111320, lon: r.origem.lon + c.x0 / (111320 * Math.cos(r.origem.lat * Math.PI / 180)) };
+  return { ...r, origem, contorno: r.contorno.map(m), ruas: r.ruas.map((v) => ({ ...v, eixo: v.eixo.map(m) })) };
+}
+
+/** Área de referência do mapa: cópia da seleção usada, com fonte, data e as ruas revisadas. */
+function referenciaValida(r: NonNullable<Geometria["referencia"]>): Geometria["referencia"] {
+  const pts = (v: unknown, max: number) => Array.isArray(v) && v.length <= max && v.every(ponto);
+  if (!r || typeof r !== "object" || !r.origem || !finito(r.origem.lat) || !finito(r.origem.lon) || Math.abs(r.origem.lat) > 90 || Math.abs(r.origem.lon) > 180) throw new ErroDeRegra("Área de referência inválida.");
+  if (!pts(r.contorno, 400) || !pts(r.contornoGeo, 400) || !Array.isArray(r.ruas) || r.ruas.length > 400) throw new ErroDeRegra("Área de referência inválida.");
+  const txt = (v: unknown, n: number) => String(v ?? "").slice(0, n);
+  return {
+    fonte: txt(r.fonte, 120), atribuicao: txt(r.atribuicao, 200), dataOrigem: txt(r.dataOrigem, 40), importadoEm: txt(r.importadoEm, 40), versao: finito(r.versao) ? r.versao : 1,
+    origem: { lat: r.origem.lat, lon: r.origem.lon }, contorno: r.contorno, contornoGeo: r.contornoGeo, modo: r.modo === "trecho" ? "trecho" : "area",
+    ruas: r.ruas.map((v) => {
+      if (!v || typeof v.id !== "string" || !pts(v.eixo, 2000) || v.eixo.length < 2 || !finito(v.largura) || v.largura <= 0 || v.largura > 80) throw new ErroDeRegra("Rua de referência inválida.");
+      return {
+        id: v.id.slice(0, 40), nome: txt(v.nome, 120), eixo: v.eixo, largura: v.largura, ...(finito(v.faixas) ? { faixas: v.faixas } : {}),
+        origemLargura: (["osm", "estimada", "campo", "projeto"] as const).includes(v.origemLargura) ? v.origemLargura : "estimada",
+        ...(v.tipoOsm ? { tipoOsm: txt(v.tipoOsm, 40) } : {}), ...(v.selecionada ? { selecionada: true } : {}),
+      };
+    }),
+    ...(r.imagem && typeof r.imagem.url === "string" && /^https:\/\/[a-z0-9.-]+\//i.test(r.imagem.url) ? { imagem: { url: r.imagem.url.slice(0, 300), atribuicao: txt(r.imagem.atribuicao, 200) } } : {}),
+  };
+}
+
+/**
+ * Lista autorizada no servidor: cada elemento novo precisa caber no catálogo da sua frente.
+ * Elementos que já estavam salvos (estudos antigos, itens fora do novo catálogo) continuam: nada se apaga.
+ */
+export function conferirCatalogo(familia: TipoEstudo, g: Geometria, anterior?: Geometria | null) {
+  const frentes = frentesDe(familia, g);
+  const itens = new Map(frentes.map((f) => [f.id, autorizadosComPecas(f.tipo)]));
+  const antes = new Map((anterior?.elementos ?? []).map((e) => [e.id, e.item]));
+  for (const e of g.elementos) {
+    if (antes.get(e.id) === e.item) continue;
+    const permitidos = itens.get(e.frenteId ?? FRENTE_PRINCIPAL);
+    if (!permitidos) throw new ErroDeRegra("Elemento ligado a uma frente que não existe.");
+    if (!permitidos.has(e.item)) {
+      throw new ErroDeRegra(`${itemDoCatalogo(e.item)?.nome ?? e.item} não faz parte do catálogo de ${frentes.find((f) => f.id === (e.frenteId ?? FRENTE_PRINCIPAL))?.nome}. Adicione uma frente de trabalho para esse serviço.`);
+    }
+  }
+}
+/** Peças que cada conjunto monta: entram junto com ele, mesmo quando não aparecem soltas na lista do tipo. */
+const PECAS_DO_CONJUNTO: Record<string, string[]> = {
+  "conj-garagem": ["calcada", "muro", "portao", "pintura", "telhado"],
+  "conj-varanda": ["piso", "telhado"], "conj-piscina": ["piscina", "deck"],
+  "conj-calcada": ["calcada", "guia", "pisoTatil", "rampa"], "conj-drenagem": ["tubo", "pocoVisita", "bocaDeLobo"],
+  ...Object.fromEntries(["conj-banheiro", "conj-quarto", "conj-sala", "conj-cozinha", "conj-servico"].map((c) => [c, ["piso", "parede", "porta", "janela", "pintura", "revestimento", "impermeabilizacao", "bacia", "lavatorio"]])),
+};
+export function autorizadosComPecas(tipo: string): Set<string> {
+  const s = itensDoTipo(tipo);
+  for (const i of [...s]) for (const p of PECAS_DO_CONJUNTO[i] ?? []) s.add(p);
+  return s;
 }
 
 /** Opções da estrutura e da cobertura automáticas: só o que o sistema conhece, com limites. */
@@ -224,6 +338,8 @@ export async function salvarGeometria(a: Ator, id: string, geometria: unknown, r
   if (!uuid(id)) throw new ErroDeRegra("Estudo não encontrado.");
   const g = validarGeometria(geometria);
   return comContexto(ctx(a), async (c) => {
+    const atual = (await c.query("select tipo, geometria from estudo_planta where id = $1", [id])).rows[0];
+    if (atual) conferirCatalogo(atual.tipo, g, atual.geometria);
     const r = await c.query("update estudo_planta set geometria = $2, revisao = revisao + 1 where id = $1 and revisao = $3 returning revisao", [id, JSON.stringify(g), revisao]);
     if (!r.rowCount) {
       const existe = await c.query("select revisao from estudo_planta where id = $1", [id]);

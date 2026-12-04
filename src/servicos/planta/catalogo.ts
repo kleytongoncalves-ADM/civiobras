@@ -64,12 +64,12 @@ export type Medida =
   | "tomadas" | "interruptores" | "pontosLuz" | "caixas4x2" | "eletroduto" | "caboEletrico"
   | "volumeConcreto" | "areaForma" | "acoLongitudinal" | "acoEstribo" | "escavacaoVolume"
   | "piscinaEscavacao" | "piscinaSuperficie" | "piscinaConcreto" | "piscinaTubos" | "piscinaForma" | "piscinaAco"
-  | "volumeRevestimento" | "volumeBase" | "volumeSubbase";
+  | "volumeRevestimento" | "volumeBase" | "volumeSubbase" | "transporteCbuq";
 
 export type Regra = {
   chave: string;
   nome: string;
-  unidade: "M" | "M2" | "M3" | "UN" | "KG";
+  unidade: "M" | "M2" | "M3" | "UN" | "KG" | "TXKM";
   medida: Medida;
   /** Código da composição; quando depende de uma propriedade, usa `porOpcao`. */
   codigo?: string;
@@ -466,6 +466,63 @@ export const CATALOGO: ItemCatalogo[] = [
       { chave: "revestimentoPmf", nome: "Revestimento em pré-misturado a frio, camada de rolamento", unidade: "M3", medida: "volumeRevestimento", codigo: "104371", etapa: "Pavimentação", se: { prop: "revestimento", valores: ["pmf"] } },
     ],
   },
+  // ----------------------------------------------------------------- manutenção viária
+  {
+    // Faixa desenhada ao longo da via: a área é o comprimento do percurso vezes a largura da faixa (40 m × 3,20 m = 128 m²).
+    id: "recapeamento", nome: "Recapeamento por faixa", grupo: "Manutenção viária", desenho: "percurso", tipos: ["manutencao", "urbanizacao", "livre"], cor: "#2f2f2d", principal: "area",
+    props: [
+      { chave: "largura", nome: "Largura da faixa", tipo: "numero", unidade: "m", padrao: 3.2, min: 0.5, max: 30, passo: 0.05 },
+      { chave: "fresar", nome: "Fresagem antes do recapeamento", tipo: "opcao", padrao: "sim", opcoes: [{ valor: "sim", nome: "Fresar o revestimento existente" }, { valor: "nao", nome: "Sem fresagem (camada sobre o existente)" }] },
+      { chave: "via", nome: "Largura total da via (fresagem)", tipo: "opcao", padrao: "ate6", opcoes: [{ valor: "ate6", nome: "Até 6,00 m" }, { valor: "6a10", nome: "De 6,00 a 10,00 m" }, { valor: "mais10", nome: "Mais de 10,00 m" }] },
+      { chave: "interferencia", nome: "Interferência no local", tipo: "opcao", padrao: "baixa", opcoes: [{ valor: "baixa", nome: "Baixa (pouco tráfego e poucas tampas)" }, { valor: "alta", nome: "Alta (tráfego, tampas e acessos)" }] },
+      { chave: "espRevestimento", nome: "Espessura do concreto asfáltico", tipo: "numero", unidade: "m", padrao: 0.04, min: 0.02, max: 0.12, passo: 0.005 },
+      { chave: "dmt", nome: "Distância da usina (DMT)", tipo: "numero", unidade: "km", padrao: 15, min: 0, max: 30, passo: 0.5 },
+    ],
+    confirmarAoCriar: ["dmt"],
+    regras: [
+      { chave: "fresagem", nome: "Fresagem do revestimento asfáltico", unidade: "M2", medida: "area", etapa: "Pavimentação", se: [{ prop: "fresar", valores: ["sim"] }, { prop: "interferencia", valores: ["baixa"] }], porOpcao: { prop: "via", codigos: { ate6: "106134", "6a10": "96001", mais10: "106135" } } },
+      { chave: "fresagemAlta", nome: "Fresagem do revestimento asfáltico (interferência alta)", unidade: "M2", medida: "area", etapa: "Pavimentação", se: [{ prop: "fresar", valores: ["sim"] }, { prop: "interferencia", valores: ["alta"] }], porOpcao: { prop: "via", codigos: { ate6: "106136", "6a10": "106137", mais10: "106138" } } },
+      { chave: "ligacao", nome: "Pintura de ligação com emulsão RR-2C (pavimento existente)", unidade: "M2", medida: "area", codigo: "105757", etapa: "Pavimentação" },
+      { chave: "revestimento", nome: "Concreto asfáltico, camada de rolamento", unidade: "M3", medida: "volumeRevestimento", codigo: "95995", etapa: "Pavimentação" },
+      { chave: "transporte", nome: "Transporte do concreto asfáltico da usina (2,4 t/m³)", unidade: "TXKM", medida: "transporteCbuq", codigo: "95878", etapa: "Pavimentação" },
+    ],
+  },
+  {
+    id: "fresagem", nome: "Fresagem", grupo: "Manutenção viária", desenho: "area", tipos: ["manutencao", "urbanizacao", "livre"], cor: "#6b6b66", principal: "area",
+    props: [
+      { chave: "via", nome: "Largura total da via", tipo: "opcao", padrao: "ate6", opcoes: [{ valor: "ate6", nome: "Até 6,00 m" }, { valor: "6a10", nome: "De 6,00 a 10,00 m" }, { valor: "mais10", nome: "Mais de 10,00 m" }] },
+      { chave: "interferencia", nome: "Interferência no local", tipo: "opcao", padrao: "baixa", opcoes: [{ valor: "baixa", nome: "Baixa" }, { valor: "alta", nome: "Alta" }] },
+    ],
+    regras: [
+      { chave: "fresagem", nome: "Fresagem do revestimento asfáltico", unidade: "M2", medida: "area", etapa: "Pavimentação", se: { prop: "interferencia", valores: ["baixa"] }, porOpcao: { prop: "via", codigos: { ate6: "106134", "6a10": "96001", mais10: "106135" } } },
+      { chave: "fresagemAlta", nome: "Fresagem do revestimento asfáltico (interferência alta)", unidade: "M2", medida: "area", etapa: "Pavimentação", se: { prop: "interferencia", valores: ["alta"] }, porOpcao: { prop: "via", codigos: { ate6: "106136", "6a10": "106137", mais10: "106138" } } },
+    ],
+  },
+  {
+    // Polígono do buraco recortado; a composição já inclui a pintura de ligação (não lançar outra).
+    id: "tapaBuraco", nome: "Tapa-buraco", grupo: "Manutenção viária", desenho: "area", tipos: ["manutencao", "urbanizacao", "livre"], cor: "#1f1f1d", principal: "volume",
+    props: [
+      { chave: "material", nome: "Massa asfáltica", tipo: "opcao", padrao: "cbuq", opcoes: [{ valor: "cbuq", nome: "Concreto asfáltico (usina)" }, { valor: "pmf", nome: "Pré-misturado a frio (usina)" }] },
+      profundidade(0.05),
+    ],
+    regras: [
+      { chave: "tapaBuraco", nome: "Tapa-buraco com pintura de ligação", unidade: "M3", medida: "volume", etapa: "Pavimentação", porOpcao: { prop: "material", codigos: { cbuq: "104387", pmf: "102097" } } },
+    ],
+  },
+  {
+    id: "selagemTrinca", nome: "Selagem de trincas", grupo: "Manutenção viária", desenho: "linha", tipos: ["manutencao", "urbanizacao", "livre"], cor: "#d08b2c", principal: "comprimento",
+    props: [],
+    regras: [{ chave: "selagem", nome: "Selagem de trincas mecanizada com emulsão", unidade: "M", medida: "comprimento", codigo: "sicro:4915626", etapa: "Pavimentação" }],
+  },
+  {
+    // Remendo profundo ao longo da borda: corte com serra, demolição, base e revestimento numa só composição (SICRO).
+    id: "reparoBorda", nome: "Recuperação de borda", grupo: "Manutenção viária", desenho: "percurso", tipos: ["manutencao", "urbanizacao", "livre"], cor: "#7a5a3a", principal: "volume",
+    props: [
+      { chave: "largura", nome: "Largura do reparo", tipo: "numero", unidade: "m", padrao: 0.6, min: 0.2, max: 3, passo: 0.05 },
+      profundidade(0.3),
+    ],
+    regras: [{ chave: "remendo", nome: "Remendo profundo com corte com serra e demolição mecânica", unidade: "M3", medida: "volume", codigo: "sicro:4915631", etapa: "Pavimentação" }],
+  },
   {
     id: "canteiro", nome: "Canteiro", grupo: "Pavimentação", desenho: "area", tipos: URBANO.concat("edificacao"), cor: "#7fae6b", principal: "area",
     props: [],
@@ -694,7 +751,7 @@ export const CATALOGO: ItemCatalogo[] = [
 
 // Ambientes e conjuntos: só opções; ao desenhar, viram os elementos comuns (ver conjuntos.ts).
 for (const c of CONJUNTOS) CATALOGO.push({
-  id: c.id, nome: c.nome, grupo: "Ambientes e conjuntos", desenho: "area", tipos: c.id === "conj-garagem" || c.id === "conj-piscina" ? TODOS : PREDIAL,
+  id: c.id, nome: c.nome, grupo: "Ambientes e conjuntos", desenho: "area", tipos: c.id === "conj-garagem" || c.id === "conj-piscina" ? TODOS : c.id === "conj-calcada" || c.id === "conj-drenagem" ? URBANO.concat("livre") : PREDIAL,
   cor: "#e58a3c", props: JSON.parse(JSON.stringify(c.props)) as Propriedade[], regras: [], principal: "area", conjunto: true,
 });
 
