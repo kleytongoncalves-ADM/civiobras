@@ -16,7 +16,7 @@ import { criarObra, type Ator } from "../src/servicos/obras";
 import { adicionarComposicao, adicionarEtapa, criarOrcamento } from "../src/servicos/orcamentos";
 import { buscarComposicoes } from "../src/servicos/precos";
 import { DadosInvalidos } from "../src/servicos/obras";
-import { dadosObra, novoOrgao, novoUsuario } from "./apoio";
+import { dadosObra, novoOrgao, novoUsuario, CADASTRO_FORNECEDOR } from "./apoio";
 
 let orgao: string, eng: Ator, direcao: Ator, nd: string;
 let serie = 0;
@@ -54,9 +54,9 @@ async function rascunho() {
 }
 
 async function contaNova(extra: Partial<Parameters<typeof cadastrarFornecedor>[0]> = {}): Promise<{ f: Fornecedor; cnpj: string; email: string }> {
-  const cn = extra.cnpj ?? cnpj();
+  const cn = extra.documento ?? cnpj();
   const email = `vendas.${serie}.${Date.now()}@fornecedor.exemplo`;
-  const s = await cadastrarFornecedor({ cnpj: cn, razaoSocial: `Casa de Materiais ${serie}`, nome: "Ana Vendas", email, senha: "Forn@123", uf: "RJ", ...extra }, `10.0.0.${serie}`);
+  const s = await cadastrarFornecedor({ ...CADASTRO_FORNECEDOR, documento: cn, razaoSocial: `Casa de Materiais ${serie}`, nome: "Ana Vendas", email, senha: "Forn@123", uf: "RJ", ...extra }, `10.0.0.${serie}`);
   return { f: (await fornecedorDaSessao(s.token))!, cnpj: cn, email };
 }
 
@@ -75,13 +75,13 @@ describe("conta do fornecedor", () => {
 
   it("uma conta por CNPJ, com o e-mail mascarado", async () => {
     const { cnpj: cn } = await contaNova();
-    await expect(contaNova({ cnpj: cn })).rejects.toBeInstanceOf(EmpresaJaCadastrada);
+    await expect(contaNova({ documento: cn })).rejects.toBeInstanceOf(EmpresaJaCadastrada);
     expect(mascararEmail("joao@empresa.com.br")).toBe("j***@empresa.com.br");
   });
 
   it("confere CNPJ, e-mail e a regra de senha", async () => {
-    await expect(cadastrarFornecedor({ cnpj: "11111111111111", razaoSocial: "X", nome: "Ana", email: "a@b.co", senha: "Forn@123" }, null)).rejects.toBeInstanceOf(DadosInvalidos);
-    await expect(cadastrarFornecedor({ cnpj: cnpj(), razaoSocial: "X", nome: "Ana", email: "a@b.co", senha: "semnumero" }, null)).rejects.toBeInstanceOf(DadosInvalidos);
+    await expect(cadastrarFornecedor({ ...CADASTRO_FORNECEDOR, documento: "11111111111111", razaoSocial: "X", nome: "Ana", email: "a@b.co", senha: "Forn@123" }, null)).rejects.toBeInstanceOf(DadosInvalidos);
+    await expect(cadastrarFornecedor({ ...CADASTRO_FORNECEDOR, documento: cnpj(), razaoSocial: "X", nome: "Ana", email: "a@b.co", senha: "semnumero" }, null)).rejects.toBeInstanceOf(DadosInvalidos);
   });
 });
 
@@ -116,7 +116,7 @@ describe("convite por e-mail (Fornecedor +)", () => {
 
   it("o fornecedor entra pelo link do e-mail, encontra a cotação e responde item a item", async () => {
     const id = await rascunho();
-    const conta = await contaNova({ cnpj: cnpj() });
+    const conta = await contaNova({ documento: cnpj() });
     const outro = await contaNova();
     await convidarPorEmail(eng, id, [
       { empresa: conta.f.razaoSocial, email: conta.email, cnpj: conta.cnpj },

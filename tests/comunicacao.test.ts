@@ -16,7 +16,7 @@ import { gravarCargaSinapi } from "../src/servicos/importador-sinapi";
 import { criarObra, type Ator } from "../src/servicos/obras";
 import { adicionarComposicao, adicionarEtapa, criarOrcamento } from "../src/servicos/orcamentos";
 import { buscarComposicoes } from "../src/servicos/precos";
-import { dadosObra, novoOrgao, novoUsuario } from "./apoio";
+import { dadosObra, novoOrgao, novoUsuario, CADASTRO_FORNECEDOR } from "./apoio";
 
 let orgao: string, outroOrgao: string, eng: Ator, leitor: Ator, estranho: Ator, nd: string;
 let serie = 0;
@@ -49,7 +49,7 @@ afterAll(fecharPool);
 async function conta(): Promise<{ f: Fornecedor; cnpj: string; email: string }> {
   const cn = cnpj();
   const email = `chat.${serie}.${Date.now()}@fornecedor.exemplo`;
-  const s = await cadastrarFornecedor({ cnpj: cn, razaoSocial: `Depósito ${serie}`, nome: "Bruno Admin", email, senha: "Forn@123", uf: "RJ" }, `10.1.0.${serie}`);
+  const s = await cadastrarFornecedor({ ...CADASTRO_FORNECEDOR, documento: cn, razaoSocial: `Depósito ${serie}`, nome: "Bruno Admin", email, senha: "Forn@123", uf: "RJ" }, `10.1.0.${serie}`);
   return { f: (await fornecedorDaSessao(s.token))!, cnpj: cn, email };
 }
 

@@ -1,12 +1,13 @@
 "use server";
 
+import { consultarCep } from "@/servicos/receita";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { ErroDeRegra } from "@/lib/db";
 import { apagarCookieFornecedor, exigirFornecedor, fornecedorAtual, gravarCookieFornecedor, tokenFornecedor } from "@/lib/sessao";
 import type { DadosProposta } from "@/servicos/cotacoes";
 import {
-  adicionarExperiencia, cadastrarFornecedor, declinarNaArea, EmpresaJaCadastrada, entrarFornecedor, enviarPropostaNaArea, marcarLidas, removerExperiencia,
+  adicionarExperiencia, cadastrarFornecedor, dadosPublicosDoCnpj, declinarNaArea, EmpresaJaCadastrada, entrarFornecedor, enviarPropostaNaArea, marcarLidas, removerExperiencia,
   anexarNaArea, sairFornecedor, salvarAvisos, salvarDadosDaEmpresa, salvarRascunhoNaArea, situacaoDoCnpj, trocarSenhaFornecedor,
   alterarUsuarioDaEmpresa, criarNovaSenha, criarUsuarioDaEmpresa, pedirNovaSenha, redefinirSenhaDoUsuario,
 } from "@/servicos/fornecedores";
@@ -47,13 +48,16 @@ export async function acaoEntrarFornecedor(_: EstadoEntrada, f: FormData): Promi
 export type EstadoCadastro = { erros?: Record<string, string>; erro?: string; jaTem?: string; valores?: Record<string, string> };
 
 export async function acaoCadastrarFornecedor(_: EstadoCadastro, f: FormData): Promise<EstadoCadastro> {
-  const campos = ["cnpj", "razaoSocial", "nomeFantasia", "telefone", "cidade", "uf", "nome", "email"] as const;
+  const campos = ["tipo", "documento", "nome", "razaoSocial", "cpf", "telefone", "cep", "logradouro", "numero", "complemento", "bairro", "cidade", "uf", "email"] as const;
   const valores = Object.fromEntries(campos.map((k) => [k, t(f, k)])) as Record<(typeof campos)[number], string>;
   let sessao;
   const origem = await rede();
   if (await pedidosDemais("fornecedor", origem)) return { erro: AVISO_MUITAS_TENTATIVAS, valores };
   try {
-    sessao = await cadastrarFornecedor({ ...valores, senha: String(f.get("senha") ?? "") }, origem);
+    sessao = await cadastrarFornecedor({
+      ...valores, tipo: valores.tipo === "fisica" ? "fisica" : "juridica",
+      senha: String(f.get("senha") ?? ""), repetirSenha: String(f.get("repetirSenha") ?? ""),
+    }, origem);
     await registrarAcesso("fornecedor", "cadastro", { email: valores.email, rede: origem });
   } catch (e) {
     if (e instanceof DadosInvalidos) return { erros: e.erros, valores };
@@ -65,11 +69,22 @@ export async function acaoCadastrarFornecedor(_: EstadoCadastro, f: FormData): P
   redirect(destinoSeguro(t(f, "voltar")));
 }
 
-/** Só diz se o CNPJ está livre. O e-mail de quem já tem cadastro não é mostrado a quem não entrou. */
-export async function acaoConferirCnpj(cnpj: string): Promise<{ livre: boolean }> {
-  if (cnpj.replace(/\D/g, "").length !== 14) return { livre: true };
-  const s = await situacaoDoCnpj(cnpj);
-  return { livre: s.livre };
+/**
+ * Diz se o CPF ou CNPJ está livre e, no CNPJ, traz os dados públicos da Receita para preencher o formulário.
+ * O e-mail de quem já tem cadastro não é mostrado a quem não entrou.
+ */
+export async function acaoConferirCnpj(documento: string): Promise<{ livre: boolean; receita?: Awaited<ReturnType<typeof dadosPublicosDoCnpj>> }> {
+  const d = documento.replace(/\D/g, "");
+  if (d.length !== 14 && d.length !== 11) return { livre: true };
+  if (await pedidosDemais("fornecedor", await rede())) return { livre: true };
+  const s = await situacaoDoCnpj(d);
+  if (!s.livre || d.length !== 14) return { livre: s.livre };
+  return { livre: true, receita: await dadosPublicosDoCnpj(d) };
+}
+
+/** Endereço pelo CEP (logradouro, bairro, cidade e UF). */
+export async function acaoBuscarCep(cep: string) {
+  return consultarCep(cep);
 }
 
 export async function acaoSairFornecedor() {

@@ -11,7 +11,8 @@ import { comContexto, conferirPapelDoBanco, ErroDeRegra, pool } from "../lib/db"
 import { conferirSenha, gerarHashSenha, hashToken, validarSenhaNova } from "./auth";
 import { ligarConviteAConta } from "./avisos-cotacao";
 import { emailDaMesmaEmpresa } from "../lib/email-empresa";
-import { cnpjValido } from "./contratos";
+import { cnpjValido, cpfValido } from "../lib/documento";
+import { consultarCnpj, cpfDaRazaoSocial, responsavelNoQuadro } from "./receita";
 import {
   acesso, declinarConvite, encerrarVencidas, enviarPropostaDoConvite, evento, paginaDoConvite, salvarRascunhoDoConvite, solicitacaoDoLinkAberto, tokenDoConvite,
   type DadosProposta, type SituacaoSolicitacao,
@@ -74,51 +75,102 @@ const SQL_FORNECEDOR = `select a.id as "acessoId", c.id as "contaId", a.nome, a.
 // Cadastro, entrada e sessão
 // ---------------------------------------------------------------------------
 export type DadosCadastroFornecedor = {
-  cnpj: string; razaoSocial: string; nomeFantasia?: string; telefone?: string; cidade?: string; uf?: string;
-  nome: string; email: string; senha: string;
+  /** CNPJ (pessoa jurídica) ou CPF (pessoa física). */
+  documento: string; tipo?: "juridica" | "fisica";
+  /** Nome completo de quem fica com o acesso. */
+  nome: string;
+  /** Nome da empresa (razão social, ou nome comercial da pessoa física). */
+  razaoSocial: string; nomeFantasia?: string;
+  /** CPF do responsável. Na pessoa jurídica é obrigatório, a não ser no MEI cuja razão social já traz o CPF. */
+  cpf?: string;
+  telefone?: string;
+  cep?: string; logradouro?: string; numero?: string; complemento?: string; bairro?: string; cidade?: string; uf?: string;
+  email: string; senha: string; repetirSenha?: string;
 };
 
-/** Situação de um CNPJ antes do cadastro: livre, ou já com acesso (e-mail mascarado). */
-export async function situacaoDoCnpj(cnpj: string): Promise<{ livre: true } | { livre: false; email: string }> {
+/** Situação de um CPF ou CNPJ antes do cadastro: livre, ou já com acesso (e-mail mascarado). */
+export async function situacaoDoCnpj(documento: string): Promise<{ livre: true } | { livre: false; email: string }> {
   const r = await pool().query(
-    "select a.email from conta_fornecedor c left join acesso_fornecedor a on a.conta_id = c.id where c.cnpj = $1 order by a.papel = 'administrador' desc, a.criado_em limit 1", [soDigitos(cnpj)]);
+    "select a.email from conta_fornecedor c left join acesso_fornecedor a on a.conta_id = c.id where c.cnpj = $1 order by a.papel = 'administrador' desc, a.criado_em limit 1", [soDigitos(documento)]);
   if (!r.rows[0]) return { livre: true };
   return { livre: false, email: mascararEmail(r.rows[0].email ?? "") };
+}
+
+/** Dados públicos do CNPJ para preencher o formulário (razão social, endereço, CPF do MEI). */
+export async function dadosPublicosDoCnpj(cnpj: string) {
+  if (!cnpjValido(cnpj)) return null;
+  const d = await consultarCnpj(cnpj);
+  if (!d || d === "nao_existe") return d === "nao_existe" ? { existe: false as const } : null;
+  return {
+    existe: true as const, razaoSocial: d.razaoSocial, nomeFantasia: d.nomeFantasia, ativa: d.ativa, situacao: d.situacao, mei: d.mei,
+    cpfNaRazaoSocial: !!cpfDaRazaoSocial(d), cep: d.cep, logradouro: d.logradouro, numero: d.numero, complemento: d.complemento,
+    bairro: d.bairro, cidade: d.cidade, uf: d.uf,
+  };
 }
 
 export async function cadastrarFornecedor(d: DadosCadastroFornecedor, rede: string | null) {
   await conferirPapelDoBanco();
   const erros: Record<string, string> = {};
-  const cnpj = soDigitos(d.cnpj);
+  const documento = soDigitos(d.documento);
+  const tipo = d.tipo ?? (documento.length === 11 ? "fisica" : "juridica");
   const uf = (d.uf ?? "").trim().toUpperCase();
   const email = d.email.trim().toLowerCase();
-  if (!cnpjValido(cnpj)) erros.cnpj = "CNPJ inválido.";
-  if (!d.razaoSocial.trim()) erros.razaoSocial = "Informe a razão social.";
-  if (uf && !/^[A-Z]{2}$/.test(uf)) erros.uf = "UF com duas letras.";
-  if (d.nome.trim().length < 2) erros.nome = "Informe o nome do responsável.";
+  const cep = soDigitos(d.cep ?? "");
+  let cpf = tipo === "fisica" ? documento : soDigitos(d.cpf ?? "");
+  if (tipo === "fisica" ? !cpfValido(documento) : !cnpjValido(documento)) erros.documento = tipo === "fisica" ? "CPF inválido." : "CNPJ inválido.";
+  if (d.nome.trim().split(/\s+/).length < 2) erros.nome = "Informe o nome completo.";
+  if (tipo === "juridica" && !d.razaoSocial.trim()) erros.razaoSocial = "Informe o nome da empresa.";
+  if (cep.length !== 8) erros.cep = "CEP com 8 números.";
+  if (!d.logradouro?.trim()) erros.logradouro = "Informe o endereço.";
+  if (!d.numero?.trim()) erros.numero = "Informe o número (ou s/n).";
+  if (!d.bairro?.trim()) erros.bairro = "Informe o bairro.";
+  if (!d.cidade?.trim()) erros.cidade = "Informe a cidade.";
+  if (!/^[A-Z]{2}$/.test(uf)) erros.uf = "UF com duas letras.";
   if (!EMAIL.test(email)) erros.email = "E-mail inválido.";
   const senha = validarSenhaNova(d.senha);
   if (senha) erros.senha = senha;
+  else if (d.repetirSenha !== undefined && d.repetirSenha !== d.senha) erros.repetirSenha = "As senhas não são iguais.";
+  if (erros.documento) throw new DadosInvalidos(erros);
+
+  // Conferência na Receita (só pessoa jurídica: CPF não tem consulta pública).
+  let receita: Awaited<ReturnType<typeof consultarCnpj>> = null;
+  if (tipo === "juridica") {
+    receita = await consultarCnpj(documento);
+    if (receita === "nao_existe") erros.documento = "Este CNPJ não consta na Receita Federal.";
+    else if (receita && !receita.ativa) erros.documento = `CNPJ com situação "${receita.situacao.toLowerCase()}" na Receita Federal. Só CNPJ ativo pode se cadastrar.`;
+    const doMei = receita && receita !== "nao_existe" ? cpfDaRazaoSocial(receita) : null;
+    if (!cpf && doMei) cpf = doMei;
+    if (!cpf) erros.cpf = "Informe o CPF do responsável.";
+    else if (!cpfValido(cpf)) erros.cpf = "CPF inválido.";
+  }
   if (Object.keys(erros).length) throw new DadosInvalidos(erros);
+  const dados = receita && receita !== "nao_existe" ? receita : null;
+  const conferencia = !dados ? "nao_conferido" : responsavelNoQuadro(dados, d.nome, cpf) ? "socio_conferido" : "cnpj_ativo";
+  // Com a Receita respondendo, vale a razão social oficial; o nome digitado fica como nome fantasia se for outro.
+  const razaoSocial = (dados?.razaoSocial || d.razaoSocial.trim() || d.nome.trim()).slice(0, 160);
+  const fantasia = limpo(d.nomeFantasia) ?? (dados && d.razaoSocial.trim() && d.razaoSocial.trim().toUpperCase() !== dados.razaoSocial.toUpperCase() ? limpo(d.razaoSocial) : null) ?? dados?.nomeFantasia ?? null;
+
   frearCadastro(rede);
-  const situacao = await situacaoDoCnpj(cnpj);
+  const situacao = await situacaoDoCnpj(documento);
   if (!situacao.livre) throw new EmpresaJaCadastrada(situacao.email);
   const c = await pool().connect();
   try {
     await c.query("begin");
     const conta = (await c.query(
-      "insert into conta_fornecedor (cnpj, razao_social, nome_fantasia, telefone, cidade, uf) values ($1,$2,$3,$4,$5,$6) returning id",
-      [cnpj, d.razaoSocial.trim().slice(0, 160), limpo(d.nomeFantasia), limpo(d.telefone, 40), limpo(d.cidade, 80), uf || null])).rows[0].id as string;
+      `insert into conta_fornecedor (cnpj, tipo_pessoa, razao_social, nome_fantasia, telefone, cep, logradouro, numero, complemento, bairro, cidade, uf, conferencia, conferido_em)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) returning id`,
+      [documento, tipo, razaoSocial, fantasia, limpo(d.telefone, 40), cep, limpo(d.logradouro), limpo(d.numero, 20), limpo(d.complemento, 80), limpo(d.bairro, 80),
+        limpo(d.cidade, 80), uf, conferencia, dados ? new Date() : null])).rows[0].id as string;
     const acessoId = (await c.query(
-      "insert into acesso_fornecedor (conta_id, nome, email, senha_hash) values ($1,$2,$3,$4) returning id",
-      [conta, d.nome.trim().slice(0, 120), email, gerarHashSenha(d.senha)])).rows[0].id as string;
+      "insert into acesso_fornecedor (conta_id, nome, email, senha_hash, cpf) values ($1,$2,$3,$4,$5) returning id",
+      [conta, d.nome.trim().slice(0, 120), email, gerarHashSenha(d.senha), cpf || null])).rows[0].id as string;
     await c.query("commit");
     return novaSessao(acessoId);
   } catch (e) {
     await c.query("rollback").catch(() => {});
     const x = e as { code?: string; constraint?: string };
     if (x?.code === "23505" && x.constraint === "acesso_fornecedor_email_unico") throw new DadosInvalidos({ email: "Este e-mail já é usado por outra empresa." });
-    if (x?.code === "23505") throw new EmpresaJaCadastrada((await situacaoDoCnpj(cnpj).then((s) => (s.livre ? "" : s.email))) || "***");
+    if (x?.code === "23505") throw new EmpresaJaCadastrada((await situacaoDoCnpj(documento).then((s) => (s.livre ? "" : s.email))) || "***");
     throw e;
   } finally {
     c.release();
@@ -356,6 +408,7 @@ export type Experiencia = { id: string; cliente: string; cidade: string | null; 
 export type Historico = { recebidas: number; respondidas: number; ganhas: number; entregas: number; noPrazo: number | null };
 export type MinhaEmpresa = {
   cnpj: string; razaoSocial: string; nomeFantasia: string | null; telefone: string | null; cidade: string | null; uf: string | null;
+  conferencia: "socio_conferido" | "cnpj_ativo" | "nao_conferido";
   whatsapp: string | null; avisosEmail: boolean; avisosWhatsapp: boolean; whatsappAutorizado: boolean; desde: Date;
   nome: string; email: string; experiencias: Experiencia[]; historico: Historico;
 };
@@ -388,7 +441,7 @@ export async function historicoDaConta(contaId: string): Promise<Historico> {
 
 export async function minhaEmpresa(f: Fornecedor): Promise<MinhaEmpresa> {
   const c = (await pool().query(
-    `select c.cnpj, c.razao_social as "razaoSocial", c.nome_fantasia as "nomeFantasia", c.telefone, c.cidade, c.uf, c.whatsapp,
+    `select c.cnpj, c.razao_social as "razaoSocial", c.nome_fantasia as "nomeFantasia", c.telefone, c.cidade, c.uf, c.whatsapp, c.conferencia,
             c.avisos_email as "avisosEmail", c.avisos_whatsapp as "avisosWhatsapp", c.whatsapp_autorizado_em is not null as "whatsappAutorizado", c.criado_em as desde
        from conta_fornecedor c where c.id = $1`, [f.contaId])).rows[0];
   return { ...c, nome: f.nome, email: f.email, experiencias: await experienciasDaConta(f.contaId), historico: await historicoDaConta(f.contaId) };

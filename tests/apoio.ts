@@ -98,3 +98,6 @@ export async function prepararExecucao(direcao: Ator, obraId: string, o: {
   await cr.gravarLinhaBase(direcao, cronoId);
   return { orcamentoId: id, contratoId };
 }
+
+/** Endereço e CPF do responsável para o cadastro do fornecedor nos testes (CPF de exemplo, válido). */
+export const CADASTRO_FORNECEDOR = { cep: "28890000", logradouro: "Rua das Flores", numero: "10", bairro: "Centro", cidade: "Rio das Ostras", uf: "RJ", cpf: "52998224725" };

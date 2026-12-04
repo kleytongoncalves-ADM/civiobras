@@ -8,5 +8,7 @@ export default defineConfig({
     globalSetup: ["tests/preparar-banco.ts"],
     fileParallelism: false,
     testTimeout: 20000,
+    // Sem consulta real à Receita nos testes: o endereço não responde e o cadastro fica "não conferido".
+    env: { RECEITA_API_URL: "http://127.0.0.1:9/api" },
   },
 });

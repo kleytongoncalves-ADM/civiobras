@@ -11,7 +11,7 @@ import { preparoDoConvite, preparoDoLinkAberto } from "@/servicos/fornecedores";
 import { FormCadastro } from "./FormCadastro";
 import "@/estilos/fornecedores.css";
 
-export const metadata: Metadata = { title: "Cadastrar empresa", robots: { index: false, follow: false }, referrer: "no-referrer" };
+export const metadata: Metadata = { title: "Cadastro de fornecedor", robots: { index: false, follow: false }, referrer: "no-referrer" };
 export const dynamic = "force-dynamic";
 
 const TOKEN = /^[A-Za-z0-9_-]{40,50}$/;
@@ -37,7 +37,7 @@ export default async function Cadastro({ searchParams }: { searchParams: Promise
         <div className="cadastro-grade">
           {preparo && <ResumoCotacao r={preparo.resumo} />}
           <div>
-            <h1 className="entrada-titulo">Cadastrar minha empresa</h1>
+            <h1 className="entrada-titulo">Cadastro de fornecedor</h1>
             <p className="entrada-sub">{preparo ? "Depois do cadastro, a cotação abre na sua área, pronta para preencher." : "Com o cadastro, a empresa recebe e responde cotações de todos os órgãos que usam o CiviObras."}</p>
             <FormCadastro voltar={voltar} entrar={entrar}
               inicial={empresa ? { cnpj: empresa.cnpj, razaoSocial: empresa.razaoSocial, email: empresa.email } : {}} />

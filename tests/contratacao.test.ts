@@ -15,7 +15,7 @@ import { criarObra, vincular, type Ator } from "../src/servicos/obras";
 import { adicionarComposicao, adicionarEtapa, aprovarOrcamento, criarOrcamento, obterOrcamento, salvarCronograma, salvarDadosGerais } from "../src/servicos/orcamentos";
 import { faseDaObra } from "../src/servicos/panorama-obras";
 import { buscarComposicoes } from "../src/servicos/precos";
-import { dadosObra, novoOrgao, novoUsuario } from "./apoio";
+import { dadosObra, novoOrgao, novoUsuario, CADASTRO_FORNECEDOR } from "./apoio";
 
 let eng: Ator, direcao: Ator, gestor: Ator, fiscal: Ator, outro: Ator;
 let nd: string, alfa: string, beta: string, gama: string;
@@ -331,7 +331,7 @@ describe("seleção por lote ou por item", () => {
 
 describe("proposta enviada pela empresa pelo portal", () => {
   const conta = async (cnpj: string, n: number) => {
-    const s = await cadastrarFornecedor({ cnpj, razaoSocial: `Construtora do Portal ${n}`, nome: "Rui Propostas", email: `rui.${n}.${Date.now()}@construtora.exemplo`, senha: "Forn@123", uf: "RJ" }, `10.9.0.${n}`);
+    const s = await cadastrarFornecedor({ ...CADASTRO_FORNECEDOR, documento: cnpj, razaoSocial: `Construtora do Portal ${n}`, nome: "Rui Propostas", email: `rui.${n}.${Date.now()}@construtora.exemplo`, senha: "Forn@123", uf: "RJ" }, `10.9.0.${n}`);
     return (await fornecedorDaSessao(s.token))!;
   };
 
@@ -393,7 +393,7 @@ describe("proposta enviada pela empresa pelo portal", () => {
     const { orc } = await orcamentoAprovado();
     const id = await iniciarContratacao(eng, orc, "selecao");
     const delta = await salvarEmpresa(direcao, { razaoSocial: "Delta Construtora Ltda", cnpj: "60.701.190/0001-04", tipo: "contratada", email: "propostas@delta.exemplo" });
-    const s = await cadastrarFornecedor({ cnpj: "60701190000104", razaoSocial: "Delta", nome: "Outra pessoa", email: `alguem.${Date.now()}@gmail.com`, senha: "Forn@123" }, "10.9.0.9");
+    const s = await cadastrarFornecedor({ ...CADASTRO_FORNECEDOR, documento: "60701190000104", razaoSocial: "Delta", nome: "Outra pessoa", email: `alguem.${Date.now()}@gmail.com`, senha: "Forn@123" }, "10.9.0.9");
     const falso = (await fornecedorDaSessao(s.token))!;
     expect((await convidarParaASelecao(eng, id, delta)).temConta).toBe(false);
     expect(await selecoesDoFornecedor(falso)).toEqual([]);
