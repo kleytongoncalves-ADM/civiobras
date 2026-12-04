@@ -48,6 +48,7 @@ export function MapaRua({ aoImportar, importada }: { aoImportar: (r: AreaReferen
   const [erro, setErro] = useState<string | null>(null);
   const [ocupado, iniciar] = useTransition();
   const clique = useRef<(p: LatLon) => void>(() => {});
+  const areaCarregada = useRef<[number, number, number, number] | null>(null);
 
   // Prévia da referência a partir da seleção.
   const previa = useMemo<{ ref: AreaReferencia | null; erro?: string }>(() => {
@@ -90,14 +91,25 @@ export function MapaRua({ aoImportar, importada }: { aoImportar: (r: AreaReferen
     return () => { vivo = false; mapa.current?.remove(); mapa.current = null; };
   }, []);
 
-  /** Busca as vias do retângulo visível (uma vez por seleção). */
-  function carregarVias(): Promise<ViaOsm[] | null> {
+  /** Ao mover o mapa, mantenha também os pontos já marcados na área consultada. */
+  function carregarVias(p: LatLon): Promise<ViaOsm[] | null> {
     const m = mapa.current;
     if (!m) return Promise.resolve(null);
-    if (vias) return Promise.resolve(vias);
+    const marcados = [...pontos, p];
+    const coberta = areaCarregada.current;
+    if (vias && coberta && marcados.every(([lat, lon]) =>
+      lat >= coberta[0] && lon >= coberta[1] && lat <= coberta[2] && lon <= coberta[3])) return Promise.resolve(vias);
+
     const b = m.getBounds();
-    return acaoViasDaArea([b.getSouth(), b.getWest(), b.getNorth(), b.getEast()]).then((r) => {
+    const limites: [number, number, number, number] = [
+      Math.min(b.getSouth(), ...marcados.map(([lat]) => lat)),
+      Math.min(b.getWest(), ...marcados.map(([, lon]) => lon)),
+      Math.max(b.getNorth(), ...marcados.map(([lat]) => lat)),
+      Math.max(b.getEast(), ...marcados.map(([, lon]) => lon)),
+    ];
+    return acaoViasDaArea(limites).then((r) => {
       if ("erro" in r) { setErro(r.erro); return null; }
+      areaCarregada.current = limites;
       setVias(r.vias); setDataOrigem(r.dataOrigem);
       if (!r.vias.length) setErro("Nenhuma rua do OpenStreetMap nesta área. Aproxime em outro trecho.");
       return r.vias;
@@ -105,17 +117,17 @@ export function MapaRua({ aoImportar, importada }: { aoImportar: (r: AreaReferen
   }
 
   clique.current = (p) => {
-    if (importada || escolha) return;
+    if (importada || escolha || ocupado) return;
     setErro(null);
     if (zoom < ZOOM_RUAS) { setErro("Aproxime o mapa até ver as quadras para marcar a rua."); return; }
     if (modo === "area") {
       if (fechada) return;
-      iniciar(async () => { if (await carregarVias()) setPontos((l) => [...l, p]); });
+      iniciar(async () => { if (await carregarVias(p)) setPontos((l) => [...l, p]); });
       return;
     }
     if (pontos.length >= 2) return;
     iniciar(async () => {
-      const lista = await carregarVias();
+      const lista = await carregarVias(p);
       if (!lista) return;
       const o = { lat: p[0], lon: p[1] };
       const eixos = lista.map((v) => ({ id: v.id, eixo: v.geometria.map((g) => paraLocal(o, g)) }));
@@ -124,7 +136,8 @@ export function MapaRua({ aoImportar, importada }: { aoImportar: (r: AreaReferen
       const nomes = new Map<string, number>();
       for (const id of perto) { const v = lista.find((x) => x.id === id)!; const n = v.nome || "Via sem nome"; if (!nomes.has(n)) nomes.set(n, id); }
       if (nomes.size > 1) { setEscolha({ ponto: p, qual, opcoes: [...nomes].map(([nome, id]) => ({ id, nome })) }); return; }
-      if (!encaixarNaVia(eixos, [0, 0]) || (encaixarNaVia(eixos, [0, 0])?.d ?? 99) > 40) { setErro("Toque sobre a rua."); return; }
+      const encaixe = encaixarNaVia(eixos, [0, 0]);
+      if (!encaixe || encaixe.d > 40) { setErro("Toque sobre a rua."); return; }
       setPontos((l) => [...l, p]);
     });
   };
@@ -136,7 +149,16 @@ export function MapaRua({ aoImportar, importada }: { aoImportar: (r: AreaReferen
     setEscolha(null);
   }
 
+  function desfazerPonto() {
+    if (modo === "trecho") {
+      if (pontos.length === 1) setViaIni(undefined);
+      else setViaFim(undefined);
+    }
+    setPontos((l) => l.slice(0, -1));
+  }
+
   function recomecar() {
+    areaCarregada.current = null;
     setPontos([]); setFechada(false); setViaIni(undefined); setViaFim(undefined); setEscolha(null); setLarguras({}); setDesmarcadas(new Set()); setErro(null); setVias(null);
     aoImportar(null);
   }
@@ -216,7 +238,7 @@ export function MapaRua({ aoImportar, importada }: { aoImportar: (r: AreaReferen
       </div>
       <div className="nv-mapa-acoes">
         {modo === "area" && !fechada && pontos.length >= 3 && <button type="button" className="botao" onClick={() => setFechada(true)}><Check aria-hidden="true" /> Concluir área</button>}
-        {pontos.length > 0 && !importada && !fechada && <button type="button" className="botao secundario" onClick={() => setPontos((l) => l.slice(0, -1))}><Undo2 aria-hidden="true" /> Desfazer ponto</button>}
+        {pontos.length > 0 && !importada && !fechada && <button type="button" className="botao secundario" onClick={desfazerPonto} disabled={ocupado}><Undo2 aria-hidden="true" /> Desfazer ponto</button>}
         {(pontos.length > 0 || importada) && <button type="button" className="botao secundario" onClick={recomecar}>Recomeçar</button>}
       </div>
       {erro && <p className="erro-campo" role="alert">{erro}</p>}
