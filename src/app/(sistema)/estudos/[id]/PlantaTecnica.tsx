@@ -164,10 +164,10 @@ export function PlantaTecnica({ geo, u, camadas, reforma, selecionado, destacado
         const w = Number(propsDe(e).largura ?? (e.item === "reparoBorda" ? 0.6 : 3.2));
         return (
           <g key={e.id} opacity={opac(e)}>
-            <path d={caminho(pts)} fill="none" stroke={humanizada ? (e.item === "recapeamento" ? "#2b2b2b" : "#3d3d3c") : "rgba(40,40,40,0.28)"} strokeWidth={w} strokeLinejoin="round" />
+            {/* Capa nova: asfalto mais escuro que a pista existente, na largura da faixa e acompanhando a rua. */}
+            <path d={caminho(pts)} fill="none" stroke={e.item === "recapeamento" ? (humanizada ? "#1d1f21" : "#2a2d30") : (humanizada ? "#34373a" : "rgba(40,40,40,0.55)")} strokeWidth={w} strokeLinejoin="miter" strokeMiterlimit={3} />
             <path d={caminho(deslocarPts(pts, w / 2))} fill="none" stroke="var(--mc-tinta)" strokeWidth={lw(PENA.vista)} />
             <path d={caminho(deslocarPts(pts, -w / 2))} fill="none" stroke="var(--mc-tinta)" strokeWidth={lw(PENA.vista)} />
-            {e.item === "recapeamento" && <path d={caminho(pts)} fill="none" stroke="#f2f2f2" strokeOpacity={0.7} strokeWidth={lw(PENA.fina)} strokeDasharray={`${12 * u} ${8 * u}`} />}
           </g>
         );
       })}

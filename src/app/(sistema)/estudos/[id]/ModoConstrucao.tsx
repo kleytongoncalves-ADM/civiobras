@@ -54,7 +54,10 @@ import { numeroDigitado } from "@/lib/decimal";
 import {
   FRENTE_PRINCIPAL, IMAGEM_ITEM, TIPOS_OBRA, buscarNoTipo, classificacaoDe, frentesDe, gruposDoTipo, itensDoTipo, liberado, tipoObra, CATEGORIAS_OBRA,
 } from "@/servicos/planta/tipos-obra";
-import { comprimentoLinha, pistaDaVia } from "@/servicos/planta/rua-mapa";
+import { comprimentoLinha, deslocarLinha, faixasDaVia, pistaDaVia, posicaoNaLinha, simplificarLinha, trechoDaLinha } from "@/servicos/planta/rua-mapa";
+
+/** Serviços desenhados ao longo da faixa da rua importada: o traço segue a faixa e pega a largura dela. */
+const PELA_RUA = new Set(["recapeamento", "reparoBorda", "selagemTrinca"]);
 
 type Props = {
   estudo: {
@@ -312,7 +315,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
     const r = svg.getBoundingClientRect();
     if (r.width <= 0 || r.height <= 0) return;
     const f = folga ?? (r.width < 600 ? 60 : 110);
-    const k = Math.max(2, Math.min(400, (r.width - f) / Math.max(0.5, x1 - x0), (r.height - f) / Math.max(0.5, y1 - y0)));
+    const k = Math.max(0.3, Math.min(400, (r.width - f) / Math.max(0.5, x1 - x0), (r.height - f) / Math.max(0.5, y1 - y0)));
     setVista({ k, x: (r.width - (x1 - x0) * k) / 2 - x0 * k, y: (r.height - (y1 - y0) * k) / 2 - y0 * k });
   }, []);
   /** Terreno inteiro, com folga para as cotas da divisa. */
@@ -375,7 +378,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
     const r = svgRef.current?.getBoundingClientRect();
     if (!r) return;
     const mx = r.width / 2, my = r.height / 2;
-    setVista((v) => { const k = Math.max(1, Math.min(400, v.k * fator)); return { k, x: mx - ((mx - v.x) / v.k) * k, y: my - ((my - v.y) / v.k) * k }; });
+    setVista((v) => { const k = Math.max(0.3, Math.min(400, v.k * fator)); return { k, x: mx - ((mx - v.x) / v.k) * k, y: my - ((my - v.y) / v.k) * k }; });
   };
   const alternarTelaCheia = () => {
     if (document.fullscreenElement) document.exitFullscreen?.();
@@ -623,6 +626,37 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
     return { ...Object.fromEntries(item.props.map((p) => [p.chave, p.padrao])), ...escolhidas, ...(pendentes.length ? { aConfirmar: pendentes.join(" ") } : {}) };
   };
 
+  /** Ruas do mapa já preparadas: pista, faixas de rolamento (eixos deslocados) e eixo simplificado. */
+  const ruasDesenho = useMemo(() => (projeto.referencia?.ruas ?? []).map((r) => {
+    const f = faixasDaVia(r);
+    return { r, pista: pistaDaVia(r), eixo: simplificarLinha(r.eixo as Ponto[]), faixas: f.eixos as Ponto[][], n: f.n, larguraFaixa: f.largura };
+  }), [projeto.referencia]);
+  /** Rua e faixa sob o ponto: dentro da pista (a selecionada tem preferência) e a faixa de eixo mais próximo. */
+  const faixaNoPonto = useCallback((p: Ponto, folga = 0) => {
+    let melhor: { rua: (typeof ruasDesenho)[number]; i: number; linha: Ponto[]; q: Ponto; d: number } | null = null;
+    for (const rua of ruasDesenho) {
+      const noEixo = posicaoNaLinha(rua.eixo, p).d;
+      const dentro = pontoDentro(p, rua.pista) || (folga > 0 && noEixo <= rua.r.largura / 2 + folga);
+      if (!dentro) continue;
+      // Em cruzamento o ponto está em duas pistas: vale a rua cujo eixo está mais perto, em proporção à meia largura.
+      const d = noEixo / (rua.r.largura / 2) - (rua.r.selecionada ? 0.05 : 0);
+      if (melhor && d >= melhor.d) continue;
+      let i = 0, pos = posicaoNaLinha(rua.faixas[0], p);
+      rua.faixas.forEach((linha, j) => { const x = posicaoNaLinha(linha, p); if (x.d < pos.d) { pos = x; i = j; } });
+      melhor = { rua, i, linha: rua.faixas[i], q: pos.p, d };
+    }
+    return melhor as { rua: (typeof ruasDesenho)[number]; i: number; linha: Ponto[]; q: Ponto; d: number } | null;
+  }, [ruasDesenho]);
+  /** Caminho pela faixa entre dois pontos já encaixados nela (curvas da rua incluídas); null se não estão na mesma faixa. */
+  const seguirFaixa = useCallback((a: Ponto, b: Ponto): Ponto[] | null => {
+    if (!(ferramenta.tipo === "item" && PELA_RUA.has(ferramenta.item)) || !verReferencia || piso.id !== TERREO.id) return null;
+    for (const rua of ruasDesenho) for (const linha of rua.faixas) {
+      const pa = posicaoNaLinha(linha, a), pb = posicaoNaLinha(linha, b);
+      if (pa.d < 0.02 && pb.d < 0.02) { const t = trechoDaLinha(linha, pa.s, pb.s); return t.length >= 2 ? t : null; }
+    }
+    return null;
+  }, [ferramenta, ruasDesenho, verReferencia, piso.id]);
+
   const ancorar = useCallback((p: Ponto, anterior?: Ponto, semIma = false): Snap => {
     if (semIma || !imanLigado) return { p, tipo: "livre" };
     const tol = 12 * fd / vista.k;
@@ -684,6 +718,11 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
         if (m && m.distancia < ms) { ms = m.distancia; sobre = { p: m.ponto, tipo: "parede", nota: "Sobre a parede de baixo" }; }
       }
       if (sobre) return sobre;
+    }
+    // Recapeamento e reparos: o ponto vai para o eixo da faixa de rolamento em que o cursor está.
+    if (itemAtivo && PELA_RUA.has(itemAtivo.id) && projeto.referencia && verReferencia && piso.id === TERREO.id) {
+      const f = faixaNoPonto(p);
+      if (f) return { p: f.q, tipo: "parede", nota: `${f.rua.r.nome} · faixa ${f.i + 1} de ${f.rua.n} (${n2(f.rua.larguraFaixa)} m)` };
     }
     // Rua importada do mapa: encaixa no eixo e nos bordos da pista existente.
     if (projeto.referencia && verReferencia && piso.id === TERREO.id) {
@@ -761,7 +800,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
     }
     if (!anterior) { const g = guiaDasPontas(); if (g) return g; }
     return { p: [naGrade(p[0], passo), naGrade(p[1], passo)], tipo: "grade" };
-  }, [geo.elementos, gesto, imanLigado, passo, vista.k, inferior, projeto.elementos, projeto.referencia, verReferencia, piso.id, ferramenta, fd]);
+  }, [geo.elementos, gesto, imanLigado, passo, vista.k, inferior, projeto.elementos, projeto.referencia, verReferencia, piso.id, ferramenta, fd, faixaNoPonto]);
 
   // ------------------------------------------------------------------ hospedeiros (encaixe e face)
   const hospedeiroPerto = useCallback((p: Ponto, item: ItemCatalogo) => {
@@ -814,6 +853,10 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
     if (pendente) return null;
     if (ferramenta.tipo !== "item" || !itemFerramenta || somenteLeitura) return null;
     const props = propsDaFerramenta(itemFerramenta);
+    if (itemFerramenta.id === "recapeamento" && propsFerramenta[itemFerramenta.id]?.largura == null && gesto?.tipo === "traco") {
+      const f = faixaNoPonto(gesto.pontos[0], 0.05);
+      if (f) props.largura = Math.round(f.rua.larguraFaixa * 100) / 100;
+    }
     const base: Omit<Elemento, "id"> = { item: itemFerramenta.id, situacao, props };
     const p = cursor?.p;
     let el: Elemento | null = null;
@@ -828,8 +871,9 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
         let alvo = p;
         const v = Number(entrada.replace(",", "."));
         if (entrada && v > 0 && distancia(ultimo, p) > 1e-6) { const d = distancia(ultimo, p); alvo = [ultimo[0] + (p[0] - ultimo[0]) / d * v, ultimo[1] + (p[1] - ultimo[1]) / d * v]; }
-        pontos.push(alvo);
-        flechas.push(0);
+        const caminho = seguirFaixa(ultimo, alvo);
+        if (caminho) { for (const q of caminho.slice(1)) { pontos.push(q); flechas.push(0); } }
+        else { pontos.push(alvo); flechas.push(0); }
       }
       const fechado = itemFerramenta.desenho === "area" || (pontos.length > 3 && distancia(pontos[0], pontos[pontos.length - 1]) < 1e-6);
       const pts = fechado && distancia(pontos[0], pontos[pontos.length - 1]) < 1e-6 && pontos.length > 3 ? pontos.slice(0, -1) : pontos;
@@ -844,7 +888,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
     }
     if (!el) return null;
     return { geo: { ...geo, elementos: [...geo.elementos, el] }, el };
-  }, [cursor, entrada, ferramenta, gesto, geo, giro, hospedeiroPerto, itemFerramenta, passo, pendente, situacao, somenteLeitura, propsFerramenta]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [cursor, entrada, ferramenta, gesto, geo, giro, hospedeiroPerto, itemFerramenta, passo, pendente, situacao, somenteLeitura, propsFerramenta, seguirFaixa, faixaNoPonto]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Prévia ao arrastar alças de um elemento selecionado.
   const calcularAlca = (gesto: Gesto | null, cursor: Snap | null, medida?: number): Geometria | null => {
@@ -1014,10 +1058,16 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
     }
     setAvisoDesenho("");
     if (itemFerramenta.conjunto) { registrarConjunto(pontos); setGesto(null); setEntrada(""); return; }
-    const el: Elemento = { id: novoId(), item: itemFerramenta.id, situacao, props: propsDaFerramenta(itemFerramenta), pontos, flechas, fechado: fechado || undefined };
+    const props = propsDaFerramenta(itemFerramenta);
+    // Recapeamento traçado numa faixa: nasce com a largura dessa faixa (a pessoa pode ter escolhido outra antes).
+    if (itemFerramenta.id === "recapeamento" && propsFerramenta[itemFerramenta.id]?.largura == null) {
+      const f = faixaNoPonto(pontos[0], 0.05);
+      if (f) props.largura = Math.round(f.rua.larguraFaixa * 100) / 100;
+    }
+    const el: Elemento = { id: novoId(), item: itemFerramenta.id, situacao, props, pontos, flechas, fechado: fechado || undefined };
     registrar({ ...geo, elementos: [...geo.elementos, el] });
     setGesto(null); setEntrada("");
-  }, [geo, itemFerramenta, registrar, situacao, propsFerramenta]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [geo, itemFerramenta, registrar, situacao, propsFerramenta, faixaNoPonto]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const pontoAtual = (alvo: Snap | null = cursor): Ponto | null => {
     if (!alvo) return null;
@@ -1154,9 +1204,11 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
         setEntrada("");
         return;
       }
-      // fase "clique": mais um ponto
-      const pontos = [...gesto.pontos, p];
-      const flechas = [...gesto.flechas, 0];
+      // fase "clique": mais um ponto (pela faixa da rua, quando o serviço segue a rua)
+      const caminho = seguirFaixa(gesto.pontos[gesto.pontos.length - 1], p);
+      const novos = caminho ? caminho.slice(1) : [p];
+      const pontos = [...gesto.pontos, ...novos];
+      const flechas = [...gesto.flechas, ...novos.map(() => 0)];
       const fechou = pontos.length > 3 && distancia(p, pontos[0]) < 1e-6;
       if (fechou) { finalizarTraco({ ...gesto, pontos, flechas }, true); return; }
       const querArco = (!composto && modoLinha === "arco") || (composto && arcoProximo);
@@ -1260,7 +1312,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
         const d = Math.hypot(a[0] - b[0], a[1] - b[1]);
         const c: [number, number] = [(a[0] + b[0]) / 2 - r.left, (a[1] + b[1]) / 2 - r.top];
         const v0 = pinca.current.vista;
-        const k = Math.max(1, Math.min(400, v0.k * (d / (pinca.current.d || 1))));
+        const k = Math.max(0.3, Math.min(400, v0.k * (d / (pinca.current.d || 1))));
         const mundo = [(pinca.current.c[0] - v0.x) / v0.k, (pinca.current.c[1] - v0.y) / v0.k];
         setVista({ k, x: c[0] - mundo[0] * k, y: c[1] - mundo[1] * k });
         return;
@@ -1386,7 +1438,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
     const trackpad = !ev.ctrlKey && ev.deltaMode === 0 && (Math.abs(ev.deltaX) > 0.5 || (Math.abs(ev.deltaY) < 40 && !Number.isInteger(ev.deltaY)));
     if (trackpad) { setVista({ ...vista, x: vista.x - ev.deltaX, y: vista.y - ev.deltaY }); return; }
     const fator = Math.exp(-ev.deltaY * (ev.ctrlKey ? 0.01 : 0.0015));
-    const k = Math.max(1, Math.min(400, vista.k * fator));
+    const k = Math.max(0.3, Math.min(400, vista.k * fator));
     setVista({ k, x: mx - ((mx - vista.x) / vista.k) * k, y: my - ((my - vista.y) / vista.k) * k });
   };
 
@@ -1972,7 +2024,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
             <g transform={`translate(${vista.x} ${vista.y}) scale(${k})`}>
               <rect x={0} y={0} width={geo.terreno.largura} height={geo.terreno.profundidade} className="mc-terreno" style={colorida ? { fill: "#e9ebed" } : undefined} />
               {grade && !colorida && k > 6 && <rect x={0} y={0} width={geo.terreno.largura} height={geo.terreno.profundidade} fill="url(#mc-grade)" />}
-              {grade && <rect x={0} y={0} width={geo.terreno.largura} height={geo.terreno.profundidade} fill="url(#mc-grade5)" />}
+              {grade && k > 2.5 && <rect x={0} y={0} width={geo.terreno.largura} height={geo.terreno.profundidade} fill="url(#mc-grade5)" />}
               {/* Divisa do lote: traço e dois pontos */}
               {geo.terreno.contorno || arrasteLote
                 ? <path d={`M ${contornoLote.map((q) => q.join(" ")).join(" L ")} Z`} className="mc-terreno-borda" strokeWidth={1.2 / k} strokeDasharray={`${14 / k} ${3 / k} ${2 / k} ${3 / k} ${2 / k} ${3 / k}`} />
@@ -2015,21 +2067,26 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
                   return <text key={i} x={p[0]} y={p[1]} dominantBaseline="middle" textAnchor="middle" transform={`rotate(${ang} ${p[0]} ${p[1]})`} className="mc-divisa-texto" style={{ fontSize: 10 / k }}>Divisa {n2(L)} m</text>;
                 });
               })()}
-              {projeto.referencia && verReferencia && piso.id === TERREO.id && (
-                <g className="mc-referencia" pointerEvents="none" aria-label="Área de referência importada do mapa">
-                  <path d={`M ${projeto.referencia.contorno.map((q) => q.join(" ")).join(" L ")} Z`} fill="none" stroke="#f08c2e" strokeWidth={1.2 / k} strokeDasharray={`${8 / k} ${4 / k}`} />
-                  {projeto.referencia.ruas.map((r) => (
-                    <path key={r.id} d={`M ${pistaDaVia(r).map((q) => q.join(" ")).join(" L ")} Z`} fill={r.selecionada ? "#6b7178" : "#a9aeb3"} fillOpacity={r.selecionada ? 0.45 : 0.25} stroke="#4b5158" strokeOpacity={0.5} strokeWidth={0.8 / k} />
-                  ))}
-                  {projeto.referencia.ruas.filter((r, _, l) => r.selecionada && comprimentoLinha(r.eixo) > 20
-                    && !l.some((o) => o !== r && o.selecionada && o.nome === r.nome && comprimentoLinha(o.eixo) > comprimentoLinha(r.eixo))).map((r) => {
-                    const m = Math.floor((r.eixo.length - 1) / 2), a = r.eixo[m], b = r.eixo[m + 1];
-                    let ang = Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI; if (ang > 90) ang -= 180; if (ang < -90) ang += 180;
-                    const c: [number, number] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-                    return <text key={`t${r.id}`} x={c[0]} y={c[1]} className="mc-rua-nome" style={{ fontSize: 11 / k }} textAnchor="middle" dominantBaseline="middle" transform={`rotate(${ang} ${c[0]} ${c[1]})`}>{r.nome} · {n2(r.largura)} m</text>;
-                  })}
-                </g>
-              )}
+              {projeto.referencia && verReferencia && piso.id === TERREO.id && (() => {
+                // Rua existente no padrão real: meio-fio claro, pista asfaltada; a rua sob o cursor do recapeamento fica destacada.
+                const sob = ferramenta.tipo === "item" && PELA_RUA.has(ferramenta.item) && cursor ? faixaNoPonto(cursor.p, 0.5) : null;
+                const caminhoL = (l: Ponto[], fechar = false) => `M ${l.map((q) => q.join(" ")).join(" L ")}${fechar ? " Z" : ""}`;
+                return (
+                  <g className="mc-referencia" pointerEvents="none" aria-label="Área de referência importada do mapa">
+                    <path d={caminhoL(projeto.referencia!.contorno, true)} fill="none" stroke="#f08c2e" strokeWidth={1.2 / k} strokeDasharray={`${8 / k} ${4 / k}`} />
+                    {ruasDesenho.map(({ r, pista }) => (
+                      <path key={`c${r.id}`} d={caminhoL(pista, true)} fill="none" stroke={r.selecionada ? "#c9cdd1" : "#dde0e3"} strokeWidth={0.3} strokeLinejoin="miter" />
+                    ))}
+                    {ruasDesenho.map(({ r, pista }) => (
+                      <path key={r.id} d={caminhoL(pista, true)} fill={r.selecionada ? "#4f5459" : "#a3a8ad"} fillOpacity={r.selecionada ? (colorida ? 0.92 : 0.78) : 0.35} stroke="none" />
+                    ))}
+                    {sob && <>
+                      <path d={caminhoL(sob.rua.pista, true)} fill="none" stroke="#f08c2e" strokeWidth={2 / k} />
+                      <path d={caminhoL(sob.linha)} fill="none" stroke="#f08c2e" strokeOpacity={0.35} strokeWidth={sob.rua.larguraFaixa} strokeLinejoin="round" />
+                    </>}
+                  </g>
+                );
+              })()}
 
               {fantasma.length > 0 && (
                 <g className="mc-fantasma" pointerEvents="none" aria-label={`Paredes do ${pisoAbaixo?.nome}`}>
@@ -2040,6 +2097,36 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
               )}
               <PlantaTecnica geo={geoVista} u={1 / k} camadas={camadas} reforma={reforma} humanizada={colorida} sobre={sobre} selecionado={selecionado} destacados={destacados}
                 previas={new Set(["previa", ...(pendente?.ids ?? []), ...(gesto?.tipo === "alca" ? [gesto.id] : [])])} />
+              {projeto.referencia && verReferencia && piso.id === TERREO.id && (
+                <g className="mc-sinalizacao" pointerEvents="none" aria-hidden="true">
+                  {ruasDesenho.filter(({ r }) => r.selecionada).map(({ r, eixo, n, larguraFaixa }) => {
+                    const L = r.largura, linha = (d: number) => `M ${deslocarLinha(eixo, d).map((q) => q.join(" ")).join(" L ")}`;
+                    // A pintura para no cruzamento: o que cai dentro da pista de outra rua fica de fora.
+                    const outras = ruasDesenho.filter((o) => o.r.id !== r.id && o.r.nome !== r.nome);
+                    const mascara = `mc-pint-${r.id}`;
+                    return (
+                      <g key={`s${r.id}`} fill="none" strokeLinejoin="miter" mask={outras.length ? `url(#${mascara})` : undefined}>
+                        {outras.length > 0 && <mask id={mascara} maskUnits="userSpaceOnUse" x={-1e5} y={-1e5} width={2e5} height={2e5}>
+                          <rect x={-1e5} y={-1e5} width={2e5} height={2e5} fill="#fff" />
+                          {outras.map((o) => <path key={o.r.id} d={`M ${o.pista.map((q) => q.join(" ")).join(" L ")} Z`} fill="#000" />)}
+                        </mask>}
+                        {L > 4 && <><path d={linha(L / 2 - 0.3)} stroke="#f4f4f2" strokeWidth={0.1} /><path d={linha(-(L / 2 - 0.3))} stroke="#f4f4f2" strokeWidth={0.1} /></>}
+                        {Array.from({ length: n - 1 }, (_, j) => j + 1).map((i) => {
+                          const centro = r.sentidoUnico === false && n % 2 === 0 && i === n / 2;
+                          return <path key={i} d={linha(L / 2 - larguraFaixa * i)} stroke={centro ? "#f2c230" : "#f4f4f2"} strokeWidth={centro ? 0.12 : 0.1} strokeDasharray={centro ? "3 3" : "2 4"} />;
+                        })}
+                      </g>
+                    );
+                  })}
+                  {ruasDesenho.filter(({ r }, _, l) => r.selecionada && comprimentoLinha(r.eixo) > 20
+                    && !l.some((o) => o.r !== r && o.r.selecionada && o.r.nome === r.nome && comprimentoLinha(o.r.eixo) > comprimentoLinha(r.eixo))).map(({ r, eixo }) => {
+                    const m = Math.floor((eixo.length - 1) / 2), a = eixo[m], b = eixo[m + 1];
+                    let ang = Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI; if (ang > 90) ang -= 180; if (ang < -90) ang += 180;
+                    const c: [number, number] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+                    return <text key={`t${r.id}`} x={c[0]} y={c[1]} className="mc-rua-nome" style={{ fontSize: 11 / k }} textAnchor="middle" dominantBaseline="middle" transform={`rotate(${ang} ${c[0]} ${c[1]})`}>{r.nome} · {n2(r.largura)} m</text>;
+                  })}
+                </g>
+              )}
               {!colorida && camadas.cotas && cortesDaPlanta.map((c) => <MarcaDeCorte key={c.letra} c={c} u={1 / k} />)}
 
               {semApoio.length > 0 && (
@@ -2306,7 +2393,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
               <div className="mc-zoom" role="group" aria-label="Aproximação">
                 <button type="button" onClick={() => zoom(1.25)} aria-label="Aproximar (+)"><ZoomIn /></button>
                 <button type="button" onClick={() => zoom(0.8)} aria-label="Afastar (−)"><ZoomOut /></button>
-                <button type="button" onClick={ajustarVista} aria-label="Enquadrar a casa (0)" title="Enquadrar a casa (0)"><Maximize2 /></button>
+                <button type="button" onClick={ajustarVista} aria-label="Enquadrar a obra (0)" title="Enquadrar a obra (0)"><Maximize2 /></button>
                 <button type="button" onClick={verTerreno} aria-label="Ver terreno inteiro" title="Ver terreno inteiro"><IconeTerreno /></button>
                 {(selecionado || destacados.size > 0) && <button type="button" onClick={() => aproximarDe(selecionado ? [selecionado] : [...destacados])} aria-label="Aproximar da seleção" title="Aproximar da seleção"><Focus /></button>}
               </div>

@@ -173,18 +173,127 @@ export function trechoPelaRua(vias: { id: number; eixo: P[] }[], inicio: P, fim:
   return { pontos, vias: [...usadas] };
 }
 
-/** Faixa em volta de uma polilinha (para mostrar o trecho como área): contorno simples por deslocamento. */
+/**
+ * Tira os vértices que não mudam o traçado (Douglas-Peucker): o OSM desenha a rua com dezenas de
+ * pontos quase alinhados, e cada um vira um "dente" no bordo da pista. Curvas reais (desvio maior que `tol`) ficam.
+ */
+export function simplificarLinha(l: P[], tol = 0.6): P[] {
+  if (l.length <= 2) return l.slice();
+  const manter = new Array(l.length).fill(false);
+  manter[0] = manter[l.length - 1] = true;
+  const pilha: [number, number][] = [[0, l.length - 1]];
+  while (pilha.length) {
+    const [a, b] = pilha.pop()!;
+    let maior = -1, k = -1;
+    for (let i = a + 1; i < b; i++) {
+      const d = distanciaAoSegmento(l[i], l[a], l[b]);
+      if (d > maior) { maior = d; k = i; }
+    }
+    if (maior > tol) { manter[k] = true; pilha.push([a, k], [k, b]); }
+  }
+  return l.filter((_, i) => manter[i]);
+}
+function distanciaAoSegmento(q: P, a: P, b: P) {
+  const ab: P = [b[0] - a[0], b[1] - a[1]], l2 = ab[0] ** 2 + ab[1] ** 2;
+  const t = l2 < 1e-12 ? 0 : Math.max(0, Math.min(1, ((q[0] - a[0]) * ab[0] + (q[1] - a[1]) * ab[1]) / l2));
+  return Math.hypot(q[0] - a[0] - ab[0] * t, q[1] - a[1] - ab[1] * t);
+}
+
+/** Polilinha deslocada para o lado (positivo = esquerda do sentido do traçado), com cantos em esquadria. */
+export function deslocarLinha(l: P[], d: number): P[] {
+  if (l.length < 2) return l.slice();
+  const normal = (a: P, b: P): P => { const dx = b[0] - a[0], dy = b[1] - a[1], n = Math.hypot(dx, dy) || 1; return [-dy / n, dx / n]; };
+  const out: P[] = [];
+  for (let i = 0; i < l.length; i++) {
+    if (i === 0 || i === l.length - 1) {
+      const n = i === 0 ? normal(l[0], l[1]) : normal(l[i - 1], l[i]);
+      out.push([l[i][0] + n[0] * d, l[i][1] + n[1] * d]);
+      continue;
+    }
+    const n1 = normal(l[i - 1], l[i]), n2 = normal(l[i], l[i + 1]);
+    const bx = n1[0] + n2[0], by = n1[1] + n2[1], bn = Math.hypot(bx, by);
+    // Esquadria: o canto fica na interseção dos dois bordos; limitada em curvas fechadas.
+    const cos = bn < 1e-9 ? 0 : (bx * n1[0] + by * n1[1]) / bn;
+    const f = Math.min(1 / Math.max(cos, 0.35), 3);
+    out.push(bn < 1e-9 ? [l[i][0] + n1[0] * d, l[i][1] + n1[1] * d] : [l[i][0] + (bx / bn) * d * f, l[i][1] + (by / bn) * d * f]);
+  }
+  return out;
+}
+
+/** Faixa em volta de uma polilinha (pista, trecho): bordos paralelos ao eixo, sem dentes. */
 export function faixaEmVolta(l: P[], meia: number): P[] {
   if (l.length < 2) return [];
-  const esq: P[] = [], dir: P[] = [];
-  for (let i = 0; i < l.length; i++) {
-    const a = l[Math.max(0, i - 1)], b = l[Math.min(l.length - 1, i + 1)];
-    const dx = b[0] - a[0], dy = b[1] - a[1], n = Math.hypot(dx, dy) || 1;
-    const nx = -dy / n, ny = dx / n;
-    esq.push([l[i][0] + nx * meia, l[i][1] + ny * meia]);
-    dir.push([l[i][0] - nx * meia, l[i][1] - ny * meia]);
+  return [...deslocarLinha(l, meia), ...deslocarLinha(l, -meia).reverse()];
+}
+
+/** Posição ao longo da linha (metros desde o início) do ponto do eixo mais próximo de q. */
+export function posicaoNaLinha(l: P[], q: P): { s: number; p: P; d: number } {
+  let melhor = { s: 0, p: l[0], d: Infinity }, acum = 0;
+  for (let i = 0; i < l.length - 1; i++) {
+    const a = l[i], b = l[i + 1], ab: P = [b[0] - a[0], b[1] - a[1]], L = Math.hypot(ab[0], ab[1]);
+    const t = L < 1e-9 ? 0 : Math.max(0, Math.min(1, ((q[0] - a[0]) * ab[0] + (q[1] - a[1]) * ab[1]) / (L * L)));
+    const p: P = [a[0] + ab[0] * t, a[1] + ab[1] * t], d = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    if (d < melhor.d) melhor = { s: acum + L * t, p, d };
+    acum += L;
   }
-  return [...esq, ...dir.reverse()];
+  return melhor;
+}
+
+/** Pedaço da linha entre duas posições (em metros), na ordem pedida, com os vértices do meio. */
+export function trechoDaLinha(l: P[], s1: number, s2: number): P[] {
+  const ida = s1 <= s2, a = Math.min(s1, s2), b = Math.max(s1, s2);
+  const out: P[] = [];
+  let acum = 0;
+  const ponto = (i: number, s: number): P => { const p = l[i], q = l[i + 1], L = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, t = (s - acum) / L; return [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]; };
+  for (let i = 0; i < l.length - 1; i++) {
+    const L = Math.hypot(l[i + 1][0] - l[i][0], l[i + 1][1] - l[i][1]);
+    if (acum + L >= a && acum <= b) {
+      if (!out.length) out.push(ponto(i, Math.max(a, acum)));
+      if (acum + L <= b) out.push(l[i + 1]); else { out.push(ponto(i, b)); break; }
+    }
+    acum += L;
+  }
+  const limpo = out.filter((p, i) => i === 0 || Math.hypot(p[0] - out[i - 1][0], p[1] - out[i - 1][1]) > 1e-6);
+  return ida ? limpo : limpo.reverse();
+}
+
+/** Junta pedaços da mesma rua que se continuam (fim de um = início do outro) numa linha só. */
+export function juntarTrechos(linhas: P[][], tol = 0.5): P[][] {
+  const resto = linhas.map((l) => l.slice());
+  const out: P[][] = [];
+  const perto = (a: P, b: P) => Math.hypot(a[0] - b[0], a[1] - b[1]) <= tol;
+  while (resto.length) {
+    let atual = resto.shift()!;
+    let mudou = true;
+    while (mudou) {
+      mudou = false;
+      for (let i = 0; i < resto.length; i++) {
+        const o = resto[i];
+        if (perto(atual[atual.length - 1], o[0])) atual = [...atual, ...o.slice(1)];
+        else if (perto(atual[atual.length - 1], o[o.length - 1])) atual = [...atual, ...o.slice(0, -1).reverse()];
+        else if (perto(atual[0], o[o.length - 1])) atual = [...o, ...atual.slice(1)];
+        else if (perto(atual[0], o[0])) atual = [...o.slice().reverse(), ...atual.slice(1)];
+        else continue;
+        resto.splice(i, 1); mudou = true; break;
+      }
+    }
+    out.push(atual);
+  }
+  return out;
+}
+
+/** Pedaços de traço de uma linha tracejada (traço e intervalo em metros). */
+export function trechosTracejados(l: P[], traco: number, vao: number): P[][] {
+  const total = comprimentoLinha(l), out: P[][] = [];
+  for (let s = vao / 2; s < total; s += traco + vao) { const t = trechoDaLinha(l, s, Math.min(total, s + traco)); if (t.length >= 2) out.push(t); }
+  return out;
+}
+
+/** Faixas de rolamento da via: número (marca do OSM ou largura ÷ 3,20 m) e eixo de cada uma. */
+export function faixasDaVia(v: Pick<ViaReferencia, "eixo" | "largura" | "faixas">): { n: number; largura: number; eixos: P[][] } {
+  const n = Math.max(1, Math.round(v.faixas ?? v.largura / 3.2));
+  const w = v.largura / n, base = simplificarLinha(v.eixo as P[]);
+  return { n, largura: w, eixos: Array.from({ length: n }, (_, i) => deslocarLinha(base, v.largura / 2 - w * (i + 0.5))) };
 }
 
 // ---------------------------------------------------------------------------
@@ -207,11 +316,23 @@ export function montarReferencia(sel: Selecao, vias: ViaOsm[], o: { dataOrigem: 
   const escolhidas = new Set(o.escolhidas ?? []);
   if (sel.modo === "area") {
     contorno = sel.contorno.map((g) => paraLocal(origem, g));
+    // O OSM corta a mesma rua em vários pedaços (a cada cruzamento ou mudança de marca): pedaços
+    // da mesma rua, com a mesma largura, que se continuam viram uma linha só, já simplificada.
+    const grupos = new Map<string, { v: ViaOsm; partes: P[][]; ids: number[] }>();
     for (const { v, eixo } of locais) {
-      recortarLinha(eixo, contorno).forEach((parte, i) => {
-        const l = larguraDaVia(v);
-        ruas.push({ id: `osm${v.id}-${i}`, nome: v.nome || "Via sem nome", eixo: arred(parte), largura: l.largura, origemLargura: l.origem, tipoOsm: v.highway,
-          ...(v.faixas ? { faixas: v.faixas } : {}), ...(escolhidas.size === 0 || escolhidas.has(v.id) ? { selecionada: true } : {}) });
+      const partes = recortarLinha(eixo, contorno);
+      if (!partes.length) continue;
+      const l = larguraDaVia(v);
+      const k = `${v.nome || `#${v.id}`}|${v.highway}|${l.largura}|${v.faixas ?? ""}|${v.sentidoUnico ? 1 : 0}`;
+      const g = grupos.get(k) ?? { v, partes: [], ids: [] };
+      g.partes.push(...partes); g.ids.push(v.id);
+      grupos.set(k, g);
+    }
+    for (const { v, partes, ids } of grupos.values()) {
+      const l = larguraDaVia(v);
+      juntarTrechos(partes).forEach((linha, i) => {
+        ruas.push({ id: `osm${ids[0]}-${i}`, nome: v.nome || "Via sem nome", eixo: arred(simplificarLinha(linha)), largura: l.largura, origemLargura: l.origem, tipoOsm: v.highway,
+          ...(v.faixas ? { faixas: v.faixas } : {}), sentidoUnico: !!v.sentidoUnico, ...(escolhidas.size === 0 || ids.some((id) => escolhidas.has(id)) ? { selecionada: true } : {}) });
       });
     }
   } else {
@@ -223,8 +344,8 @@ export function montarReferencia(sel: Selecao, vias: ViaOsm[], o: { dataOrigem: 
     contorno = faixaEmVolta(t.pontos, maior / 2 + 3);
     const v0 = vias.find((v) => v.id === t.vias[0])!;
     const l = larguras[0];
-    ruas.push({ id: `trecho-${v0.id}`, nome: [...new Set(t.vias.map((id) => vias.find((v) => v.id === id)!.nome || "Via sem nome"))].join(" / "), eixo: arred(t.pontos),
-      largura: l.largura, origemLargura: l.origem, tipoOsm: v0.highway, selecionada: true });
+    ruas.push({ id: `trecho-${v0.id}`, nome: [...new Set(t.vias.map((id) => vias.find((v) => v.id === id)!.nome || "Via sem nome"))].join(" / "), eixo: arred(simplificarLinha(t.pontos)),
+      largura: l.largura, origemLargura: l.origem, tipoOsm: v0.highway, sentidoUnico: !!v0.sentidoUnico, selecionada: true });
   }
   return {
     fonte: "OpenStreetMap (Overpass API)", atribuicao: "© colaboradores do OpenStreetMap (ODbL)", dataOrigem: o.dataOrigem, importadoEm: o.agora, versao: 1,
@@ -235,4 +356,4 @@ export function montarReferencia(sel: Selecao, vias: ViaOsm[], o: { dataOrigem: 
 const arred = (l: P[]): P[] => l.map((p) => [Math.round(p[0] * 1000) / 1000, Math.round(p[1] * 1000) / 1000]);
 
 /** Pista existente como polígono (eixo ± meia largura), para desenhar a rua revisada. */
-export const pistaDaVia = (v: ViaReferencia): P[] => faixaEmVolta(v.eixo as P[], v.largura / 2);
+export const pistaDaVia = (v: Pick<ViaReferencia, "eixo" | "largura">): P[] => faixaEmVolta(simplificarLinha(v.eixo as P[]), v.largura / 2);

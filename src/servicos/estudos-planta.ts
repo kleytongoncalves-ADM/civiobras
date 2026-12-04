@@ -277,7 +277,7 @@ function referenciaValida(r: NonNullable<Geometria["referencia"]>): Geometria["r
       return {
         id: v.id.slice(0, 40), nome: txt(v.nome, 120), eixo: v.eixo, largura: v.largura, ...(finito(v.faixas) ? { faixas: v.faixas } : {}),
         origemLargura: (["osm", "estimada", "campo", "projeto"] as const).includes(v.origemLargura) ? v.origemLargura : "estimada",
-        ...(v.tipoOsm ? { tipoOsm: txt(v.tipoOsm, 40) } : {}), ...(v.selecionada ? { selecionada: true } : {}),
+        ...(v.tipoOsm ? { tipoOsm: txt(v.tipoOsm, 40) } : {}), ...(v.selecionada ? { selecionada: true } : {}), ...(typeof v.sentidoUnico === "boolean" ? { sentidoUnico: v.sentidoUnico } : {}),
       };
     }),
     ...(r.imagem && typeof r.imagem.url === "string" && /^https:\/\/[a-z0-9.-]+\//i.test(r.imagem.url) ? { imagem: { url: r.imagem.url.slice(0, 300), atribuicao: txt(r.imagem.atribuicao, 200) } } : {}),

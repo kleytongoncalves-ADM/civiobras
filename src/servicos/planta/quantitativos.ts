@@ -67,6 +67,8 @@ export type FrenteEstudo = { id: string; tipo: string; nome: string };
 export type ViaReferencia = {
   id: string; nome: string; eixo: Ponto[]; largura: number; faixas?: number;
   origemLargura: "osm" | "estimada" | "campo" | "projeto"; tipoOsm?: string; selecionada?: boolean;
+  /** Mão única (marca oneway do OSM): sem eixo amarelo; ausente = não informado. */
+  sentidoUnico?: boolean;
 };
 export type AreaReferencia = {
   fonte: string; atribuicao: string; dataOrigem: string; importadoEm: string; versao: number;

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { buscarNoTipo, CATEGORIAS_OBRA, classificacaoDe, IMAGEM_ITEM, itensDoTipo, liberado, TIPOS_OBRA, tipoObra } from "../src/servicos/planta/tipos-obra";
 import { itemDoCatalogo } from "../src/servicos/planta/catalogo";
 import { copiarElementosDoPavimento, quantitativos, type Geometria } from "../src/servicos/planta/quantitativos";
-import { comprimentoLinha, montarReferencia, recortarLinha } from "../src/servicos/planta/rua-mapa";
+import { comprimentoLinha, faixasDaVia, juntarTrechos, montarReferencia, pistaDaVia, posicaoNaLinha, recortarLinha, simplificarLinha, trechoDaLinha } from "../src/servicos/planta/rua-mapa";
 import { lerOverpass } from "../src/servicos/mapa-ruas";
 import { validarGeometria } from "../src/servicos/estudos-planta";
 import { numeroDigitado } from "../src/lib/decimal";
@@ -90,5 +90,28 @@ describe("rua pelo mapa e intervenção parcial", () => {
     const fres = l.find((x) => x.codigo === "106134");
     expect(fres?.quantidade).toBeCloseTo(128, 2);
     expect(l.filter((x) => x.unidade === "M2").every((x) => Math.abs(x.quantidade - 128) < 0.01)).toBe(true);
+  });
+  it("eixo quase reto vira reta e a pista sai com bordos paralelos", () => {
+    const torto: [number, number][] = [[0, 0], [10, 0.2], [20, -0.15], [30, 0.1], [40, 0]];
+    expect(simplificarLinha(torto)).toEqual([[0, 0], [40, 0]]);
+    const pista = pistaDaVia({ eixo: torto, largura: 7 });
+    expect(pista).toHaveLength(4);
+    expect(Math.abs(pista[0][1] - pista[1][1])).toBeLessThan(1e-9);
+  });
+  it("pedaços da mesma rua se juntam numa linha", () => {
+    const l = juntarTrechos([[[10, 0], [20, 0]], [[0, 0], [10, 0]], [[30, 0], [20, 0]]]);
+    expect(l).toHaveLength(1);
+    expect(comprimentoLinha(l[0])).toBeCloseTo(30, 6);
+  });
+  it("faixas da via e trecho que segue a curva", () => {
+    const f = faixasDaVia({ eixo: [[0, 0], [100, 0]], largura: 12.8, faixas: 4 });
+    expect(f.n).toBe(4);
+    expect(f.largura).toBeCloseTo(3.2, 6);
+    const curva: [number, number][] = [[0, 0], [50, 0], [80, 30]];
+    const a = posicaoNaLinha(curva, [10, 0.5]), b = posicaoNaLinha(curva, [70, 20]);
+    const t = trechoDaLinha(curva, a.s, b.s);
+    expect(t.length).toBe(3);
+    expect(t[1]).toEqual([50, 0]);
+    expect(trechoDaLinha(curva, b.s, a.s)[0]).toEqual(t[t.length - 1]);
   });
 });

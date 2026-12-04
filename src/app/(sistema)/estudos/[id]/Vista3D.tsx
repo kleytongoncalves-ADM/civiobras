@@ -5,7 +5,7 @@
  * e as peças da biblioteca 3D do CiviObras (portas, janelas, portões, louças e caixas).
  * Clique numa peça para selecioná-la; o painel lateral mostra medidas e serviços como na planta.
  */
-import { pistaDaVia } from "@/servicos/planta/rua-mapa";
+import { deslocarLinha, faixaEmVolta, faixasDaVia, pistaDaVia, simplificarLinha, trechosTracejados } from "@/servicos/planta/rua-mapa";
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { GLTFLoader, type GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
@@ -1673,6 +1673,12 @@ function platibanda3D(el: Elemento) {
   return g;
 }
 
+/** Camadas do chão vistas de longe (rua de centenas de metros): desloca na profundidade para não piscarem. */
+function acimaDoChao(m: THREE.Mesh, nivel: number) {
+  const mat = m.material as THREE.Material;
+  mat.polygonOffset = true; mat.polygonOffsetFactor = -nivel; mat.polygonOffsetUnits = -nivel * 2;
+}
+
 function montar(geo: Geometria, reforma: boolean, cortar: boolean, aoCarregar: () => void, andares?: Andar[], cotaAtual = 0, soleira = 0) {
   avisarTextura = aoCarregar;
   const raiz = new THREE.Group();
@@ -1704,7 +1710,7 @@ function montar(geo: Geometria, reforma: boolean, cortar: boolean, aoCarregar: (
   const lote = solo(areaLote, 0xe7e9eb, -0.005);
   raiz.add(entorno, lote);
   const malha: THREE.Vector3[] = [];
-  const comGrade = !piscinas.length && !geo.terreno.contorno;
+  const comGrade = !piscinas.length && !geo.terreno.contorno && Math.max(TL, TP) <= 150;
   for (let x = 1; comGrade && x < TL; x++) malha.push(P([x, 0], 0.002), P([x, TP], 0.002));
   for (let y = 1; comGrade && y < TP; y++) malha.push(P([0, y], 0.002), P([TL, y], 0.002));
   raiz.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(malha), furarChao(new THREE.LineBasicMaterial({ color: 0xd5d8db }))));
@@ -1721,7 +1727,26 @@ function montar(geo: Geometria, reforma: boolean, cortar: boolean, aoCarregar: (
     const m = solo(new THREE.Shape(pista.map((q) => new THREE.Vector2(q[0], q[1]))), r.selecionada ? 0x5f6468 : 0x9ea3a7, -0.003);
     m.position.y -= cotaAtual;
     m.userData.referencia = r.id;
+    acimaDoChao(m, 2);
     ruas.add(m);
+    if (!r.selecionada) continue;
+    // Sinalização horizontal: bordos brancos contínuos, divisão de faixas branca tracejada e eixo amarelo.
+    const eixo = simplificarLinha(r.eixo as [number, number][]);
+    const { n, largura: wf } = faixasDaVia(r);
+    const pintar = (d: number, cor: number, larg: number, tracejado: boolean) => {
+      const linha = deslocarLinha(eixo, d);
+      const pedacos = tracejado ? trechosTracejados(linha, cor === 0xf2c230 ? 3 : 2, cor === 0xf2c230 ? 3 : 4) : [linha];
+      for (const pd of pedacos) {
+        const f = faixaEmVolta(pd, larg / 2);
+        if (f.length < 4) continue;
+        const t = solo(new THREE.Shape(f.map((q) => new THREE.Vector2(q[0], q[1]))), cor, -0.001);
+        t.position.y -= cotaAtual;
+        acimaDoChao(t, 4);
+        ruas.add(t);
+      }
+    };
+    if (r.largura > 4) { pintar(r.largura / 2 - 0.3, 0xf4f4f2, 0.1, false); pintar(-(r.largura / 2 - 0.3), 0xf4f4f2, 0.1, false); }
+    for (let i = 1; i < n; i++) { const centro = r.sentidoUnico === false && n % 2 === 0 && i === n / 2; pintar(r.largura / 2 - wf * i, centro ? 0xf2c230 : 0xf4f4f2, centro ? 0.12 : 0.1, true); }
   }
   // Pavimentos empilhados: o atual fica no nível 0 da cena; o chão e os outros andares descem ou sobem pela cota.
   for (const c of [entorno, lote]) c.position.y -= cotaAtual;
@@ -1830,9 +1855,9 @@ function montarElementos(geo: Geometria, reforma: boolean, cortar: boolean, aoCa
       const w = el.item === "selagemTrinca" ? 0.04 : Number(p.largura ?? (el.item === "reparoBorda" ? 0.6 : 3.2));
       const faixa: Elemento = { ...el, pontos: contornoDaFaixa(amostrarPercurso(trechosDe(el)), w), flechas: undefined, fechado: true };
       const esp = el.item === "recapeamento" ? Math.max(0.01, Number(p.espRevestimento ?? 0.04)) : 0.012;
-      const m = placa(faixa, 0.002, esp, superficie("mat-asfalto-liquido", { cor: el.item === "selagemTrinca" ? 0x111111 : 0x2c2c2c, rug: 0.9 }).clone()); if (m) g.add(m);
+      const m = placa(faixa, 0.002, esp, superficie("mat-asfalto-liquido", { cor: el.item === "selagemTrinca" ? 0x111111 : 0x1f2022, rug: 0.9 }).clone()); if (m) { m.traverse((x) => { if ((x as THREE.Mesh).isMesh) acimaDoChao(x as THREE.Mesh, 8); }); g.add(m); }
     } else if ((el.item === "fresagem" || el.item === "tapaBuraco") && el.pontos?.length) {
-      const m = placa(el, el.item === "fresagem" ? -0.01 : 0.001, 0.012, superficie("mat-asfalto-liquido", { cor: el.item === "fresagem" ? 0x7a7a75 : 0x242424, rug: 1 }).clone()); if (m) g.add(m);
+      const m = placa(el, el.item === "fresagem" ? -0.01 : 0.001, 0.012, superficie("mat-asfalto-liquido", { cor: el.item === "fresagem" ? 0x7a7a75 : 0x242424, rug: 1 }).clone()); if (m) { m.traverse((x) => { if ((x as THREE.Mesh).isMesh) acimaDoChao(x as THREE.Mesh, 8); }); g.add(m); }
     } else if (el.item === "canteiro" && el.pontos?.length) {
       const m = placa(el, 0, 0.1, superficie("mat-grama", { relevo: 1.5 })); if (m) g.add(m);
       // A guia do contorno entra no orçamento (reta e curva); aparece aqui com as mesmas peças.
@@ -2294,7 +2319,9 @@ export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar, c
         m.controles.target.copy(c);
         m.camera.position.copy(c).addScaledVector(eixo,distancia);
         // Área grande (rua importada do mapa): o alcance da câmera acompanha o enquadramento.
-        m.camera.far = Math.max(600, distancia * 3); m.camera.updateProjectionMatrix();
+        m.camera.far = Math.max(600, distancia * 3); m.camera.near = Math.max(0.1, distancia / 1500); m.camera.updateProjectionMatrix();
+        // A névoa do horizonte começa depois da obra: numa rua de centenas de metros ela não pode apagar a cena.
+        if (m.cena.fog instanceof THREE.Fog) { m.cena.fog.near = Math.max(70, distancia * 1.1); m.cena.fog.far = Math.max(200, distancia * 3); }
         m.enquadrado = true;
       }
       const R = Math.max(L, Pz) * 0.75 + 10;
