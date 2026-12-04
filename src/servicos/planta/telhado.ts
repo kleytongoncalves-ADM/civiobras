@@ -106,3 +106,22 @@ export function comprimentoDeBeiral(g: GeometriaTelhado) {
 }
 
 const fmt = (v: number) => v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/** Retângulo envolvente de um contorno. */
+function envolvente(pontos: Ponto[]) {
+  const xs = pontos.map((p) => p[0]), ys = pontos.map((p) => p[1]);
+  return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
+}
+
+/**
+ * Quanto do menor dos dois contornos fica dentro do outro (0 a 1), pelo retângulo envolvente.
+ * Dois telhados acima de 0,9 estão no mesmo lugar: na obra real só um deles existe.
+ */
+export function fracaoSobreposta(a: Ponto[], b: Ponto[]): number {
+  if (a.length < 3 || b.length < 3) return 0;
+  const r = envolvente(a), s = envolvente(b);
+  const w = Math.min(r.x1, s.x1) - Math.max(r.x0, s.x0), h = Math.min(r.y1, s.y1) - Math.max(r.y0, s.y0);
+  if (w <= 0 || h <= 0) return 0;
+  const menor = Math.min((r.x1 - r.x0) * (r.y1 - r.y0), (s.x1 - s.x0) * (s.y1 - s.y0));
+  return menor > 0 ? Math.min(1, (w * h) / menor) : 0;
+}

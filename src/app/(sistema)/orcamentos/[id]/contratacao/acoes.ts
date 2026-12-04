@@ -99,7 +99,7 @@ export async function acaoConvidar(orcamentoId: string, id: string, _: Estado, f
   if (r.erro) return r;
   return { ok: temConta
     ? "Empresa convidada. O convite já aparece na área do fornecedor dela."
-    : "Empresa convidada. Ela ainda não tem conta na área do fornecedor: o convite aparece assim que criar a conta com este CNPJ." };
+    : "Empresa convidada. O convite aparece na área do fornecedor quando ela entrar com este CNPJ e o e-mail cadastrado para a empresa." };
 }
 
 export async function acaoRetirarConvite(orcamentoId: string, id: string, conviteId: string): Promise<Estado> {

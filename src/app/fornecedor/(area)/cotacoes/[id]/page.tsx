@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
+import { redeDosCabecalhos } from "@/lib/protecao-entrada";
 import Link from "@/componentes/Ligacao";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Clock, Download, FileText, Handshake, Landmark, Paperclip } from "lucide-react";
@@ -20,7 +21,7 @@ export default async function ResponderCotacao({ params, searchParams }: { param
   const { corrigir } = await searchParams;
   const f = await exigirFornecedor();
   const h = await headers();
-  const rede = (h.get("x-nf-client-connection-ip") ?? h.get("x-forwarded-for")?.split(",")[0] ?? "").trim() || null;
+  const rede = redeDosCabecalhos(h);
   const p = await cotacaoDoFornecedor(f, id, rede);
   if (!p) notFound();
   const aberta = p.estado === "aberta";

@@ -15,7 +15,7 @@ import { criarObra, vincular, type Ator } from "../src/servicos/obras";
 import { adicionarComposicao, adicionarEtapa, aprovarOrcamento, criarOrcamento, obterOrcamento, salvarCronograma, salvarDadosGerais } from "../src/servicos/orcamentos";
 import { faseDaObra } from "../src/servicos/panorama-obras";
 import { buscarComposicoes } from "../src/servicos/precos";
-import { dadosObra, novoOrgao, novoUsuario } from "./apoio";
+import { dadosObra, novoOrgao, novoUsuario, CADASTRO_FORNECEDOR } from "./apoio";
 
 let eng: Ator, direcao: Ator, gestor: Ator, fiscal: Ator, outro: Ator;
 let nd: string, alfa: string, beta: string, gama: string;
@@ -35,9 +35,10 @@ beforeAll(async () => {
   gestor = await novoUsuario(orgao, "gestor_contrato");
   fiscal = await novoUsuario(orgao, "fiscal");
   outro = await novoUsuario(await novoOrgao("Outro órgão"), "direcao");
-  alfa = await salvarEmpresa(direcao, { razaoSocial: "Alfa Construções Ltda", cnpj: "11.444.777/0001-61", tipo: "contratada" });
-  beta = await salvarEmpresa(direcao, { razaoSocial: "Beta Engenharia Ltda", cnpj: "11.222.333/0001-81", tipo: "contratada" });
-  gama = await salvarEmpresa(direcao, { razaoSocial: "Gama Obras Ltda", cnpj: "45.997.418/0001-53", tipo: "contratada" });
+  // O portal só mostra a seleção à conta cujo e-mail confere com o cadastrado pelo órgão (domínio da empresa).
+  alfa = await salvarEmpresa(direcao, { razaoSocial: "Alfa Construções Ltda", cnpj: "11.444.777/0001-61", tipo: "contratada", email: "contato@construtora.exemplo" });
+  beta = await salvarEmpresa(direcao, { razaoSocial: "Beta Engenharia Ltda", cnpj: "11.222.333/0001-81", tipo: "contratada", email: "obras@construtora.exemplo" });
+  gama = await salvarEmpresa(direcao, { razaoSocial: "Gama Obras Ltda", cnpj: "45.997.418/0001-53", tipo: "contratada", email: "gama@construtora.exemplo" });
 });
 afterAll(fecharPool);
 
@@ -330,7 +331,7 @@ describe("seleção por lote ou por item", () => {
 
 describe("proposta enviada pela empresa pelo portal", () => {
   const conta = async (cnpj: string, n: number) => {
-    const s = await cadastrarFornecedor({ cnpj, razaoSocial: `Construtora do Portal ${n}`, nome: "Rui Propostas", email: `rui.${n}.${Date.now()}@construtora.exemplo`, senha: "Forn@123", uf: "RJ" }, `10.9.0.${n}`);
+    const s = await cadastrarFornecedor({ ...CADASTRO_FORNECEDOR, documento: cnpj, razaoSocial: `Construtora do Portal ${n}`, nome: "Rui Propostas", email: `rui.${n}.${Date.now()}@construtora.exemplo`, senha: "Forn@123", uf: "RJ" }, `10.9.0.${n}`);
     return (await fornecedorDaSessao(s.token))!;
   };
 
@@ -386,5 +387,16 @@ describe("proposta enviada pela empresa pelo portal", () => {
     await expect(enviarPropostaPeloPortal(fBeta, s.conviteId, { forma: "desconto", desconto: "5", prazoDias: "60" })).rejects.toThrow(/prazo para enviar/);
     await retirarConviteDaSelecao(eng, id, s.conviteId);
     expect(await selecoesDoFornecedor(fBeta)).toEqual([]);
+  });
+
+  it("conta criada com o CNPJ por quem não é da empresa não vê a seleção", async () => {
+    const { orc } = await orcamentoAprovado();
+    const id = await iniciarContratacao(eng, orc, "selecao");
+    const delta = await salvarEmpresa(direcao, { razaoSocial: "Delta Construtora Ltda", cnpj: "60.701.190/0001-04", tipo: "contratada", email: "propostas@delta.exemplo" });
+    const s = await cadastrarFornecedor({ ...CADASTRO_FORNECEDOR, documento: "60701190000104", razaoSocial: "Delta", nome: "Outra pessoa", email: `alguem.${Date.now()}@gmail.com`, senha: "Forn@123" }, "10.9.0.9");
+    const falso = (await fornecedorDaSessao(s.token))!;
+    expect((await convidarParaASelecao(eng, id, delta)).temConta).toBe(false);
+    expect(await selecoesDoFornecedor(falso)).toEqual([]);
+    expect(await mensagensDoFornecedor(falso)).toEqual([]);
   });
 });

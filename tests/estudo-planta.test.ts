@@ -19,6 +19,9 @@ beforeAll(async () => {
   carga.analitico.push({ composicao: "103328", tipo: "composicao", item: "D-1104", coeficiente: "1" });
   carga.composicoes.set("91332", { descricao: "KIT DE PORTA DE MADEIRA 80X210 CM", unidade: "UN", grupo: "Esquadrias" });
   carga.analitico.push({ composicao: "91332", tipo: "insumo", item: "D-0201", coeficiente: "20" });
+  // Verga sobre o vão da porta (o vão mais 30 cm de apoio de cada lado).
+  carga.composicoes.set("105024", { descricao: "VERGA PRÉ-MOLDADA PARA PORTAS", unidade: "M", grupo: "Alvenaria" });
+  carga.analitico.push({ composicao: "105024", tipo: "insumo", item: "D-0201", coeficiente: "1" });
   const c = await pool().connect();
   try {
     await c.query("begin");
@@ -35,11 +38,11 @@ afterAll(fecharPool);
 
 const desenho = (comprimento: number): Geometria => ({
   versao: 1, terreno: { largura: 20, profundidade: 30 }, manuais: [],
-  // Só alvenaria e porta: a estrutura automática fica desligada para o teste olhar dois códigos.
+  // Só alvenaria, porta (sem fechadura) e a verga dela: a estrutura automática fica desligada.
   config: { estrutura: { ligada: false, soleira: 0 } },
   elementos: [
     { id: "p1", item: "parede", situacao: "executar", pontos: [[0, 0], [comprimento, 0]], props: { revestir: "0" } },
-    { id: "d1", item: "porta", situacao: "executar", hospedeiro: "p1", posicao: 2, props: {} },
+    { id: "d1", item: "porta", situacao: "executar", hospedeiro: "p1", posicao: 2, props: { fechadura: "nenhuma" } },
   ],
 });
 
@@ -55,10 +58,10 @@ describe("estudo de planta levado ao orçamento", () => {
     expect(precos["103328"].unitario).toBeGreaterThan(0);
 
     const plano = await planoDeGeracao(eng, id);
-    expect(plano.acoes.filter((x) => x.tipo === "criar").map((x) => x.codigo).sort()).toEqual(["103328", "91332"]);
+    expect(plano.acoes.filter((x) => x.tipo === "criar").map((x) => x.codigo).sort()).toEqual(["103328", "105024", "91332"]);
 
     const r1 = await gerarOrcamento(eng, id);
-    expect(r1).toMatchObject({ criados: 2, atualizados: 0, removidos: 0 });
+    expect(r1).toMatchObject({ criados: 3, atualizados: 0, removidos: 0 });
     let o = await obterOrcamento(eng, r1.orcamentoId);
     const itens = () => o.etapas.flatMap((x) => x.itens);
     expect(itens().find((i) => i.codigo === "103328")!.quantidade).toBe("9.5200"); // 4 × 2,80 − 0,80 × 2,10
@@ -69,7 +72,7 @@ describe("estudo de planta levado ao orçamento", () => {
     const r2 = await gerarOrcamento(eng, id);
     expect(r2).toMatchObject({ criados: 0, atualizados: 0, removidos: 0, orcamentoId: r1.orcamentoId, obraId: r1.obraId });
     o = await obterOrcamento(eng, r1.orcamentoId);
-    expect(itens()).toHaveLength(2);
+    expect(itens()).toHaveLength(3);
 
     // Estender a parede para 4,50 m atualiza só a alvenaria.
     e = await obterEstudo(eng, id);
@@ -115,7 +118,7 @@ describe("estudo de planta levado ao orçamento", () => {
     expect(r2.orcamentoId).not.toBe(r1.orcamentoId);
     expect(r2).toMatchObject({ criados: 0, atualizados: 1 });
     const o2 = await obterOrcamento(direcao, r2.orcamentoId);
-    expect(o2.etapas.flatMap((x) => x.itens)).toHaveLength(2);
+    expect(o2.etapas.flatMap((x) => x.itens)).toHaveLength(3);
   });
 
   it("outro órgão não vê o estudo e a revisão antiga não sobrescreve a nova", async () => {
