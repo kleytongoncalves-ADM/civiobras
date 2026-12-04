@@ -1,0 +1,31 @@
+name: Migrar banco de produção
+
+on:
+  push:
+    branches: [claude/elegant-cannon-c2dfry]
+    paths: ['db/migracoes/**', '.github/workflows/migrar-producao.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: migrar-producao
+  cancel-in-progress: false
+
+jobs:
+  migrar:
+    if: github.ref == 'refs/heads/claude/elegant-cannon-c2dfry'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Aplicar migrações pendentes
+        env:
+          DATABASE_URL: ${{ secrets.SINAPI_DATABASE_URL }}
+        run: node --import tsx scripts/migrar.ts

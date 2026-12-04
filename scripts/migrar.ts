@@ -1,12 +1,14 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Client } from "pg";
+import { opcoesDeConexao } from "../src/lib/db";
 
 /** Aplica, em ordem, as migrações de db/migracoes que ainda não foram aplicadas. */
 export async function migrar(url: string, opcoes: { recriar?: boolean } = {}) {
-  const c = new Client({ connectionString: url });
+  const c = new Client(opcoesDeConexao(url));
   await c.connect();
   try {
+    await c.query("select pg_advisory_lock(126862122, 56382901)");
     if (opcoes.recriar) {
       await c.query("drop schema public cascade; create schema public;");
     }
@@ -35,7 +37,7 @@ export async function migrar(url: string, opcoes: { recriar?: boolean } = {}) {
 }
 
 if (process.argv[1]?.endsWith("migrar.ts")) {
-  process.loadEnvFile?.(".env");
+  if (!process.env.DATABASE_URL) process.loadEnvFile?.(".env");
   const url = process.env.DATABASE_URL;
   if (!url) throw new Error("DATABASE_URL não configurada.");
   migrar(url).then((a) => console.log(a.length ? `Migrações aplicadas: ${a.join(", ")}` : "Banco já atualizado."));

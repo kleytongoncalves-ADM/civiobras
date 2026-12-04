@@ -3,12 +3,17 @@ on:
   schedule:
     - cron: '0 12 * * 6'
   workflow_dispatch:
+  workflow_run:
+    workflows: [Migrar banco de produção]
+    branches: [claude/elegant-cannon-c2dfry]
+    types: [completed]
 permissions:
   contents: read
 concurrency:
   group: atualizar-anp
 jobs:
   atualizar:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 8
     env:
@@ -21,4 +26,4 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: node_modules/.bin/tsx scripts/atualizar-anp.ts
+      - run: node --import tsx scripts/atualizar-anp.ts

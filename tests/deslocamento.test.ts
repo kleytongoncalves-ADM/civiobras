@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { fecharPool } from "../src/lib/db";
-import { definirSede, rotaDaObra, sedeDoOrgao } from "../src/servicos/deslocamento";
+import { definirSede, distanciaDoCorredor, rotaDaObra, sedeDoOrgao } from "../src/servicos/deslocamento";
 import { definirLocal } from "../src/servicos/mapa";
 import { criarObra } from "../src/servicos/obras";
 import { SemPermissao } from "../src/servicos/permissoes";
@@ -9,6 +9,12 @@ import { dadosObra, novoOrgao, novoUsuario } from "./apoio";
 afterAll(fecharPool);
 
 describe("deslocamento entre sede e obra", () => {
+  it("mede até o segmento mais próximo do trajeto", () => {
+    expect(distanciaDoCorredor({ latitude: -22.99, longitude: -43 }, [
+      { latitude: -23, longitude: -43.1 },
+      { latitude: -23, longitude: -42.9 },
+    ])).toBeCloseTo(1.1057);
+  });
   it("restringe o cadastro, respeita o órgão e usa rotas separadas para ida e volta", async () => {
     const orgao = await novoOrgao();
     const direcao = await novoUsuario(orgao, "direcao");
@@ -33,8 +39,8 @@ describe("deslocamento entre sede e obra", () => {
       expect(buscar).not.toHaveBeenCalled();
       expect(await rotaDaObra(direcao, obra)).toEqual({ km: 8.5, minutos: 15, voltaKm: 9.1, voltaMinutos: 16 });
       expect(buscar.mock.calls.map(([link]) => link)).toEqual([
-        "https://rotas.example/route/v1/driving/-43.2,-22.9;-43.18,-22.95?overview=false",
-        "https://rotas.example/route/v1/driving/-43.18,-22.95;-43.2,-22.9?overview=false",
+        "https://rotas.example/route/v1/driving/-43.2,-22.9;-43.18,-22.95?overview=simplified&geometries=geojson",
+        "https://rotas.example/route/v1/driving/-43.18,-22.95;-43.2,-22.9?overview=simplified&geometries=geojson",
       ]);
     } finally {
       vi.unstubAllEnvs();

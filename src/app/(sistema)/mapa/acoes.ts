@@ -39,7 +39,8 @@ export async function acaoSede(_: { erro?: string; ok?: string }, f: FormData) {
 export async function acaoRota(obraId: string) {
   const a = comoAtor(await exigirUsuario());
   try {
-    const [rota, postos] = await Promise.all([rotaDaObra(a, obraId), postosDaObra(a, obraId)]);
+    const { corredor, ...rota } = await rotaDaObra(a, obraId);
+    const postos = await postosDaObra(a, obraId, corredor);
     return { rota, postos };
   } catch (e) {
     if (e instanceof ErroDeRegra || e instanceof SemPermissao) return { erro: e.message };

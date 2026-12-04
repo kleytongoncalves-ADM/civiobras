@@ -47,6 +47,33 @@ async function lerArquivo(endereco: string) {
   return lerPrecosAnp(csv, url.toString());
 }
 
+type Coordenada = { cnpj: string; latitude: number; longitude: number };
+
+async function coordenadasOficiais(cnpjs: Set<string>): Promise<Coordenada[]> {
+  const coordenadas: Coordenada[] = [];
+  for (let pagina = 1; pagina <= 30; pagina++) {
+    const r = await fetch(`https://revendedoresapi.anp.gov.br/v1/combustivel?numeropagina=${pagina}`, { signal: AbortSignal.timeout(12000) });
+    if (!r.ok) throw new Error(`Cadastro da ANP respondeu HTTP ${r.status}.`);
+    const resposta = await r.json();
+    if (!Array.isArray(resposta.data)) throw new Error("Formato inesperado no cadastro da ANP.");
+    for (const posto of resposta.data) {
+      const cnpj = String(posto.cnpj ?? "").replace(/\D/g, "");
+      if (!cnpjs.has(cnpj)) continue;
+      const numero = (x: unknown) => typeof x === "string" && !x.trim() ? NaN : Number(String(x).replace(",", "."));
+      const pares = [[posto.latitude_ANP4C, posto.longitude_ANP4C], [posto.latitude, posto.longitude]];
+      for (const par of pares) {
+        const [latitude, longitude] = par.map(numero);
+        if (latitude >= -34.5 && latitude <= 6 && longitude >= -74.5 && longitude <= -28.5) {
+          coordenadas.push({ cnpj, latitude, longitude });
+          break;
+        }
+      }
+    }
+    if (pagina >= Number(resposta.searchPageFilter?.totalPagina ?? 1)) break;
+  }
+  return coordenadas;
+}
+
 async function atualizar() {
   const configurado = process.env.ANP_GASOLINA_CSV_URL;
   const urls = configurado ? [configurado] : await publicacoesRecentes();
@@ -57,6 +84,10 @@ async function atualizar() {
   }
   const postos = [...porPosto.values()];
   if (!postos.length) throw new Error("O arquivo não trouxe coletas recentes de gasolina comum.");
+  const coordenadas = await coordenadasOficiais(new Set(porPosto.keys())).catch((e: Error) => {
+    console.warn(`Coordenadas dos postos indisponíveis: ${e.message}`);
+    return [];
+  });
   const c = await pool().connect();
   try {
     await c.query("begin");
@@ -65,6 +96,9 @@ async function atualizar() {
         from jsonb_to_recordset($1::jsonb) as n(cnpj text, coleta text, uf text, municipio text, "municipioBusca" text, posto text, endereco text, preco numeric, fonte text)
       on conflict (cnpj, coleta) do update set preco = excluded.preco, posto = excluded.posto, endereco = excluded.endereco, fonte = excluded.fonte`,
       [JSON.stringify(postos)]);
+    if (coordenadas.length) await c.query(`update anp_gasolina as g set latitude = p.latitude, longitude = p.longitude
+      from jsonb_to_recordset($1::jsonb) as p(cnpj text, latitude double precision, longitude double precision)
+      where g.cnpj = p.cnpj`, [JSON.stringify(coordenadas)]);
     await c.query("delete from anp_gasolina where coleta < current_date - 150");
     await c.query("commit");
   } catch (e) {

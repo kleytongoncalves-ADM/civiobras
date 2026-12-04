@@ -49,10 +49,10 @@ export function Deslocamento({ obra, sede, destino, codigo }: { obra: string; co
           setPosto(escolhido); setPreco(escolhido ? String(escolhido.preco) : "");
         }}>
           <option value="">Digitar outro preço</option>
-          {resultado.postos.map((p) => <option key={p.cnpj} value={p.cnpj}>{p.municipio} · {p.posto} · {moeda(p.preco)} · {dataCurta(p.coleta)}</option>)}
+          {resultado.postos.map((p) => <option key={p.cnpj} value={p.cnpj}>{p.municipio} · {p.posto} · {moeda(p.preco)} · {dataCurta(p.coleta)}{p.distanciaKm != null ? ` · ${quantidade(p.distanciaKm)} km da rota` : " · sem coordenadas"}</option>)}
         </select>
       </label>}
-      {posto && <p className="cartao-sub">ANP · {posto.posto}, {posto.endereco}, {posto.municipio} · preço coletado em {dataCurta(posto.coleta)}. <a href={posto.fonte} target="_blank" rel="noreferrer">Ver fonte</a></p>}
+      {posto && <p className="cartao-sub">ANP · {posto.posto}, {posto.endereco}, {posto.municipio} · preço coletado em {dataCurta(posto.coleta)}.{posto.distanciaKm != null && ` Distância aproximada em linha reta até a rota: ${quantidade(posto.distanciaKm)} km.`} <a href={posto.fonte} target="_blank" rel="noreferrer">Ver fonte</a></p>}
       {!resultado?.postos?.length && <p className="cartao-sub">Sem preços recentes da ANP para os municípios da sede e da obra. Informe o valor que você encontrou.</p>}
       <div aria-live="polite">
         <p><b>{codigo} · {retorno ? "Ida e volta" : "Ida"}</b></p>

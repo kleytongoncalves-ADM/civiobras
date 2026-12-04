@@ -14,10 +14,21 @@ describe("leitura de DXF", () => {
     ]);
   });
 
+  it("importa arcos, círculos e segmentos curvos de polilinhas", () => {
+    const { tracos } = lerDxf(formato("0|ARC|10|0|20|0|40|2|50|0|51|90|0|CIRCLE|10|0|20|0|40|3|0|LWPOLYLINE|10|0|20|0|42|1|10|2|20|0"));
+    expect(tracos).toHaveLength(3);
+    expect(tracos[0].pontos[0]).toEqual([2, 0]);
+    expect(tracos[0].pontos.at(-1)?.[1]).toBeCloseTo(2);
+    expect(tracos[1].fechado).toBe(true);
+    expect(tracos[1].pontos).toHaveLength(72);
+    expect(tracos[2].pontos[18][1]).toBeCloseTo(-1);
+    expect(tracos[2].pontos.at(-1)).toEqual([2, 0]);
+  });
+
   it("registra entidades que não pode converter e rejeita arquivo truncado", () => {
-    const l = lerDxf(formato("0|CIRCLE|8|Eixos|0|LINE|67|1|0|LWPOLYLINE|70|0|10|1|20|1|42|0.5|10|2|20|3"));
+    const l = lerDxf(formato("0|INSERT|8|Eixos|0|LINE|67|1|0|LWPOLYLINE|70|0|10|1|20|1|42|abc|10|2|20|3"));
     expect(l.tracos).toEqual([]);
-    expect(l.ignoradas).toMatchObject({ CIRCLE: 1, "Espaço do papel": 1, "Polilinha com arcos": 1 });
+    expect(l.ignoradas).toMatchObject({ INSERT: 1, "Espaço do papel": 1, "Curvatura inválida": 1 });
     expect(() => lerDxf(formato("0|LINE").replace("EOF", "TRUNCADO"))).toThrow(/incompleto/);
   });
 });

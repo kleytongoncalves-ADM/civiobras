@@ -79,7 +79,7 @@ export function ImportarDxf({ pavimentos, podePiso, limite, aoFechar, aoImportar
   return <div className="mc-modal" role="dialog" aria-modal="true" aria-label="Importar DXF">
     <div className="mc-modal-caixa grade" style={{ maxHeight: "85dvh", overflowY: "auto" }}>
       <div className="mc-modal-cabeca"><h2>Importar DXF do AutoCAD</h2><button type="button" className="mc-icone" onClick={aoFechar} aria-label="Fechar"><X /></button></div>
-      <p className="cartao-sub">Exporte em DXF ASCII no espaço do modelo. São aceitas linhas e polilinhas retas. Escolha o destino de cada camada no projeto. Os objetos entram como existentes.</p>
+      <p className="cartao-sub">Exporte em DXF ASCII no espaço do modelo. São aceitas linhas, polilinhas, arcos e círculos. As curvas entram como sequências de segmentos editáveis. Escolha o destino de cada camada no projeto. Os objetos entram como existentes.</p>
       <input type="file" accept=".dxf" aria-label="Arquivo DXF" onChange={(e) => void abrir(e.target.files?.[0])} />
       {leitura && <>
         <label className="campo">Unidade do desenho (metros por unidade)
