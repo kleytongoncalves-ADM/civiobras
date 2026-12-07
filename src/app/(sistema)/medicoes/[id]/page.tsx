@@ -1,14 +1,15 @@
 import type { Metadata } from "next";
+import { Exportar } from "@/componentes/Exportar";
 import Link from "@/componentes/Ligacao";
 import { notFound } from "next/navigation";
-import { Ban, CircleAlert, FileSpreadsheet, FileText, Plus, Save, Stamp, Trash2, Undo2, BadgeCheck, Wand2 } from "lucide-react";
+import { Ban, CircleAlert, FileText, Plus, Save, Stamp, Trash2, Undo2, BadgeCheck, Wand2 } from "lucide-react";
 import { PreencherSugestoes } from "@/componentes/PreencherSugestoes";
 import { EtiquetaMedicao, EtiquetaPagamento } from "@/componentes/Etiquetas";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
 import { EnviarFoto, Galeria } from "@/componentes/Fotos";
 import { ErroDeRegra } from "@/lib/db";
 import { rotuloFonteItem } from "@/servicos/precos";
-import { dataCurta, dataHora, moeda, paraCampo, percentual, quantidade, unidadeMedida, resumir } from "@/lib/formato";
+import { dataCurta, dataHora, diaLocal, moeda, paraCampo, percentual, quantidade, unidadeMedida, resumir } from "@/lib/formato";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
 import { rotuloContrato } from "@/servicos/contratos";
 import {
@@ -75,10 +76,34 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
           </p>
         </div>
         <div className="barra-acoes">
-          <Link href={`/medicoes/${id}/boletim`} className="botao botao-neutro"><FileText /> Boletim</Link>
-          <a href={`/medicoes/${id}/excel`} className="botao botao-neutro"><FileSpreadsheet /> Planilha Excel</a>
+          <Exportar opcoes={[
+            { tipo: "pdf", rotulo: "Boletim de medição", descricao: "Para assinar e arquivar", href: `/medicoes/${id}/boletim` },
+            { tipo: "excel", rotulo: "Planilha Excel", descricao: "Itens medidos no período", href: `/medicoes/${id}/excel` },
+          ]} />
         </div>
       </div>
+
+      {m.situacao !== "cancelada" && (() => {
+        // Linha do tempo da medição: onde ela está e quem dá o próximo passo.
+        const paga = m.situacaoPagamento === "paga" || m.situacaoPagamento === "sem_valor";
+        const passos = [
+          { nome: "Elaborada", feito: m.situacao !== "rascunho", quando: m.situacao !== "rascunho" ? dataCurta(diaLocal(m.criadoEm)) : "em elaboração", quem: m.criadoPorNome },
+          { nome: "Atestada", feito: !!m.atestadaEm, quando: m.atestadaEm ? dataCurta(diaLocal(m.atestadaEm)) : null, quem: m.atestadaPorNome ?? m.fiscalNome },
+          { nome: "Aprovada", feito: !!m.aprovadaEm, quando: m.aprovadaEm ? dataCurta(diaLocal(m.aprovadaEm)) : null, quem: m.aprovadaPorNome ?? m.gestorNome },
+          ...(direta ? [] : [{ nome: "Paga", feito: paga, quando: m.situacaoPagamento === "parcial" ? "em parte" : null, quem: null as string | null }]),
+        ];
+        const atual = passos.findIndex((x) => !x.feito);
+        return (
+          <ol className="linha-medicao" aria-label="Andamento da medição">
+            {passos.map((x, i) => (
+              <li key={x.nome} className={x.feito ? "feito" : i === atual ? "atual" : ""} aria-current={i === atual ? "step" : undefined}>
+                <span className="linha-medicao-marca">{x.feito ? <BadgeCheck /> : i + 1}</span>
+                <span><b>{x.nome}</b><small>{x.quando ?? (i === atual ? `aguarda ${x.quem ?? "responsável"}` : x.quem ?? "")}</small></span>
+              </li>
+            ))}
+          </ol>
+        );
+      })()}
 
       {recorte && (
         <PainelFicha

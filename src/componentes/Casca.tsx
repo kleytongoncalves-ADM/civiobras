@@ -128,10 +128,8 @@ export function Casca(p: Props) {
           </button>
         </div>
         <nav className="lateral-rolagem" onClick={() => setAberta(false)}>
-          {grupos.filter((g) => g.itens.length).map((g) => (
-            <div key={g.titulo}>
-              <div className="grupo">{g.titulo}</div>
-              {g.itens.map((i) =>
+          {grupos.filter((g) => g.itens.length).map((g) => {
+            const itens = g.itens.map((i) =>
                 i.href ? (
                   <Link key={i.rotulo} href={i.href} className={`item ${ativo(i.href) ? "item-ativo" : ""}`} aria-current={ativo(i.href) ? "page" : undefined}>
                     <i.icone />
@@ -145,9 +143,16 @@ export function Casca(p: Props) {
                     <span className="etiqueta-etapa">Em breve</span>
                   </span>
                 ),
-              )}
-            </div>
-          ))}
+              );
+            // Itens de uso raro (usuários, auditoria) ficam recolhidos; abrem sozinhos quando a página atual está ali.
+            if (g.titulo === "Sistema") return (
+              <details key={g.titulo} className="grupo-recolhido" open={g.itens.some((i) => i.href && ativo(i.href)) || undefined}>
+                <summary className="grupo" onClick={(e) => e.stopPropagation()}>{g.titulo}</summary>
+                {itens}
+              </details>
+            );
+            return <div key={g.titulo}><div className="grupo">{g.titulo}</div>{itens}</div>;
+          })}
         </nav>
       </aside>
 

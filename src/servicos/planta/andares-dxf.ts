@@ -92,7 +92,7 @@ function agrupar(tracos: TracoDxf[]): number[][] {
   // Uma passada a mais junta caixas que cresceram depois da união.
   const mapa = new Map<number, number[]>();
   tracos.forEach((_, i) => { const r = raiz(i); mapa.set(r, [...(mapa.get(r) ?? []), i]); });
-  let grupos = [...mapa.values()];
+  const grupos = [...mapa.values()];
   for (let mudou = true; mudou;) {
     mudou = false;
     const cx = grupos.map((g) => caixaDe(tracos, g));

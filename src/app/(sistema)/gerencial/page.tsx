@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
+import { Exportar } from "@/componentes/Exportar";
 import Link from "@/componentes/Ligacao";
-import { FileSpreadsheet, FileText, Filter } from "lucide-react";
+import { Filter } from "lucide-react";
 import { ColunasMensais, COR } from "@/componentes/relatorio/Graficos";
 import { EtiquetaSituacao } from "@/componentes/Situacao";
 import { dataCurta, moeda, numero, percentual } from "@/lib/formato";
@@ -31,8 +32,10 @@ export default async function PainelGerencial({ searchParams }: { searchParams: 
       <div className="cabecalho">
         <div><div className="sobretitulo">Visão geral</div><h1 className="titulo">Painel gerencial</h1></div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <Link href={`/gerencial/relatorio${qs ? `?${qs}` : ""}`} className="botao botao-neutro"><FileText /> Relatório</Link>
-          <a href={`/gerencial/excel${qs ? `?${qs}` : ""}`} className="botao botao-neutro"><FileSpreadsheet /> Excel</a>
+          <Exportar opcoes={[
+            { tipo: "pdf", rotulo: "Relatório gerencial", descricao: "Para imprimir ou salvar em PDF", href: `/gerencial/relatorio${qs ? `?${qs}` : ""}` },
+            { tipo: "excel", rotulo: "Planilha Excel", descricao: "Os mesmos números, para trabalhar", href: `/gerencial/excel${qs ? `?${qs}` : ""}` },
+          ]} />
         </div>
       </div>
 
