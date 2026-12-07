@@ -175,7 +175,7 @@ function CartaoObra({ o, compacto, verOrc }: { o: ObraNoPanorama; compacto?: boo
       <header className="obra-cartao-topo">
         <Link href={`/obras/${o.id}`} className="obra-cartao-nome">
           <b>{o.nome}</b>
-          <small><span className="num">{o.codigo}</span> · {ROTULO_TIPO[o.tipo]}{o.intervencao ? ` · ${ROTULO_INTERVENCAO[o.intervencao]}` : ""}{local ? ` · ${local}` : ""}</small>
+          <small><span className="num">{o.codigo}</span> · {ROTULO_TIPO[o.tipo]}{o.intervencao && ROTULO_INTERVENCAO[o.intervencao] !== ROTULO_TIPO[o.tipo] ? ` · ${ROTULO_INTERVENCAO[o.intervencao]}` : ""}{local ? ` · ${local}` : ""}</small>
         </Link>
         <span className={`fase-etiqueta fase-${o.fase}`}>{ROTULO_FASE[o.fase]}</span>
       </header>

@@ -72,8 +72,8 @@ if (partes.has("b4")) {
     await p.selectOption("select#intervencao", "reforma");
     await Promise.all([p.waitForURL((u) => !/editar/.test(u.pathname)), p.locator("main form button", { hasText: /Salvar/ }).first().click()]);
   }
-  await abrir(p, `/obras/${OBRA}`);
-  conferir("B4: a intervenção aparece no cabeçalho da obra", /Reforma/.test(await p.locator("main").innerText()));
+  await abrir(p, `/obras/${CONCLUIDA}`);
+  conferir("B4: a intervenção aparece no cabeçalho da obra, ao lado do tipo", /Edificação · Reforma/.test(await p.locator("main").innerText()));
   await abrir(p, "/obras?intervencao=reforma");
   const comFiltro = await p.locator("main").innerText();
   await abrir(p, "/obras?intervencao=inspecao_pos_obra");
