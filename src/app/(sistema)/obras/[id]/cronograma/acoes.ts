@@ -8,6 +8,8 @@ import {
   adicionarAtividade, criarCronograma, editarAtividade, gravarLinhaBase, novaVersaoCronograma, registrarAvanco, removerAtividade,
   salvarConfiguracao, type DadosAtividade,
 } from "@/servicos/cronogramas";
+import { MAXIMO_DE_EVIDENCIAS, registrarAvancoSemanal } from "@/servicos/acompanhamento-semanal";
+import { enviarFoto } from "@/servicos/campo";
 import { SemPermissao } from "@/servicos/permissoes";
 
 export type Estado = { erro?: string; ok?: string };
@@ -90,4 +92,52 @@ export async function acaoAvanco(obraId: string, id: string, _: Estado, f: FormD
   return executar(obraId, () => registrarAvanco(a, id, t(f, "atividadeId"), {
     data: t(f, "data"), percentual: t(f, "percentual"), justificativa: t(f, "justificativa"),
   }), "Avanço registrado.");
+}
+
+const dm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+
+/**
+ * Registro do avanço da semana. Vira um serviço no diário de obra do último dia de trabalho da semana;
+ * as fotos entram nas fotos desse diário e os demais arquivos ficam anexados ao serviço.
+ */
+export async function acaoRegistrarSemana(obraId: string, cronogramaId: string, semana: string, _: Estado, f: FormData): Promise<Estado> {
+  const a = await ator();
+  const arquivos = f.getAll("anexo").filter((x): x is File => x instanceof File && x.size > 0);
+  const fotos = f.getAll("foto").filter((x): x is File => x instanceof File && x.size > 0);
+  const minis = f.getAll("miniatura").filter((x): x is File => x instanceof File && x.size > 0);
+  if (fotos.length !== minis.length) return { erro: "Não foi possível ler uma das fotos. Escolha de novo." };
+  if (arquivos.length + fotos.length > MAXIMO_DE_EVIDENCIAS) return { erro: `Envie até ${MAXIMO_DE_EVIDENCIAS} evidências por registro.` };
+  let r: Awaited<ReturnType<typeof registrarAvancoSemanal>>;
+  try {
+    r = await registrarAvancoSemanal(a, obraId, {
+      cronogramaId, semana, atividadeId: t(f, "atividadeId"), local: t(f, "local"), descricao: t(f, "descricao"),
+      quantidade: t(f, "quantidade"), percentual: t(f, "percentual"), justificativa: t(f, "justificativa"),
+      anexos: await Promise.all(arquivos.map(async (x) => ({ nome: x.name, conteudo: Buffer.from(await x.arrayBuffer()) }))),
+    });
+  } catch (e) {
+    return falha(e);
+  }
+  // O registro já está gravado; foto recusada não o desfaz, só é avisada.
+  const larguras = f.getAll("fotoLargura").map(Number), alturas = f.getAll("fotoAltura").map(Number), datas = f.getAll("fotoData").map(String);
+  const recusadas: string[] = [];
+  for (const [i, foto] of fotos.entries()) {
+    try {
+      await enviarFoto(a, {
+        obraId, alvo: { diarioId: r.diarioId }, legenda: t(f, "legendaFoto").slice(0, 160) || null, tiradaEm: datas[i] || null, mime: "image/jpeg",
+        largura: larguras[i], altura: alturas[i], conteudo: Buffer.from(await foto.arrayBuffer()), miniatura: Buffer.from(await minis[i].arrayBuffer()),
+      });
+    } catch (e) {
+      if (e instanceof ErroDeRegra || e instanceof SemPermissao) recusadas.push(e.message);
+      else throw e;
+    }
+  }
+  revalidatePath(`/obras/${obraId}/cronograma`);
+  revalidatePath(`/obras/${obraId}/diario`);
+  revalidatePath(`/diario/${r.diarioId}`);
+  revalidatePath("/cronograma");
+  const pct = String(r.percentual).replace(".", ",");
+  return {
+    ok: `Avanço de ${pct}% registrado no diário nº ${r.diarioNumero}, de ${dm(r.data)}. Ele passa a valer no cronograma quando o diário for assinado.`,
+    erro: recusadas.length ? `Foto não enviada: ${recusadas[0]}` : undefined,
+  };
 }

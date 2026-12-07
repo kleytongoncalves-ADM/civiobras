@@ -456,9 +456,11 @@ export type CronogramaCompleto = CabecalhoCronograma & {
   criticas: number; atrasadas: number; pendencias: string[];
   itensContrato: { id: string; numero: string; descricao: string; total: string; distribuido: number }[];
   hoje: string; fimContrato: string | null;
+  /** Data em que o previsto, o executado e o IDP foram calculados: hoje, ou a data pedida (fim de uma semana passada). */
+  referencia: string;
 };
 
-async function montar(c: PoolClient, k: CabecalhoCronograma): Promise<CronogramaCompleto> {
+async function montar(c: PoolClient, k: CabecalhoCronograma, em?: string): Promise<CronogramaCompleto> {
   const ats = (await c.query(
     `select a.id, a.ordem, a.codigo, a.nome, a.duracao, a.item_servico_id as "itemServicoId", a.parcela::text,
             to_char(a.inicio, 'YYYY-MM-DD') as inicio, to_char(a.fim, 'YYYY-MM-DD') as fim, a.folga, a.critica, a.origem_id as "origemId",
@@ -483,6 +485,8 @@ async function montar(c: PoolClient, k: CabecalhoCronograma): Promise<Cronograma
   const fimContrato = kr?.f ?? null;
   const cal = await calendario(c, k.calendario);
   const hj = hoje();
+  // Sem data pedida, tudo é calculado para hoje, como sempre. Uma data passada mostra a obra como estava naquele dia.
+  const ref = em && /^\d{4}-\d{2}-\d{2}$/.test(em) && em < hj ? em : hj;
 
   const valorDe = (a: { itemTotal: string | null; parcela: string }) => (a.itemTotal ? (dec(a.itemTotal) * dec(a.parcela)) / dec(100) : ZERO);
   const total = ats.reduce((s, a) => s + valorDe(a), ZERO);
@@ -492,8 +496,8 @@ async function montar(c: PoolClient, k: CabecalhoCronograma): Promise<Cronograma
     const minhas = avs.filter((v) => v.atividadeId === a.id);
     const ca: AtividadeCurva = { id: a.id, inicio: a.inicio ?? k.inicio, fim: a.fim ?? k.inicio, duracao: a.duracao, valor: Number(texto(valor, 6)), avancos: minhas };
     curvaAts.push(ca);
-    const atual = avancoAte(ca, "9999-12-31");
-    const ind = indicadoresPrazo([{ ...ca, valor: 100 }], cal, hj);
+    const atual = avancoAte(ca, ref === hj ? "9999-12-31" : ref);
+    const ind = indicadoresPrazo([{ ...ca, valor: 100 }], cal, ref);
     const preds = deps.filter((d) => d.atividadeId === a.id).map((d) => ({ codigo: d.codigo, tipo: d.tipo, defasagem: d.defasagem }));
     return {
       ...a, valor: texto(valor), peso: total > ZERO ? paraNumero(div(valor * 100n, total)) : 0,
@@ -510,21 +514,22 @@ async function montar(c: PoolClient, k: CabecalhoCronograma): Promise<Cronograma
   return {
     ...k, atividades, termino, prazoDias,
     diasCorridos: Math.round((Date.parse(`${termino}T00:00:00Z`) - Date.parse(`${k.inicio}T00:00:00Z`)) / 86_400_000) + 1,
-    curva: curvaS(curvaAts, lista, cal, k.situacao === "linha_base" ? hj : "0000-00-00"),
-    curvaMensal: curvaS(curvaAts, periodos(k.inicio, termino, "mes"), cal, k.situacao === "linha_base" ? hj : "0000-00-00"),
+    curva: curvaS(curvaAts, lista, cal, k.situacao === "linha_base" ? ref : "0000-00-00"),
+    curvaMensal: curvaS(curvaAts, periodos(k.inicio, termino, "mes"), cal, k.situacao === "linha_base" ? ref : "0000-00-00"),
     orcamentoId: kr?.orcamentoId ?? null,
     valorContrato: texto(itens.reduce((s2, i) => s2 + dec(i.total), ZERO)),
-    indicadores: indicadoresPrazo(curvaAts, cal, hj),
+    indicadores: indicadoresPrazo(curvaAts, cal, ref),
     criticas: atividades.filter((a) => a.critica).length,
     atrasadas: atividades.filter((a) => a.atrasada).length,
     pendencias: k.situacao === "rascunho" ? await pendencias(c, k) : [],
-    itensContrato: itens, hoje: hj, fimContrato,
+    itensContrato: itens, hoje: hj, fimContrato, referencia: ref,
   };
 }
 
-export async function obterCronograma(a: Ator, id: string): Promise<CronogramaCompleto> {
+/** Cronograma completo. Com `em`, o previsto, o executado e o IDP saem como estavam naquela data (usado nas semanas passadas). */
+export async function obterCronograma(a: Ator, id: string, em?: string): Promise<CronogramaCompleto> {
   exigirVer(a);
-  return comContexto(ctx(a), async (c) => montar(c, await cabecalho(c, a, id)));
+  return comContexto(ctx(a), async (c) => montar(c, await cabecalho(c, a, id), em));
 }
 
 /** Cronogramas da obra (todas as versões) e contratos que ainda não têm cronograma. */

@@ -182,6 +182,9 @@ export default async function DiarioDoDia({ params }: { params: Promise<{ id: st
                       <span>{[s.local, s.atividadeCodigo && s.descricao.indexOf(s.atividadeCodigo) !== 0 ? `Atividade ${s.atividadeCodigo}` : null,
                         s.quantidade != null ? `${numero(s.quantidade, 2)} ${unidadeMedida(s.unidade ?? "")} executados` : null].filter(Boolean).join(" · ")}</span>
                       {s.justificativa && <span className="servico-justificativa">Justificativa: {s.justificativa}</span>}
+                      {d.anexos.filter((x) => x.servicoId === s.id).map((x) => (
+                        <a key={x.id} href={`/diario/anexos/${x.id}`} target="_blank" rel="noreferrer" className="servico-anexo">Evidência: {x.nome}</a>
+                      ))}
                     </div>
                     {s.avancoPct != null && <span className="etiqueta et-azul num">{numero(s.avancoPct, 0)}% acumulado</span>}
                     {ed && <Remover acao={acaoRemoverLinha.bind(null, id, "servico", s.id)} rotulo="Remover serviço" />}

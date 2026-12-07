@@ -205,13 +205,15 @@ export type OcorrenciaDiario = {
   atividadeId: string | null; atividadeCodigo: string | null; atividadeNome: string | null; contratoId: string | null; remanejamento: string | null;
 };
 export type Complemento = { id: string; texto: string; por: string | null; em: Date };
+/** Arquivo de evidência do diário que não é foto (boletim em PDF, planilha). Com servicoId, comprova aquele serviço. */
+export type AnexoDiario = { id: string; servicoId: string | null; nome: string; mime: string; tamanho: number };
 export type FotoResumo = { id: string; legenda: string | null; tiradaEm: Date | null; latitude: number | null; longitude: number | null; largura: number; altura: number; momento: "antes" | "depois" | null; por: string | null; criadoEm: Date };
 
 export type Diario = {
   id: string; obra: ObraCampo; numero: number; data: string; climaManha: Clima; climaTarde: Clima; condicao: Condicao; relato: string | null;
   situacao: "rascunho" | "assinado"; assinadoPor: string | null; assinadoEm: Date | null; vistoPor: string | null; vistoEm: Date | null; vistoObservacao: string | null;
   criadoPor: string | null; criadoEm: Date;
-  efetivo: Efetivo[]; equipamentos: Equipamento[]; servicos: ServicoDiario[]; ocorrencias: OcorrenciaDiario[]; complementos: Complemento[]; fotos: FotoResumo[];
+  efetivo: Efetivo[]; equipamentos: Equipamento[]; servicos: ServicoDiario[]; ocorrencias: OcorrenciaDiario[]; complementos: Complemento[]; fotos: FotoResumo[]; anexos: AnexoDiario[];
   totalEfetivo: number; horasParadas: number;
   atividades: { id: string; codigo: string; nome: string; avanco: number; previsto: string | null }[];
   anterior: string | null; proximo: string | null; alocados: number;
@@ -245,6 +247,8 @@ export async function lerDiario(c: PoolClient, a: Ator, id: string): Promise<Dia
   const complementos = (await c.query(
     "select x.id, x.texto, u.nome as por, x.criado_em as em from diario_complemento x left join usuario u on u.id = x.criado_por where x.diario_id = $1 order by x.criado_em", [id])).rows;
   const fotos = (await c.query(`select ${COLUNAS_FOTO} from foto f left join usuario u on u.id = f.criado_por where f.diario_id = $1 order by f.tirada_em nulls last, f.criado_em`, [id])).rows;
+  const anexos = (await c.query(
+    `select id, servico_id as "servicoId", nome_arquivo as nome, mime, tamanho from diario_anexo where diario_id = $1 order by enviado_em`, [id])).rows;
   const atividades = (await c.query(
     `select a.id, a.codigo, a.nome, to_char(a.inicio, 'YYYY-MM-DD') as previsto,
             coalesce((select percentual from avanco v where v.atividade_id = a.id and v.data <= $2 order by v.data desc, v.criado_em desc limit 1), 0)::float8 as avanco
@@ -262,7 +266,7 @@ export async function lerDiario(c: PoolClient, a: Ator, id: string): Promise<Dia
   return {
     id: d.id, obra, numero: d.numero, data: d.data, climaManha: d.climaManha, climaTarde: d.climaTarde, condicao: d.condicao, relato: d.relato,
     situacao: d.situacao, assinadoPor: d.assinadoPor, assinadoEm: d.assinadoEm, vistoPor: d.vistoPor, vistoEm: d.vistoEm, vistoObservacao: d.vistoObservacao,
-    criadoPor: d.criadoPor, criadoEm: d.criadoEm, efetivo, equipamentos, servicos, ocorrencias, complementos, fotos,
+    criadoPor: d.criadoPor, criadoEm: d.criadoEm, efetivo, equipamentos, servicos, ocorrencias, complementos, fotos, anexos,
     totalEfetivo: efetivo.reduce((s: number, e: Efetivo) => s + e.quantidade, 0),
     horasParadas: ocorrencias.filter((o: OcorrenciaDiario) => o.tipo === "paralisacao").reduce((s: number, o: OcorrenciaDiario) => s + (o.horas ?? 0), 0),
     atividades, anterior: viz.anterior, proximo: viz.proximo, alocados: viz.alocados,
@@ -381,11 +385,16 @@ export async function inserirLinha(c: PoolClient, a: Ator, d: Diario, l: LinhaDi
 
 export async function removerLinha(a: Ator, id: string, tipo: LinhaDiario["tipo"], linhaId: string) {
   if (!uuid(linhaId) || !(tipo in TABELA_LINHA)) throw new ErroDeRegra("Registro não encontrado.");
-  await comContexto(ctxCampo(a), async (c) => {
+  const sobras = await comContexto(ctxCampo(a), async (c) => {
     await emRascunho(c, a, id);
+    // As evidências anexadas ao serviço saem junto com ele.
+    const arquivos = tipo === "servico"
+      ? (await c.query("select arquivo from diario_anexo where servico_id = $1 and diario_id = $2 and arquivo is not null", [linhaId, id])).rows.map((l) => l.arquivo as string) : [];
     const r = await c.query(`delete from ${TABELA_LINHA[tipo]} where id = $1 and diario_id = $2${tipo === "ocorrencia" ? " and ocorrencia_seguranca_id is null" : ""}`, [linhaId, id]);
     if (!r.rowCount) throw new ErroDeRegra(tipo === "ocorrencia" ? "Ocorrência de segurança só sai pelo módulo de segurança." : "Registro não encontrado.");
+    return arquivos;
   });
+  if (sobras.length) await armazenamento()?.remover(sobras).catch(() => {});
 }
 
 /** Preenche o efetivo e os equipamentos com o que está alocado na obra no dia do diário. */

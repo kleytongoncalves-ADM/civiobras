@@ -8,7 +8,7 @@ export const AJUDA: Record<AreaAjuda, { resumo: string; passos: PassoAjuda[] }> 
     passos: [
       { titulo: "Planeje", texto: "O cronograma nasce do orçamento: etapas, períodos e percentual de cada mês." },
       { titulo: "Congele a linha de base", texto: "Ao contratar, a linha de base registra o previsto. Ela só muda por aditivo de prazo." },
-      { titulo: "Lance o avanço", texto: "A cada medição ou visita, informe quanto de cada etapa foi executado." },
+      { titulo: "Registre a semana", texto: "Informe a quantidade executada da atividade. O percentual sai sugerido e o registro vai para o diário de obra." },
       { titulo: "Acompanhe o IDP", texto: "Realizado dividido pelo previsto. Abaixo de 0,95 a obra está atrasada." },
     ],
   },

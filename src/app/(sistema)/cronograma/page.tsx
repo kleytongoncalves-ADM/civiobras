@@ -4,8 +4,14 @@ import Link from "@/componentes/Ligacao";
 import { EtiquetaCronograma } from "@/componentes/Etiquetas";
 import { dataCurta, numero } from "@/lib/formato";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
-import { panoramaCronogramas } from "@/servicos/cronogramas";
+import { acompanhamentoDaSemana } from "@/servicos/acompanhamento-semanal";
+import { semanaDe } from "@/servicos/avanco-semanal";
+import { hoje } from "@/servicos/campo";
+import { obterCronograma, panoramaCronogramas } from "@/servicos/cronogramas";
 import { pode } from "@/servicos/permissoes";
+import { AcompanhamentoSemanal } from "../obras/[id]/cronograma/AcompanhamentoSemanal";
+import { acaoRegistrarSemana } from "../obras/[id]/cronograma/acoes";
+import { EscolherObra } from "./EscolherObra";
 
 export const metadata: Metadata = { title: "Cronograma" };
 
@@ -15,7 +21,8 @@ function Idp({ v }: { v: number | null }) {
   return <span className={`etiqueta ${cls}`}>{numero(v, 2)}</span>;
 }
 
-export default async function Cronogramas() {
+export default async function Cronogramas({ searchParams }: { searchParams: Promise<{ obra?: string; semana?: string; todas?: string }> }) {
+  const { obra: obraPedida, semana: semanaPedida, todas } = await searchParams;
   const ator = comoAtor(await exigirUsuario());
   if (!pode(ator, "cronograma.ver")) {
     return <div className="cartao vazio"><b>Seu perfil não acessa o cronograma</b></div>;
@@ -24,6 +31,11 @@ export default async function Cronogramas() {
   const comBase = lista.filter((c) => c.situacao === "linha_base");
   const atrasadas = comBase.filter((c) => c.indicadores.idp != null && c.indicadores.idp < 0.95).length;
   const estouram = lista.filter((c) => c.fimContrato && c.termino > c.fimContrato).length;
+  // Acompanhamento semanal da obra escolhida (a primeira em execução com linha de base, se nenhuma foi pedida).
+  const semana = semanaDe(semanaPedida, hoje());
+  const escolhido = comBase.find((c) => c.obraId === obraPedida) ?? comBase.find((c) => c.obra.situacao === "em_execucao") ?? comBase[0];
+  const crono = escolhido ? (semana.atual ? escolhido : await obterCronograma(ator, escolhido.id, semana.referencia)) : null;
+  const acompanhamento = crono ? await acompanhamentoDaSemana(ator, crono, semana) : null;
 
   return (
     <>
@@ -42,10 +54,18 @@ export default async function Cronogramas() {
         <div className="indicador surgir" style={{ "--i": 3 } as React.CSSProperties}><span>Término além do prazo contratual</span><b className="num">{estouram}</b></div>
       </div>
 
+      {acompanhamento && crono && (
+        <AcompanhamentoSemanal d={acompanhamento} obraId={crono.obraId} caminho="/cronograma"
+          parametros={{ obra: crono.obraId, semana: semana.atual ? undefined : semana.inicio, todas: todas ? "1" : undefined }} todas={!!todas}
+          acao={acaoRegistrarSemana.bind(null, crono.obraId, crono.id, semana.inicio)} podeVerDiario={pode(ator, "diario.ver")} podeVerMedicao={pode(ator, "medicao.ver")}
+          seletor={<EscolherObra obras={comBase.map((c) => ({ id: c.obraId, rotulo: `${c.obra.codigo} · ${c.obra.nome}` }))} atual={crono.obraId} semana={semana.atual ? undefined : semana.inicio} />} />
+      )}
+
+      {lista.length > 0 && <h2 className="cartao-titulo" style={{ marginTop: 6 }}>Todas as obras</h2>}
       {lista.length === 0 ? (
         <div className="cartao vazio"><b>Nenhum cronograma</b>O cronograma é criado na obra, a partir do contrato.</div>
       ) : (
-        <div className="tabela-caixa surgir">
+        <div className="tabela-caixa tabela-rolavel surgir" tabIndex={0}>
           <table className="tabela">
             <thead><tr><th>Obra</th><th>Versão</th><th>Início</th><th>Término</th><th className="dir">Previsto hoje</th><th className="dir">Executado</th><th className="dir">IDP</th><th className="dir">Críticas</th></tr></thead>
             <tbody>
