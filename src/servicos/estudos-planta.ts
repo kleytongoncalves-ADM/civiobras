@@ -47,6 +47,14 @@ function estudoVisivel(a: Ator, alias: string, n: number) {
   };
 }
 
+/** Recusa quem não alcança o estudo (planta de uma obra a que a pessoa não está vinculada). */
+export async function exigirEstudoVisivel(a: Ator, estudoId: string): Promise<void> {
+  if (!uuid(estudoId)) throw new ErroDeRegra("Estudo não encontrado.");
+  const vis = estudoVisivel(a, "e", 2);
+  const r = await comContexto(ctx(a), (c) => c.query(`select 1 from estudo_planta e where e.id = $1 and ${vis.sql}`, [estudoId, ...vis.params]));
+  if (!r.rowCount) throw new ErroDeRegra("Estudo não encontrado.");
+}
+
 export async function listarEstudos(a: Ator, f: { obraId?: string } = {}): Promise<ResumoEstudo[]> {
   exigir(a, "orcamento.ver");
   return comContexto(ctx(a), async (c) => {

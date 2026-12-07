@@ -249,7 +249,10 @@ export async function conteudoDoImovel(a: Ator, id: string) {
     const historico = (await c.query(
       `select e.id, e.quando, e.tipo, e.resumo, u.nome as autor, e.registro_tipo as "registroTipo", e.registro_id as "registroId"
          from imovel_evento e left join usuario u on u.id = e.usuario_id
-        where e.imovel_id = $1 order by e.quando desc, e.id limit 200`, [id])).rows as {
+        where e.imovel_id = $1
+          and (e.registro_tipo is distinct from 'obra' or exists (select 1 from obra b where b.id = e.registro_id and ${ob.sql}))
+          and (e.registro_tipo is distinct from 'orcamento' or exists (select 1 from orcamento o where o.id = e.registro_id and ${orc.sql}))
+        order by e.quando desc, e.id limit 200`, [id, ...ob.params])).rows as {
           id: string; quando: Date; tipo: string; resumo: string; autor: string | null; registroTipo: string | null; registroId: string | null }[];
     return { imovel, obras, orcamentos, historico, verOrcamentos: pode(a, "orcamento.ver") };
   });

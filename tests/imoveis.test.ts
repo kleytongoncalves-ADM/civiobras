@@ -197,6 +197,12 @@ describe("os cinco caminhos e os vínculos", () => {
     const visto = await conteudoDoImovel(fiscal, id);
     expect(visto.obras.map((o) => o.id)).toEqual([minha]);
     expect(visto.orcamentos.map((o) => o.id)).toEqual([orcMinha]);
+    // O histórico do imóvel também só cita o que a pessoa alcança.
+    expect(visto.historico.some((h) => h.registroId === minha)).toBe(true);
+    expect(visto.historico.some((h) => h.registroId === alheia)).toBe(false);
+    expect(visto.historico.some((h) => h.resumo === "Imóvel cadastrado.")).toBe(true);
+    const tudo = await conteudoDoImovel(direcao, id);
+    expect(tudo.historico.some((h) => h.registroId === alheia)).toBe(true);
     expect((await conteudoDoImovel(direcao, id)).obras).toHaveLength(2);
     expect((await listarOrcamentos(fiscal)).some((o) => o.imovelId === id && o.obraId === alheia)).toBe(false);
     await expect(conteudoDoImovel(contratada, id)).rejects.toBeInstanceOf(SemPermissao);

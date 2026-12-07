@@ -71,7 +71,9 @@ export async function acaoVincularOrcamento(id: string, _: Estado, f: FormData):
     if (levarObra) {
       const o = await obterOrcamento(a, id);
       const obra = await obterObra(a, obraId);
-      if (o.imovelDireto && !obra.imovelId) await editarObra(a, obraId, { ...obra, imovelId: o.imovelDireto });
+      // Só mexe na obra quando o vínculo vai valer; se não, o vínculo abaixo recusa e a obra fica como estava.
+      const vaiVincular = o.situacao === "rascunho" && !o.obraId && !["concluida", "recebida_provisoriamente", "recebida_definitivamente", "cancelada"].includes(obra.situacao);
+      if (vaiVincular && o.imovelDireto && !obra.imovelId) await editarObra(a, obraId, { ...obra, imovelId: o.imovelDireto });
     }
     await vincularOrcamentoAObra(a, id, obraId, { confirmarImovel: f.get("confirmarImovel") === "1" || levarObra });
   }, "Orçamento vinculado.");
