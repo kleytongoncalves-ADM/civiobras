@@ -50,6 +50,8 @@ import { rotuloRef } from "@/servicos/planta/referencias";
 import { ETAPA_DA_DISCIPLINA } from "@/servicos/planta/contextos";
 import { CATALOGO } from "@/servicos/planta/catalogo";
 import { medir, type BasesDoEstudo } from "@/servicos/planta/quantitativos";
+import { custosDoEstudo } from "@/servicos/planta/custo-por-local";
+import { CartaoDoElemento, ResumoPorLocal } from "./CustoPorLocal";
 import { mesmaUnidade as mesmaUnidadeTela } from "@/servicos/planta/referencias";
 import { numeroDigitado } from "@/lib/decimal";
 import {
@@ -1011,6 +1013,11 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
     const q = quantitativos(atualizarPavimento(projeto, piso.id, geoComparadaAdiada));
     return { ...q, linhas: agrupar(q.lancamentos, precos) };
   }, [geoComparadaAdiada, piso.id, precos, projeto]);
+  // Custo de cada elemento, pavimento e cômodo: o orçamento do estudo repartido, sem conta nova.
+  const custos = useMemo(
+    () => custosDoEstudo(comparada && geoComparadaAdiada ? atualizarPavimento(projeto, piso.id, geoComparadaAdiada) : projeto, (comparada ?? atual).lancamentos, precos),
+    [atual, comparada, geoComparadaAdiada, piso.id, precos, projeto]);
+  const [cartaoFechado, setCartaoFechado] = useState<string | null>(null);
   const totalPrevisto = comparada ? totalDe(comparada.linhas) : totalConfirmado;
   const custoAcao = r2(totalPrevisto - totalConfirmado);
   const geoTela = geoComparada ?? geo;
@@ -1778,6 +1785,11 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
     return soltas;
   })();
   const linhasOrcamento = (comparada ?? atual).linhas;
+  const elementoDoCartao = selecionado && selecionado !== cartaoFechado ? completo.elementos.find((e) => e.id === selecionado) : undefined;
+  const cartaoDeCusto = elementoDoCartao ? (
+    <CartaoDoElemento cartao={custos.cartoes.get(elementoDoCartao.id) ?? null} nome={elementoDoCartao.nome ?? itemDoCatalogo(elementoDoCartao.item)?.nome ?? "Elemento"}
+      rotuloRef={(c) => rotuloRef(c, fontePrincipal)} aoFechar={() => setCartaoFechado(elementoDoCartao.id)} />
+  ) : null;
   const etapas = [...new Set(linhasOrcamento.map((l) => l.etapa))];
   // Catálogo do tipo de obra: categorias em cartões; ao abrir uma, os itens dela no mesmo trilho.
   const categorias = gruposDoTipo(frente.tipo).map((c) => ({ ...c, ferramentas: c.itens.flatMap((id) => CATALOGO.filter((i) => i.id === id)) }));
@@ -2005,8 +2017,8 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
           {modoVista === "cortes" ? (
             <PainelCortes geo={geoVista} />
           ) : modoVista === "3d" ? (
-            <Vista3D geo={geoVista} andares={andares} cotaAtual={piso.cota} soleira={config.estrutura.soleira} vistaAndares={vistaAndares} aoMudarVistaAndares={setVistaAndares} selecionado={selecionado} destacados={destaque} reforma={reforma}
-              aoSelecionar={(id) => { setSelecionado(id); setDestaque([]); if (id) setPainel("elemento"); }} />
+            <Vista3D geo={geoVista} andares={andares} cotaAtual={piso.cota} soleira={config.estrutura.soleira} vistaAndares={vistaAndares} aoMudarVistaAndares={setVistaAndares} selecionado={selecionado} destacados={destaque} reforma={reforma} sobreposto={cartaoDeCusto}
+              aoSelecionar={(id) => { setSelecionado(id); setCartaoFechado(null); setDestaque([]); if (id) setPainel("elemento"); }} />
           ) : (
           <div className={`mc-linha-palco ${modoVista === "dividida" ? "dividida" : ""}`}>
           <svg ref={svgRef} className={`mc-svg ${colorida ? "mc-colorida " : ""}${sobre && sobre !== selecionado ? "sobre " : ""}${ferramenta.tipo === "mao" || gesto?.tipo === "pan" ? "mao" : ferramenta.tipo === "item" ? "lapis" : ""}`}
@@ -2226,8 +2238,8 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
           </svg>
           {modoVista === "dividida" && (
             <div className="mc-3d-lado">
-              <Vista3D geo={geoVista} andares={andares} cotaAtual={piso.cota} soleira={config.estrutura.soleira} vistaAndares={vistaAndares} aoMudarVistaAndares={setVistaAndares} selecionado={selecionado} destacados={destaque} reforma={reforma} compacto
-                aoSelecionar={(id) => { setSelecionado(id); setDestaque([]); if (id) setPainel("elemento"); }} />
+              <Vista3D geo={geoVista} andares={andares} cotaAtual={piso.cota} soleira={config.estrutura.soleira} vistaAndares={vistaAndares} aoMudarVistaAndares={setVistaAndares} selecionado={selecionado} destacados={destaque} reforma={reforma} compacto sobreposto={cartaoDeCusto}
+                aoSelecionar={(id) => { setSelecionado(id); setCartaoFechado(null); setDestaque([]); if (id) setPainel("elemento"); }} />
             </div>
           )}
           </div>
@@ -2887,6 +2899,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
                     </div>
                   );
                 })()}
+                {linhasOrcamento.length > 0 && <ResumoPorLocal custos={custos} destacados={destacados} aoDestacar={(ids) => { setDestaque(ids); setSelecionado(null); }} />}
                 <p className="mc-nota">Preços com BDI de {n2(Number(bdi))}% ({origemBdi}). Clique numa etapa ou linha para ver de onde ela vem na planta.</p>
                 {linhasOrcamento.length === 0 ? <p className="mc-vazio">Nada desenhado ainda.</p> : etapas.map((et) => (
                   <div key={et} className="mc-etapa">

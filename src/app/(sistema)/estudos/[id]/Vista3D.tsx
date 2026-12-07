@@ -32,6 +32,8 @@ type Props = {
   soleira?: number;
   /** Andares visíveis: só o atual, o atual com o de baixo, ou o edifício completo. Controlado pelo modo construção quando informado. */
   vistaAndares?: VistaAndares; aoMudarVistaAndares?: (v: VistaAndares) => void;
+  /** Conteúdo por cima da cena (cartão de custo do elemento clicado). */
+  sobreposto?: React.ReactNode;
 };
 export type VistaAndares = "andar" | "inferior" | "edificio";
 type Visibilidade = { semTelhado: boolean; andares: VistaAndares; verEstrutura: boolean; moveis: boolean };
@@ -2153,7 +2155,7 @@ function aplicarVisibilidade(modelo: THREE.Group | undefined, o: Visibilidade) {
   });
 }
 
-export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar, compacto, andares, cotaAtual = 0, soleira = 0, vistaAndares: vistaControlada, aoMudarVistaAndares }: Props) {
+export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar, compacto, andares, cotaAtual = 0, soleira = 0, vistaAndares: vistaControlada, aoMudarVistaAndares, sobreposto }: Props) {
   const caixaRef = useRef<HTMLDivElement>(null);
   const motor = useRef<{
     renderer: THREE.WebGLRenderer; cena: THREE.Scene; camera: THREE.PerspectiveCamera; controles: OrbitControls; sol: THREE.DirectionalLight;
@@ -2512,7 +2514,8 @@ export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar, c
         </label>
         <button type="button" className={`mc-3d-volta${girando ? " ativo" : ""}`} aria-pressed={girando} onClick={darVolta}>{girando ? "Parar" : "Girar 360°"}</button>
       </div>
-      {!compacto && <p className="mc-3d-dica">Botão esquerdo move a vista, direito gira, rodinha aproxima. Clique numa peça para ver os serviços.</p>}
+      {!compacto && <p className="mc-3d-dica">Botão esquerdo move a vista, direito gira, rodinha aproxima. Clique numa peça para ver o serviço, a quantidade e o custo.</p>}
+      {sobreposto}
     </div>
   );
 }

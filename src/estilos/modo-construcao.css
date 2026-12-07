@@ -898,3 +898,45 @@ html.mc-aberto, html.mc-aberto body { overflow: hidden; overscroll-behavior: non
 .mc-copia-grupos label { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--linha); border-radius: 8px; font-size: 13px; cursor: pointer; }
 .mc-copia-grupos label span { flex: 1; }
 .mc-copia-grupos label small { color: var(--texto-suave); }
+
+/* Cartão de custo do elemento clicado na vista 3D e resumo por pavimento e cômodo. */
+.mc-cartao-custo { position: absolute; top: 58px; left: 10px; z-index: 3; width: min(430px, calc(100% - 20px)); max-height: calc(100% - 150px); overflow: auto; display: grid; gap: 8px; padding: 12px; border-radius: 12px; background: var(--cartao-solido, #fff); border: 1px solid var(--linha); box-shadow: 0 10px 24px -14px rgba(0,0,0,0.45); font-size: 12.5px; color: var(--texto); }
+:root[data-tema="escuro"] .mc-cartao-custo { background: #0d2a33; }
+.mc-cartao-custo header { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.mc-cartao-custo header b { display: block; font-size: 14px; }
+.mc-cartao-custo header small { display: block; color: var(--texto-suave); margin-top: 1px; }
+.mc-cartao-custo table { width: 100%; border-collapse: collapse; }
+.mc-cartao-custo th { font-size: 10.5px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--texto-suave); text-align: left; padding: 0 0 4px; }
+.mc-cartao-custo td { padding: 5px 0; border-top: 1px solid var(--linha); vertical-align: top; }
+.mc-cartao-custo td + td, .mc-cartao-custo th + th { padding-left: 10px; }
+.mc-cartao-custo td small { color: var(--texto-suave); white-space: nowrap; }
+.mc-cartao-custo .dir { text-align: right; white-space: nowrap; }
+.mc-cartao-custo tfoot td { font-weight: 700; border-top: 2px solid var(--petroleo); }
+.mc-cartao-vazio { margin: 0; color: var(--texto-suave); }
+.mc-3d-lado .mc-cartao-custo { top: 10px; max-height: calc(100% - 130px); }
+@media (max-width: 720px) {
+  .mc-cartao-custo { top: 54px; max-height: 46%; padding: 10px; }
+  .mc-cartao-custo thead { display: none; }
+  .mc-cartao-custo tr { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 6px 0; border-top: 1px solid var(--linha); }
+  .mc-cartao-custo td { border: 0; padding: 0; }
+  .mc-cartao-custo td + td { padding-left: 0; }
+  .mc-cartao-custo tbody td:first-child { grid-column: 1 / -1; }
+  .mc-cartao-custo tbody td:nth-child(2) { text-align: left; }
+  /* No celular o valor unitário vai junto da quantidade: "114,54 m² × R$ 280,20". */
+  .mc-cartao-custo tbody td:nth-child(2)[data-unitario]::after { content: " × " attr(data-unitario); }
+  .mc-cartao-custo tbody td:nth-child(3) { display: none; }
+  .mc-cartao-custo tfoot tr { border-top: 2px solid var(--petroleo); }
+  .mc-cartao-custo tfoot td { border: 0; }
+}
+.mc-local { border-top: 1px solid var(--linha); padding-top: 4px; }
+.mc-local summary { display: grid; gap: 3px; padding: 4px 6px 4px 20px; margin: 0 -6px; border-radius: 8px; cursor: pointer; list-style: none; position: relative; }
+.mc-local summary::-webkit-details-marker { display: none; }
+.mc-local summary::before { content: "▸"; position: absolute; left: 6px; top: 3px; font-size: 12px; color: var(--texto-suave); }
+.mc-local[open] summary::before { content: "▾"; }
+.mc-local summary:hover { background: rgba(14, 58, 71, 0.06); }
+.mc-local ul { list-style: none; margin: 4px 0 6px; padding: 0 0 0 14px; display: grid; gap: 1px; }
+.mc-local li button { width: 100%; display: flex; justify-content: space-between; gap: 10px; padding: 5px 6px; border: 0; border-radius: 7px; background: none; color: var(--texto); font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; min-height: 30px; }
+.mc-local li button:hover { background: rgba(14, 58, 71, 0.06); }
+.mc-local li button.ativo { background: rgba(242, 140, 40, 0.14); font-weight: 700; }
+.mc-local li button .num { white-space: nowrap; color: var(--texto-suave); }
+.mc-local-nota { margin: 4px 0 6px 14px; font-size: 12px; color: var(--texto-suave); }

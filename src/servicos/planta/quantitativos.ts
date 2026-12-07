@@ -897,13 +897,20 @@ export type Linha = {
   quantidade: number; unitario: number | null; total: number | null; elementos: string[]; memorias: string[]; unidadeDiferente: boolean;
 };
 
+/** Linha do orçamento em que o lançamento entra: mesma etapa e mesmo serviço (a unidade separa quando difere da referência). */
+export function chaveDaLinha(l: Lancamento, precos: Record<string, Preco>): string {
+  const p = l.codigo ? precos[l.codigo] : undefined;
+  const unidadeDiferente = !!p && !mesmaUnidade(p.unidade, l.unidade);
+  return `${l.etapa}|${l.codigo ?? `sem:${l.nome}`}${unidadeDiferente ? `|${l.unidade}` : ""}`;
+}
+
 /** Junta os lançamentos por serviço e etapa: uma linha por composição, com a soma e a memória de cada parte. */
 export function agrupar(lancamentos: Lancamento[], precos: Record<string, Preco>): Linha[] {
   const mapa = new Map<string, Linha>();
   for (const l of lancamentos) {
     const p = l.codigo ? precos[l.codigo] : undefined;
     const unidadeDiferente = !!p && !mesmaUnidade(p.unidade, l.unidade);
-    const chave = `${l.etapa}|${l.codigo ?? `sem:${l.nome}`}${unidadeDiferente ? `|${l.unidade}` : ""}`;
+    const chave = chaveDaLinha(l, precos);
     let linha = mapa.get(chave);
     if (!linha) {
       linha = {
