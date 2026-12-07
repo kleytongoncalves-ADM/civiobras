@@ -114,13 +114,21 @@ export function MapaRua({ aoImportar, importada }: { aoImportar: (r: AreaReferen
       let caixaArraste: Rectangle | null = null;
       let ignorarClique = false;
       const limparArraste = () => {
+        if (inicioArraste) { mod.DomUtil.enableTextSelection(); mod.DomUtil.enableImageDrag(); }
         inicioArraste = null;
         caixaArraste?.remove();
         caixaArraste = null;
       };
       m.on("mousedown", (e) => {
         ignorarClique = false;
-        if (gestoRecorte.current.ativo && e.originalEvent.button === 0) inicioArraste = e.latlng;
+        if (gestoRecorte.current.ativo && e.originalEvent.button === 0) {
+          // Com o arraste do mapa desligado, o navegador passaria a selecionar as imagens e o texto do mapa,
+          // pintando tudo com a cor de seleção (o mapa "fica preto"). O recorte segura a seleção enquanto dura.
+          e.originalEvent.preventDefault();
+          window.getSelection()?.removeAllRanges();
+          mod.DomUtil.disableTextSelection(); mod.DomUtil.disableImageDrag();
+          inicioArraste = e.latlng;
+        }
       });
       m.on("mousemove", (e) => {
         if (!inicioArraste || !gestoRecorte.current.ativo) return;

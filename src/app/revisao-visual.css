@@ -2097,3 +2097,12 @@ main.painel:focus { outline: none; }
 .marcador-imovel.marcador-inativo span { background: #7b8c93; }
 .mapa-ficha .ficha-numeros span svg { width: 13px; height: 13px; vertical-align: -2px; }
 .ficha-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+
+/* Recorte de área no mapa: arrastar desenha o retângulo sem selecionar as imagens do fundo. */
+.nv-mapa.nv-mapa-recorte, .nv-mapa.nv-mapa-recorte * { -webkit-user-select: none; user-select: none; }
+.nv-mapa img { -webkit-user-drag: none; }
+
+/* Barra superior: ao rolar, a página passa por baixo com um esmaecimento, sem o corte seco logo abaixo da busca. */
+.casca .vidro.topo::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 16px; pointer-events: none;
+  background: linear-gradient(var(--fundo-3), transparent); }
+@media print { .casca .vidro.topo::after { display: none; } }
