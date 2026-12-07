@@ -5,7 +5,7 @@ import { EtiquetaSituacao } from "@/componentes/Situacao";
 import type { Obra } from "@/servicos/obras";
 import { ROTULO_FASE, type Fase } from "@/servicos/panorama-obras";
 import { contarPorAba, type AbaObra, type PendenciasDaObra } from "@/servicos/pendencias-obra";
-import { ROTULO_FORMA, ROTULO_TIPO } from "@/servicos/rotulos";
+import { ROTULO_FORMA, ROTULO_INTERVENCAO, ROTULO_TIPO } from "@/servicos/rotulos";
 import { pode, type Acao } from "@/servicos/permissoes";
 import { comoAtor, usuarioAtual } from "@/lib/sessao";
 
@@ -53,7 +53,7 @@ export async function CabecalhoObra({ obra, aba, podeEditar }: { obra: ObraCab; 
           <p className="subtitulo" style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center" }}>
             {obra.fase && !["execucao", "concluida", "cancelada", "paralisada"].includes(obra.fase.chave) && <span className={`fase-etiqueta fase-${obra.fase.chave}`} title="Fase da obra no caminho orçamento, cotação, contrato e execução">{ROTULO_FASE[obra.fase.chave]}</span>}
             <EtiquetaSituacao situacao={obra.situacao} />
-            <span>{[ROTULO_TIPO[obra.tipo], ROTULO_FORMA[obra.formaExecucao], [obra.municipio, obra.uf].filter(Boolean).join(" / ")].filter(Boolean).join(" · ")}</span>
+            <span>{[ROTULO_TIPO[obra.tipo], obra.intervencao ? ROTULO_INTERVENCAO[obra.intervencao] : null, ROTULO_FORMA[obra.formaExecucao], [obra.municipio, obra.uf].filter(Boolean).join(" / ")].filter(Boolean).join(" · ")}</span>
             {obra.imovelId && obra.imovelNome && <span>{ator && pode(ator, "imovel.ver") ? <Link href={`/imoveis/${obra.imovelId}`}>{obra.imovelNome}</Link> : obra.imovelNome}</span>}
           </p>
         </div>

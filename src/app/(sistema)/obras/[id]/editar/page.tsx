@@ -33,6 +33,7 @@ export default async function EditarObra({ params }: { params: Promise<{ id: str
     processoAdministrativo: o.processoAdministrativo ?? "", licitacao: o.licitacao ?? "", artNumero: o.artNumero ?? "",
     ordemServicoNumero: o.ordemServicoNumero ?? "", ordemServicoData: o.ordemServicoData ?? "",
     dataInicioPrevista: o.dataInicioPrevista ?? "", dataFimPrevista: o.dataFimPrevista ?? "", imovelId: o.imovelId ?? "",
+    intervencao: o.intervencao ?? "",
   };
   const imoveis = await imoveisParaEscolher(ator);
   return (

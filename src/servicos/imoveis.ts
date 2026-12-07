@@ -1,6 +1,7 @@
 import { comContexto, ErroDeRegra, type Contexto } from "../lib/db";
 import { exigir, pode, SemPermissao } from "./permissoes";
 import type { Ator } from "./obras";
+import { INTERVENCOES, type Intervencao } from "./rotulos";
 
 const ctx = (a: Ator): Contexto => ({ usuarioId: a.id, orgaoId: a.orgaoId });
 const uuid = (v: string | null | undefined): v is string => !!v && /^[0-9a-f-]{36}$/i.test(v);
@@ -225,7 +226,7 @@ export async function imoveisParaEscolher(a: Ator): Promise<{ id: string; nome: 
     (await c.query("select id, nome, tipo, municipio, situacao from imovel order by situacao, nome")).rows);
 }
 
-export type ObraDoImovel = { id: string; codigo: string; nome: string; situacao: string; municipio: string | null; dataFimPrevista: string | null };
+export type ObraDoImovel = { id: string; codigo: string; nome: string; situacao: string; municipio: string | null; dataFimPrevista: string | null; intervencao: Intervencao | null };
 export type OrcamentoDoImovel = {
   id: string; numero: number; versao: number; nome: string; situacao: string; obraId: string | null; obraCodigo: string | null; obraNome: string | null;
   vinculo: "obra" | "direto"; alteradoEm: Date;
@@ -237,7 +238,7 @@ export async function conteudoDoImovel(a: Ator, id: string) {
   return comContexto(ctx(a), async (c) => {
     const ob = obraVisivel(a, "b", 2);
     const obras = (await c.query(
-      `select b.id, b.codigo, b.nome, b.situacao, b.municipio, to_char(b.data_fim_prevista, 'YYYY-MM-DD') as "dataFimPrevista"
+      `select b.id, b.codigo, b.nome, b.situacao, b.municipio, to_char(b.data_fim_prevista, 'YYYY-MM-DD') as "dataFimPrevista", b.intervencao
          from obra b where b.imovel_id = $1 and ${ob.sql} order by b.criado_em desc`, [id, ...ob.params])).rows as ObraDoImovel[];
     const orc = orcamentoVisivel(a, 2);
     const orcamentos = (await c.query(
@@ -298,13 +299,33 @@ export async function divergenciaAoVincular(a: Ator, orcamentoId: string, obraId
 // ---------------------------------------------------------------------------------------------------------------
 
 export type FinanceiroObraImovel = {
-  id: string; codigo: string; nome: string; situacao: string;
+  id: string; codigo: string; nome: string; situacao: string; intervencao: Intervencao | null;
   contratos: number; contratado: number; medido: number; pago: number; aPagar: number; saldo: number; orcado: number;
+  /** Medições aprovadas e pagamentos com data dentro do período apurado. */
+  medidoNoPeriodo: number; pagoNoPeriodo: number;
 };
+/** Linha do relatório por tipo de intervenção. Obras sem o campo entram em "Não informada" (chave null). */
+export type IntervencaoImovel = {
+  intervencao: Intervencao | null; obras: number; orcado: number; contratado: number; medidoNoPeriodo: number; pagoNoPeriodo: number;
+};
+
+/** Soma as obras por tipo de intervenção, na ordem do cadastro; a linha "Não informada" vem por último. */
+export function somarPorIntervencao(obras: FinanceiroObraImovel[]): IntervencaoImovel[] {
+  const chaves: (Intervencao | null)[] = [...INTERVENCOES, null];
+  return chaves.map((k) => {
+    const lista = obras.filter((o) => (o.intervencao ?? null) === k);
+    const soma = (f: (o: FinanceiroObraImovel) => number) => lista.reduce((s, o) => s + f(o), 0);
+    return {
+      intervencao: k, obras: lista.length, orcado: soma((o) => o.orcado), contratado: soma((o) => o.contratado),
+      medidoNoPeriodo: soma((o) => o.medidoNoPeriodo), pagoNoPeriodo: soma((o) => o.pagoNoPeriodo),
+    };
+  }).filter((l) => l.obras > 0);
+}
 export type PagamentoImovel = { data: string; valor: number; obraCodigo: string; contratoNumero: string; empresa: string | null; medicao: number };
 export type FinanceiroImovel = {
   verFinanceiro: boolean;
   obras: FinanceiroObraImovel[];
+  porIntervencao: IntervencaoImovel[];
   totais: { contratado: number; medido: number; pago: number; aPagar: number; saldo: number; orcado: number; orcamentosAprovados: number };
   periodo: { de: string; ate: string; dias: number; informado: boolean } | null;
   noPeriodo: { pago: number; medido: number; pagamentos: number };
@@ -326,6 +347,23 @@ export function lerPeriodo(p: { de?: string | null; ate?: string | null }, hoje 
   const ate = dataValida(p.ate) && p.ate <= hoje ? p.ate : hoje;
   const de = dataValida(p.de) && p.de <= ate ? p.de : null;
   return { de, ate };
+}
+
+export type PedidoDePeriodo = { de?: string | null; ate?: string | null; mes?: string | null; ano?: string | null };
+
+/**
+ * Período pedido na tela: um mês (AAAA-MM), um ano (AAAA) ou um intervalo de datas. Mês e ano viram
+ * o primeiro e o último dia; o que passar de hoje é cortado por lerPeriodo.
+ */
+export function periodoPedido(p: PedidoDePeriodo): { de?: string | null; ate?: string | null; modo: "mes" | "ano" | "intervalo" | "tudo" } {
+  if (p.mes && /^\d{4}-(0[1-9]|1[0-2])$/.test(p.mes)) {
+    const [a, m] = p.mes.split("-").map(Number);
+    const ultimo = new Date(Date.UTC(a, m, 0)).getUTCDate();
+    return { de: `${p.mes}-01`, ate: `${p.mes}-${String(ultimo).padStart(2, "0")}`, modo: "mes" };
+  }
+  if (p.ano && /^(19|20)\d{2}$/.test(p.ano)) return { de: `${p.ano}-01-01`, ate: `${p.ano}-12-31`, modo: "ano" };
+  if (p.de || p.ate) return { de: p.de, ate: p.ate, modo: "intervalo" };
+  return { modo: "tudo" };
 }
 
 /** Custo médio no período: o valor dividido pelos dias corridos, pelos meses médios e pelos anos. */
@@ -378,8 +416,8 @@ export async function financeiroDoImovel(a: Ator, id: string, pedido: { de?: str
          left join empresa e on e.id = k.empresa_id
         where k.obra_id = any($1::uuid[]) order by p.data, m.numero`, [ids])).rows as (PagamentoImovel & { obraId: string })[];
     const medicoes = (await c.query(
-      `select to_char(m.aprovada_em at time zone 'America/Sao_Paulo', 'YYYY-MM-DD') as data, m.valor_bruto::float8 as valor
-         from medicao m join contrato k on k.id = m.contrato_id where k.obra_id = any($1::uuid[]) and m.situacao = 'aprovada'`, [ids])).rows as { data: string; valor: number }[];
+      `select to_char(m.aprovada_em at time zone 'America/Sao_Paulo', 'YYYY-MM-DD') as data, m.valor_bruto::float8 as valor, k.obra_id as "obraId"
+         from medicao m join contrato k on k.id = m.contrato_id where k.obra_id = any($1::uuid[]) and m.situacao = 'aprovada'`, [ids])).rows as { data: string; valor: number; obraId: string }[];
     const aPagar = (await c.query(
       `select k.obra_id as id, coalesce(sum(m.valor_liquido - coalesce((select sum(p.valor) from pagamento p where p.medicao_id = m.id), 0)), 0)::float8 as "aPagar"
          from medicao m join contrato k on k.id = m.contrato_id where m.situacao = 'aprovada' and k.regime <> 'direta' and k.obra_id = any($1::uuid[]) group by k.obra_id`,
@@ -391,10 +429,22 @@ export async function financeiroDoImovel(a: Ator, id: string, pedido: { de?: str
     return { pagamentos, medicoes, inicio: inicios, aPagar: new Map(aPagar.map((x) => [x.id, Math.max(0, x.aPagar)])) };
   }) : { pagamentos: [], medicoes: [], inicio: null as string | null, aPagar: new Map<string, number>() };
 
+  const hoje = hojeLocal();
+  const { de: deInformado, ate } = lerPeriodo(pedido, hoje);
+  const datas = [...lancamentos.pagamentos.map((p) => p.data), ...lancamentos.medicoes.map((m) => m.data)].filter(Boolean).sort();
+  // Sem data escolhida: do início do primeiro contrato (ou do primeiro lançamento, se vier antes) até hoje.
+  const primeiro = datas.length ? [datas[0], lancamentos.inicio].filter((d): d is string => !!d).sort()[0] : null;
+  const de = deInformado ?? (primeiro && primeiro <= ate ? primeiro : null);
+  const dentro = (d: string) => !!de && d >= de && d <= ate;
+  const pagos = lancamentos.pagamentos.filter((p) => dentro(p.data));
+  const medidos = lancamentos.medicoes.filter((m) => dentro(m.data));
+
   const porObra: FinanceiroObraImovel[] = obras.map((o) => {
     const ks = contratos.filter((k) => k.obraId === o.id && k.situacao !== "rascunho");
     return {
-      id: o.id, codigo: o.codigo, nome: o.nome, situacao: o.situacao, contratos: ks.length,
+      id: o.id, codigo: o.codigo, nome: o.nome, situacao: o.situacao, intervencao: o.intervencao ?? null, contratos: ks.length,
+      medidoNoPeriodo: medidos.filter((m) => m.obraId === o.id).reduce((s, m) => s + m.valor, 0),
+      pagoNoPeriodo: pagos.filter((p) => p.obraId === o.id).reduce((s, p) => s + p.valor, 0),
       contratado: ks.reduce((s, k) => s + n(k.valorAtual), 0),
       medido: ks.reduce((s, k) => s + n(k.medido), 0),
       pago: ks.reduce((s, k) => s + n(k.pago), 0),
@@ -413,18 +463,9 @@ export async function financeiroDoImovel(a: Ator, id: string, pedido: { de?: str
     orcamentosAprovados: doImovel.length,
   };
 
-  const hoje = hojeLocal();
-  const { de: deInformado, ate } = lerPeriodo(pedido, hoje);
-  const datas = [...lancamentos.pagamentos.map((p) => p.data), ...lancamentos.medicoes.map((m) => m.data)].filter(Boolean).sort();
-  // Sem data escolhida: do início do primeiro contrato (ou do primeiro lançamento, se vier antes) até hoje.
-  const primeiro = datas.length ? [datas[0], lancamentos.inicio].filter((d): d is string => !!d).sort()[0] : null;
-  const de = deInformado ?? (primeiro && primeiro <= ate ? primeiro : null);
-  const vazio = { verFinanceiro, obras: porObra, totais, orcamentos, periodo: null, noPeriodo: { pago: 0, medido: 0, pagamentos: 0 }, medias: null, mensal: [], anual: [], pagamentos: [] };
+  const vazio = { verFinanceiro, obras: porObra, porIntervencao: somarPorIntervencao(porObra), totais, orcamentos, periodo: null, noPeriodo: { pago: 0, medido: 0, pagamentos: 0 }, medias: null, mensal: [], anual: [], pagamentos: [] };
   if (!de) return vazio;
 
-  const dentro = (d: string) => d >= de && d <= ate;
-  const pagos = lancamentos.pagamentos.filter((p) => dentro(p.data));
-  const medidos = lancamentos.medicoes.filter((m) => dentro(m.data));
   const dias = diasEntre(de, ate);
   const pagoNoPeriodo = pagos.reduce((s, p) => s + p.valor, 0);
   const mensal = mesesDoPeriodo(de, ate).map((mes) => ({

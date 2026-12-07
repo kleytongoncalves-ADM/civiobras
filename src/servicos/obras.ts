@@ -1,8 +1,8 @@
 import { comContexto, ErroDeRegra, type Contexto } from "../lib/db";
 import { exigir, pode, SemPermissao, type Quem } from "./permissoes";
 import {
-  FORMAS_EXECUCAO, PAPEIS, SITUACOES, TIPOS_OBRA,
-  type FormaExecucao, type Papel, type Situacao, type TipoObra,
+  FORMAS_EXECUCAO, INTERVENCOES, PAPEIS, SITUACOES, TIPOS_OBRA, lerIntervencao,
+  type FormaExecucao, type Intervencao, type Papel, type Situacao, type TipoObra,
 } from "./rotulos";
 
 /** Quem executa a ação: identidade, órgão e perfil. */
@@ -32,6 +32,8 @@ export type DadosObra = {
   dataFimPrevista?: string | null;
   /** Imóvel (sede, unidade, inspetoria ou posto) atendido pela obra. Sem imóvel, é uma obra livre. */
   imovelId?: string | null;
+  /** Obra nova, reforma, manutenção ou inspeção pós-obra. Obras antigas podem não ter. */
+  intervencao?: Intervencao | null;
 };
 
 export type Obra = DadosObra & {
@@ -42,7 +44,7 @@ export type Obra = DadosObra & {
   alteradoEm: Date | null;
 };
 
-export type ResumoObra = Pick<Obra, "id" | "codigo" | "nome" | "tipo" | "formaExecucao" | "municipio" | "uf" | "situacao" | "dataFimPrevista" | "imovelId" | "imovelNome">;
+export type ResumoObra = Pick<Obra, "id" | "codigo" | "nome" | "tipo" | "formaExecucao" | "municipio" | "uf" | "situacao" | "dataFimPrevista" | "imovelId" | "imovelNome" | "intervencao">;
 
 const limpo = (v: string | null | undefined) => {
   const t = (v ?? "").trim();
@@ -67,6 +69,7 @@ export function validarObra(d: DadosObra): Record<string, string> {
     e.dataFimPrevista = "O término previsto não pode ser antes do início.";
   if (limpo(d.ordemServicoNumero) && !d.ordemServicoData) e.ordemServicoData = "Informe a data da ordem de serviço.";
   if (d.imovelId && !/^[0-9a-f-]{36}$/i.test(d.imovelId)) e.imovelId = "Escolha um imóvel da lista.";
+  if (d.intervencao && !INTERVENCOES.includes(d.intervencao)) e.intervencao = "Escolha a intervenção da lista.";
   return e;
 }
 
@@ -85,7 +88,7 @@ const COLUNAS = `id, codigo, nome, tipo, forma_execucao as "formaExecucao", ende
   to_char(data_inicio_prevista, 'YYYY-MM-DD') as "dataInicioPrevista",
   to_char(data_fim_prevista, 'YYYY-MM-DD') as "dataFimPrevista",
   situacao, criado_em as "criadoEm", alterado_em as "alteradoEm",
-  imovel_id as "imovelId", (select i.nome from imovel i where i.id = imovel_id) as "imovelNome"`;
+  imovel_id as "imovelId", (select i.nome from imovel i where i.id = imovel_id) as "imovelNome", intervencao`;
 
 function valores(d: DadosObra) {
   return [
@@ -93,7 +96,7 @@ function valores(d: DadosObra) {
     limpo(d.uf)?.toUpperCase() ?? null, d.latitude ?? null, d.longitude ?? null, d.areaM2 ?? null, d.extensaoM ?? null,
     limpo(d.fonteRecurso), limpo(d.convenio), limpo(d.processoAdministrativo), limpo(d.licitacao),
     limpo(d.artNumero), limpo(d.ordemServicoNumero), d.ordemServicoData || null,
-    d.dataInicioPrevista || null, d.dataFimPrevista || null, d.imovelId || null,
+    d.dataInicioPrevista || null, d.dataFimPrevista || null, d.imovelId || null, d.intervencao || null,
   ];
 }
 
@@ -124,8 +127,8 @@ export async function criarObra(a: Ator, d: DadosObra): Promise<string> {
     const r = await c.query(
       `insert into obra (orgao_id, codigo, nome, tipo, forma_execucao, endereco, municipio, uf, latitude, longitude,
                          area_m2, extensao_m, fonte_recurso, convenio, processo_administrativo, licitacao,
-                         art_numero, ordem_servico_numero, ordem_servico_data, data_inicio_prevista, data_fim_prevista, imovel_id)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22) returning id`,
+                         art_numero, ordem_servico_numero, ordem_servico_data, data_inicio_prevista, data_fim_prevista, imovel_id, intervencao)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23) returning id`,
       [a.orgaoId, ...valores(d)],
     );
     const id = r.rows[0].id as string;
@@ -149,7 +152,7 @@ export async function editarObra(a: Ator, id: string, d: DadosObra): Promise<voi
       `update obra set codigo=$2, nome=$3, tipo=$4, forma_execucao=$5, endereco=$6, municipio=$7, uf=$8, latitude=$9,
               longitude=$10, area_m2=$11, extensao_m=$12, fonte_recurso=$13, convenio=$14, processo_administrativo=$15,
               licitacao=$16, art_numero=$17, ordem_servico_numero=$18, ordem_servico_data=$19,
-              data_inicio_prevista=$20, data_fim_prevista=$21, imovel_id=$22
+              data_inicio_prevista=$20, data_fim_prevista=$21, imovel_id=$22, intervencao=$23
         where id=$1`,
       [id, ...valores(d)],
     );
@@ -166,7 +169,7 @@ export async function obterObra(a: Ator, id: string): Promise<Obra> {
   });
 }
 
-export async function listarObras(a: Ator, filtros: { busca?: string; situacao?: string; imovelId?: string; semImovel?: boolean } = {}): Promise<ResumoObra[]> {
+export async function listarObras(a: Ator, filtros: { busca?: string; situacao?: string; imovelId?: string; semImovel?: boolean; intervencao?: string } = {}): Promise<ResumoObra[]> {
   return comContexto(ctx(a), async (c) => {
     const params: unknown[] = [];
     const cond: string[] = [];
@@ -186,10 +189,16 @@ export async function listarObras(a: Ator, filtros: { busca?: string; situacao?:
       cond.push(`o.imovel_id = $${params.length}`);
     }
     if (filtros.semImovel) cond.push("o.imovel_id is null");
+    const intervencao = lerIntervencao(filtros.intervencao);
+    if (intervencao === "nenhuma") cond.push("o.intervencao is null");
+    else if (intervencao) {
+      params.push(intervencao);
+      cond.push(`o.intervencao = $${params.length}`);
+    }
     const r = await c.query(
       `select id, codigo, nome, tipo, forma_execucao as "formaExecucao", municipio, uf, situacao,
               to_char(data_fim_prevista, 'YYYY-MM-DD') as "dataFimPrevista",
-              imovel_id as "imovelId", (select i.nome from imovel i where i.id = o.imovel_id) as "imovelNome"
+              imovel_id as "imovelId", (select i.nome from imovel i where i.id = o.imovel_id) as "imovelNome", intervencao
          from obra o where ${cond.join(" and ")} order by o.criado_em desc, o.codigo`,
       params,
     );

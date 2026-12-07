@@ -50,6 +50,26 @@ export const ROTULO_TIPO: Record<TipoObra, string> = {
   outro: "Outro",
 };
 
+/** Intervenção feita no local. Não substitui o tipo da obra, que diz o que é construído. */
+export const INTERVENCOES = ["obra_nova", "reforma", "manutencao", "inspecao_pos_obra"] as const;
+export type Intervencao = (typeof INTERVENCOES)[number];
+export const ROTULO_INTERVENCAO: Record<Intervencao, string> = {
+  obra_nova: "Obra nova",
+  reforma: "Reforma",
+  manutencao: "Manutenção",
+  inspecao_pos_obra: "Inspeção pós-obra",
+};
+export const SEM_INTERVENCAO = "Não informada";
+
+/** Valor do filtro de intervenção: uma das quatro, "nenhuma" (obras sem o campo) ou nada. */
+export function lerIntervencao(v: string | null | undefined): Intervencao | "nenhuma" | undefined {
+  if (v === "nenhuma") return "nenhuma";
+  return (INTERVENCOES as readonly string[]).includes(v ?? "") ? (v as Intervencao) : undefined;
+}
+
+export const rotuloIntervencao = (v: string | null | undefined) =>
+  (INTERVENCOES as readonly string[]).includes(v ?? "") ? ROTULO_INTERVENCAO[v as Intervencao] : SEM_INTERVENCAO;
+
 export const FORMAS_EXECUCAO = ["contratada", "direta", "mista"] as const;
 export type FormaExecucao = (typeof FORMAS_EXECUCAO)[number];
 export const ROTULO_FORMA: Record<FormaExecucao, string> = {

@@ -4,7 +4,7 @@ import Link from "@/componentes/Ligacao";
 import { useActionState } from "react";
 import { Save } from "lucide-react";
 import { Avisos } from "@/componentes/Avisos";
-import { FORMAS_EXECUCAO, ROTULO_FORMA, ROTULO_TIPO, TIPOS_OBRA } from "@/servicos/rotulos";
+import { FORMAS_EXECUCAO, INTERVENCOES, ROTULO_FORMA, ROTULO_INTERVENCAO, ROTULO_TIPO, TIPOS_OBRA } from "@/servicos/rotulos";
 import { acaoSalvarObra, type Estado } from "./acoes";
 
 type OpcaoImovel = { id: string; nome: string; tipo: string; municipio: string; situacao: string };
@@ -37,14 +37,22 @@ export function FormObra({ id, iniciais, cancelar, imoveis = [], imovelFixo }: P
         <div className="grade-form">
           {campo("codigo", "Código", "c4", { required: true, maxLength: 30, placeholder: "OB-2026-001" })}
           {campo("nome", "Nome da obra", "c8", { required: true, placeholder: "Reforma da Unidade de Saúde Central" })}
-          <div className="campo c6">
+          <div className="campo c4">
             <label htmlFor="tipo">Tipo</label>
             <select id="tipo" name="tipo" className="entrada-texto" defaultValue={v("tipo") || "edificacao"}>
               {TIPOS_OBRA.map((t) => <option key={t} value={t}>{ROTULO_TIPO[t]}</option>)}
             </select>
             {e("tipo") && <span className="erro">{e("tipo")}</span>}
           </div>
-          <div className="campo c6">
+          <div className="campo c4">
+            <label htmlFor="intervencao">Intervenção</label>
+            <select id="intervencao" name="intervencao" className="entrada-texto" defaultValue={v("intervencao")} aria-invalid={!!e("intervencao")}>
+              <option value="">Não informada</option>
+              {INTERVENCOES.map((t) => <option key={t} value={t}>{ROTULO_INTERVENCAO[t]}</option>)}
+            </select>
+            {e("intervencao") && <span className="erro">{e("intervencao")}</span>}
+          </div>
+          <div className="campo c4">
             <label htmlFor="formaExecucao">Forma de execução</label>
             <select id="formaExecucao" name="formaExecucao" className="entrada-texto" defaultValue={v("formaExecucao") || "contratada"}>
               {FORMAS_EXECUCAO.map((t) => <option key={t} value={t}>{ROTULO_FORMA[t]}</option>)}

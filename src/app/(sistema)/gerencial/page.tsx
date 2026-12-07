@@ -8,7 +8,7 @@ import { dataCurta, moeda, numero, percentual } from "@/lib/formato";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
 import { LIMITES, painelGerencial, type Nivel } from "@/servicos/gerencial";
 import { pode } from "@/servicos/permissoes";
-import { ROTULO_SITUACAO, ROTULO_TIPO, TIPOS_OBRA } from "@/servicos/rotulos";
+import { INTERVENCOES, ROTULO_INTERVENCAO, ROTULO_SITUACAO, ROTULO_TIPO, TIPOS_OBRA } from "@/servicos/rotulos";
 import { lerFiltros, rotuloMes, SITUACOES_FILTRO } from "./filtros";
 
 export const metadata: Metadata = { title: "Painel gerencial" };
@@ -17,7 +17,7 @@ const NIVEL: Record<Nivel, { rotulo: string; classe: string }> = {
   vermelho: { rotulo: "Crítica", classe: "sinal-vermelho" }, amarelo: { rotulo: "Atenção", classe: "sinal-amarelo" }, verde: { rotulo: "Em dia", classe: "sinal-verde" },
 };
 
-export default async function PainelGerencial({ searchParams }: { searchParams: Promise<{ tipo?: string; unidade?: string; situacao?: string }> }) {
+export default async function PainelGerencial({ searchParams }: { searchParams: Promise<{ tipo?: string; intervencao?: string; unidade?: string; situacao?: string }> }) {
   const ator = comoAtor(await exigirUsuario());
   if (!pode(ator, "gerencial.ver")) return <div className="cartao vazio"><b>Seu perfil não acessa o painel gerencial</b></div>;
   const f = await searchParams;
@@ -43,6 +43,11 @@ export default async function PainelGerencial({ searchParams }: { searchParams: 
         <div className="campo"><label htmlFor="f-tipo">Tipo de obra</label>
           <select id="f-tipo" name="tipo" className="entrada-texto" defaultValue={filtros.tipo ?? ""}>
             <option value="">Todos</option>{TIPOS_OBRA.map((t) => <option key={t} value={t}>{ROTULO_TIPO[t]}</option>)}
+          </select></div>
+        <div className="campo"><label htmlFor="f-intervencao">Intervenção</label>
+          <select id="f-intervencao" name="intervencao" className="entrada-texto" defaultValue={filtros.intervencao ?? ""}>
+            <option value="">Todas</option>{INTERVENCOES.map((t) => <option key={t} value={t}>{ROTULO_INTERVENCAO[t]}</option>)}
+            <option value="nenhuma">Não informada</option>
           </select></div>
         {p.unidades.length > 0 && (
           <div className="campo"><label htmlFor="f-un">Unidade</label>

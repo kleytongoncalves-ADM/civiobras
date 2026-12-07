@@ -9,7 +9,7 @@ import {
   arquivarObra, criarObra, DadosInvalidos, editarObra, encerrarVinculo, mudarSituacao, restaurarObra, vincular, type DadosObra,
 } from "@/servicos/obras";
 import { SemPermissao } from "@/servicos/permissoes";
-import type { FormaExecucao, Papel, Situacao, TipoObra } from "@/servicos/rotulos";
+import type { FormaExecucao, Intervencao, Papel, Situacao, TipoObra } from "@/servicos/rotulos";
 
 export type Estado = { erro?: string; ok?: string; erros?: Record<string, string>; valores?: Record<string, string> };
 
@@ -46,6 +46,7 @@ export async function acaoSalvarObra(id: string | null, _anterior: Estado, f: Fo
     artNumero: texto(f, "artNumero"), ordemServicoNumero: texto(f, "ordemServicoNumero"),
     ordemServicoData: texto(f, "ordemServicoData"), dataInicioPrevista: texto(f, "dataInicioPrevista"),
     dataFimPrevista: texto(f, "dataFimPrevista"), imovelId: texto(f, "imovelId") || null,
+    intervencao: (texto(f, "intervencao") || null) as Intervencao | null,
   };
   let destino = id;
   try {

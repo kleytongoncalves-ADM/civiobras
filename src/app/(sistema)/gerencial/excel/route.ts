@@ -14,7 +14,7 @@ export async function GET(req: Request) {
   const ator = comoAtor(u);
   if (!pode(ator, "gerencial.ver")) return new Response("Sem acesso.", { status: 404 });
   const q = new URL(req.url).searchParams;
-  const filtros = lerFiltros({ tipo: q.get("tipo"), unidade: q.get("unidade"), situacao: q.get("situacao") });
+  const filtros = lerFiltros({ tipo: q.get("tipo"), intervencao: q.get("intervencao"), unidade: q.get("unidade"), situacao: q.get("situacao") });
   const p = await painelGerencial(ator, filtros);
   const t = p.totais;
   const doc = { orgao: u.orgaoNome, titulo: "Painel gerencial · carteira de obras", subtitulo: descreverFiltros(filtros, p.unidades), geradoEm: new Date(), geradoPor: u.nome };

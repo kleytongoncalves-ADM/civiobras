@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Filter } from "lucide-react";
+import { ArrowLeft, FileSpreadsheet } from "lucide-react";
 import Link from "@/componentes/Ligacao";
 import { BotaoImprimir } from "@/componentes/BotaoImprimir";
 import { CabecalhoRelatorio, Indicadores, RodapeRelatorio, Secao } from "@/componentes/relatorio/Estrutura";
@@ -8,9 +8,10 @@ import { BarrasHorizontais, ColunasMensais, COR } from "@/componentes/relatorio/
 import { ErroDeRegra } from "@/lib/db";
 import { dataCurta, dataHora, moeda, numero, percentual } from "@/lib/formato";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
-import { conteudoDoImovel, financeiroDoImovel, ROTULO_SITUACAO_IMOVEL, ROTULO_TIPO_IMOVEL } from "@/servicos/imoveis";
+import { conteudoDoImovel, financeiroDoImovel, periodoPedido, ROTULO_SITUACAO_IMOVEL, ROTULO_TIPO_IMOVEL } from "@/servicos/imoveis";
 import { pode, SemPermissao } from "@/servicos/permissoes";
-import { ROTULO_SITUACAO, type Situacao } from "@/servicos/rotulos";
+import { ROTULO_SITUACAO, rotuloIntervencao, type Situacao } from "@/servicos/rotulos";
+import { EscolherPeriodo } from "./EscolherPeriodo";
 import { SemAcesso } from "@/componentes/SemAcesso";
 
 export const metadata: Metadata = { title: "Relatório do imóvel" };
@@ -22,10 +23,11 @@ const ROTULO_ORC: Record<string, string> = { rascunho: "Em elaboração", aprova
 const MESES_NO_GRAFICO = 24;
 
 export default async function RelatorioImovel({ params, searchParams }: {
-  params: Promise<{ id: string }>; searchParams: Promise<{ de?: string; ate?: string }>;
+  params: Promise<{ id: string }>; searchParams: Promise<{ de?: string; ate?: string; mes?: string; ano?: string }>;
 }) {
   const { id } = await params;
-  const pedido = await searchParams;
+  const busca = await searchParams;
+  const pedido = periodoPedido(busca);
   const u = await exigirUsuario();
   const ator = comoAtor(u);
   if (!pode(ator, "imovel.ver")) return <SemAcesso modulo="os imóveis" />;
@@ -46,7 +48,12 @@ export default async function RelatorioImovel({ params, searchParams }: {
   const graficoMensal = f.mensal.length <= MESES_NO_GRAFICO;
   const maiorAno = f.anual.reduce<(typeof f.anual)[number] | null>((m, a) => (!m || a.pago > m.pago ? a : m), null);
   const maiorMes = f.mensal.reduce<(typeof f.mensal)[number] | null>((m, a) => (!m || a.pago > m.pago ? a : m), null);
-  const qs = new URLSearchParams(Object.entries({ de: pedido.de ?? "", ate: pedido.ate ?? "" }).filter(([, v]) => v)).toString();
+  const qs = new URLSearchParams(Object.entries(
+    pedido.modo === "mes" ? { mes: busca.mes ?? "" } : pedido.modo === "ano" ? { ano: busca.ano ?? "" } : { de: busca.de ?? "", ate: busca.ate ?? "" },
+  ).filter(([, v]) => v)).toString();
+  const hoje = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
+  const tI = f.porIntervencao.reduce((s, l) => ({ obras: s.obras + l.obras, orcado: s.orcado + l.orcado, contratado: s.contratado + l.contratado,
+    medido: s.medido + l.medidoNoPeriodo, pago: s.pago + l.pagoNoPeriodo }), { obras: 0, orcado: 0, contratado: 0, medido: 0, pago: 0 });
 
   // Fatos do resumo: só o que os números mostram.
   const pontos: string[] = [];
@@ -66,15 +73,11 @@ export default async function RelatorioImovel({ params, searchParams }: {
       <div className="barra-acoes nao-imprimir">
         <Link href={`/imoveis/${i.id}`} className="botao botao-neutro" data-voltar><ArrowLeft /> Voltar</Link>
         <BotaoImprimir />
+        <a href={`/imoveis/${i.id}/relatorio/excel${qs ? `?${qs}` : ""}`} className="botao botao-neutro"><FileSpreadsheet /> Excel</a>
       </div>
       {f.verFinanceiro && (
-        <form className="cartao form-linha nao-imprimir" method="get" style={{ alignItems: "end" }}>
-          <label className="campo">De <input type="date" name="de" className="entrada-texto" defaultValue={f.periodo?.de ?? pedido.de ?? ""} max={f.periodo?.ate} /></label>
-          <label className="campo">Até <input type="date" name="ate" className="entrada-texto" defaultValue={f.periodo?.ate ?? pedido.ate ?? ""} /></label>
-          <button className="botao botao-neutro"><Filter /> Aplicar período</button>
-          {qs && <Link href={`/imoveis/${i.id}/relatorio`} className="botao botao-texto">Desde o primeiro contrato</Link>}
-          <span className="dica">Sem datas, o período vai do início do primeiro contrato até hoje.</span>
-        </form>
+        <EscolherPeriodo key={qs} inicial={pedido.modo} hoje={hoje}
+          valores={{ mes: busca.mes ?? "", ano: busca.ano ?? "", de: pedido.modo === "intervalo" ? f.periodo?.de ?? busca.de ?? "" : "", ate: pedido.modo === "intervalo" ? f.periodo?.ate ?? busca.ate ?? "" : "" }} />
       )}
       <article className="rel">
         <CabecalhoRelatorio orgao={u.orgaoNome} tipo="Relatório do imóvel" titulo={i.nome} subtitulo={`${ROTULO_TIPO_IMOVEL[i.tipo]} · ${i.municipio} / ${i.uf}`}
@@ -90,6 +93,7 @@ export default async function RelatorioImovel({ params, searchParams }: {
             { rotulo: "Saldo a medir", valor: moeda(t.saldo) },
           ]} />}
           <ul className="rel-pontos">{pontos.map((x) => <li key={x}>{x}</li>)}</ul>
+          <p className="rel-nota-formula" data-escopo>Entram só os gastos registrados no CiviObras. Água, luz e pessoal ficam de fora.</p>
           {!f.verFinanceiro && <p className="fraco">Seu perfil não consulta contratos e medições; o relatório mostra obras e orçamentos.</p>}
         </Secao>
 
@@ -131,16 +135,37 @@ export default async function RelatorioImovel({ params, searchParams }: {
           </Secao>
         )}
 
+        {f.obras.length > 0 && (
+          <Secao numero={n()} titulo="Por tipo de intervenção — R$"
+            descricao={comFinanceiro
+              ? "Orçado e contratado são a posição atual das obras de cada intervenção. Medido e pago somam só os lançamentos com data dentro do período apurado."
+              : "Obras do imóvel agrupadas pela intervenção informada no cadastro."}>
+            <table className="rel-tabela" data-tabela="intervencao">
+              <thead><tr><th>Intervenção</th><th className="dir">Obras</th>{pode(ator, "orcamento.ver") && <th className="dir">Orçado (R$)</th>}
+                {comFinanceiro && <><th className="dir">Contratado (R$)</th><th className="dir">Medido no período (R$)</th><th className="dir">Pago no período (R$)</th></>}</tr></thead>
+              <tbody>{f.porIntervencao.map((l) => (
+                <tr key={l.intervencao ?? "nenhuma"}><td className="forte">{rotuloIntervencao(l.intervencao)}</td><td className="dir num">{l.obras}</td>
+                  {pode(ator, "orcamento.ver") && <td className="dir num">{moeda(l.orcado)}</td>}
+                  {comFinanceiro && <><td className="dir num">{moeda(l.contratado)}</td><td className="dir num">{moeda(l.medidoNoPeriodo)}</td><td className="dir num">{moeda(l.pagoNoPeriodo)}</td></>}</tr>
+              ))}</tbody>
+              <tfoot><tr><td>Total</td><td className="dir num">{tI.obras}</td>{pode(ator, "orcamento.ver") && <td className="dir num">{moeda(tI.orcado)}</td>}
+                {comFinanceiro && <><td className="dir num">{moeda(tI.contratado)}</td><td className="dir num">{moeda(tI.medido)}</td><td className="dir num">{moeda(tI.pago)}</td></>}</tr></tfoot>
+            </table>
+            {comFinanceiro && f.periodo && <p className="rel-nota-formula">Conferência: o medido ({moeda(tI.medido)}) e o pago ({moeda(tI.pago)}) desta tabela são a soma das medições aprovadas e dos pagamentos das obras do imóvel de {dataCurta(f.periodo.de)} a {dataCurta(f.periodo.ate)}.</p>}
+            {f.porIntervencao.some((l) => l.intervencao === null) && <p className="rel-nota-formula">“Não informada” reúne as obras cadastradas sem intervenção. Para classificá-las, edite a obra e escolha a intervenção.</p>}
+          </Secao>
+        )}
+
         <Secao numero={n()} titulo="Obras do imóvel" descricao={comFinanceiro ? "Valores dos contratos assinados, com aditivos. A pagar = líquido das medições aprovadas menos os pagamentos." : undefined}>
           {f.obras.length === 0 ? <p className="fraco">Nenhuma obra neste imóvel{pode(ator, "obra.ver_todas") ? "" : " no seu acesso"}.</p> : (
             <table className="rel-tabela">
-              <thead><tr><th>Obra</th><th>Situação</th>{comFinanceiro && <><th className="dir">Contratado (R$)</th><th className="dir">Medido (R$)</th><th className="dir">Medido</th><th className="dir">Pago (R$)</th><th className="dir">A pagar (R$)</th><th className="dir">Saldo (R$)</th></>}</tr></thead>
+              <thead><tr><th>Obra</th><th>Intervenção</th><th>Situação</th>{comFinanceiro && <><th className="dir">Contratado (R$)</th><th className="dir">Medido (R$)</th><th className="dir">Medido</th><th className="dir">Pago (R$)</th><th className="dir">A pagar (R$)</th><th className="dir">Saldo (R$)</th></>}</tr></thead>
               <tbody>{f.obras.map((o) => (
-                <tr key={o.id}><td><b className="num">{o.codigo}</b> {o.nome}</td><td>{ROTULO_SITUACAO[o.situacao as Situacao] ?? o.situacao}</td>
+                <tr key={o.id}><td><b className="num">{o.codigo}</b> {o.nome}</td><td>{rotuloIntervencao(o.intervencao)}</td><td>{ROTULO_SITUACAO[o.situacao as Situacao] ?? o.situacao}</td>
                   {comFinanceiro && <><td className="dir num">{o.contratos ? moeda(o.contratado) : "—"}</td><td className="dir num">{moeda(o.medido)}</td><td className="dir num">{o.contratado ? percentual(pct(o.medido, o.contratado), 1) : "—"}</td>
                     <td className="dir num">{moeda(o.pago)}</td><td className="dir num">{moeda(o.aPagar)}</td><td className="dir num">{moeda(o.saldo)}</td></>}</tr>
               ))}</tbody>
-              {comFinanceiro && <tfoot><tr><td colSpan={2}>Total</td><td className="dir num">{moeda(t.contratado)}</td><td className="dir num">{moeda(t.medido)}</td><td className="dir num">{percentual(pct(t.medido, t.contratado), 1)}</td>
+              {comFinanceiro && <tfoot><tr><td colSpan={3}>Total</td><td className="dir num">{moeda(t.contratado)}</td><td className="dir num">{moeda(t.medido)}</td><td className="dir num">{percentual(pct(t.medido, t.contratado), 1)}</td>
                 <td className="dir num">{moeda(t.pago)}</td><td className="dir num">{moeda(t.aPagar)}</td><td className="dir num">{moeda(t.saldo)}</td></tr></tfoot>}
             </table>
           )}
@@ -177,7 +202,9 @@ export default async function RelatorioImovel({ params, searchParams }: {
             <li><b>Obras do imóvel:</b> obras vinculadas a {i.nome}{pode(ator, "obra.ver_todas") ? "" : ", só as do seu acesso"}. Orçamentos de obra seguem o imóvel da obra; orçamentos sem obra entram pelo vínculo direto.</li>
             <li><b>Financeiro:</b> mesmos números do painel gerencial. Contratado é o valor atual dos contratos assinados, com aditivos e reajustes; medido é o bruto das medições aprovadas; pago, os pagamentos registrados.</li>
             <li><b>Custo médio:</b> pagamentos com data dentro do período, divididos pelos dias corridos (do primeiro ao último dia, inclusive), por 30,44 dias por mês e por 365,24 dias por ano. Com menos de um mês ou de um ano, o valor mensal ou anual é uma projeção do ritmo do período.</li>
-            <li><b>Período:</b> {f.periodo ? (f.periodo.informado ? `escolhido no filtro, de ${dataCurta(f.periodo.de)} a ${dataCurta(f.periodo.ate)}` : `do início do primeiro contrato ou do primeiro lançamento (${dataCurta(f.periodo.de)}) até a data de emissão`) : "sem lançamentos financeiros"}.</li>
+            <li><b>Período:</b> {f.periodo ? (f.periodo.informado ? `escolhido no filtro (mês, ano ou intervalo), de ${dataCurta(f.periodo.de)} a ${dataCurta(f.periodo.ate)}` : `do início do primeiro contrato ou do primeiro lançamento (${dataCurta(f.periodo.de)}) até a data de emissão`) : "sem lançamentos financeiros"}.</li>
+            <li><b>Intervenção:</b> obra nova, reforma, manutenção ou inspeção pós-obra, conforme o cadastro de cada obra.</li>
+            <li><b>O que entra:</b> só os gastos registrados no CiviObras (orçamentos, contratos, medições e pagamentos das obras). Água, luz, pessoal e outras despesas de custeio do imóvel ficam de fora.</li>
             <li><b>Fonte:</b> cadastro do imóvel, obras, contratos, medições, pagamentos e orçamentos registrados no CiviObras.</li>
           </ul>
         </Secao>

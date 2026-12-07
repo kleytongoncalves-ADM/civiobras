@@ -3,7 +3,7 @@ import { type Ator } from "./obras";
 import { listarOrcamentos, rotuloOrcamento } from "./orcamentos";
 import { pode, podeAbrir } from "./permissoes";
 import { tarefasDasObras } from "./tarefas-obra";
-import { FORMAS_EXECUCAO, SITUACOES, TIPOS_OBRA, type FormaExecucao, type Situacao, type TipoObra } from "./rotulos";
+import { FORMAS_EXECUCAO, SITUACOES, TIPOS_OBRA, lerIntervencao, type FormaExecucao, type Intervencao, type Situacao, type TipoObra } from "./rotulos";
 
 const ctx = (a: Ator): Contexto => ({ usuarioId: a.id, orgaoId: a.orgaoId });
 
@@ -200,7 +200,7 @@ export function faseDaObra(obraId: string, d: DadosFase, hojeIso = new Date().to
 }
 
 export type ObraNoPanorama = {
-  id: string; codigo: string; nome: string; tipo: TipoObra; formaExecucao: FormaExecucao; municipio: string | null; uf: string | null;
+  id: string; codigo: string; nome: string; tipo: TipoObra; intervencao: Intervencao | null; formaExecucao: FormaExecucao; municipio: string | null; uf: string | null;
   endereco: string | null; situacao: Situacao; dataFimPrevista: string | null; atrasada: boolean; criadoEm: Date;
   contrato: DadosFase["contrato"]; medido: string; pago: string; encontradoEm: string | null;
 } & PanoramaFase;
@@ -211,7 +211,7 @@ export const ROTULO_ORDEM: Record<Ordem, string> = {
   recentes: "Mais recentes", nome: "Nome (A a Z)", prazo: "Término mais próximo", valor: "Maior valor", fase: "Fase da obra",
 };
 
-export type FiltrosPanorama = { busca?: string; fase?: string; tipo?: string; forma?: string; municipio?: string; situacao?: string; ordem?: string; atrasadas?: boolean; obraId?: string };
+export type FiltrosPanorama = { busca?: string; fase?: string; tipo?: string; intervencao?: string; forma?: string; municipio?: string; situacao?: string; ordem?: string; atrasadas?: boolean; obraId?: string };
 
 /**
  * Lista das obras com a fase de cada uma, os valores (orçado, contratado, medido) e o próximo passo.
@@ -253,11 +253,14 @@ export async function panoramaDasObras(a: Ator, f: FiltrosPanorama = {}) {
                          else 'Nome do orçamento' end`;
     }
     if (f.tipo && (TIPOS_OBRA as readonly string[]).includes(f.tipo)) { params.push(f.tipo); cond.push(`o.tipo = $${params.length}`); }
+    const intervencao = lerIntervencao(f.intervencao);
+    if (intervencao === "nenhuma") cond.push("o.intervencao is null");
+    else if (intervencao) { params.push(intervencao); cond.push(`o.intervencao = $${params.length}`); }
     if (f.forma && (FORMAS_EXECUCAO as readonly string[]).includes(f.forma)) { params.push(f.forma); cond.push(`o.forma_execucao = $${params.length}`); }
     if (f.situacao && (SITUACOES as readonly string[]).includes(f.situacao)) { params.push(f.situacao); cond.push(`o.situacao = $${params.length}`); }
     if (f.municipio?.trim()) { params.push(f.municipio.trim()); cond.push(`o.municipio = $${params.length}`); }
     const obras = (await c.query(
-      `select o.id, o.codigo, o.nome, o.tipo, o.forma_execucao as "formaExecucao", o.municipio, o.uf, o.endereco, o.situacao,
+      `select o.id, o.codigo, o.nome, o.tipo, o.intervencao, o.forma_execucao as "formaExecucao", o.municipio, o.uf, o.endereco, o.situacao,
               to_char(o.data_fim_prevista, 'YYYY-MM-DD') as "dataFimPrevista",
               (o.data_fim_prevista < hoje_local() and o.situacao not in ('concluida','recebida_provisoriamente','recebida_definitivamente','cancelada')) as atrasada,
               o.criado_em as "criadoEm", ${encontrado} as "encontradoEm"
