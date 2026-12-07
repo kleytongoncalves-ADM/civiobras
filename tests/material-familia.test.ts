@@ -22,6 +22,13 @@ describe("família do material", () => {
     ["TELA DE ACO SOLDADA GALVANIZADA/ZINCADA PARA ALVENARIA, FIO D = *1,20 A 1,70* MM", "Tela de aço"],
     ["ELEMENTO VAZADO CERAMICO QUADRADO (TIPO RETO OU REDONDO) DE *7 A 9 X 20 X 20* CM", "Elemento vazado cerâmico"],
     ["Cobogo de concreto, 16 furos quadrados, de (51x51x7)cm", "Cobogó de concreto"],
+    ["TUBO PVC, SOLDAVEL, DE 40 MM, AGUA FRIA (NBR-5648)", "Tubo de PVC"],
+    ["TUBO CPVC, SOLDAVEL, 28 MM, AGUA QUENTE PREDIAL (NBR 15884)", "Tubo CPVC"],
+    ["JOELHO PPR, 90 GRAUS, SOLDAVEL, F/F, DN 25 MM, PARA AGUA QUENTE PREDIAL", "Joelho PPR"],
+    ["CURVA 90 GRAUS DE FERRO GALVANIZADO, COM ROSCA BSP MACHO, DE 2\"", "Curva de ferro galvanizado"],
+    ["REGISTRO GAVETA BRUTO EM LATAO FORJADO, BITOLA 1 1/2\"", "Registro de gaveta"],
+    ["Registro de gaveta bruto, em bronze, diametro nominal de 3\"", "Registro de gaveta"],
+    ["Eletroduto de aco galvanizado, eletrolitico, em varas de 3m, diametro nominal de 1\"", "Eletroduto de aço galvanizado"],
   ];
   it.each(casos)("%s", (descricao, familia) => expect(familiaDoMaterial(descricao)).toBe(familia));
 });
@@ -37,6 +44,10 @@ describe("tamanho do material", () => {
     expect(tamanhoDoMaterial("VIDRO TEMPERADO INCOLOR E = 10 MM, SEM COLOCACAO")).toBe("espessura 10 mm");
     expect(tamanhoDoMaterial("TUBO PVC, SOLDAVEL, DN 25 MM, AGUA FRIA (NBR-5648)")).toBe("DN 25");
     expect(tamanhoDoMaterial("Arame recozido no 18")).toBeNull();
+    expect(tamanhoDoMaterial("REGISTRO GAVETA BRUTO EM LATAO FORJADO, BITOLA 1 1/2\"")).toBe('1 1/2"');
+    expect(tamanhoDoMaterial("TUBO ACO GALVANIZADO COM COSTURA, CLASSE MEDIA, DN 2.1/2\", E = *3,65* MM")).toBe('DN 2 1/2"');
+    expect(tamanhoDoMaterial("Disjuntor monofasico, Quick-Lag, de 20A")).toBe("20 A");
+    expect(tamanhoDoMaterial("Cabo de cobre rigido, 750V, PVC/70oC, de 95mm2")).toBe("95 mm²");
   });
   it("ordena pela medida", () => {
     const l = ["14 × 19 × 39 cm", "9 × 19 × 39 cm", null, "9 × 14 × 19 cm"].sort(compararTamanho);
