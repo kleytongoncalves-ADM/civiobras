@@ -12,6 +12,7 @@ create table imovel (
   municipio text not null check (length(trim(municipio)) > 0),
   uf char(2) not null default 'RJ',
   endereco text,
+  cep char(8) check (cep is null or cep ~ '^[0-9]{8}$'),
   latitude numeric(9,6) check (latitude between -90 and 90),
   longitude numeric(9,6) check (longitude between -180 and 180),
   situacao text not null default 'ativo' check (situacao in ('ativo', 'inativo')),
@@ -75,7 +76,7 @@ begin
   if new.tipo is distinct from old.tipo then mudou := array_append(mudou, 'tipo'); end if;
   if new.codigo is distinct from old.codigo then mudou := array_append(mudou, 'identificação'); end if;
   if new.municipio is distinct from old.municipio or new.uf is distinct from old.uf then mudou := array_append(mudou, 'município'); end if;
-  if new.endereco is distinct from old.endereco or new.latitude is distinct from old.latitude or new.longitude is distinct from old.longitude then mudou := array_append(mudou, 'endereço'); end if;
+  if new.endereco is distinct from old.endereco or new.cep is distinct from old.cep or new.latitude is distinct from old.latitude or new.longitude is distinct from old.longitude then mudou := array_append(mudou, 'endereço'); end if;
   if new.observacao is distinct from old.observacao then mudou := array_append(mudou, 'observação'); end if;
   if array_length(mudou, 1) > 0 then
     insert into imovel_evento (orgao_id, imovel_id, tipo, resumo, usuario_id)

@@ -9,13 +9,17 @@ export type Local = { latitude: number; longitude: number };
 export type Rota = { km: number; minutos: number; voltaKm: number | null; voltaMinutos: number | null; corredor?: Local[] };
 export const podeDefinirSede = (a: Ator) => a.perfil === "direcao" || !!a.administrador;
 
-export async function sedeDoOrgao(a: Ator): Promise<Local | null> {
-  return comContexto(ctxCampo(a), async (c) => {
-    const { rows: [sede] } = await c.query(
+/** Sede marcada no órgão; sem ela, o imóvel do tipo sede que já tem local (`nome` diz qual). */
+export async function sedeDoOrgao(a: Ator): Promise<(Local & { nome?: string }) | null> {
+  const sede = await comContexto(ctxCampo(a), async (c) => {
+    const { rows: [s] } = await c.query(
       "select sede_latitude::float8 as latitude, sede_longitude::float8 as longitude from orgao where id = $1", [a.orgaoId],
     );
-    return sede?.latitude != null && sede.longitude != null ? sede : null;
+    return s?.latitude != null && s.longitude != null ? s as Local : null;
   });
+  if (sede) return sede;
+  const { sedeEntreImoveis } = await import("./imoveis");
+  return sedeEntreImoveis(a.orgaoId, a.id);
 }
 
 export async function definirSede(a: Ator, local: Local) {

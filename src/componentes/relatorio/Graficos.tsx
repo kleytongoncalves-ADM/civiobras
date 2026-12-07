@@ -186,10 +186,10 @@ export function ColunasDiarias({ dias, titulo, unidade }: { dias: { rotulo: stri
 }
 
 /** Colunas agrupadas por mês: duas grandezas em reais lado a lado (ex.: medido e pago). */
-export function ColunasMensais({ meses, titulo, series }: {
-  meses: { rotulo: string; valores: number[] }[]; titulo: string; series: { rotulo: string; cor: string }[];
+export function ColunasMensais({ meses, titulo, series, sufixoTotal = "em 12 meses" }: {
+  meses: { rotulo: string; valores: number[] }[]; titulo: string; series: { rotulo: string; cor: string }[]; sufixoTotal?: string;
 }) {
-  const L = 720, A = 200, m = { e: 58, d: 8, t: 12, b: 26 };
+  const L = 720, A = 200, m = { e: 74, d: 8, t: 12, b: 26 };
   const max = Math.max(...meses.flatMap((x) => x.valores), 1);
   const w = (L - m.e - m.d) / Math.max(meses.length, 1);
   const y = (v: number) => m.t + (A - m.t - m.b) * (1 - v / max);
@@ -217,7 +217,7 @@ export function ColunasMensais({ meses, titulo, series }: {
         ))}
       </svg>
       <ul className="rel-legenda rel-legenda-linha">
-        {series.map((s, i) => <li key={s.rotulo}><i style={{ background: s.cor }} /><span>{s.rotulo}: {moeda(totais[i])} em 12 meses</span></li>)}
+        {series.map((s, i) => <li key={s.rotulo}><i style={{ background: s.cor }} /><span>{s.rotulo}: {moeda(totais[i])} {sufixoTotal}</span></li>)}
       </ul>
     </figure>
   );

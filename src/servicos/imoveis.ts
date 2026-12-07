@@ -4,6 +4,7 @@ import type { Ator } from "./obras";
 
 const ctx = (a: Ator): Contexto => ({ usuarioId: a.id, orgaoId: a.orgaoId });
 const uuid = (v: string | null | undefined): v is string => !!v && /^[0-9a-f-]{36}$/i.test(v);
+const soDigitos = (v: string | null | undefined) => (v ?? "").replace(/\D/g, "");
 const limpo = (v: string | null | undefined) => {
   const t = (v ?? "").trim();
   return t === "" ? null : t;
@@ -22,13 +23,14 @@ export type DadosImovel = {
   municipio: string;
   uf?: string | null;
   endereco?: string | null;
+  cep?: string | null;
   latitude?: number | null;
   longitude?: number | null;
   observacao?: string | null;
 };
 
-export type Imovel = Required<Omit<DadosImovel, "codigo" | "endereco" | "latitude" | "longitude" | "observacao" | "uf">> & {
-  id: string; codigo: string | null; uf: string; endereco: string | null; latitude: number | null; longitude: number | null;
+export type Imovel = Required<Omit<DadosImovel, "codigo" | "endereco" | "cep" | "latitude" | "longitude" | "observacao" | "uf">> & {
+  id: string; codigo: string | null; uf: string; endereco: string | null; cep: string | null; latitude: number | null; longitude: number | null;
   observacao: string | null; situacao: SituacaoImovel; criadoEm: Date; alteradoEm: Date | null;
 };
 
@@ -49,6 +51,7 @@ export function validarImovel(d: DadosImovel): Record<string, string> {
   if (!TIPOS_IMOVEL.includes(d.tipo)) e.tipo = "Escolha o tipo: sede, unidade, inspetoria ou posto.";
   if (!limpo(d.municipio)) e.municipio = "Informe o município.";
   if (d.uf && !/^[A-Za-z]{2}$/.test(d.uf.trim())) e.uf = "A UF tem duas letras.";
+  if (limpo(d.cep) && !/^\d{8}$/.test(soDigitos(d.cep))) e.cep = "O CEP tem 8 números.";
   if (limpo(d.codigo) && d.codigo!.trim().length > 30) e.codigo = "A identificação pode ter até 30 caracteres.";
   if (d.latitude != null && (Number.isNaN(d.latitude) || d.latitude < -90 || d.latitude > 90)) e.latitude = "Latitude entre -90 e 90.";
   if (d.longitude != null && (Number.isNaN(d.longitude) || d.longitude < -180 || d.longitude > 180)) e.longitude = "Longitude entre -180 e 180.";
@@ -56,7 +59,32 @@ export function validarImovel(d: DadosImovel): Record<string, string> {
   return e;
 }
 
-const COLUNAS = `i.id, i.nome, i.tipo, i.codigo, i.municipio, i.uf, i.endereco, i.latitude::float8 as latitude, i.longitude::float8 as longitude,
+/** Dentro do território brasileiro (com folga para ilhas oceânicas). */
+const noBrasil = (lat: number, lon: number) => lat >= -34.5 && lat <= 6 && lon >= -74.5 && lon <= -28.5;
+
+/**
+ * Coordenadas pelo endereço (OpenStreetMap, pela mesma busca do modo construção). Tenta o endereço completo
+ * e depois o CEP com o município. Sem resposta, o imóvel fica sem local e pode ser marcado no mapa.
+ */
+export async function localizarEndereco(d: Pick<DadosImovel, "endereco" | "cep" | "municipio" | "uf">): Promise<{ latitude: number; longitude: number } | null> {
+  const uf = (limpo(d.uf) ?? "RJ").toUpperCase();
+  const cep = soDigitos(d.cep);
+  const termos = [
+    limpo(d.endereco) ? `${d.endereco!.trim()}, ${d.municipio.trim()} - ${uf}` : null,
+    cep.length === 8 ? `${cep.slice(0, 5)}-${cep.slice(5)}, ${d.municipio.trim()} - ${uf}` : null,
+  ].filter((t): t is string => !!t);
+  if (!termos.length) return null;
+  const { buscarEndereco } = await import("./mapa-ruas");
+  for (const termo of termos) {
+    try {
+      const r = (await buscarEndereco(termo)).find((x) => Number.isFinite(x.lat) && Number.isFinite(x.lon) && noBrasil(x.lat, x.lon));
+      if (r) return { latitude: Math.round(r.lat * 1e6) / 1e6, longitude: Math.round(r.lon * 1e6) / 1e6 };
+    } catch { /* serviço fora do ar: tenta o próximo termo ou deixa sem local */ }
+  }
+  return null;
+}
+
+const COLUNAS = `i.id, i.nome, i.tipo, i.codigo, i.municipio, i.uf, i.endereco, i.cep, i.latitude::float8 as latitude, i.longitude::float8 as longitude,
   i.observacao, i.situacao, i.criado_em as "criadoEm", i.alterado_em as "alteradoEm"`;
 
 function exigirVer(a: Ator) {
@@ -92,7 +120,7 @@ function traduzirConflito(e: unknown): never {
 function valores(d: DadosImovel) {
   return [
     d.nome.trim(), d.tipo, limpo(d.codigo)?.toUpperCase() ?? null, d.municipio.trim(), (limpo(d.uf) ?? "RJ").toUpperCase(),
-    limpo(d.endereco), d.latitude ?? null, d.longitude ?? null, limpo(d.observacao),
+    limpo(d.endereco), d.latitude ?? null, d.longitude ?? null, limpo(d.observacao), soDigitos(d.cep) || null,
   ];
 }
 
@@ -100,11 +128,12 @@ export async function criarImovel(a: Ator, d: DadosImovel): Promise<string> {
   exigir(a, "imovel.gerenciar");
   const erros = validarImovel(d);
   if (Object.keys(erros).length) throw new ImovelInvalido(erros);
+  const dados = d.latitude == null ? { ...d, ...(await localizarEndereco(d)) } : d;
   return comContexto(ctx(a), async (c) => {
     try {
       const r = await c.query(
-        `insert into imovel (orgao_id, nome, tipo, codigo, municipio, uf, endereco, latitude, longitude, observacao)
-         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) returning id`, [a.orgaoId, ...valores(d)]);
+        `insert into imovel (orgao_id, nome, tipo, codigo, municipio, uf, endereco, latitude, longitude, observacao, cep)
+         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) returning id`, [a.orgaoId, ...valores(dados)]);
       return r.rows[0].id as string;
     } catch (e) { traduzirConflito(e); }
   });
@@ -114,12 +143,21 @@ export async function editarImovel(a: Ator, id: string, d: DadosImovel): Promise
   exigir(a, "imovel.gerenciar");
   const erros = validarImovel(d);
   if (Object.keys(erros).length) throw new ImovelInvalido(erros);
-  await obterImovel(a, id);
+  const atual = await obterImovel(a, id);
+  // Endereço mudou e as coordenadas ficaram as antigas (ou não há coordenadas): localiza de novo pelo endereço.
+  const mudouEndereco = (limpo(d.endereco) ?? null) !== atual.endereco || (soDigitos(d.cep) || null) !== atual.cep
+    || d.municipio.trim() !== atual.municipio || (limpo(d.uf) ?? "RJ").toUpperCase() !== atual.uf;
+  const coordenadasAntigas = d.latitude == null || (d.latitude === atual.latitude && d.longitude === atual.longitude);
+  let dados = d;
+  if (d.latitude == null || (mudouEndereco && coordenadasAntigas)) {
+    const achado = await localizarEndereco(d);
+    dados = achado ? { ...d, ...achado } : mudouEndereco ? { ...d, latitude: null, longitude: null } : d;
+  }
   await comContexto(ctx(a), async (c) => {
     try {
       await c.query(
-        `update imovel set nome=$2, tipo=$3, codigo=$4, municipio=$5, uf=$6, endereco=$7, latitude=$8, longitude=$9, observacao=$10 where id=$1`,
-        [id, ...valores(d)]);
+        `update imovel set nome=$2, tipo=$3, codigo=$4, municipio=$5, uf=$6, endereco=$7, latitude=$8, longitude=$9, observacao=$10, cep=$11 where id=$1`,
+        [id, ...valores(dados)]);
     } catch (e) { traduzirConflito(e); }
   });
 }
@@ -247,5 +285,223 @@ export async function divergenciaAoVincular(a: Ator, orcamentoId: string, obraId
         where o.id = $1 and b.id = $2`, [orcamentoId, obraId])).rows[0];
     if (!r || !r.orcImovel || r.orcImovel === r.obraImovel) return null;
     return r as { orcImovel: string; orcImovelNome: string; obraImovel: string | null; obraImovelNome: string | null };
+  });
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Resumo financeiro e relatório do imóvel. Usa os mesmos números de contratos, medições e pagamentos do painel
+// gerencial: contratado é o valor atual dos contratos assinados, medido é o bruto das medições aprovadas e pago,
+// os pagamentos registrados. O custo médio divide o que foi pago pelo tempo do período de apuração.
+// ---------------------------------------------------------------------------------------------------------------
+
+export type FinanceiroObraImovel = {
+  id: string; codigo: string; nome: string; situacao: string;
+  contratos: number; contratado: number; medido: number; pago: number; aPagar: number; saldo: number; orcado: number;
+};
+export type PagamentoImovel = { data: string; valor: number; obraCodigo: string; contratoNumero: string; empresa: string | null; medicao: number };
+export type FinanceiroImovel = {
+  verFinanceiro: boolean;
+  obras: FinanceiroObraImovel[];
+  totais: { contratado: number; medido: number; pago: number; aPagar: number; saldo: number; orcado: number; orcamentosAprovados: number };
+  periodo: { de: string; ate: string; dias: number; informado: boolean } | null;
+  noPeriodo: { pago: number; medido: number; pagamentos: number };
+  medias: { dia: number; mes: number; ano: number; mesProjetado: boolean; anoProjetado: boolean } | null;
+  mensal: { mes: string; medido: number; pago: number }[];
+  anual: { ano: string; medido: number; pago: number; dias: number; mediaDia: number }[];
+  pagamentos: PagamentoImovel[];
+  orcamentos: { id: string; rotulo: string; nome: string; situacao: string; obraCodigo: string | null; total: number }[];
+};
+
+const DIA_MS = 86_400_000;
+const diasEntre = (de: string, ate: string) => Math.round((Date.parse(`${ate}T00:00:00Z`) - Date.parse(`${de}T00:00:00Z`)) / DIA_MS) + 1;
+const dataValida = (s: string | undefined | null): s is string => !!s && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`));
+const hojeLocal = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
+const MES_MEDIO = 365.2425 / 12;
+
+/** Lê o período pedido; datas inválidas ou invertidas voltam ao padrão (do primeiro lançamento até hoje). */
+export function lerPeriodo(p: { de?: string | null; ate?: string | null }, hoje = hojeLocal()) {
+  const ate = dataValida(p.ate) && p.ate <= hoje ? p.ate : hoje;
+  const de = dataValida(p.de) && p.de <= ate ? p.de : null;
+  return { de, ate };
+}
+
+/** Custo médio no período: o valor dividido pelos dias corridos, pelos meses médios e pelos anos. */
+export function custoMedio(valor: number, dias: number) {
+  if (dias <= 0) return null;
+  return {
+    dia: valor / dias,
+    mes: valor / (dias / MES_MEDIO),
+    ano: valor / (dias / 365.2425),
+    mesProjetado: dias < Math.round(MES_MEDIO),
+    anoProjetado: dias < 365,
+  };
+}
+
+/** Meses YYYY-MM de `de` até `ate`, inclusive. */
+export function mesesDoPeriodo(de: string, ate: string) {
+  const r: string[] = [];
+  let a = Number(de.slice(0, 4)), m = Number(de.slice(5, 7));
+  const fimA = Number(ate.slice(0, 4)), fimM = Number(ate.slice(5, 7));
+  while (a < fimA || (a === fimA && m <= fimM)) {
+    r.push(`${a}-${String(m).padStart(2, "0")}`);
+    m += 1; if (m > 12) { m = 1; a += 1; }
+  }
+  return r;
+}
+
+export async function financeiroDoImovel(a: Ator, id: string, pedido: { de?: string | null; ate?: string | null } = {}): Promise<FinanceiroImovel> {
+  const { imovel: _i, obras, orcamentos: _o } = await conteudoDoImovel(a, id);
+  const verFinanceiro = pode(a, "contrato.ver") && pode(a, "medicao.ver");
+  const { listarContratos } = await import("./contratos");
+  const { listarOrcamentos } = await import("./orcamentos");
+  const ids = obras.map((o) => o.id);
+  const [contratos, orcs] = await Promise.all([
+    verFinanceiro && ids.length ? listarContratos(a) : Promise.resolve([]),
+    pode(a, "orcamento.ver") ? listarOrcamentos(a) : Promise.resolve([]),
+  ]);
+  const ativosDoImovel = orcs.filter((o) => o.imovelId === id && o.situacao !== "substituido");
+  const doImovel = ativosDoImovel.filter((o) => o.situacao === "aprovado");
+  const orcamentos = ativosDoImovel.map((o) => ({
+    id: o.id, rotulo: `${String(o.numero).padStart(3, "0")} v${o.versao}`, nome: o.nome, situacao: o.situacao,
+    obraCodigo: o.obraId ? o.obraCodigo : null, total: Number(o.total) || 0,
+  }));
+  const n = (v: string | null | undefined) => Number(v ?? 0) || 0;
+
+  const lancamentos = verFinanceiro && ids.length ? await comContexto(ctx(a), async (c) => {
+    const pagamentos = (await c.query(
+      `select to_char(p.data, 'YYYY-MM-DD') as data, p.valor::float8 as valor, b.codigo as "obraCodigo", k.numero as "contratoNumero",
+              e.razao_social as empresa, m.numero as medicao, k.obra_id as "obraId"
+         from pagamento p join medicao m on m.id = p.medicao_id join contrato k on k.id = m.contrato_id join obra b on b.id = k.obra_id
+         left join empresa e on e.id = k.empresa_id
+        where k.obra_id = any($1::uuid[]) order by p.data, m.numero`, [ids])).rows as (PagamentoImovel & { obraId: string })[];
+    const medicoes = (await c.query(
+      `select to_char(m.aprovada_em at time zone 'America/Sao_Paulo', 'YYYY-MM-DD') as data, m.valor_bruto::float8 as valor
+         from medicao m join contrato k on k.id = m.contrato_id where k.obra_id = any($1::uuid[]) and m.situacao = 'aprovada'`, [ids])).rows as { data: string; valor: number }[];
+    const aPagar = (await c.query(
+      `select k.obra_id as id, coalesce(sum(m.valor_liquido - coalesce((select sum(p.valor) from pagamento p where p.medicao_id = m.id), 0)), 0)::float8 as "aPagar"
+         from medicao m join contrato k on k.id = m.contrato_id where m.situacao = 'aprovada' and k.regime <> 'direta' and k.obra_id = any($1::uuid[]) group by k.obra_id`,
+      [ids])).rows as { id: string; aPagar: number }[];
+    // Início dos contratos assinados (ordem de serviço ou assinatura): o custo do imóvel começa a correr ali.
+    const inicios = (await c.query(
+      `select to_char(min(coalesce(k.data_ordem_servico, k.data_assinatura)), 'YYYY-MM-DD') as inicio
+         from contrato k where k.obra_id = any($1::uuid[]) and k.situacao <> 'rascunho'`, [ids])).rows[0]?.inicio as string | null;
+    return { pagamentos, medicoes, inicio: inicios, aPagar: new Map(aPagar.map((x) => [x.id, Math.max(0, x.aPagar)])) };
+  }) : { pagamentos: [], medicoes: [], inicio: null as string | null, aPagar: new Map<string, number>() };
+
+  const porObra: FinanceiroObraImovel[] = obras.map((o) => {
+    const ks = contratos.filter((k) => k.obraId === o.id && k.situacao !== "rascunho");
+    return {
+      id: o.id, codigo: o.codigo, nome: o.nome, situacao: o.situacao, contratos: ks.length,
+      contratado: ks.reduce((s, k) => s + n(k.valorAtual), 0),
+      medido: ks.reduce((s, k) => s + n(k.medido), 0),
+      pago: ks.reduce((s, k) => s + n(k.pago), 0),
+      saldo: ks.reduce((s, k) => s + n(k.saldo), 0),
+      aPagar: lancamentos.aPagar.get(o.id) ?? 0,
+      orcado: orcs.filter((x) => x.obraId === o.id && x.situacao === "aprovado").reduce((s, x) => s + n(x.total), 0),
+    };
+  });
+  const totais = {
+    contratado: porObra.reduce((s, o) => s + o.contratado, 0),
+    medido: porObra.reduce((s, o) => s + o.medido, 0),
+    pago: porObra.reduce((s, o) => s + o.pago, 0),
+    aPagar: porObra.reduce((s, o) => s + o.aPagar, 0),
+    saldo: porObra.reduce((s, o) => s + o.saldo, 0),
+    orcado: doImovel.reduce((s, x) => s + n(x.total), 0),
+    orcamentosAprovados: doImovel.length,
+  };
+
+  const hoje = hojeLocal();
+  const { de: deInformado, ate } = lerPeriodo(pedido, hoje);
+  const datas = [...lancamentos.pagamentos.map((p) => p.data), ...lancamentos.medicoes.map((m) => m.data)].filter(Boolean).sort();
+  // Sem data escolhida: do início do primeiro contrato (ou do primeiro lançamento, se vier antes) até hoje.
+  const primeiro = datas.length ? [datas[0], lancamentos.inicio].filter((d): d is string => !!d).sort()[0] : null;
+  const de = deInformado ?? (primeiro && primeiro <= ate ? primeiro : null);
+  const vazio = { verFinanceiro, obras: porObra, totais, orcamentos, periodo: null, noPeriodo: { pago: 0, medido: 0, pagamentos: 0 }, medias: null, mensal: [], anual: [], pagamentos: [] };
+  if (!de) return vazio;
+
+  const dentro = (d: string) => d >= de && d <= ate;
+  const pagos = lancamentos.pagamentos.filter((p) => dentro(p.data));
+  const medidos = lancamentos.medicoes.filter((m) => dentro(m.data));
+  const dias = diasEntre(de, ate);
+  const pagoNoPeriodo = pagos.reduce((s, p) => s + p.valor, 0);
+  const mensal = mesesDoPeriodo(de, ate).map((mes) => ({
+    mes,
+    medido: medidos.filter((m) => m.data.startsWith(mes)).reduce((s, m) => s + m.valor, 0),
+    pago: pagos.filter((p) => p.data.startsWith(mes)).reduce((s, p) => s + p.valor, 0),
+  }));
+  const anos = [...new Set(mensal.map((m) => m.mes.slice(0, 4)))];
+  const anual = anos.map((ano) => {
+    const inicio = de > `${ano}-01-01` ? de : `${ano}-01-01`;
+    const fim = ate < `${ano}-12-31` ? ate : `${ano}-12-31`;
+    const d = diasEntre(inicio, fim);
+    const pago = mensal.filter((m) => m.mes.startsWith(ano)).reduce((s, m) => s + m.pago, 0);
+    return { ano, medido: mensal.filter((m) => m.mes.startsWith(ano)).reduce((s, m) => s + m.medido, 0), pago, dias: d, mediaDia: d > 0 ? pago / d : 0 };
+  });
+  return {
+    ...vazio,
+    periodo: { de, ate, dias, informado: !!deInformado || ate !== hoje },
+    noPeriodo: { pago: pagoNoPeriodo, medido: medidos.reduce((s, m) => s + m.valor, 0), pagamentos: pagos.length },
+    medias: custoMedio(pagoNoPeriodo, dias),
+    mensal, anual,
+    pagamentos: pagos.map(({ obraId: _x, ...p }) => p),
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Imóveis no mapa das obras, com o resumo do que acontece em cada um.
+// ---------------------------------------------------------------------------------------------------------------
+
+export type ImovelNoMapa = {
+  id: string; nome: string; tipo: TipoImovel; situacao: SituacaoImovel; codigo: string | null;
+  endereco: string | null; cep: string | null; municipio: string; uf: string; latitude: number | null; longitude: number | null;
+  obras: number; emAndamento: number; manutencoes: number; concluidas: number;
+  orcamentos: number; orcamentosSemObra: number; orcadoAprovado: number;
+  obrasEmAndamento: { id: string; codigo: string; nome: string; situacao: string; tipo: string }[];
+};
+
+const ANDAMENTO = ["contratada", "em_execucao", "paralisada"];
+const ENCERRADAS = ["concluida", "recebida_provisoriamente", "recebida_definitivamente"];
+
+/** Imóveis do órgão para o mapa: os localizados viram ponto; os demais aparecem na lista para localizar. */
+export async function imoveisNoMapa(a: Ator): Promise<ImovelNoMapa[]> {
+  if (!pode(a, "imovel.ver")) return [];
+  const verOrc = pode(a, "orcamento.ver");
+  const { listarOrcamentos } = await import("./orcamentos");
+  const orcs = verOrc ? await listarOrcamentos(a) : [];
+  return comContexto(ctx(a), async (c) => {
+    const ob = obraVisivel(a, "b", 1);
+    const imoveis = (await c.query(`select ${COLUNAS} from imovel i order by i.situacao, i.nome`)).rows as Imovel[];
+    const obras = (await c.query(
+      `select b.id, b.codigo, b.nome, b.situacao::text, b.tipo::text, b.imovel_id as "imovelId"
+         from obra b where b.imovel_id is not null and b.situacao <> 'cancelada' and ${ob.sql} order by b.codigo`, ob.params)).rows as
+      { id: string; codigo: string; nome: string; situacao: string; tipo: string; imovelId: string }[];
+    return imoveis.map((i) => {
+      const doImovel = obras.filter((o) => o.imovelId === i.id);
+      const andamento = doImovel.filter((o) => ANDAMENTO.includes(o.situacao));
+      const orcDoImovel = orcs.filter((o) => o.imovelId === i.id && o.situacao !== "substituido" && o.situacao !== "cancelado");
+      return {
+        id: i.id, nome: i.nome, tipo: i.tipo, situacao: i.situacao, codigo: i.codigo, endereco: i.endereco, cep: i.cep,
+        municipio: i.municipio, uf: i.uf, latitude: i.latitude, longitude: i.longitude,
+        obras: doImovel.length,
+        emAndamento: andamento.length,
+        // Reformas e manutenção predial: obras do tipo "reforma" que ainda não terminaram.
+        manutencoes: doImovel.filter((o) => o.tipo === "reforma" && !ENCERRADAS.includes(o.situacao)).length,
+        concluidas: doImovel.filter((o) => ENCERRADAS.includes(o.situacao)).length,
+        orcamentos: orcDoImovel.length,
+        orcamentosSemObra: orcDoImovel.filter((o) => !o.obraId).length,
+        orcadoAprovado: orcDoImovel.filter((o) => o.situacao === "aprovado").reduce((s, o) => s + (Number(o.total) || 0), 0),
+        obrasEmAndamento: andamento.slice(0, 6).map(({ imovelId: _x, ...o }) => o),
+      };
+    });
+  });
+}
+
+/** Coordenadas do imóvel do tipo sede, ativo e localizado, para quando o órgão ainda não marcou a sede. */
+export async function sedeEntreImoveis(orgaoId: string, usuarioId: string): Promise<{ latitude: number; longitude: number; nome: string } | null> {
+  return comContexto({ usuarioId, orgaoId }, async (c) => {
+    const r = (await c.query(
+      `select latitude::float8 as latitude, longitude::float8 as longitude, nome from imovel
+        where tipo = 'sede' and situacao = 'ativo' and latitude is not null order by criado_em limit 1`)).rows[0];
+    return r ?? null;
   });
 }

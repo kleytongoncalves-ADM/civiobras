@@ -1,4 +1,16 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+// Localização por endereço sem internet: a busca devolve um ponto conhecido para "Casuarinas" e nada para o resto.
+const buscas: string[] = [];
+vi.mock("../src/servicos/mapa-ruas", () => ({
+  buscarEndereco: async (termo: string) => {
+    buscas.push(termo);
+    if (/casuarinas/i.test(termo)) return [{ nome: "Rua das Casuarinas", lat: -22.5271234, lon: -41.9450987 }];
+    if (/lisboa/i.test(termo)) return [{ nome: "Lisboa", lat: 38.72, lon: -9.14 }];
+    if (/28890-000/.test(termo)) return [{ nome: "CEP", lat: -22.52, lon: -41.94 }];
+    return [];
+  },
+}));
 import { cargaDemonstracao } from "./dados/base-de-teste";
 import { comContexto, fecharPool, pool } from "../src/lib/db";
 import { gravarCargaSinapi } from "../src/servicos/importador-sinapi";
@@ -8,11 +20,16 @@ import {
   adicionarEtapa, adicionarComposicao,
 } from "../src/servicos/orcamentos";
 import {
-  conteudoDoImovel, criarImovel, editarImovel, ImovelInvalido, listarImoveis, mudarSituacaoImovel, obterImovel, vincularOrcamentoAoImovel,
+  conteudoDoImovel, criarImovel, custoMedio, editarImovel, financeiroDoImovel, imoveisNoMapa, ImovelInvalido, lerPeriodo, listarImoveis, mesesDoPeriodo,
+  mudarSituacaoImovel, obterImovel, vincularOrcamentoAoImovel,
 } from "../src/servicos/imoveis";
+import { sedeDoOrgao } from "../src/servicos/deslocamento";
+import { listarContratos } from "../src/servicos/contratos";
+import { aprovarMedicao, atestarMedicao, criarMedicao, hoje, obterMedicao, registrarNotaFiscal, registrarPagamento, salvarBoletim } from "../src/servicos/medicoes";
+import { obterContrato } from "../src/servicos/contratos";
 import { pode, SemPermissao } from "../src/servicos/permissoes";
 import { buscarComposicoes } from "../src/servicos/precos";
-import { dadosObra, novoOrgao, novoUsuario } from "./apoio";
+import { dadosObra, novoOrgao, novoUsuario, prepararExecucao } from "./apoio";
 
 let orgao: string, direcao: Ator, eng: Ator, adm: Ator, fiscal: Ator, contratada: Ator, financeiro: Ator, outro: Ator;
 let tabela: string;
@@ -215,5 +232,105 @@ describe("plantas do modo construção seguem o acesso da obra", () => {
     await expect(excluirEstudo(eng, daObra)).rejects.toThrow(/não encontrado/);
     await vincular(direcao, obra, eng.id, "responsavel_tecnico");
     expect((await obterEstudo(eng, daObra)).nome).toBe("Planta da obra");
+  });
+});
+
+describe("localização, mapa e resumo financeiro do imóvel", () => {
+  it("localiza pelo endereço ou pelo CEP ao salvar, ignora ponto fora do Brasil e relocaliza quando o endereço muda", async () => {
+    const id = await criarImovel(adm, { nome: "Inspetoria Casuarinas", tipo: "inspetoria", municipio: "Rio das Ostras", endereco: "Rua das Casuarinas, 120", cep: "28890-000" });
+    let i = await obterImovel(adm, id);
+    expect(i).toMatchObject({ cep: "28890000", latitude: -22.527123, longitude: -41.945099 });
+    // Endereço novo sem resposta da busca: cai para o CEP.
+    await editarImovel(adm, id, { ...i, endereco: "Rua Sem Nome, 1", latitude: i.latitude, longitude: i.longitude });
+    i = await obterImovel(adm, id);
+    expect(i).toMatchObject({ latitude: -22.52, longitude: -41.94 });
+    // Coordenadas digitadas valem mais que a busca.
+    await editarImovel(adm, id, { ...i, latitude: -22.6, longitude: -42.0 });
+    expect(await obterImovel(adm, id)).toMatchObject({ latitude: -22.6, longitude: -42 });
+    const fora = await criarImovel(adm, { nome: "Posto Lisboa", tipo: "posto", municipio: "Lisboa", endereco: "Rua de Lisboa, 1" });
+    expect(await obterImovel(adm, fora)).toMatchObject({ latitude: null, longitude: null });
+    await expect(criarImovel(adm, { nome: "CEP errado", tipo: "posto", municipio: "Macaé", cep: "123" })).rejects.toMatchObject({ erros: { cep: expect.any(String) } });
+  });
+
+  it("período, meses e custo médio por dia, mês e ano", () => {
+    expect(lerPeriodo({ de: "2026-03-10", ate: "2026-02-01" }, "2026-12-07")).toEqual({ de: null, ate: "2026-02-01" });
+    expect(lerPeriodo({ de: "x", ate: "2099-01-01" }, "2026-12-07")).toEqual({ de: null, ate: "2026-12-07" });
+    expect(mesesDoPeriodo("2025-11-20", "2026-02-03")).toEqual(["2025-11", "2025-12", "2026-01", "2026-02"]);
+    const m = custoMedio(36524.25, 365.2425 * 2)!;
+    expect(m.dia).toBeCloseTo(50, 6);
+    expect(m.ano).toBeCloseTo(18262.125, 4);
+    expect(m.mes).toBeCloseTo(18262.125 / 12, 4);
+    expect(m.anoProjetado).toBe(false);
+    expect(custoMedio(1000, 10)).toMatchObject({ dia: 100, mesProjetado: true, anoProjetado: true });
+    expect(custoMedio(1000, 0)).toBeNull();
+  });
+
+  it("resumo financeiro soma os contratos das obras do imóvel como o painel e calcula o custo médio dos pagamentos", async () => {
+    const imovelId = await criarImovel(adm, { nome: `Sede financeira ${Date.now()}`, tipo: "sede", municipio: "Niterói", latitude: -22.9, longitude: -43.1 });
+    const obraId = await criarObra(direcao, dadosObra({ imovelId }));
+    await vincular(direcao, obraId, fiscal.id, "fiscal");
+    await vincular(direcao, obraId, financeiro.id, "financeiro");
+    const vazio = await financeiroDoImovel(direcao, imovelId);
+    expect(vazio.periodo).toBeNull();
+    expect(vazio.medias).toBeNull();
+
+    const base = await prepararExecucao(direcao, obraId, { fiscalId: fiscal.id, contratada: true });
+    const k = await obterContrato(direcao, base.contratoId!);
+    const periodo = { periodoInicio: "2026-03-02", periodoFim: "2026-03-31" };
+    const med = await criarMedicao(direcao, base.contratoId!, periodo);
+    await salvarBoletim(direcao, med, { ...periodo, linhas: [{ itemServicoId: k.itens[0].id, quantidade: "4", memoria: "Parcial" }] });
+    await atestarMedicao(fiscal, med);
+    await aprovarMedicao(direcao, med);
+    const hj = hoje();
+    const bruto = Number((await obterMedicao(direcao, med)).valorNota);
+    await registrarNotaFiscal(financeiro, med, { numero: "NF-1", data: hj, valor: bruto.toFixed(2).replace(".", ",") });
+    await registrarPagamento(financeiro, med, { data: hj, valor: "100,00", empenho: "2026NE1" });
+    await registrarPagamento(financeiro, med, { data: hj, valor: "50,00", empenho: "2026NE1" });
+
+    const contrato = (await listarContratos(direcao)).find((x) => x.id === base.contratoId)!;
+    const inicio = new Date(Date.parse(`${hj}T12:00:00Z`) - 29 * 86_400_000).toISOString().slice(0, 10);
+    const f = await financeiroDoImovel(direcao, imovelId, { de: inicio, ate: hj });
+    expect(f.totais.contratado).toBeCloseTo(Number(contrato.valorAtual), 2);
+    expect(f.totais.medido).toBeCloseTo(Number(contrato.medido), 2);
+    expect(f.totais.pago).toBeCloseTo(150, 2);
+    expect(f.periodo).toMatchObject({ de: inicio, ate: hj, dias: 30, informado: true });
+    expect(f.noPeriodo).toMatchObject({ pago: 150, pagamentos: 2 });
+    expect(f.noPeriodo.medido).toBeCloseTo(Number(contrato.medido), 2);
+    expect(f.medias!.dia).toBeCloseTo(5, 6);
+    expect(f.medias!.mes).toBeCloseTo(150 / (30 / (365.2425 / 12)), 6);
+    expect(f.mensal.reduce((x, m) => x + m.pago, 0)).toBeCloseTo(150, 2);
+    expect(f.anual.reduce((x, a) => x + a.dias, 0)).toBe(30);
+    expect(f.pagamentos.map((p) => p.valor)).toEqual([100, 50]);
+    // Sem datas, o período começa na ordem de serviço do contrato (02/03/2026) e vai até hoje.
+    const todo = await financeiroDoImovel(direcao, imovelId);
+    const diasDesdeOs = Math.round((Date.parse(`${hj}T00:00:00Z`) - Date.parse("2026-03-02T00:00:00Z")) / 86_400_000) + 1;
+    expect(todo.periodo).toMatchObject({ de: "2026-03-02", ate: hj, dias: diasDesdeOs, informado: false });
+    expect(todo.medias!.dia).toBeCloseTo(150 / diasDesdeOs, 6);
+    // Período antes dos lançamentos: nada pago.
+    const antes = await financeiroDoImovel(direcao, imovelId, { de: "2020-01-01", ate: "2020-01-31" });
+    expect(antes.noPeriodo.pago).toBe(0);
+    expect(antes.medias!.dia).toBe(0);
+    // Quem não vê contratos e medições não recebe valores.
+    const semFin = await financeiroDoImovel(eng, imovelId);
+    expect(semFin.verFinanceiro).toBe(pode(eng, "contrato.ver") && pode(eng, "medicao.ver"));
+    if (!semFin.verFinanceiro) expect(semFin.totais.pago).toBe(0);
+  });
+
+  it("mapa mostra os imóveis com obras em andamento, manutenções e orçamentos, e a sede pelo imóvel do tipo sede", async () => {
+    const o2 = await novoOrgao("Órgão do mapa");
+    const d2 = await novoUsuario(o2, "direcao");
+    const a2 = await novoUsuario(o2, "administrativo");
+    expect(await sedeDoOrgao(d2)).toBeNull();
+    const sede = await criarImovel(a2, { nome: "Sede Casuarinas", tipo: "sede", municipio: "Rio das Ostras", endereco: "Rua das Casuarinas, 120" });
+    const semLocal = await criarImovel(a2, { nome: "Posto sem endereço", tipo: "posto", municipio: "Macaé" });
+    const reforma = await criarObra(d2, dadosObra({ imovelId: sede, tipo: "reforma" }));
+    await criarObra(d2, dadosObra({ imovelId: sede, tipo: "edificacao" }));
+    await criarOrcamento(d2, { obraId: null, imovelId: sede, nome: "Pintura", tabelaId: tabela });
+    const mapa = await imoveisNoMapa(d2);
+    const s = mapa.find((x) => x.id === sede)!;
+    expect(s).toMatchObject({ latitude: -22.527123, obras: 2, manutencoes: 1, orcamentos: 1, orcamentosSemObra: 1 });
+    expect(mapa.find((x) => x.id === semLocal)).toMatchObject({ latitude: null });
+    expect(await sedeDoOrgao(d2)).toMatchObject({ latitude: -22.527123, longitude: -41.945099, nome: "Sede Casuarinas" });
+    expect(await imoveisNoMapa(await novoUsuario(o2, "contratada"))).toEqual([]);
   });
 });

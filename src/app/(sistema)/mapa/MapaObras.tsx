@@ -4,13 +4,14 @@ import "leaflet/dist/leaflet.css";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "@/componentes/Ligacao";
-import { Copy, Crosshair, ExternalLink, LocateFixed, MapPin, Navigation, ScanEye, X } from "lucide-react";
+import { Building2, Calculator, Copy, Crosshair, ExternalLink, FileText, Landmark, LocateFixed, MapPin, Navigation, ScanEye, Wrench, X } from "lucide-react";
 import type { Circle, LayerGroup, Map as MapaLeaflet, Marker, TileLayer } from "leaflet";
 import { EtiquetaSituacao } from "@/componentes/Situacao";
 import type { FichaObra, ObraNoMapa, SemaforoObra } from "@/servicos/mapa";
 import { ROTULO_SITUACAO, type Situacao } from "@/servicos/rotulos";
 import { Deslocamento } from "./Deslocamento";
 import type { Local } from "@/servicos/deslocamento";
+import type { ImovelNoMapa } from "@/servicos/imoveis";
 import { acaoDefinirLocal } from "./acoes";
 
 /** Imagem de satélite (Esri World Imagery) com ruas e nomes por cima; mapa de ruas da Esri como alternativa. */
@@ -50,19 +51,27 @@ const moeda = (v: number) => v.toLocaleString("pt-BR", { style: "currency", curr
 const num = (v: number, casas = 0) => v.toLocaleString("pt-BR", { maximumFractionDigits: casas });
 const coord = (v: number) => v.toFixed(6).replace(".", ",");
 
+const ROTULO_TIPO_IMOVEL = { sede: "Sede", unidade: "Unidade", inspetoria: "Inspetoria", posto: "Posto" } as const;
+const COR_IMOVEL = "#0e5a66";
+/** Ícone de prédio (traço do lucide "Landmark") para o marcador do imóvel, sem depender de React no Leaflet. */
+const SVG_IMOVEL = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 22h18M6 18v-7M10 18v-7M14 18v-7M18 18v-7M12 2l8 5H4z"/></svg>';
+
 type Props = {
-  obras: ObraNoMapa[]; sede: Local | null;
+  obras: ObraNoMapa[]; sede: (Local & { nome?: string }) | null; imoveis: ImovelNoMapa[];
   /** Semáforo de cada obra; chega depois da página, sem atrasar o mapa. */
   semaforo: Promise<Record<string, SemaforoObra> | null> | null;
   comSemaforo: boolean; podeEditar: boolean; camadas: string | null;
 };
 type Fundo = "satelite" | "ruas";
 
-export function MapaObras({ obras: obrasBase, semaforo, comSemaforo, podeEditar, camadas, sede }: Props) {
+export function MapaObras({ obras: obrasBase, semaforo, comSemaforo, podeEditar, camadas, sede, imoveis }: Props) {
   const router = useRouter();
   const caixa = useRef<HTMLDivElement>(null);
   const mapa = useRef<MapaLeaflet | null>(null);
   const grupo = useRef<LayerGroup | null>(null);
+  const grupoImoveis = useRef<LayerGroup | null>(null);
+  const [mostrarImoveis, setMostrarImoveis] = useState(true);
+  const [imovelSel, setImovelSel] = useState<string | null>(null);
   const destaque = useRef<LayerGroup | null>(null);
   const fundos = useRef<{ satelite: TileLayer[]; ruas: TileLayer[] }>({ satelite: [], ruas: [] });
   const marcadores = useRef(new Map<string, Marker>());
@@ -99,6 +108,9 @@ export function MapaObras({ obras: obrasBase, semaforo, comSemaforo, podeEditar,
   const semLocal = obras.filter((o) => o.latitude == null || o.longitude == null);
   const cor = (o: ObraNoMapa) => (corPor === "semaforo" && semaforoPronto ? (o.nivel ? COR_NIVEL[o.nivel] : SEM_SEMAFORO) : COR_SITUACAO[o.situacao]);
   const obraSel = obras.find((o) => o.id === selecionada) ?? null;
+  const imoveisLocalizados = useMemo(() => imoveis.filter((i) => i.latitude != null && i.longitude != null), [imoveis]);
+  const imoveisSemLocal = imoveis.filter((i) => i.latitude == null || i.longitude == null);
+  const imovelAberto = imoveis.find((i) => i.id === imovelSel) ?? null;
 
   // Monta o mapa uma vez.
   useEffect(() => {
@@ -115,6 +127,7 @@ export function MapaObras({ obras: obrasBase, semaforo, comSemaforo, podeEditar,
       ];
       fundos.current.ruas = [mod.tileLayer(camadas || RUAS, { ...OPCOES_CAMADA, maxNativeZoom: SATELITE_MAXIMO, attribution: ATRIB_RUAS })];
       fundos.current.satelite.forEach((t) => t.addTo(m));
+      grupoImoveis.current = mod.layerGroup().addTo(m);
       grupo.current = mod.layerGroup().addTo(m);
       destaque.current = mod.layerGroup().addTo(m);
       // Onde a Esri não tem foto na aproximação pedida, ela devolve o quadro "Map data not yet available".
@@ -166,18 +179,38 @@ export function MapaObras({ obras: obrasBase, semaforo, comSemaforo, podeEditar,
     }
     // Enquadra as obras na primeira vez e quando o filtro muda; a chegada do semáforo não mexe na vista.
     const chave = `${situacao}|${nivel}`;
-    if (localizadas.length && !selecionada && enquadrado.current !== chave) {
+    const pontos = [...localizadas, ...(mostrarImoveis ? imoveisLocalizados : [])];
+    if (pontos.length && !selecionada && !imovelSel && enquadrado.current !== chave) {
       enquadrado.current = chave;
-      m.fitBounds(limites(mod, localizadas), { maxZoom: 16, animate: false });
+      m.fitBounds(limites(mod, pontos), { maxZoom: 16, animate: false });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pronto, localizadas, corPor, semaforoPronto]);
+
+  // Marcadores dos imóveis: quadrado com o prédio, separado das obras.
+  useEffect(() => {
+    const mod = L.current, g = grupoImoveis.current;
+    if (!pronto || !mod || !g) return;
+    g.clearLayers();
+    if (!mostrarImoveis) return;
+    for (const i of imoveisLocalizados) {
+      const icone = mod.divIcon({
+        className: `marcador-imovel${i.id === imovelSel ? " marcador-ativo" : ""}${i.situacao === "inativo" ? " marcador-inativo" : ""}`,
+        iconSize: [30, 30], iconAnchor: [15, 15], html: `<span>${SVG_IMOVEL}</span>`,
+      });
+      mod.marker([i.latitude!, i.longitude!], { icon: icone, riseOnHover: true, keyboard: true, alt: i.nome, zIndexOffset: -100 })
+        .bindTooltip(rotuloImovel(i), { direction: "top", offset: [0, -16], className: "mapa-dica" })
+        .on("click", () => abrirImovel(i))
+        .addTo(g);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pronto, imoveisLocalizados, mostrarImoveis, imovelSel]);
 
   useEffect(() => {
     const mod = L.current, m = mapa.current;
     if (!pronto || !sede || !mod || !m) return;
     const pontoSede = mod.circleMarker([sede.latitude, sede.longitude], { radius: 9, color: "#fff", weight: 2, fillColor: "#502c83", fillOpacity: 1 })
-      .bindTooltip("Sede administrativa", { permanent: true, direction: "top" }).addTo(m);
+      .bindTooltip(sede.nome ? `Sede · ${sede.nome}` : "Sede administrativa", { permanent: true, direction: "top" }).addTo(m);
     if (!localizadas.length) m.setView([sede.latitude, sede.longitude], 14);
     return () => { pontoSede.remove(); };
   }, [pronto, sede, localizadas.length]);
@@ -229,8 +262,16 @@ export function MapaObras({ obras: obrasBase, semaforo, comSemaforo, podeEditar,
     novoPonto.current.on("dragend", () => setPonto(novoPonto.current!.getLatLng()));
   }
 
+  function abrirImovel(i: ImovelNoMapa) {
+    if (marcando) return;
+    setSelecionada(null); setFicha(null); fichaPedida.current = null;
+    setImovelSel(i.id);
+    if (i.latitude != null && i.longitude != null) mapa.current?.flyTo([i.latitude, i.longitude], 17, { duration: 0.8 });
+  }
+
   async function abrir(o: ObraNoMapa) {
     if (marcando) return;
+    setImovelSel(null);
     setSelecionada(o.id);
     setErro(null);
     if (o.latitude != null && o.longitude != null) mapa.current?.flyTo([o.latitude, o.longitude], 18, { duration: 0.8 });
@@ -254,10 +295,12 @@ export function MapaObras({ obras: obrasBase, semaforo, comSemaforo, podeEditar,
   function fechar() {
     fichaPedida.current = null;
     setSelecionada(null);
+    setImovelSel(null);
     setFicha(null);
     setCarregandoFicha(false);
     const mod = L.current;
-    if (mod && mapa.current && localizadas.length) mapa.current.flyToBounds(limites(mod, localizadas), { maxZoom: 16, duration: 0.7 });
+    const pontos = [...localizadas, ...(mostrarImoveis ? imoveisLocalizados : [])];
+    if (mod && mapa.current && pontos.length) mapa.current.flyToBounds(limites(mod, pontos), { maxZoom: 16, duration: 0.7 });
   }
 
   function comecarMarcacao(o: ObraNoMapa) {
@@ -289,6 +332,12 @@ export function MapaObras({ obras: obrasBase, semaforo, comSemaforo, podeEditar,
     <div className="mapa-obras">
       <div className="mapa-filtros">
         <div className="chips">
+          {imoveis.length > 0 && (
+            <button className={`chip ${mostrarImoveis ? "chip-ativo" : ""}`} aria-pressed={mostrarImoveis} onClick={() => setMostrarImoveis((v) => !v)}
+              title="Mostra ou esconde os imóveis do órgão no mapa">
+              <i className="mapa-ponto mapa-ponto-imovel" />Imóveis <small className="num">{imoveis.length}</small>
+            </button>
+          )}
           <button className={`chip ${!situacao ? "chip-ativo" : ""}`} onClick={() => setSituacao("")}>Todas <small className="num">{obras.length}</small></button>
           {situacoes.map((s) => (
             <button key={s} className={`chip ${situacao === s ? "chip-ativo" : ""}`} onClick={() => setSituacao(situacao === s ? "" : s)}>
@@ -336,11 +385,15 @@ export function MapaObras({ obras: obrasBase, semaforo, comSemaforo, podeEditar,
             {corPor === "semaforo" && semaforoPronto
               ? <>{(["verde", "amarelo", "vermelho"] as const).map((n) => <span key={n}><i className="mapa-ponto" style={{ background: COR_NIVEL[n] }} />{ROTULO_NIVEL[n]}</span>)}<span><i className="mapa-ponto" style={{ background: SEM_SEMAFORO }} />Fora do painel gerencial</span></>
               : situacoes.map((s) => <span key={s}><i className="mapa-ponto" style={{ background: COR_SITUACAO[s] }} />{ROTULO_SITUACAO[s]}</span>)}
+            {mostrarImoveis && imoveisLocalizados.length > 0 && <span><i className="mapa-ponto mapa-ponto-imovel" />Imóvel</span>}
+            {sede && <span><i className="mapa-ponto" style={{ background: "#502c83" }} />Sede</span>}
             {obraSel && <span><i className="mapa-area" />Área aproximada da obra</span>}
           </div>
         </section>
 
-        {obraSel ? (
+        {imovelAberto ? (
+          <FichaImovel imovel={imovelAberto} aoFechar={fechar} aoAbrirObra={(id) => { const o = obras.find((x) => x.id === id); if (o) abrir(o); }} />
+        ) : obraSel ? (
           <div className="grade">
             <Ficha obra={obraSel} ficha={ficha?.id === obraSel.id ? ficha : null} carregando={carregandoFicha} podeEditar={podeEditar}
               aoFechar={fechar} aoCorrigirLocal={() => comecarMarcacao(obraSel)} />
@@ -366,9 +419,46 @@ export function MapaObras({ obras: obrasBase, semaforo, comSemaforo, podeEditar,
                 ))}
               </ul>
             )}
+            {imoveis.length > 0 && (
+              <>
+                <h3 className="subtitulo-secao">Imóveis <span className="fraco num">{imoveisLocalizados.length}</span></h3>
+                {imoveisLocalizados.length === 0 && <p className="cartao-sub">Nenhum imóvel localizado ainda.</p>}
+                <ul>
+                  {imoveisLocalizados.map((i) => (
+                    <li key={i.id}>
+                      <button className="mapa-item" onClick={() => abrirImovel(i)}>
+                        <i className="mapa-ponto mapa-ponto-imovel" />
+                        <span style={{ minWidth: 0 }}>
+                          <b>{i.nome}</b>
+                          <small>{[ROTULO_TIPO_IMOVEL[i.tipo], i.municipio, i.emAndamento ? `${i.emAndamento} em andamento` : null, i.manutencoes ? `${i.manutencoes} em manutenção` : null].filter(Boolean).join(" · ")}</small>
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                {imoveisSemLocal.length > 0 && (
+                  <>
+                    <h3 className="subtitulo-secao">Imóveis sem localização <span className="fraco num">{imoveisSemLocal.length}</span></h3>
+                    <ul>
+                      {imoveisSemLocal.map((i) => (
+                        <li key={i.id}>
+                          <div className="mapa-item mapa-item-sem">
+                            <span style={{ minWidth: 0 }}>
+                              <Link href={`/imoveis/${i.id}`}><b>{i.nome}</b></Link>
+                              <small>{[i.endereco, i.municipio].filter(Boolean).join(" · ") || "Sem endereço"}</small>
+                            </span>
+                          </div>
+                          {podeEditar && <Link href={`/imoveis/${i.id}/editar`} className="botao botao-neutro botao-pequeno"><MapPin /> Endereço</Link>}
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                )}
+              </>
+            )}
             {semLocal.length > 0 && (
               <>
-                <h3 className="subtitulo-secao">Sem localização <span className="fraco num">{semLocal.length}</span></h3>
+                <h3 className="subtitulo-secao">Obras sem localização <span className="fraco num">{semLocal.length}</span></h3>
                 <ul>
                   {semLocal.map((o) => (
                     <li key={o.id}>
@@ -564,6 +654,74 @@ function Ficha({ obra, ficha, carregando, podeEditar, aoFechar, aoCorrigirLocal 
   );
 }
 
+// ---------------------------------------------------------------------------
+// Resumo do imóvel
+// ---------------------------------------------------------------------------
+function FichaImovel({ imovel: i, aoFechar, aoAbrirObra }: { imovel: ImovelNoMapa; aoFechar: () => void; aoAbrirObra: (id: string) => void }) {
+  const local = [i.endereco, i.cep ? `CEP ${i.cep.slice(0, 5)}-${i.cep.slice(5)}` : null, `${i.municipio} / ${i.uf}`].filter(Boolean).join(" · ");
+  return (
+    <aside className="cartao mapa-ficha" aria-label={`Resumo do imóvel ${i.nome}`}>
+      <div className="ficha-topo">
+        <div style={{ minWidth: 0 }}>
+          <div className="sobretitulo">{ROTULO_TIPO_IMOVEL[i.tipo]}{i.codigo ? ` · ${i.codigo}` : ""}</div>
+          <h2 className="ficha-titulo">{i.nome}</h2>
+          <div className="ficha-etiquetas">
+            <span className={`etiqueta ${i.situacao === "ativo" ? "et-verde" : "et-neutra"}`}>{i.situacao === "ativo" ? "Ativo" : "Inativo"}</span>
+          </div>
+        </div>
+        <button className="redondo-claro" onClick={aoFechar} aria-label="Fechar resumo" title="Fechar"><X /></button>
+      </div>
+      <div className="ficha-acoes">
+        <Link href={`/imoveis/${i.id}`} className="botao botao-primario botao-pequeno"><Landmark /> Abrir imóvel</Link>
+        <Link href={`/imoveis/${i.id}/relatorio`} className="botao botao-neutro botao-pequeno"><FileText /> Relatório</Link>
+        {i.latitude != null && <a href={`https://www.google.com/maps/dir/?api=1&destination=${i.latitude},${i.longitude}`} target="_blank" rel="noreferrer" className="botao botao-neutro botao-pequeno"><Navigation /> Rota</a>}
+      </div>
+      <div className="ficha-corpo">
+        <section>
+          <h3>Localização</h3>
+          <p className="cartao-sub">{local}</p>
+        </section>
+        <section>
+          <h3>Resumo</h3>
+          <div className="ficha-numeros">
+            <div title="Obras contratadas, em execução ou paralisadas"><b className="num">{i.emAndamento}</b><span><Building2 aria-hidden="true" /> obras em andamento</span></div>
+            <div title="Obras do tipo reforma e manutenção predial que ainda não terminaram"><b className="num">{i.manutencoes}</b><span><Wrench aria-hidden="true" /> manutenções</span></div>
+            <div title="Orçamentos ativos do imóvel, com e sem obra"><b className="num">{i.orcamentos}</b><span><Calculator aria-hidden="true" /> orçamentos{i.orcamentosSemObra ? ` · ${i.orcamentosSemObra} sem obra` : ""}</span></div>
+            <div title="Obras concluídas ou recebidas"><b className="num">{i.concluidas}</b><span>obras concluídas</span></div>
+          </div>
+          {i.orcadoAprovado > 0 && <p className="cartao-sub" style={{ marginTop: 8 }}>Orçado em orçamentos aprovados: <b className="num">{moeda(i.orcadoAprovado)}</b></p>}
+        </section>
+        {i.obrasEmAndamento.length > 0 && (
+          <section>
+            <h3>Obras em andamento</h3>
+            <ul className="ficha-lista">
+              {i.obrasEmAndamento.map((o) => (
+                <li key={o.id}>
+                  <button type="button" className="mapa-item" onClick={() => aoAbrirObra(o.id)}>
+                    <i className="mapa-ponto" style={{ background: COR_SITUACAO[o.situacao as Situacao] ?? SEM_SEMAFORO }} />
+                    <span style={{ minWidth: 0 }}><b>{o.codigo} · {o.nome}</b><small>{ROTULO_SITUACAO[o.situacao as Situacao] ?? o.situacao}</small></span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        {i.obras === 0 && i.orcamentos === 0 && <p className="cartao-sub">Nenhuma obra ou orçamento neste imóvel.</p>}
+      </div>
+    </aside>
+  );
+}
+
+function rotuloImovel(i: ImovelNoMapa): HTMLElement {
+  const el = document.createElement("div");
+  const b = document.createElement("b");
+  b.textContent = i.nome;
+  const s = document.createElement("span");
+  s.textContent = [ROTULO_TIPO_IMOVEL[i.tipo], `${i.emAndamento} em andamento`, `${i.orcamentos} orçamentos`].join(" · ");
+  el.append(b, s);
+  return el;
+}
+
 function Barra({ rotulo, valor, cor }: { rotulo: string; valor: number; cor: string }) {
   const v = Math.max(0, Math.min(100, valor));
   return (
@@ -591,8 +749,8 @@ function textoSeguro(t: string): HTMLElement {
   return el;
 }
 
-function limites(mod: typeof import("leaflet"), obras: ObraNoMapa[]) {
-  return mod.latLngBounds(obras.map((o) => [o.latitude!, o.longitude!] as [number, number])).pad(0.25);
+function limites(mod: typeof import("leaflet"), pontos: { latitude: number | null; longitude: number | null }[]) {
+  return mod.latLngBounds(pontos.map((o) => [o.latitude!, o.longitude!] as [number, number])).pad(0.25);
 }
 
 /** Respostas já conferidas: quadro (nível/linha/coluna) -> tem imagem. */

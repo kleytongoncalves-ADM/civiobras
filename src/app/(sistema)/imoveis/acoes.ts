@@ -5,7 +5,8 @@ import { redirect } from "next/navigation";
 import { ErroDeRegra } from "@/lib/db";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
 import { criarImovel, editarImovel, ImovelInvalido, mudarSituacaoImovel, type DadosImovel, type TipoImovel } from "@/servicos/imoveis";
-import { SemPermissao } from "@/servicos/permissoes";
+import { pode, SemPermissao } from "@/servicos/permissoes";
+import { consultarCep } from "@/servicos/receita";
 
 export type Estado = { erro?: string; ok?: string; erros?: Record<string, string>; valores?: Record<string, string> };
 
@@ -26,7 +27,7 @@ export async function acaoSalvarImovel(id: string | null, _: Estado, f: FormData
   const valores = Object.fromEntries([...f.entries()].map(([k, v]) => [k, String(v)]));
   const dados: DadosImovel = {
     nome: texto(f, "nome"), tipo: texto(f, "tipo") as TipoImovel, codigo: texto(f, "codigo"),
-    municipio: texto(f, "municipio"), uf: texto(f, "uf"), endereco: texto(f, "endereco"),
+    municipio: texto(f, "municipio"), uf: texto(f, "uf"), endereco: texto(f, "endereco"), cep: texto(f, "cep"),
     latitude: coord(f, "latitude"), longitude: coord(f, "longitude"), observacao: texto(f, "observacao"),
   };
   let destino = id;
@@ -50,4 +51,11 @@ export async function acaoSituacaoImovel(id: string, _: Estado, f: FormData): Pr
   }
   revalidatePath("/imoveis", "layout");
   return { ok: para === "inativo" ? "Imóvel inativado. Obras, orçamentos e histórico continuam disponíveis." : "Imóvel reativado." };
+}
+
+/** Endereço pelo CEP (Correios, pela BrasilAPI) para preencher o cadastro. */
+export async function acaoBuscarCep(cep: string) {
+  const ator = comoAtor(await exigirUsuario());
+  if (!pode(ator, "imovel.gerenciar")) return null;
+  return consultarCep(cep);
 }

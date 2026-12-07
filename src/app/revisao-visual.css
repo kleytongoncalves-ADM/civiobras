@@ -2087,3 +2087,13 @@ main.painel:focus { outline: none; }
 .linha-tempo-simples li { padding-left: 12px; border-left: 2px solid var(--linha); }
 .imoveis-busca .campo { flex: 1 1 150px; }
 .imoveis-busca .obras-busca-termo { flex: 2.4 1 260px; }
+
+/* Imóveis no mapa das obras: quadrado petróleo com o prédio, distinto do círculo das obras. */
+.mapa-ponto-imovel { border-radius: 2px; background: #0e5a66; }
+.marcador-imovel span { display: grid; place-items: center; width: 100%; height: 100%; border-radius: 7px; background: #0e5a66; border: 2px solid #fff; box-shadow: 0 4px 12px -2px rgba(3,22,28,0.55); transition: transform 0.15s; }
+.marcador-imovel svg { width: 17px; height: 17px; }
+.marcador-imovel:hover span, .marcador-imovel.marcador-ativo span { transform: scale(1.15); }
+.marcador-imovel.marcador-ativo span { background: #f28c28; }
+.marcador-imovel.marcador-inativo span { background: #7b8c93; }
+.mapa-ficha .ficha-numeros span svg { width: 13px; height: 13px; vertical-align: -2px; }
+.ficha-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }

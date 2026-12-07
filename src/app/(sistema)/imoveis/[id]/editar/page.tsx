@@ -32,7 +32,7 @@ export default async function EditarImovel({ params }: { params: Promise<{ id: s
         </div>
       </div>
       <FormImovel id={i.id} cancelar={`/imoveis/${i.id}`} iniciais={{
-        nome: i.nome, tipo: i.tipo, codigo: i.codigo ?? "", municipio: i.municipio, uf: i.uf, endereco: i.endereco ?? "",
+        nome: i.nome, tipo: i.tipo, codigo: i.codigo ?? "", municipio: i.municipio, uf: i.uf, endereco: i.endereco ?? "", cep: i.cep ? `${i.cep.slice(0, 5)}-${i.cep.slice(5)}` : "",
         latitude: br(i.latitude), longitude: br(i.longitude), observacao: i.observacao ?? "",
       }} />
     </>
