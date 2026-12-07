@@ -5,6 +5,8 @@ import { redirect } from "next/navigation";
 import { ErroDeRegra } from "@/lib/db";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
 import { lancarMuro, sugerirMuro, type LinhaMuro, type ParametrosMuro } from "@/servicos/assistente-muro";
+import { lancarEquipe } from "@/servicos/equipe-tecnica-orcamento";
+import { FUNCOES } from "@/servicos/equipe-tecnica";
 import type { TipoObraBdi } from "@/servicos/calculo";
 import {
   adicionarComposicao, adicionarCotacao, adicionarEtapa, adicionarInsumo, adicionarItemCotado, aprovarOrcamento,
@@ -253,6 +255,21 @@ export async function acaoLancarMuro(id: string, _: Estado, f: FormData): Promis
   }));
   try {
     await lancarMuro(a, id, { nomeEtapa: t(f, "nomeEtapa"), modo: t(f, "modo") === "material" ? "material" : "servico", linhas });
+  } catch (e) {
+    return falha(e);
+  }
+  revalidatePath(`/orcamentos/${id}`, "layout");
+  redirect(`/orcamentos/${id}`);
+}
+
+/** Equipe técnica e administração local: uma linha por função, pessoas × meses (× horas, nos horistas). */
+export async function acaoLancarEquipe(id: string, _: Estado, f: FormData): Promise<Estado> {
+  const a = await ator();
+  const n = (v: string) => { const x = numeroDigitado(v); return Number.isFinite(x) ? x : 0; };
+  const linhas = FUNCOES.map((x) => ({ chave: x.chave, pessoas: n(t(f, `pessoas_${x.chave}`)), meses: n(t(f, `meses_${x.chave}`)) }));
+  try {
+    const o = await obterOrcamento(a, id);
+    await lancarEquipe(a, id, { nomeEtapa: t(f, "nomeEtapa"), horasMes: n(t(f, "horasMes")), linhas, regra: o.arredondamento });
   } catch (e) {
     return falha(e);
   }

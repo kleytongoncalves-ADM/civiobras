@@ -134,7 +134,6 @@ export function QuadroContratos({ linhas, filtro, ordem, desc, ano, aberto }: { 
                       {!vigente ? <EtiquetaContrato situacao={k.situacao} />
                         : l.alertas.length === 0 ? <span className="etiqueta et-verde">Sem risco</span>
                           : <div className="qc-alertas">{l.alertas.map((a) => <span key={a.texto} className={`etiqueta ${a.nivel === "alto" ? "et-vermelha" : "et-laranja"}`}>{a.texto}</span>)}</div>}
-                      {l.renovacao && <span className="qc-renovacao">Renovação em tramitação</span>}
                     </td>
                     <td className="dir num qc-termino">
                       {dataCurta(l.termino)}

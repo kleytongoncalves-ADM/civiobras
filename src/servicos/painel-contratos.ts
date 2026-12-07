@@ -26,7 +26,6 @@ export type LinhaContrato = {
   /** Mês em que o saldo acaba, quando acaba antes do término (AAAA-MM-DD). */
   acabaEm: string | null;
   termino: string | null; diasTermino: number | null;
-  renovacao: boolean;
   fisico: { previsto: number; realizado: number } | null;
   aditivoPct: number; limiteAditivo: number;
   risco: NivelRisco; alertas: Alerta[];
@@ -109,13 +108,10 @@ export async function painelDeContratos(a: Ator): Promise<LinhaContrato[]> {
               coalesce(sum(p.valor) filter (where p.data > $2::date - $3::int), 0)::float8 as janela
          from pagamento p join medicao mm on mm.id = p.medicao_id
         where mm.contrato_id = any($1::uuid[]) group by 1`, [ids, hoje, JANELA_RITMO])).rows as { id: string; ano: number; janela: number }[];
-    const ren = (await c.query(
-      `select distinct contrato_id as id from aditivo
-        where contrato_id = any($1::uuid[]) and situacao = 'rascunho' and (prazo_dias > 0 or nova_vigencia is not null)`, [ids])).rows as { id: string }[];
     const tipos = (await c.query(`select k.id, b.tipo from contrato k join obra b on b.id = k.obra_id where k.id = any($1::uuid[])`, [ids])).rows as { id: string; tipo: string }[];
     const fisico = new Map<string, { previsto: number; realizado: number } | null>();
     for (const k of contratos) if (k.situacao === "vigente") fisico.set(k.id, await fisicoDoContratoEm(c, k.id, hoje));
-    return { pag: new Map(pag.map((p) => [p.id, p])), ren: new Set(ren.map((r) => r.id)), tipo: new Map(tipos.map((t) => [t.id, t.tipo])), fisico };
+    return { pag: new Map(pag.map((p) => [p.id, p])), tipo: new Map(tipos.map((t) => [t.id, t.tipo])), fisico };
   });
 
   return contratos.map((k) => {
@@ -130,7 +126,7 @@ export async function painelDeContratos(a: Ator): Promise<LinhaContrato[]> {
     });
     return {
       contrato: k, valor, pago, pctPago: valor > 0 ? Math.min(100, (pago / valor) * 100) : 0, gastoAno: p?.ano ?? 0,
-      termino, renovacao: extra.ren.has(k.id), fisico, ...proj,
+      termino, fisico, ...proj,
     };
   });
 }

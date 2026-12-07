@@ -2273,7 +2273,6 @@ main.painel:focus { outline: none; }
 .qc-barra small { font-size: 11.5px; font-weight: 700; color: var(--texto-suave); min-width: 34px; text-align: right; }
 .qc-alertas { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
 .qc-tabela td .etiqueta { text-transform: none; letter-spacing: 0; font-size: 12px; font-weight: 700; padding: 3px 10px; white-space: normal; line-height: 1.35; max-width: 190px; border-radius: 10px; }
-.qc-renovacao { display: block; margin-top: 4px; font-size: 11.5px; font-weight: 600; color: #0b7d8a; }
 .qc-termino { white-space: nowrap; }
 .qc-dias { display: block; width: max-content; margin: 4px 0 0 auto; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; }
 .qc-dias.urgente { color: #c23a3a; background: rgba(194, 58, 58, 0.12); }
@@ -2293,3 +2292,21 @@ main.painel:focus { outline: none; }
 :root[data-tema="escuro"] .qc-positivo { color: #63d79a; }
 :root[data-tema="escuro"] .qc-dias.atencao { color: #ffb469; }
 :root[data-tema="escuro"] .qc-sub b, :root[data-tema="escuro"] .qc-empresa { color: #e8f3f5; }
+
+/* Equipe técnica e administração local do orçamento */
+.eq-prazo { display: flex; flex-wrap: wrap; gap: 14px; margin: 12px 0 4px; }
+.eq-prazo .campo { width: 230px; }
+.eq-conjuntos { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; }
+.eq-conjunto { display: grid; gap: 5px; text-align: left; padding: 14px; border-radius: 12px; border: 1px solid var(--linha); background: #fff; color: var(--texto); cursor: pointer; font: inherit; }
+.eq-conjunto:hover, .eq-conjunto:focus-visible { border-color: var(--laranja); }
+.eq-conjunto[aria-pressed="true"] { border-color: #0e3a47; box-shadow: inset 0 0 0 1px #0e3a47; background: rgba(14, 58, 71, 0.05); }
+.eq-conjunto b { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14.5px; }
+.eq-conjunto small { color: var(--texto-suave); font-size: 12px; }
+.eq-conjunto span:not(.etiqueta) { font-size: 12px; color: #0b7d8a; line-height: 1.45; }
+.eq-tabela td, .eq-tabela th { vertical-align: middle; }
+.eq-tabela tbody tr.eq-ativa { background: rgba(25, 182, 194, 0.07); }
+.eq-papel { display: block; font-size: 11.5px; color: var(--texto-suave); margin-top: 2px; }
+.eq-num { width: 84px; height: 34px; text-align: right; }
+.eq-tabela tfoot th, .eq-tabela tfoot td { font-weight: 800; background: #eaf2f4; color: #0e3a47; text-transform: none; letter-spacing: 0; }
+:root[data-tema="escuro"] .eq-conjunto { background: #0f3540; }
+:root[data-tema="escuro"] .eq-tabela tfoot th, :root[data-tema="escuro"] .eq-tabela tfoot td { background: #134552; color: #e8f3f5; }

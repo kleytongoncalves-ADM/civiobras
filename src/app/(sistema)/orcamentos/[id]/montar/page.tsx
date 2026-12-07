@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "@/componentes/Ligacao";
-import { ArrowRight, Calculator, Ruler, ChevronRight, CircleCheck, LayoutGrid, Package, Plus, Search, SearchCode, Zap } from "lucide-react";
+import { ArrowRight, Calculator, Ruler, ChevronRight, CircleCheck, LayoutGrid, Package, Plus, Search, SearchCode, Users, Zap } from "lucide-react";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
 import { FotoOuIcone } from "@/componentes/IconeAssunto";
 import { fotoDoAssunto, fotoDoServico, fotoTela } from "@/lib/fotos-obra";
@@ -249,6 +249,7 @@ export default async function Montar({ params, searchParams }: { params: Promise
               <p className="cartao-sub">{porAssunto ? "Escolha o assunto à esquerda, depois o tipo de serviço. Clique em Selecionar para ver a ficha e informar a quantidade." : "Procure pelo nome ou pelo código, ou escolha um assunto à esquerda para escolher o material pelo tipo e pelo tamanho."}</p>
             </div>
             <Link href={`${base}?obra=1`} className="botao botao-texto botao-pequeno"><Ruler /> Medidas da obra{qtdMedidas > 0 && <small className="num"> ({qtdMedidas})</small>}</Link>
+            <Link href={`/orcamentos/${id}/equipe`} className="botao botao-texto botao-pequeno"><Users /> Equipe técnica</Link>
             <Link href={`${base}?escolher=1`} className="botao botao-texto botao-pequeno">Bases de preços</Link>
           </div>
 
@@ -354,6 +355,9 @@ export default async function Montar({ params, searchParams }: { params: Promise
                       <PacoteAssunto ator={ator} orcamentoId={id} pacote={pacote} assuntoId={assunto.id} assuntoNome={assunto.nome} regra={o.arredondamento}
                         bases={escolhidas} etapas={o.etapas} valores={q as Record<string, string | undefined>} acaoGet={base} medidasObra={medidasObra} />
                     </details>
+                  )}
+                  {assunto.id === "administracao" && (
+                    <p className="cartao-sub">Engenheiro, mestre, encarregado e demais funções da obra: monte a equipe pelo porte da obra na <Link href={`/orcamentos/${id}/equipe`} className="botao-texto">equipe técnica</Link>, com salário e encargos do SINAPI pelo prazo.</p>
                   )}
                   {porAssunto && assunto.id === "alvenaria" && (
                     <p className="cartao-sub">Muro de divisa? O <Link href={`/orcamentos/${id}/muro`} className="botao-texto">assistente de muro</Link> calcula fundação, pilaretes, alvenaria e revestimento juntos.</p>
