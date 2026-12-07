@@ -6,7 +6,7 @@ import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
 import { LevarCampos } from "@/componentes/LevarCampos";
 import { EnviarFoto, Galeria } from "@/componentes/Fotos";
 import { ErroDeRegra } from "@/lib/db";
-import { dataCurta, dataHora, numero } from "@/lib/formato";
+import { dataCurta, dataHora, numero, unidadeMedida } from "@/lib/formato";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
 import {
   CLIMAS, CONDICOES, diariosSemVisto, FUNCOES_SUGERIDAS, MOTIVOS, obterDiario, ROTULO_CLIMA, ROTULO_CONDICAO, ROTULO_MOTIVO, ROTULO_OCORRENCIA_DIARIO,
@@ -16,6 +16,7 @@ import { pode, SemPermissao } from "@/servicos/permissoes";
 import {
   acaoAdicionarLinha, acaoAssinarDiario, acaoComplementar, acaoExcluirFoto, acaoRemoverLinha, acaoRepetirAnterior, acaoTrazerEquipe, acaoSalvarDiario, acaoVistoDiario,
 } from "../acoes";
+import { CamposDoServico } from "./CamposDoServico";
 
 export const metadata: Metadata = { title: "Diário de obra" };
 
@@ -178,7 +179,9 @@ export default async function DiarioDoDia({ params }: { params: Promise<{ id: st
                   <li key={s.id}>
                     <div style={{ minWidth: 0 }}>
                       <b>{s.descricao}</b>
-                      <span>{[s.local, s.atividadeCodigo && s.descricao.indexOf(s.atividadeCodigo) !== 0 ? `Atividade ${s.atividadeCodigo}` : null].filter(Boolean).join(" · ")}</span>
+                      <span>{[s.local, s.atividadeCodigo && s.descricao.indexOf(s.atividadeCodigo) !== 0 ? `Atividade ${s.atividadeCodigo}` : null,
+                        s.quantidade != null ? `${numero(s.quantidade, 2)} ${unidadeMedida(s.unidade ?? "")} executados` : null].filter(Boolean).join(" · ")}</span>
+                      {s.justificativa && <span className="servico-justificativa">Justificativa: {s.justificativa}</span>}
                     </div>
                     {s.avancoPct != null && <span className="etiqueta et-azul num">{numero(s.avancoPct, 0)}% acumulado</span>}
                     {ed && <Remover acao={acaoRemoverLinha.bind(null, id, "servico", s.id)} rotulo="Remover serviço" />}
@@ -188,22 +191,12 @@ export default async function DiarioDoDia({ params }: { params: Promise<{ id: st
             )}
             {ed && (
               <FormAcao acao={acaoAdicionarLinha.bind(null, id, "servico")} className="grade-form form-diario" mostrarOk={false} limpar>
-                {d.atividades.length > 0 && (
-                  <div className="campo c12"><label htmlFor="sv-a">Atividade do cronograma</label>
-                    <select id="sv-a" name="atividadeId" className="entrada-texto" defaultValue="">
-                      <option value="">Sem vínculo com o cronograma</option>
-                      {[["Em andamento", d.atividades.filter((x) => Number(x.avanco) > 0 && Number(x.avanco) < 100)],
-                        ["A começar", d.atividades.filter((x) => !(Number(x.avanco) > 0))],
-                        ["Concluídas", d.atividades.filter((x) => Number(x.avanco) >= 100)]].map(([rotulo, lista]) => (lista as typeof d.atividades).length > 0 && (
-                        <optgroup key={rotulo as string} label={rotulo as string}>
-                          {(lista as typeof d.atividades).map((x) => <option key={x.id} value={x.id}>{x.codigo} {x.nome} · {numero(x.avanco, 0)}%</option>)}
-                        </optgroup>
-                      ))}
-                    </select></div>
+                {d.atividades.length > 0 ? <CamposDoServico key={d.servicos.length} atividades={d.atividades.map((x) => ({ id: x.id, codigo: x.codigo, nome: x.nome, avanco: Number(x.avanco) }))} /> : (
+                  <>
+                    <div className="campo c12"><label htmlFor="sv-d">Descrição</label><input id="sv-d" name="descricao" className="entrada-texto" required /></div>
+                    <div className="campo c12"><label htmlFor="sv-l">Local</label><input id="sv-l" name="local" className="entrada-texto" placeholder="Bloco, eixo, trecho" /></div>
+                  </>
                 )}
-                <div className="campo c12"><label htmlFor="sv-d">Descrição</label><input id="sv-d" name="descricao" className="entrada-texto" placeholder={d.atividades.length ? "Em branco, usa o nome da atividade" : ""} required={!d.atividades.length} /></div>
-                <div className="campo c8"><label htmlFor="sv-l">Local</label><input id="sv-l" name="local" className="entrada-texto" placeholder="Bloco, eixo, trecho" /></div>
-                {d.atividades.length > 0 && <div className="campo c4"><label htmlFor="sv-p">Avanço acumulado (%)</label><input id="sv-p" name="avancoPct" inputMode="decimal" className="entrada-texto num" /></div>}
                 <div className="c12 rodape-form"><BotaoEnviar className="botao botao-neutro botao-pequeno" enviando="Incluindo…"><Plus /> Incluir</BotaoEnviar></div>
               </FormAcao>
             )}

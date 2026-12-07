@@ -2,7 +2,7 @@ import type { PoolClient } from "pg";
 import { comContexto, ErroDeRegra, type Contexto } from "../lib/db";
 import { dec, div, lerNumeroBr, paraNumero, texto, ZERO } from "../lib/decimal";
 import {
-  calcularCpm, CicloNoCronograma, curvaS, datasDasAtividades, escreverPredecessoras, indicadoresPrazo, lerPredecessoras, periodos,
+  avancoAte, calcularCpm, CicloNoCronograma, curvaS, datasDasAtividades, escreverPredecessoras, indicadoresPrazo, lerPredecessoras, periodos,
   type AtividadeCurva, type Calendario, type PredecessoraTexto, type TipoDependencia,
 } from "./cpm";
 import { rotuloContrato, type Regime } from "./contratos";
@@ -28,7 +28,7 @@ export type Atividade = {
   inicio: string | null; fim: string | null; folga: number | null; critica: boolean; origemId: string | null;
   itemNumero: string | null; itemDescricao: string | null; itemTotal: string | null;
   valor: string; peso: number; predecessoras: PredecessoraTexto[]; predecessorasTexto: string;
-  avancos: { data: string; percentual: number; origem: string; justificativa: string | null; por: string | null }[];
+  avancos: { data: string; percentual: number; origem: string; justificativa: string | null; por: string | null; recuo: boolean }[];
   avancoAtual: number; previstoHoje: number; atrasada: boolean;
 };
 
@@ -360,8 +360,8 @@ async function fixarLinhaBase(c: PoolClient, a: Ator, id: string) {
     if (anterior) {
       await c.query("select set_config('app.copiando_avanco', 'sim', true)");
       await c.query(
-        `insert into avanco (orgao_id, atividade_id, data, percentual, origem, justificativa, criado_por, criado_em)
-         select v.orgao_id, n.id, v.data, v.percentual, v.origem, v.justificativa, v.criado_por, v.criado_em
+        `insert into avanco (orgao_id, atividade_id, data, percentual, origem, justificativa, criado_por, criado_em, recuo)
+         select v.orgao_id, n.id, v.data, v.percentual, v.origem, v.justificativa, v.criado_por, v.criado_em, v.recuo
            from avanco v join atividade n on n.origem_id = v.atividade_id
           where n.cronograma_id = $1 order by v.data, v.criado_em`, [id]);
       await c.query("select set_config('app.copiando_avanco', '', true)");
@@ -416,8 +416,12 @@ export async function registrarAvanco(a: Ator, cronogramaId: string, atividadeId
     if (!(await c.query("select 1 from atividade where id = $1 and cronograma_id = $2", [atividadeId, cronogramaId])).rowCount) {
       throw new ErroDeRegra("Atividade não encontrada.");
     }
-    await c.query("insert into avanco (orgao_id, atividade_id, data, percentual, origem, justificativa) values ($1,$2,$3,$4,'manual',$5)",
-      [a.orgaoId, atividadeId, d.data, texto(p, 4), d.justificativa.trim()]);
+    // Valor menor que o registrado antes é recuo: entra marcado, com a justificativa, e passa a valer dali em diante.
+    const anterior = (await c.query("select percentual::text as p from avanco where atividade_id = $1 and data <= $2 order by data desc, criado_em desc limit 1", [atividadeId, d.data])).rows[0]?.p as string | undefined;
+    const recuo = anterior != null && p < dec(anterior);
+    if (recuo && d.justificativa.trim().length < 10) throw new ErroDeRegra("Para registrar avanço menor que o anterior, a justificativa precisa de pelo menos 10 caracteres.");
+    await c.query("insert into avanco (orgao_id, atividade_id, data, percentual, origem, justificativa, recuo) values ($1,$2,$3,$4,'manual',$5,$6)",
+      [a.orgaoId, atividadeId, d.data, texto(p, 4), d.justificativa.trim(), recuo]);
   });
 }
 
@@ -433,7 +437,7 @@ export async function fisicoDoContratoEm(c: PoolClient, contratoId: string, dia:
     `select a.id, a.duracao, a.parcela::text, to_char(a.inicio, 'YYYY-MM-DD') as inicio, to_char(a.fim, 'YYYY-MM-DD') as fim, total_vigente(i.id)::text as "itemTotal"
        from atividade a left join item_servico i on i.id = a.item_servico_id where a.cronograma_id = $1`, [k.id])).rows;
   const avs = (await c.query(
-    `select v.atividade_id as "atividadeId", to_char(v.data, 'YYYY-MM-DD') as data, v.percentual::float8 as percentual
+    `select v.atividade_id as "atividadeId", to_char(v.data, 'YYYY-MM-DD') as data, v.percentual::float8 as percentual, v.recuo
        from avanco v join atividade a on a.id = v.atividade_id where a.cronograma_id = $1 and v.data <= $2 order by v.data, v.criado_em`, [k.id, dia])).rows;
   const cal = await calendario(c, k.calendario);
   const curva: AtividadeCurva[] = ats.map((a) => ({
@@ -466,7 +470,7 @@ async function montar(c: PoolClient, k: CabecalhoCronograma): Promise<Cronograma
        from dependencia d join atividade p on p.id = d.predecessora_id join atividade a on a.id = d.atividade_id
       where a.cronograma_id = $1 order by p.ordem`, [k.id])).rows as { atividadeId: string; codigo: string; tipo: TipoDependencia; defasagem: number }[];
   const avs = (await c.query(
-    `select v.atividade_id as "atividadeId", to_char(v.data, 'YYYY-MM-DD') as data, v.percentual::float8 as percentual, v.origem, v.justificativa, u.nome as por
+    `select v.atividade_id as "atividadeId", to_char(v.data, 'YYYY-MM-DD') as data, v.percentual::float8 as percentual, v.origem, v.justificativa, u.nome as por, v.recuo
        from avanco v join atividade a on a.id = v.atividade_id left join usuario u on u.id = v.criado_por
       where a.cronograma_id = $1 order by v.data, v.criado_em`, [k.id])).rows;
   const itens = (await c.query(
@@ -488,13 +492,13 @@ async function montar(c: PoolClient, k: CabecalhoCronograma): Promise<Cronograma
     const minhas = avs.filter((v) => v.atividadeId === a.id);
     const ca: AtividadeCurva = { id: a.id, inicio: a.inicio ?? k.inicio, fim: a.fim ?? k.inicio, duracao: a.duracao, valor: Number(texto(valor, 6)), avancos: minhas };
     curvaAts.push(ca);
-    const atual = minhas.reduce((m, v) => Math.max(m, v.percentual), 0);
+    const atual = avancoAte(ca, "9999-12-31");
     const ind = indicadoresPrazo([{ ...ca, valor: 100 }], cal, hj);
     const preds = deps.filter((d) => d.atividadeId === a.id).map((d) => ({ codigo: d.codigo, tipo: d.tipo, defasagem: d.defasagem }));
     return {
       ...a, valor: texto(valor), peso: total > ZERO ? paraNumero(div(valor * 100n, total)) : 0,
       predecessoras: preds, predecessorasTexto: escreverPredecessoras(preds),
-      avancos: minhas.map(({ data, percentual, origem, justificativa, por }) => ({ data, percentual, origem, justificativa, por })),
+      avancos: minhas.map(({ data, percentual, origem, justificativa, por, recuo }) => ({ data, percentual, origem, justificativa, por, recuo: !!recuo })),
       avancoAtual: atual, previstoHoje: ind.previstoPct,
       atrasada: k.situacao === "linha_base" && a.duracao > 0 && atual + 0.0001 < ind.previstoPct,
     };

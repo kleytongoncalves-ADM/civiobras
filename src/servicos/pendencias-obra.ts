@@ -146,7 +146,7 @@ export async function pendenciasDaObra(a: Ator, obraId: string): Promise<Pendenc
     // Diário
     if (pode(a, "diario.ver") && obra.situacao === "em_execucao") {
       const pend = await diasPendentes(c, obra);
-      if (pend.length) add("diario", { texto: `${plural(pend.length, "dia útil", "dias úteis")} sem diário${pend.length <= 4 ? `: ${pend.map(dataBr).join(", ")}` : `, o mais antigo em ${dataBr(pend[0])}`}`, href: `${base}/diario?mes=${pend[0].slice(0, 7)}`, acao: "Ver no calendário", grave: true });
+      if (pend.length) add("diario", { texto: `${plural(pend.length, "dia útil", "dias úteis")} sem diário${pend.length <= 4 ? `: ${pend.map(dataBr).join(", ")}` : `${obra.inicio ? ` desde o início da obra (${dataBr(obra.inicio)})` : ""}, o mais antigo em ${dataBr(pend[0])}`}`, href: `${base}/diario?mes=${pend[0].slice(0, 7)}#calendario`, acao: "Ver no calendário", grave: true });
       const semVisto = (await c.query("select count(*)::int as n from diario where obra_id = $1 and situacao = 'assinado' and visto_em is null", [obraId])).rows[0].n;
       if (semVisto && pode(a, "diario.visto")) add("diario", { texto: `${plural(semVisto, "diário aguarda", "diários aguardam")} o visto do fiscal`, href: `${base}/diario`, acao: "Ver", grave: false });
     }

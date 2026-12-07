@@ -42,8 +42,10 @@ export function limparRascunhos() {
   } catch {}
 }
 
-export function FormAcao({ acao, children, className, style, confirmar, mostrarOk = true, limpar, id, rascunho }: Props & {
+export function FormAcao({ acao, children, className, style, confirmar, mostrarOk = true, limpar, id, rascunho, avisar }: Props & {
   id?: string;
+  /** Nome de um evento disparado na janela quando o envio dá certo (para a tela reagir, por exemplo voltando à lista). */
+  avisar?: string;
   /** Guarda o preenchimento neste navegador até o envio dar certo. Use um nome único por formulário e registro. */
   rascunho?: string;
 }) {
@@ -55,6 +57,7 @@ export function FormAcao({ acao, children, className, style, confirmar, mostrarO
   useEffect(() => {
     if (limpar && estado.ok) ref.current?.reset();
     if (chave && estado.ok) { try { localStorage.removeItem(chave); } catch {} }
+    if (avisar && estado.ok) window.dispatchEvent(new CustomEvent(avisar));
     if (estado.erro) {
       enviado.current = false;
       // Leva a pessoa ao aviso e, se o servidor citar um campo pelo rótulo, ao campo.
@@ -64,7 +67,7 @@ export function FormAcao({ acao, children, className, style, confirmar, mostrarO
       const campo = form ? campoCitado(form, estado.erro) : null;
       if (campo) { campo.setAttribute("aria-invalid", "true"); campo.focus({ preventScroll: true }); }
     }
-  }, [estado, limpar, chave]);
+  }, [estado, limpar, chave, avisar]);
 
   // Ao abrir, devolve o que ficou guardado e difere do que veio do servidor.
   useEffect(() => {

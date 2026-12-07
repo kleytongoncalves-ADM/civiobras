@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import Link from "@/componentes/Ligacao";
-import { ClipboardPen, Mail, RefreshCw, Send, X } from "lucide-react";
+import { Ban, ClipboardPen, Clock, Download, Lock, Mail, Paperclip, RefreshCw, Send, X } from "lucide-react";
+import { AtualizarSozinho } from "@/componentes/AtualizarSozinho";
 import { dataHoraCurta, EtiquetaConvite } from "@/componentes/cotacao/Pecas";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
 import { moeda, percentual } from "@/lib/formato";
 import { formatarCnpj } from "@/servicos/contratos";
+import { botaoDaProposta } from "@/servicos/cotacao-proposta-planilha";
 import { fornecedoresDisponiveis } from "@/servicos/cotacoes";
 import { resumoDaConta } from "@/servicos/fornecedores";
 import { acaoEnviar, acaoNovoLink, acaoReenviarEmail, acaoRemoverConvite } from "../../acoes";
@@ -38,8 +40,11 @@ export default async function FornecedoresDaCotacao({ params }: { params: Promis
   const contas = new Map(await Promise.all([...new Set(s.convites.map((c) => c.contaId).filter((x): x is string => !!x))]
     .map(async (c) => [c, await resumoDaConta(c)] as const)));
 
+  const esperando = s.situacao === "aberta" && s.convites.some((c) => !["respondeu", "declinou"].includes(c.situacao));
+
   return (
     <div className="grade">
+      <AtualizarSozinho ativo={esperando} segundos={30} />
       {rascunho && s.podeSolicitar && (
         <section className="cartao surgir">
           <h2 className="cartao-titulo">Enviar solicitação</h2>
@@ -67,6 +72,8 @@ export default async function FornecedoresDaCotacao({ params }: { params: Promis
           {s.convites.map((c, i) => {
             const t = totais.get(c.id);
             const p = propostas.get(c.id);
+            const botao = botaoDaProposta(s, c);
+            const anexos = s.anexos.filter((x) => x.conviteId === c.id);
             return (
               <article key={c.id} className="cot-fornecedor surgir" style={{ "--i": i } as React.CSSProperties}>
                 <div className="cot-fornecedor-topo">
@@ -108,6 +115,14 @@ export default async function FornecedoresDaCotacao({ params }: { params: Promis
                     <small className="fraco">{c.cotados} de {s.materiais.length} itens cotados</small>
                   </div>
                 )}
+                <div className="cot-proposta-baixar">
+                  {botao.estado === "baixar"
+                    ? <a href={`/cotacoes/${id}/proposta/${c.id}`} className="botao botao-primario botao-pequeno" download><Download /> {botao.texto}</a>
+                    : <button type="button" className="botao botao-neutro botao-pequeno cot-proposta-espera" disabled>{botao.estado === "fechada" ? <Lock /> : botao.estado === "declinou" ? <Ban /> : <Clock />} {botao.texto}</button>}
+                  {anexos.map((x) => (
+                    <a key={x.id} href={`/cotacoes/${id}/anexos/${x.id}`} className="botao botao-neutro botao-pequeno cot-anexo-baixar" title={x.descricao ?? x.nome} download><Paperclip /> <span>Baixar anexo: {x.nome}</span></a>
+                  ))}
+                </div>
                 {c.link && <AcoesLink caminho={c.link} fornecedor={c.razaoSocial} orgao={usuario.orgaoNome} titulo={s.titulo} prazo={dataHoraCurta(s.prazo)} email={c.email} telefone={c.telefone}
                   detalhes={detalhes} conviteId={c.id} solicitacaoId={id} empresaId={c.empresaId} chat={!!c.contaId && s.podeSolicitar} />}
                 {s.podeSolicitar && (rascunho || s.situacao === "aberta") && (

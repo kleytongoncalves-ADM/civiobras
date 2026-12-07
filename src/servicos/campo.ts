@@ -92,9 +92,24 @@ export const FUNCOES_SUGERIDAS = ["Engenheiro", "Mestre de obras", "Encarregado"
 export type DiaDiario = { data: string; id: string; numero: number; situacao: "rascunho" | "assinado"; visto: boolean; efetivo: number; horasParadas: number; chuva: boolean };
 export type ResumoDiarios = {
   obra: ObraCampo; mes: string; dias: DiaDiario[]; pendentes: string[]; totalPendentes: number;
+  /** De onde vem o total: período contado (início da obra até ontem) e quantos dias úteis sem diário há em cada mês. */
+  contadoDe: string | null; contadoAte: string; pendentesPorMes: { mes: string; dias: number }[];
   hoje: string; diarioDeHoje: { id: string; situacao: string } | null; semVisto: number;
   paradas: { motivo: Motivo; horas: number; dias: number }[]; diasChuva: number; podeLancar: boolean;
 };
+
+/** Soma os dias pendentes por mês ("2026-10"), na ordem do calendário. O total dos meses é o número mostrado na tela. */
+export function pendentesPorMes(pendentes: string[]): { mes: string; dias: number }[] {
+  const m = new Map<string, number>();
+  for (const d of pendentes) m.set(d.slice(0, 7), (m.get(d.slice(0, 7)) ?? 0) + 1);
+  return [...m.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([mes, dias]) => ({ mes, dias }));
+}
+
+/** Frase que explica o período contado nos dias úteis sem diário. */
+export function periodoSemDiario(de: string | null, ate: string): string {
+  const br = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+  return de ? `Contados do início da obra (${br(de)}) até ontem (${br(ate)}), sem fins de semana e feriados.` : "A contagem começa na data de início da obra.";
+}
 
 /** Dias úteis sem diário desde o início da obra até ontem (obra em execução). */
 export async function diasPendentes(c: PoolClient, obra: ObraCampo): Promise<string[]> {
@@ -131,6 +146,7 @@ export async function resumoDiarios(a: Ator, obraId: string, mes?: string): Prom
       `select count(*)::int as n from diario where obra_id = $1 and (clima_manha in ('chuva_fraca', 'chuva_forte') or clima_tarde in ('chuva_fraca', 'chuva_forte'))`, [obraId])).rows[0].n;
     return {
       obra, mes: m, dias, pendentes: pendentes.filter((d) => d.startsWith(m)), totalPendentes: pendentes.length, hoje: hoje(), diarioDeHoje: hj,
+      contadoDe: obra.inicio, contadoAte: somarDias(hoje(), -1), pendentesPorMes: pendentesPorMes(pendentes),
       semVisto, paradas, diasChuva, podeLancar: pode(a, "diario.lancar") && OBRA_EM_CAMPO.includes(obra.situacao),
     };
   });
@@ -165,7 +181,7 @@ export async function painelDiarios(a: Ator) {
       const hj = (await c.query("select id, situacao from diario where obra_id = $1 and data = $2", [id, hoje()])).rows[0] ?? null;
       const semVisto = (await c.query("select count(*)::int as n from diario where obra_id = $1 and situacao = 'assinado' and visto_em is null", [id])).rows[0].n;
       const pend = await diasPendentes(c, obra);
-      linhas.push({ obra, ultimo, hoje: hj, semVisto, pendentes: pend.length, ultimaPendente: pend.at(-1) ?? null });
+      linhas.push({ obra, ultimo, hoje: hj, semVisto, pendentes: pend.length, ultimaPendente: pend.at(-1) ?? null, primeiraPendente: pend[0] ?? null });
     }
     return { linhas, hoje: hoje(), podeLancar: pode(a, "diario.lancar") };
   });
@@ -176,7 +192,13 @@ export async function painelDiarios(a: Ator) {
 // ---------------------------------------------------------------------------
 export type Efetivo = { id: string; funcao: string; empresa: string | null; quantidade: number };
 export type Equipamento = { id: string; descricao: string; quantidade: number; horas: number | null };
-export type ServicoDiario = { id: string; atividadeId: string | null; atividadeCodigo: string | null; atividadeNome: string | null; descricao: string; local: string | null; avancoPct: number | null };
+export type ServicoDiario = {
+  id: string; atividadeId: string | null; atividadeCodigo: string | null; atividadeNome: string | null; descricao: string; local: string | null; avancoPct: number | null;
+  /** Quantidade executada no período, na unidade do item do contrato, e a justificativa do avanço (recuo ou ajuste do sugerido). */
+  quantidade: number | null; unidade: string | null; justificativa: string | null;
+};
+/** Menor justificativa aceita para avanço menor que o anterior ou diferente do sugerido. */
+export const JUSTIFICATIVA_MINIMA = 10;
 export type OcorrenciaDiario = {
   id: string; tipo: TipoOcorrenciaDiario; motivo: Motivo | null; horas: number | null; descricao: string; ocorrenciaSegurancaId: string | null;
   /** Paralisação: atividade do cronograma atingida, contrato do cronograma e para onde a equipe foi. */
@@ -212,7 +234,8 @@ export async function lerDiario(c: PoolClient, a: Ator, id: string): Promise<Dia
   const efetivo = (await c.query("select id, funcao, empresa, quantidade from diario_efetivo where diario_id = $1 order by empresa nulls first, funcao", [id])).rows;
   const equipamentos = (await c.query("select id, descricao, quantidade, horas::float8 as horas from diario_equipamento where diario_id = $1 order by descricao", [id])).rows;
   const servicos = (await c.query(
-    `select s.id, s.atividade_id as "atividadeId", a.codigo as "atividadeCodigo", a.nome as "atividadeNome", s.descricao, s.local, s.avanco_pct::float8 as "avancoPct"
+    `select s.id, s.atividade_id as "atividadeId", a.codigo as "atividadeCodigo", a.nome as "atividadeNome", s.descricao, s.local, s.avanco_pct::float8 as "avancoPct",
+            s.quantidade::float8 as quantidade, s.unidade, s.justificativa
        from diario_servico s left join atividade a on a.id = s.atividade_id where s.diario_id = $1 order by a.ordem nulls last, s.descricao`, [id])).rows;
   const ocorrencias = (await c.query(
     `select o.id, o.tipo, o.motivo, o.horas::float8 as horas, o.descricao, o.ocorrencia_seguranca_id as "ocorrenciaSegurancaId",
@@ -290,7 +313,8 @@ export async function salvarDiario(a: Ator, id: string, x: { climaManha: string;
 export type LinhaDiario =
   | { tipo: "efetivo"; funcao: string; empresa?: string | null; quantidade: number }
   | { tipo: "equipamento"; descricao: string; quantidade: number; horas?: number | null }
-  | { tipo: "servico"; descricao: string; local?: string | null; atividadeId?: string | null; avancoPct?: number | null }
+  | { tipo: "servico"; descricao: string; local?: string | null; atividadeId?: string | null; avancoPct?: number | null;
+      quantidade?: number | null; unidade?: string | null; justificativa?: string | null }
   | { tipo: "ocorrencia"; subtipo: TipoOcorrenciaDiario; descricao: string; motivo?: string | null; horas?: number | null; atividadeId?: string | null; remanejamento?: string | null };
 
 const TABELA_LINHA = { efetivo: "diario_efetivo", equipamento: "diario_equipamento", servico: "diario_servico", ocorrencia: "diario_ocorrencia" } as const;
@@ -324,10 +348,23 @@ export async function inserirLinha(c: PoolClient, a: Ator, d: Diario, l: LinhaDi
     if (l.avancoPct != null) {
       if (!atividade) throw new ErroDeRegra("O avanço é lançado sobre uma atividade do cronograma.");
       if (l.avancoPct < 0 || l.avancoPct > 100) throw new ErroDeRegra("O avanço vai de 0% a 100%.");
-      if (l.avancoPct < atividade.avanco) throw new ErroDeRegra(`O avanço acumulado da atividade já é ${String(atividade.avanco).replace(".", ",")}%.`);
     }
-    await c.query("insert into diario_servico (orgao_id, diario_id, atividade_id, descricao, local, avanco_pct) values ($1,$2,$3,$4,$5,$6)",
-      [a.orgaoId, id, atividade?.id ?? null, descricao, limpo(l.local), l.avancoPct ?? null]);
+    const justificativa = limpo(l.justificativa);
+    if (justificativa && justificativa.length < JUSTIFICATIVA_MINIMA) throw new ErroDeRegra(`A justificativa precisa de pelo menos ${JUSTIFICATIVA_MINIMA} caracteres.`);
+    // Avanço menor que o anterior só entra com justificativa: fica registrado no diário, com o motivo.
+    if (l.avancoPct != null && atividade && l.avancoPct < atividade.avanco && !justificativa) {
+      throw new ErroDeRegra(`O avanço anterior desta atividade é ${String(atividade.avanco).replace(".", ",")}%. Para registrar um valor menor, informe a justificativa.`);
+    }
+    if (l.quantidade != null) {
+      if (!atividade) throw new ErroDeRegra("A quantidade executada é lançada sobre uma atividade do cronograma.");
+      if (!(l.quantidade > 0)) throw new ErroDeRegra("Informe a quantidade executada, maior que zero.");
+      if (!limpo(l.unidade)) throw new ErroDeRegra("Informe a unidade da quantidade executada.");
+    }
+    const novo = (await c.query(
+      `insert into diario_servico (orgao_id, diario_id, atividade_id, descricao, local, avanco_pct, quantidade, unidade, justificativa)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9) returning id`,
+      [a.orgaoId, id, atividade?.id ?? null, descricao, limpo(l.local), l.avancoPct ?? null, l.quantidade ?? null, l.quantidade != null ? limpo(l.unidade) : null, justificativa])).rows[0].id as string;
+    return novo;
   } else {
     if (!limpo(l.descricao)) throw new ErroDeRegra("Descreva a ocorrência.");
     if (!["ocorrencia", "visita", "paralisacao"].includes(l.subtipo)) throw new ErroDeRegra("Escolha o tipo.");
@@ -661,13 +698,24 @@ export async function pendenciasDeCampo(a: Ator): Promise<PendenciaCampo[]> {
     const obras = (await c.query(`select o.id from obra o where o.situacao = 'em_execucao' and ${v.sql}`, v.params)).rows as { id: string }[];
     if (verDiario && obras.length) {
       let dias = 0, semHoje = 0, semVisto = 0;
+      const comPendencia: { id: string; mes: string; inicio: string | null }[] = [];
       for (const { id } of obras) {
         const obra = await obraNoAcesso(c, a, id);
-        dias += (await diasPendentes(c, obra)).length;
+        const pend = await diasPendentes(c, obra);
+        dias += pend.length;
+        if (pend.length) comPendencia.push({ id, mes: pend[0].slice(0, 7), inicio: obra.inicio });
         if (!(await c.query("select 1 from diario where obra_id = $1 and data = $2", [id, hoje()])).rowCount) semHoje++;
         semVisto += (await c.query("select count(*)::int as n from diario where obra_id = $1 and situacao = 'assinado' and visto_em is null", [id])).rows[0].n;
       }
-      if (dias) p.push({ texto: `${dias} ${dias === 1 ? "dia útil" : "dias úteis"} sem diário de obra`, href: "/diario", grave: true });
+      // Com uma obra só, o número leva direto ao calendário dela, no mês da pendência mais antiga.
+      if (dias) {
+        const uma = comPendencia.length === 1 ? comPendencia[0] : null;
+        const br = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+        p.push({
+          texto: `${dias} ${dias === 1 ? "dia útil" : "dias úteis"} sem diário de obra, ${uma ? `contados desde o início da obra${uma.inicio ? ` (${br(uma.inicio)})` : ""}` : `em ${comPendencia.length} obras, contados desde o início de cada uma`}`,
+          href: uma ? `/obras/${uma.id}/diario?mes=${uma.mes}#calendario` : "/diario#obras", grave: true,
+        });
+      }
       if (semHoje) p.push({ texto: `${semHoje} ${semHoje === 1 ? "obra" : "obras"} sem o diário de hoje`, href: "/diario", grave: false });
       if (semVisto && pode(a, "diario.visto")) p.push({ texto: `${semVisto} ${semVisto === 1 ? "diário aguarda" : "diários aguardam"} o seu visto`, href: "/diario#sem-visto", grave: false });
     }

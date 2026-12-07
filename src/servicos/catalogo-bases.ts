@@ -6,6 +6,7 @@
  * sigla e característica técnica, com o filtro do tipo de obra por cima. Cada registro é identificado
  * pela fonte, pelo código e pela natureza; a versão do preço é a tabela (competência, regime e localidade).
  */
+import { motivoSemPreco } from "../lib/sem-preco";
 import { comContexto, ErroDeRegra, type Contexto } from "../lib/db";
 import { custoAjustado } from "./precos";
 import type { Ator } from "./obras";
@@ -222,18 +223,14 @@ function montarRegistro(l: LinhaBruta, bases: BaseUsada[], principal: string | n
   const base = bases.find((b) => b.tabelaId === l.tabela)!;
   const natureza: Natureza = l.tipo === "composicao" ? "servico" : naturezaDoInsumo(l.natureza);
   let custo: string | null = null;
-  let motivo: string | null = null;
   if (l.tipo === "composicao") {
-    if (!l.insumos) motivo = "Cadastrada sem composição analítica nesta competência";
-    else if ((l.sem_preco ?? 0) > 0) motivo = `${l.sem_preco} insumo(s) sem preço nesta competência`;
-    else {
-      const c = custoAjustado({ material: l.material ?? "0", mao_de_obra: l.mao_de_obra ?? "0", equipamento: l.equipamento ?? "0", sem_preco: 0, insumos: l.insumos }, "arredondar");
-      custo = c.custo;
-      if (custo != null && Number(custo) <= 0) { motivo = "Custo zero nesta competência"; custo = null; }
+    if (l.insumos && !((l.sem_preco ?? 0) > 0)) {
+      custo = custoAjustado({ material: l.material ?? "0", mao_de_obra: l.mao_de_obra ?? "0", equipamento: l.equipamento ?? "0", sem_preco: 0, insumos: l.insumos }, "arredondar").custo;
     }
-  } else if (l.preco == null) motivo = "Sem preço nesta competência";
-  else if (Number(l.preco) <= 0) motivo = "Preço zero nesta competência";
-  else custo = l.preco;
+  } else custo = l.preco ?? null;
+  // O mesmo motivo aparece na lista de Montar orçamento (src/lib/sem-preco.ts).
+  const motivo = motivoSemPreco({ tipo: l.tipo, insumos: l.insumos, semPreco: l.sem_preco, valor: custo });
+  if (motivo) custo = null;
   const car = caracteristicas(l.descricao, l.tipo, natureza);
   const d = diametroDe(car);
   return {

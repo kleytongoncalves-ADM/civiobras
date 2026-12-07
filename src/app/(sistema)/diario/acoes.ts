@@ -63,7 +63,7 @@ export async function acaoAdicionarLinha(id: string, tipo: LinhaDiario["tipo"], 
   const l: LinhaDiario =
     tipo === "efetivo" ? { tipo, funcao: t(f, "funcao"), empresa: t(f, "empresa"), quantidade: inteiro("quantidade") }
     : tipo === "equipamento" ? { tipo, descricao: t(f, "descricao"), quantidade: inteiro("quantidade"), horas: n(f, "horas") }
-    : tipo === "servico" ? { tipo, descricao: t(f, "descricao"), local: t(f, "local"), atividadeId: t(f, "atividadeId") || null, avancoPct: n(f, "avancoPct") }
+    : tipo === "servico" ? { tipo, descricao: t(f, "descricao"), local: t(f, "local"), atividadeId: t(f, "atividadeId") || null, avancoPct: n(f, "avancoPct"), justificativa: t(f, "justificativa") || null }
     : { tipo, subtipo: t(f, "subtipo") as TipoOcorrenciaDiario, descricao: t(f, "descricao"), motivo: t(f, "motivo") || null, horas: n(f, "horas"),
         atividadeId: t(f, "subtipo") === "paralisacao" ? t(f, "atividadeId") || null : null, remanejamento: t(f, "subtipo") === "paralisacao" ? t(f, "remanejamento") || null : null };
   return executar(id, () => adicionarLinha(a, id, l));

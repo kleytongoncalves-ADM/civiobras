@@ -82,7 +82,7 @@ export function MateriaisDoAssunto({ orcamentoId, assunto, familias, familia, ta
                 <span className="fraco num">{ROTULO_FONTE[i.fonte]} {i.codigo} · {mesAno(i.mes)} · {unidadeMedida(i.unidade)}{i.tamanho ? ` · ${i.tamanho}` : ""}</span>
                 {ja && <span className="etiqueta et-verde etiqueta-mini">No orçamento: item {ja.join(", ")}</span>}
               </div>
-              <b className="num resultado-preco">{i.preco ? <>{moeda(i.preco)}<small> /{unidadeMedida(i.unidade)}</small></> : <span className="etiqueta et-vermelha">Sem preço</span>}</b>
+              <b className="num resultado-preco">{i.preco ? <>{moeda(i.preco)}<small> /{unidadeMedida(i.unidade)}</small></> : <><span className="etiqueta et-vermelha">Sem preço</span><small className="servico-motivo">Sem preço nesta competência.</small></>}</b>
               <FormAcao acao={acaoIncluirDoAssistente.bind(null, orcamentoId)} className="form-linha" mostrarOk={false}>
                 <input type="hidden" name="tipo" value="insumo" />
                 <input type="hidden" name="refId" value={i.id} />

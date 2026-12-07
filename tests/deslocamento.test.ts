@@ -1,12 +1,40 @@
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { fecharPool, pool } from "../src/lib/db";
-import { definirSede, distanciaDoCorredor, postosDaObra, rotaDaObra, sedeDoOrgao } from "../src/servicos/deslocamento";
+import { definirSede, distanciaDoCorredor, enderecosParaSede, postosDaObra, rotaDaObra, sedeDoOrgao } from "../src/servicos/deslocamento";
+
+vi.mock("../src/servicos/mapa-ruas", () => ({
+  buscarEndereco: async (termo: string) => {
+    if (termo.trim().length < 3) throw new (await import("../src/lib/db")).ErroDeRegra("Digite pelo menos 3 letras do endereço.");
+    if (/buenos aires/i.test(termo)) return [
+      { nome: "Rua Buenos Aires, Centro, Rio de Janeiro", lat: -22.9032178, lon: -43.1786421 },
+      { nome: "Buenos Aires, Argentina", lat: -34.61, lon: -58.38 },
+    ];
+    return [];
+  },
+}));
 import { definirLocal } from "../src/servicos/mapa";
 import { criarObra } from "../src/servicos/obras";
 import { SemPermissao } from "../src/servicos/permissoes";
 import { dadosObra, novoOrgao, novoUsuario } from "./apoio";
 
 afterAll(fecharPool);
+
+describe("sede marcada pelo endereço ou por um ponto do mapa", () => {
+  it("busca o endereço só para quem pode marcar a sede, descarta ponto fora do Brasil e grava o ponto escolhido", async () => {
+    const orgao = await novoOrgao();
+    const direcao = await novoUsuario(orgao, "direcao");
+    const fiscal = await novoUsuario(orgao, "fiscal");
+    await expect(enderecosParaSede(fiscal, "Rua Buenos Aires, 40")).rejects.toBeInstanceOf(SemPermissao);
+    await expect(enderecosParaSede(direcao, "ab")).rejects.toThrow(/3 letras/);
+    expect(await enderecosParaSede(direcao, "Rua Sem Registro, 1")).toEqual([]);
+    const achados = await enderecosParaSede(direcao, "Rua Buenos Aires, 40, Rio de Janeiro");
+    expect(achados).toEqual([{ nome: "Rua Buenos Aires, Centro, Rio de Janeiro", latitude: -22.903218, longitude: -43.178642 }]);
+    // O ponto escolhido (pelo endereço ou clicando) vira a sede, sem digitar coordenadas.
+    await definirSede(direcao, { latitude: achados[0].latitude, longitude: achados[0].longitude });
+    expect(await sedeDoOrgao(fiscal)).toEqual({ latitude: -22.903218, longitude: -43.178642 });
+    await expect(definirSede(direcao, { latitude: 38.72, longitude: -9.14 })).rejects.toThrow(/no Brasil/);
+  });
+});
 
 describe("deslocamento entre sede e obra", () => {
   it("mede até o segmento mais próximo do trajeto", () => {

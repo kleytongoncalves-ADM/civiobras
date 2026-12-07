@@ -3,7 +3,7 @@
 import { useActionState } from "react";
 import { Power, Save, Send, ShieldCheck } from "lucide-react";
 import { Avisos } from "@/componentes/Avisos";
-import { acaoInformarEmail, acaoLigarEmail, acaoSalvarWhatsapp, acaoTestarWhatsapp, acaoValidarCodigo, type Estado } from "../acoes";
+import { acaoInformarEmail, acaoLigarEmail, acaoSalvarWhatsapp, acaoTestarEmail, acaoTestarWhatsapp, acaoValidarCodigo, type Estado } from "../acoes";
 
 export function FormEmailCorporativo({ email, nome }: { email: string | null; nome: string | null }) {
   const [s, acao, enviando] = useActionState<Estado, FormData>(acaoInformarEmail, {});
@@ -53,13 +53,27 @@ export function FormWhatsapp({ numeroId, modelo, comChave, ligado }: { numeroId:
   );
 }
 
-export function FormTesteWhatsapp() {
+/** Envio de teste: fica à vista mesmo antes de o canal estar pronto, com o motivo de ainda não funcionar. */
+export function FormTesteEmail({ sugerido, bloqueio }: { sugerido: string; bloqueio: string | null }) {
+  const [s, acao, enviando] = useActionState<Estado, FormData>(acaoTestarEmail, {});
+  return (
+    <form action={acao} className="config-form config-teste">
+      <Avisos erro={s.erro} ok={s.ok} />
+      <div className="campo"><label htmlFor="te-email">E-mail para o teste</label><input id="te-email" name="email" type="email" required className="entrada-texto" defaultValue={sugerido} maxLength={160} disabled={!!bloqueio} /></div>
+      <button className="botao botao-neutro" disabled={enviando || !!bloqueio}><Send /> {enviando ? "Enviando…" : "Enviar teste"}</button>
+      {bloqueio && <p className="fraco config-teste-nota">{bloqueio}</p>}
+    </form>
+  );
+}
+
+export function FormTesteWhatsapp({ bloqueio }: { bloqueio: string | null }) {
   const [s, acao, enviando] = useActionState<Estado, FormData>(acaoTestarWhatsapp, {});
   return (
-    <form action={acao} className="config-form config-codigo">
+    <form action={acao} className="config-form config-teste">
       <Avisos erro={s.erro} ok={s.ok} />
-      <input name="numero" className="entrada-texto num" inputMode="tel" maxLength={20} required placeholder="(21) 99999-0000" aria-label="Celular para o teste" />
-      <button className="botao botao-neutro" disabled={enviando}><Send /> {enviando ? "Enviando…" : "Enviar teste"}</button>
+      <div className="campo"><label htmlFor="te-cel">Celular para o teste</label><input id="te-cel" name="numero" className="entrada-texto num" inputMode="tel" maxLength={20} required placeholder="(21) 99999-0000" disabled={!!bloqueio} /></div>
+      <button className="botao botao-neutro" disabled={enviando || !!bloqueio}><Send /> {enviando ? "Enviando…" : "Enviar teste"}</button>
+      {bloqueio && <p className="fraco config-teste-nota">{bloqueio}</p>}
     </form>
   );
 }

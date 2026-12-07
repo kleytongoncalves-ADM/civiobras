@@ -20,6 +20,7 @@ import { acabamentosDasFaces, propsDe, trechosDe, vaosDe, type Elemento, type Ge
 import { corDaPintura, itemDoCatalogo } from "@/servicos/planta/catalogo";
 import { geometriaDaEscada } from "@/servicos/planta/escada";
 import { geometriaDaRampa } from "@/servicos/planta/rampa";
+import { ANGULO_DA_VISTA, anguloDaCamera, distanciaDoGiro, ELEVACAO_GIRO, enquadrar, normalizarAngulo, ROTULO_DA_VISTA, vistaFixa, type Caixa, type Enquadramento, type VistaFixa } from "@/servicos/planta/vistas-3d";
 
 /** Outro pavimento mostrado junto: desenho (já com o que o sistema gera) e cota. */
 export type Andar = { id: string; geo: Geometria; cota: number };
@@ -2181,6 +2182,10 @@ export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar, c
   const [textoEtiqueta, setTextoEtiqueta] = useState("");
   const aoSelecionarRef = useRef(aoSelecionar);
   useEffect(() => { aoSelecionarRef.current = aoSelecionar; }, [aoSelecionar]);
+  // Vistas fixas e giro: ângulo da câmera em volta da obra (0 = frente) e a volta automática em andamento.
+  const [angulo, setAngulo] = useState(0);
+  const [girando, setGirando] = useState(false);
+  const giro = useRef(0);
 
   // Cena, câmera e controles (uma vez)
   useEffect(() => {
@@ -2380,9 +2385,87 @@ export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar, c
     return () => clearTimeout(t);
   }, [selecionado, geo, cortar, andares]);
 
+  // A régua do giro acompanha a câmera, inclusive quando a pessoa gira com o mouse.
+  useEffect(() => {
+    const m = motor.current;
+    if (!m) return;
+    const acompanhar = () => {
+      const t = m.controles.target, c = m.camera.position;
+      const a = Math.round(anguloDaCamera([c.x, c.y, c.z], [t.x, t.y, t.z]).angulo) % 360;
+      setAngulo((v) => (v === a ? v : a));
+    };
+    m.controles.addEventListener("change", acompanhar);
+    return () => { m.controles.removeEventListener("change", acompanhar); cancelAnimationFrame(giro.current); };
+  }, []);
+
+  /** Volume da obra que está visível (ou o terreno, se ainda não há nada desenhado). */
+  const caixaDaObra = (): Caixa | null => {
+    const m = motor.current;
+    if (!m?.modelo) return null;
+    const bb = new THREE.Box3();
+    m.modelo.children.forEach((c, i) => { if (i > 3 && !c.userData.fundo && c.visible) bb.expandByObject(c); });
+    if (bb.isEmpty()) bb.set(new THREE.Vector3(0, 0, 0), new THREE.Vector3(geo.terreno.largura, 0, geo.terreno.profundidade));
+    return { min: [bb.min.x, bb.min.y, bb.min.z], max: [bb.max.x, bb.max.y, bb.max.z] };
+  };
+  const levarCamera = (e: Enquadramento) => {
+    const m = motor.current;
+    if (!m) return;
+    m.controles.target.set(...e.alvo);
+    m.camera.position.set(...e.posicao);
+    m.camera.far = Math.max(600, e.distancia * 3); m.camera.near = Math.max(0.1, e.distancia / 1500); m.camera.updateProjectionMatrix();
+    if (m.cena.fog instanceof THREE.Fog) { m.cena.fog.near = Math.max(70, e.distancia * 1.1); m.cena.fog.far = Math.max(200, e.distancia * 3); }
+    m.enquadrado = true;
+    m.pedir();
+  };
+  const pararGiro = () => { cancelAnimationFrame(giro.current); giro.current = 0; setGirando(false); };
+  const irParaVista = (v: VistaFixa) => {
+    const m = motor.current, c = caixaDaObra();
+    if (!m || !c) return;
+    pararGiro();
+    levarCamera(vistaFixa(c, v, m.camera.fov, m.camera.aspect));
+    setAngulo(ANGULO_DA_VISTA[v]);
+  };
+  /** Elevação do giro: a que a câmera já tem, dentro de uma faixa em que a obra continua legível. */
+  const elevacaoDoGiro = () => {
+    const m = motor.current;
+    if (!m) return ELEVACAO_GIRO;
+    const t = m.controles.target, c = m.camera.position;
+    const e = anguloDaCamera([c.x, c.y, c.z], [t.x, t.y, t.z]).elevacao;
+    return e > 60 ? ELEVACAO_GIRO : Math.max(8, e);
+  };
+  const girarPara = (graus: number, elevacao = elevacaoDoGiro(), distancia?: number) => {
+    const m = motor.current, c = caixaDaObra();
+    if (!m || !c) return;
+    const d = distancia ?? distanciaDoGiro(c, elevacao, m.camera.fov, m.camera.aspect);
+    levarCamera(enquadrar(c, graus, elevacao, m.camera.fov, m.camera.aspect, d));
+    setAngulo(Math.round(normalizarAngulo(graus)) % 360);
+  };
+  /** Uma volta completa em torno da obra, parando no ângulo em que começou. */
+  const darVolta = () => {
+    const m = motor.current, c = caixaDaObra();
+    if (!m || !c) return;
+    if (girando) { pararGiro(); return; }
+    const elevacao = elevacaoDoGiro();
+    const distancia = distanciaDoGiro(c, elevacao, m.camera.fov, m.camera.aspect);
+    const t = m.controles.target, p = m.camera.position;
+    const de = anguloDaCamera([p.x, p.y, p.z], [t.x, t.y, t.z]).angulo;
+    const duracao = 18000;
+    let inicio = 0;
+    setGirando(true);
+    const passo = (agora: number) => {
+      if (!inicio) inicio = agora;
+      const f = Math.min(1, (agora - inicio) / duracao);
+      girarPara(de + 360 * f, elevacao, distancia);
+      if (f < 1) giro.current = requestAnimationFrame(passo);
+      else { giro.current = 0; setGirando(false); }
+    };
+    giro.current = requestAnimationFrame(passo);
+  };
+
   const vistaDeCima = () => {
     const m = motor.current;
     if (!m) return;
+    pararGiro();
     const t = m.controles.target;
     const d = m.camera.position.distanceTo(t);
     m.camera.position.set(t.x, Math.max(d, 8), t.z + 0.01);
@@ -2391,6 +2474,7 @@ export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar, c
   const perspectiva = () => {
     const m = motor.current;
     if (!m) return;
+    pararGiro();
     m.enquadrado = false;
     const t = m.controles.target, d = Math.max(10, m.camera.position.distanceTo(t));
     m.camera.position.set(t.x + d * 0.5, d * 0.62, t.z + d * 0.75);
@@ -2414,6 +2498,19 @@ export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar, c
         {temMoveis && <button type="button" aria-pressed={moveis} className={moveis ? "ativo" : ""} onClick={() => setMoveis((v) => !v)} title="Cama, sofá, bancada e box nas medidas reais, só para dar escala. Não entram no orçamento.">Móveis de referência</button>}
         <button type="button" aria-pressed={luzInterior} className={luzInterior ? "ativo" : ""} onClick={() => setLuzInterior((v) => !v)}>Luz de interior</button>
         <button type="button" className={cortar ? "ativo" : ""} onClick={() => setCortar((v) => !v)} title="Mostra as paredes cortadas na altura da planta (1,50 m)">Paredes baixas</button>
+      </div>
+      <div className={`mc-3d-vistas${compacto ? " compacto" : ""}`} role="group" aria-label="Vistas e giro">
+        <div className="mc-3d-vistas-lados">
+          {(["frente", "fundos", "esquerda", "direita"] as const).map((v) => (
+            <button key={v} type="button" aria-pressed={!girando && angulo === ANGULO_DA_VISTA[v]} className={!girando && angulo === ANGULO_DA_VISTA[v] ? "ativo" : ""} onClick={() => irParaVista(v)}>{ROTULO_DA_VISTA[v]}</button>
+          ))}
+        </div>
+        <label className="mc-3d-giro">
+          <span>Giro <output className="num">{angulo}°</output></span>
+          <input type="range" min={0} max={360} step={5} value={angulo} aria-label="Girar a vista em volta da obra, em graus"
+            onChange={(e) => { pararGiro(); girarPara(Number(e.target.value)); }} />
+        </label>
+        <button type="button" className={`mc-3d-volta${girando ? " ativo" : ""}`} aria-pressed={girando} onClick={darVolta}>{girando ? "Parar" : "Girar 360°"}</button>
       </div>
       {!compacto && <p className="mc-3d-dica">Botão esquerdo move a vista, direito gira, rodinha aproxima. Clique numa peça para ver os serviços.</p>}
     </div>

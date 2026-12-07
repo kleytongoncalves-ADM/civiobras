@@ -5,7 +5,8 @@ import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
 import { FotoOuIcone } from "@/componentes/IconeAssunto";
 import { fotoDoAssunto, fotoDoServico, fotoTela } from "@/lib/fotos-obra";
 import { mesAno, moeda, nomeLegivel, resumir, unidadeMedida } from "@/lib/formato";
-import { buscarMateriais, buscarServicos, fichaDoServico, gruposDoAssunto, listarAssuntos, materiaisDoAssunto, type ServicoComCusto } from "@/servicos/assistente";
+import { alternativasComPreco, buscarMateriais, buscarServicos, fichaDoServico, gruposDoAssunto, listarAssuntos, materiaisDoAssunto, type ServicoComCusto } from "@/servicos/assistente";
+import { motivoSemPreco } from "@/lib/sem-preco";
 import { basesDisponiveis, medidasDaObra } from "@/servicos/orcamentos";
 import { filtroDoContexto } from "@/servicos/planta/contextos";
 import { categoriaObra, tipoObra } from "@/servicos/planta/tipos-obra";
@@ -16,12 +17,13 @@ import { carregarOrcamento } from "../carregar";
 import { NavPassos, ResumoOrcamento } from "../ResumoOrcamento";
 import { acoesFinais } from "../AcoesOrcamento";
 import { FichaServico } from "./FichaServico";
+import { FichaNaTela } from "./FichaNaTela";
 import { PacoteAssunto } from "./PacoteAssunto";
 import { MateriaisDoAssunto } from "./MateriaisDoAssunto";
 
 export const metadata: Metadata = { title: "Montar orçamento" };
 
-type Busca = { calc?: string; escolher?: string; obra?: string; assunto?: string; grupo?: string; busca?: string; servico?: string; tabela?: string; ver?: string; tipo?: string; medidas?: string; familia?: string; tamanho?: string; filtro?: string; todas?: string; aba?: string };
+type Busca = { calc?: string; escolher?: string; obra?: string; assunto?: string; grupo?: string; busca?: string; servico?: string; tabela?: string; ver?: string; tipo?: string; medidas?: string; familia?: string; tamanho?: string; filtro?: string; todas?: string; aba?: string; incluido?: string };
 
 export default async function Montar({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Busca> }) {
   const { id } = await params;
@@ -168,6 +170,8 @@ export default async function Montar({ params, searchParams }: { params: Promise
   const servicos: ServicoComCusto[] = listarServicos
     ? await buscarServicos(ator, { tabelaIds, assuntoId: porAssunto || abaServicos ? assunto?.id : null, grupo: grupo?.chave, busca: termo, regra: o.arredondamento, limite: porAssunto || q.ver || abaServicos ? 48 : 24 })
     : [];
+  // Serviço sem preço: procura o equivalente com preço nas outras bases liberadas (só para oferecer a consulta).
+  const alternativas = servicos.some((k) => k.motivo) ? await alternativasComPreco(ator, servicos, bases, o.arredondamento) : {};
   const familias = livreNoAssunto && !abaServicos ? await materiaisDoAssunto(ator, assunto.id, tabelaIds) : [];
   const materiais = verMateriais && termo ? await buscarMateriais(ator, { tabelaIds, busca: termo, tipo: (q.tipo || "") as TipoInsumo | "", limite: q.ver ? 48 : 24 }) : [];
   const ficha = q.servico && q.tabela && tabelaIds.includes(q.tabela) ? await fichaDoServico(ator, q.servico, q.tabela).catch(() => null) : null;
@@ -196,6 +200,8 @@ export default async function Montar({ params, searchParams }: { params: Promise
   return (
     <div className="assistente">
       <div className="assistente-principal">
+        <FichaNaTela aberta={ficha && baseFicha ? `${ficha.id}:${q.tabela}` : null}
+          fechar={ficha ? `${link({})}${link({}).includes("?") ? "&" : "?"}incluido=${ficha.id}` : link({})} />
         {ficha && baseFicha && (
           <FichaServico orcamentoId={id} ficha={ficha} tabelaId={q.tabela!} icone={icone(ficha.assunto?.id ?? assunto?.id)} fechar={link({})}
             base={baseFicha} principal={{ mes: o.mes, regime: o.regime }} etapas={o.etapas} etapaPadrao={etapaPadrao}
@@ -397,12 +403,23 @@ export default async function Montar({ params, searchParams }: { params: Promise
                     {servicos.map((k) => {
                       const ativo = q.servico === k.id && q.tabela === k.tabelaId;
                       return (
-                        <article key={`${k.id}-${k.tabelaId}`} className={`servico-cartao ${ativo ? "servico-ativo" : ""}`}>
+                        <article key={`${k.id}-${k.tabelaId}`} className={`servico-cartao ${ativo ? "servico-ativo" : ""}${!ativo && q.incluido === k.id && noOrcamento.has(k.id) ? " servico-recem" : ""}`}>
                           <FotoOuIcone className="servico-foto" src={fotoDoServico(k.descricao, k.assuntoId ?? assunto?.id)} icone={icone(k.assuntoId ?? assunto?.id)} alt="" />
                           <b className="servico-nome" title={k.descricao}>{nomeLegivel(k.descricao)}</b>
                           <span className="servico-origem num">{ROTULO_FONTE[k.fonte]} | {k.codigo}<em>{unidadeMedida(k.unidade)}</em></span>
-                          <span className="servico-valor num">{k.custo ? <>{moeda(k.custo)}<small> /{unidadeMedida(k.unidade)}</small></> : <span className="etiqueta et-vermelha">Sem preço</span>}</span>
-                          {noOrcamento.has(k.id) && <span className="etiqueta et-verde etiqueta-mini servico-no-orcamento">No orçamento: item {noOrcamento.get(k.id)!.map((x) => x.numero).join(", ")}</span>}
+                          <span className="servico-valor num">{k.custo && !k.motivo ? <>{moeda(k.custo)}<small> /{unidadeMedida(k.unidade)}</small></> : <span className="etiqueta et-vermelha">Sem preço</span>}</span>
+                          {k.motivo && (() => {
+                            const alt = alternativas[`${k.id}-${k.tabelaId}`];
+                            return (
+                              <span className="servico-motivo">
+                                {k.motivo}.
+                                {alt && <span className="servico-outra-base"><Link href={tabelaIds.includes(alt.tabelaId) ? linkFicha(alt) : `/precos/composicoes/${alt.id}?tabela=${alt.tabelaId}`} className="botao-texto"
+                                  title={`${ROTULO_FONTE[alt.fonte]} ${alt.codigo} · ${mesAno(alt.mes)} · ${moeda(alt.custo)} /${unidadeMedida(alt.unidade)} · ${nomeLegivel(alt.descricao)}`}>Ver em outra base</Link>
+                                  <small className="num"> {ROTULO_FONTE[alt.fonte]} {alt.codigo} · {moeda(alt.custo)}</small></span>}
+                              </span>
+                            );
+                          })()}
+                          {noOrcamento.has(k.id) && <span className="etiqueta et-verde etiqueta-mini servico-no-orcamento" role={q.incluido === k.id ? "status" : undefined}>{q.incluido === k.id ? "Incluído agora" : "No orçamento"}: item {noOrcamento.get(k.id)!.map((x) => x.numero).join(", ")}</span>}
                           {ativo ? <span className="botao botao-neutro botao-pequeno servico-selecionar" aria-current="true">Aberto acima</span>
                             : <Link href={linkFicha(k)} className="botao botao-neutro botao-pequeno servico-selecionar"><Plus /> Selecionar</Link>}
                         </article>
@@ -421,7 +438,7 @@ export default async function Montar({ params, searchParams }: { params: Promise
                         <span className="forte">{nomeLegivel(i.descricao)}</span>
                         <span className="fraco num">{ROTULO_FONTE[i.fonte]} {i.codigo} · {mesAno(i.mes)} · {unidadeMedida(i.unidade)} · {ROTULO_TIPO_INSUMO[i.tipo]}</span>
                       </div>
-                      <b className="num resultado-preco">{i.preco ? moeda(i.preco) : <span className="etiqueta et-vermelha">Sem preço</span>}</b>
+                      <b className="num resultado-preco">{i.preco && Number(i.preco) > 0 ? moeda(i.preco) : <span className="etiqueta et-vermelha" title={motivoSemPreco({ tipo: "insumo", valor: i.preco }) ?? undefined}>Sem preço</span>}{!(i.preco && Number(i.preco) > 0) && <small className="servico-motivo">{motivoSemPreco({ tipo: "insumo", valor: i.preco })}.</small>}</b>
                       <FormAcao acao={acaoIncluirDoAssistente.bind(null, id)} className="form-linha" mostrarOk={false}>
                         <input type="hidden" name="tipo" value="insumo" />
                         <input type="hidden" name="refId" value={i.id} />

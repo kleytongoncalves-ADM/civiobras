@@ -4,7 +4,7 @@ import "leaflet/dist/leaflet.css";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "@/componentes/Ligacao";
-import { Building2, Calculator, Copy, Crosshair, ExternalLink, FileText, Landmark, LocateFixed, MapPin, Navigation, ScanEye, Wrench, X } from "lucide-react";
+import { Building2, Calculator, Copy, Crosshair, ExternalLink, FileText, Landmark, LocateFixed, MapPin, Navigation, ScanEye, Search, Wrench, X } from "lucide-react";
 import type { Circle, LayerGroup, Map as MapaLeaflet, Marker, TileLayer } from "leaflet";
 import { EtiquetaSituacao } from "@/componentes/Situacao";
 import type { FichaObra, ObraNoMapa, SemaforoObra } from "@/servicos/mapa";
@@ -12,7 +12,7 @@ import { ROTULO_SITUACAO, type Situacao } from "@/servicos/rotulos";
 import { Deslocamento } from "./Deslocamento";
 import type { Local } from "@/servicos/deslocamento";
 import type { ImovelNoMapa } from "@/servicos/imoveis";
-import { acaoDefinirLocal } from "./acoes";
+import { acaoDefinirLocal, acaoEnderecoDaSede, acaoSedeNoPonto } from "./acoes";
 
 /** Imagem de satélite (Esri World Imagery) com ruas e nomes por cima; mapa de ruas da Esri como alternativa. */
 const SATELITE = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
@@ -61,10 +61,12 @@ type Props = {
   /** Semáforo de cada obra; chega depois da página, sem atrasar o mapa. */
   semaforo: Promise<Record<string, SemaforoObra> | null> | null;
   comSemaforo: boolean; podeEditar: boolean; camadas: string | null;
+  /** Quem pode marcar a sede do órgão (clicando no mapa ou pelo endereço). */
+  podeSede?: boolean;
 };
 type Fundo = "satelite" | "ruas";
 
-export function MapaObras({ obras: obrasBase, semaforo, comSemaforo, podeEditar, camadas, sede, imoveis }: Props) {
+export function MapaObras({ obras: obrasBase, semaforo, comSemaforo, podeEditar, camadas, sede, imoveis, podeSede }: Props) {
   const router = useRouter();
   const caixa = useRef<HTMLDivElement>(null);
   const mapa = useRef<MapaLeaflet | null>(null);
@@ -86,6 +88,11 @@ export function MapaObras({ obras: obrasBase, semaforo, comSemaforo, podeEditar,
   const [ficha, setFicha] = useState<FichaObra | null>(null);
   const [carregandoFicha, setCarregandoFicha] = useState(false);
   const [marcando, setMarcando] = useState<ObraNoMapa | null>(null);
+  // Marcação da sede: clique no mapa ou endereço buscado; o ponto só vale depois de Salvar sede.
+  const [marcandoSede, setMarcandoSede] = useState(false);
+  const [termoSede, setTermoSede] = useState("");
+  const [achadosSede, setAchadosSede] = useState<{ nome: string; lat: number; lon: number }[] | null>(null);
+  const [buscandoSede, setBuscandoSede] = useState(false);
   const [ponto, setPonto] = useState<{ lat: number; lng: number } | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [salvando, iniciar] = useTransition();
@@ -244,12 +251,13 @@ export function MapaObras({ obras: obrasBase, semaforo, comSemaforo, podeEditar,
     const mod = L.current, m = mapa.current;
     if (!mod || !m) return;
     const el = m.getContainer();
-    if (!marcando) { el.classList.remove("mapa-marcando"); novoPonto.current?.remove(); novoPonto.current = null; return; }
+    if (!marcando && !marcandoSede) { el.classList.remove("mapa-marcando"); novoPonto.current?.remove(); novoPonto.current = null; return; }
     el.classList.add("mapa-marcando");
     const clicar = (e: { latlng: { lat: number; lng: number } }) => colocarPonto(e.latlng);
     m.on("click", clicar);
     return () => { m.off("click", clicar); };
-  }, [marcando]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [marcando, marcandoSede, pronto]);
 
   function colocarPonto(ll: { lat: number; lng: number }) {
     const mod = L.current, m = mapa.current;
@@ -263,14 +271,14 @@ export function MapaObras({ obras: obrasBase, semaforo, comSemaforo, podeEditar,
   }
 
   function abrirImovel(i: ImovelNoMapa) {
-    if (marcando) return;
+    if (marcando || marcandoSede) return;
     setSelecionada(null); setFicha(null); fichaPedida.current = null;
     setImovelSel(i.id);
     if (i.latitude != null && i.longitude != null) mapa.current?.flyTo([i.latitude, i.longitude], 17, { duration: 0.8 });
   }
 
   async function abrir(o: ObraNoMapa) {
-    if (marcando) return;
+    if (marcando || marcandoSede) return;
     setImovelSel(null);
     setSelecionada(o.id);
     setErro(null);
@@ -311,10 +319,47 @@ export function MapaObras({ obras: obrasBase, semaforo, comSemaforo, podeEditar,
 
   function minhaLocalizacao() {
     navigator.geolocation?.getCurrentPosition(
-      (p) => { const ll = { lat: p.coords.latitude, lng: p.coords.longitude }; mapa.current?.flyTo(ll, 18); if (marcando) colocarPonto(ll); },
+      (p) => { const ll = { lat: p.coords.latitude, lng: p.coords.longitude }; mapa.current?.flyTo(ll, 18); if (marcando || marcandoSede) colocarPonto(ll); },
       () => setErro("Não foi possível obter a localização do aparelho."),
       { enableHighAccuracy: true, timeout: 15000 },
     );
+  }
+
+  function comecarSede() {
+    fichaPedida.current = null;
+    setSelecionada(null); setImovelSel(null); setFicha(null); setCarregandoFicha(false);
+    setErro(null); setPonto(null); setMarcando(null); setAchadosSede(null); setMarcandoSede(true);
+    if (sede) mapa.current?.flyTo([sede.latitude, sede.longitude], 17, { duration: 0.7 });
+    caixa.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+  function cancelarSede() { setMarcandoSede(false); setPonto(null); setErro(null); setAchadosSede(null); }
+  async function buscarSede(e: React.FormEvent) {
+    e.preventDefault();
+    if (buscandoSede) return;
+    setErro(null); setBuscandoSede(true);
+    try {
+      const r = await acaoEnderecoDaSede(termoSede);
+      if (r.erro) { setErro(r.erro); setAchadosSede(null); return; }
+      const lista = r.lista ?? [];
+      setAchadosSede(lista);
+      if (lista.length === 1) levarSedePara(lista[0]);
+    } catch {
+      setErro("Sem conexão para buscar o endereço. Marque a sede clicando no mapa.");
+    } finally { setBuscandoSede(false); }
+  }
+  function levarSedePara(x: { lat: number; lon: number }) {
+    const ll = { lat: x.lat, lng: x.lon };
+    mapa.current?.flyTo(ll, 18, { duration: 0.7 });
+    colocarPonto(ll);
+  }
+  function salvarSede() {
+    if (!ponto) return;
+    iniciar(async () => {
+      const r = await acaoSedeNoPonto(ponto.lat, ponto.lng);
+      if (r.erro) { setErro(r.erro); return; }
+      cancelarSede();
+      router.refresh();
+    });
   }
 
   function salvar() {
@@ -361,6 +406,12 @@ export function MapaObras({ obras: obrasBase, semaforo, comSemaforo, podeEditar,
         )}
       </div>
 
+      {podeSede && !marcandoSede && !marcando && (
+        <div className="mapa-sede-acao nao-imprimir">
+          <button type="button" className="botao botao-neutro botao-pequeno" onClick={comecarSede}><Landmark /> {sede && !sede.nome ? "Mudar a sede no mapa" : "Marcar a sede no mapa"}</button>
+          <small className="fraco">{sede ? (sede.nome ? `Hoje a sede vem do imóvel ${sede.nome}.` : "Clique no mapa ou busque pelo endereço.") : "Clique no mapa ou busque pelo endereço, sem digitar coordenadas."}</small>
+        </div>
+      )}
       <div className="mapa-grade">
         <section className="cartao mapa-cartao">
           {marcando && (
@@ -371,6 +422,24 @@ export function MapaObras({ obras: obrasBase, semaforo, comSemaforo, podeEditar,
               <button className="botao botao-neutro botao-pequeno" onClick={minhaLocalizacao}><LocateFixed /> Minha localização</button>
               <button className="botao botao-primario botao-pequeno" onClick={salvar} disabled={!ponto || salvando}>{salvando ? "Salvando…" : "Salvar local"}</button>
               <button className="botao botao-texto botao-pequeno" onClick={() => { setMarcando(null); setPonto(null); setErro(null); }} aria-label="Cancelar"><X /></button>
+            </div>
+          )}
+          {marcandoSede && (
+            <div className="mapa-barra-marcar mapa-barra-sede">
+              <Crosshair />
+              <span>{ponto ? <>Sede marcada. Arraste o ponto para ajustar e salve.</> : <>Toque no mapa no local da <b>sede</b> ou busque pelo endereço.</>}</span>
+              <span style={{ flex: 1 }} />
+              <button className="botao botao-primario botao-pequeno" onClick={salvarSede} disabled={!ponto || salvando}>{salvando ? "Salvando…" : "Salvar sede"}</button>
+              <button className="botao botao-texto botao-pequeno" onClick={cancelarSede} aria-label="Cancelar"><X /></button>
+              <form className="mapa-busca-sede" onSubmit={buscarSede} role="search">
+                <input type="search" className="entrada-texto" value={termoSede} onChange={(e) => setTermoSede(e.target.value)} placeholder="Rua, número, bairro e cidade" aria-label="Endereço da sede" minLength={3} required />
+                <button className="botao botao-neutro botao-pequeno" disabled={buscandoSede}><Search /> {buscandoSede ? "Buscando…" : "Buscar endereço"}</button>
+              </form>
+              {achadosSede && (achadosSede.length === 0
+                ? <p className="mapa-achados-vazio">Endereço não encontrado. Tente com a cidade ou marque clicando no mapa.</p>
+                : achadosSede.length > 1 && <ul className="mapa-achados" aria-label="Endereços encontrados">
+                  {achadosSede.map((x, i) => <li key={i}><button type="button" onClick={() => levarSedePara(x)}><MapPin /> {x.nome}</button></li>)}
+                </ul>)}
             </div>
           )}
           {erro && <div className="aviso aviso-erro" style={{ margin: "0 0 10px" }}>{erro}</div>}

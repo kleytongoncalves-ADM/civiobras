@@ -3,7 +3,7 @@ import { cargaDemonstracao } from "./dados/base-de-teste";
 import { comContexto, fecharPool, pool } from "../src/lib/db";
 import {
   hoje,
-  abrirDiario, adicionarLinha, assinarDiario, complementarDiario, enviarFoto, excluirFoto, lerFoto, obterDiario, relatorioDiario, removerLinha,
+  abrirDiario, adicionarLinha, assinarDiario, complementarDiario, enviarFoto, excluirFoto, lerFoto, obterDiario, pendentesPorMes, periodoSemDiario, relatorioDiario, removerLinha,
   repetirAnterior, resumoDiarios, salvarDiario, vistarDiario,
 } from "../src/servicos/campo";
 import { assinarContrato, criarContrato, obterContrato, salvarEmpresa } from "../src/servicos/contratos";
@@ -67,7 +67,7 @@ async function obraEmExecucao() {
   await mudarSituacao(eng, obraId, "em_execucao", "OS 001/2026");
   const crono = await obterCronograma(eng, cronoId);
   const k = await obterContrato(gestor, contratoId);
-  return { obraId, contratoId, k, atividade: crono.atividades.find((x) => x.itemServicoId === k.itens[0].id)!, alvenaria: k.itens[0] };
+  return { obraId, contratoId, cronoId, k, atividade: crono.atividades.find((x) => x.itemServicoId === k.itens[0].id)!, alvenaria: k.itens[0] };
 }
 
 const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46, 0xff, 0xd9]);
@@ -78,7 +78,7 @@ const foto = (obraId: string, alvo: Record<string, string>, momento?: "antes" | 
 
 describe("diário de obra", () => {
   it("lança o dia, assina, lança o avanço e congela", async () => {
-    const { obraId, atividade } = await obraEmExecucao();
+    const { obraId, atividade, cronoId: cronogramaDaObra } = await obraEmExecucao();
     await expect(abrirDiario(campo, obraId, "2099-01-01")).rejects.toThrow(/futura/);
     const id = await abrirDiario(campo, obraId, "2026-11-10");
     expect(await abrirDiario(campo, obraId, "2026-11-10")).toBe(id);
@@ -125,18 +125,62 @@ describe("diário de obra", () => {
     // Dia seguinte repete o efetivo; avanço menor que o já lançado é recusado.
     const id2 = await abrirDiario(campo, obraId, "2026-11-11");
     expect(await repetirAnterior(campo, id2)).toBe(3);
-    await expect(adicionarLinha(campo, id2, { tipo: "servico", descricao: "", atividadeId: atividade.id, avancoPct: 30 })).rejects.toThrow(/já é 40/);
+    await expect(adicionarLinha(campo, id2, { tipo: "servico", descricao: "", atividadeId: atividade.id, avancoPct: 30 })).rejects.toThrow(/anterior desta atividade é 40%.*justificativa/);
+    await expect(adicionarLinha(campo, id2, { tipo: "servico", descricao: "", atividadeId: atividade.id, avancoPct: 30, justificativa: "curta" })).rejects.toThrow(/pelo menos 10 caracteres/);
+    // Com justificativa, o valor menor entra no diário; só passa a valer no cronograma quando o diário é assinado.
+    await adicionarLinha(campo, id2, { tipo: "servico", descricao: "", atividadeId: atividade.id, avancoPct: 30, justificativa: "Retrabalho na concretagem do trecho 2." });
+    const comRecuo = await obterDiario(campo, id2);
+    expect(comRecuo.servicos[0]).toMatchObject({ avancoPct: 30, justificativa: "Retrabalho na concretagem do trecho 2." });
+    expect(comRecuo.atividades.find((x) => x.id === atividade.id)!.avanco).toBe(40);
+    const antesDoRecuo = (await obterCronograma(eng, cronogramaDaObra)).atividades.find((x) => x.id === atividade.id)!;
+    expect(antesDoRecuo.avancoAtual).toBe(40);
+    await assinarDiario(eng, id2);
+    const depoisDoRecuo = await obterCronograma(eng, cronogramaDaObra);
+    const recuada = depoisDoRecuo.atividades.find((x) => x.id === atividade.id)!;
+    expect(recuada.avancoAtual).toBe(30);
+    expect(recuada.avancos.at(-1)).toMatchObject({ percentual: 30, recuo: true, origem: "diario" });
+    expect(recuada.avancos.at(-1)!.justificativa).toContain("Retrabalho na concretagem do trecho 2.");
+    expect(recuada.avancos.map((v) => v.percentual)).toEqual([40, 30]); // o histórico guarda os dois registros
+    // O banco continua recusando valor menor sem a marca de recuo justificado.
+    await expect(comContexto({ usuarioId: eng.id, orgaoId: orgao }, (c) => c.query(
+      "insert into avanco (orgao_id, atividade_id, data, percentual, origem, justificativa) values ($1,$2,$3,10,'manual','Teste sem marca de recuo')", [orgao, atividade.id, "2026-11-11"])))
+      .rejects.toThrow(/não pode ser menor/);
+    // Dali em diante o anterior é o valor recuado.
+    expect((await obterDiario(campo, id2)).atividades.find((x) => x.id === atividade.id)!.avanco).toBe(30);
 
     const rel = await relatorioDiario(eng, obraId, "2026-11-01", "2026-11-15");
     expect(rel.diasComDiario).toBe(2);
     expect(rel.paradas).toEqual([{ motivo: "chuva", horas: 3, dias: 1 }]);
     expect(rel.homensDia).toBe(16);
-    expect(rel.avancos[0]).toMatchObject({ de: 0, ate: 40 });
+    expect(rel.avancos[0]).toMatchObject({ de: 0, ate: 30 });
     expect(rel.diasUteisSemDiario).toContain("2026-11-03");
 
     const resumo = await resumoDiarios(eng, obraId, "2026-11");
     expect(resumo.dias).toHaveLength(2);
     expect(resumo.totalPendentes).toBeGreaterThan(5);
+    // De onde vem o número: do início da obra até ontem, só dias úteis sem diário, e a soma dos meses bate com o total.
+    expect(resumo.contadoDe).toBe(resumo.obra.inicio);
+    expect(resumo.contadoAte < hoje()).toBe(true);
+    expect(resumo.pendentesPorMes.reduce((t, m) => t + m.dias, 0)).toBe(resumo.totalPendentes);
+    expect(resumo.pendentesPorMes.find((m) => m.mes === "2026-11")!.dias).toBe(resumo.pendentes.length);
+    const comDiario = new Set(resumo.dias.map((d) => d.data));
+    for (const d of resumo.pendentes) {
+      const semana = new Date(`${d}T12:00:00Z`).getUTCDay();
+      expect(semana !== 0 && semana !== 6, `${d} é dia de semana`).toBe(true);
+      expect(d >= resumo.contadoDe! && d <= resumo.contadoAte, `${d} dentro do período`).toBe(true);
+      expect(comDiario.has(d)).toBe(false);
+    }
+    // Todo dia de semana do mês, dentro do período, sem diário e sem feriado, está na lista.
+    const feriados = new Set((await pool().query("select to_char(data, 'YYYY-MM-DD') as d from feriado")).rows.map((r) => r.d as string));
+    const esperados: string[] = [];
+    for (let dia = 1; dia <= 30; dia++) {
+      const d = `2026-11-${String(dia).padStart(2, "0")}`;
+      const semana = new Date(`${d}T12:00:00Z`).getUTCDay();
+      if (semana !== 0 && semana !== 6 && !feriados.has(d) && !comDiario.has(d) && d >= resumo.contadoDe! && d <= resumo.contadoAte) esperados.push(d);
+    }
+    expect(resumo.pendentes).toEqual(esperados);
+    expect(periodoSemDiario("2026-10-01", "2026-12-06")).toBe("Contados do início da obra (01/10/2026) até ontem (06/12/2026), sem fins de semana e feriados.");
+    expect(pendentesPorMes(["2026-10-01", "2026-10-02", "2026-12-01"])).toEqual([{ mes: "2026-10", dias: 2 }, { mes: "2026-12", dias: 1 }]);
   });
 
   it("respeita perfil e órgão", async () => {

@@ -30,6 +30,17 @@ export async function definirSede(a: Ator, local: Local) {
   ));
 }
 
+export type EnderecoDaSede = { nome: string; latitude: number; longitude: number };
+
+/** Endereços que combinam com o texto, para marcar a sede sem digitar coordenadas. Só pontos no Brasil. */
+export async function enderecosParaSede(a: Ator, termo: string): Promise<EnderecoDaSede[]> {
+  if (!podeDefinirSede(a)) throw new SemPermissao();
+  const { buscarEndereco } = await import("./mapa-ruas");
+  return (await buscarEndereco(String(termo ?? "")))
+    .filter((x) => localValido(x.lat, x.lon))
+    .map((x) => ({ nome: x.nome, latitude: Math.round(x.lat * 1e6) / 1e6, longitude: Math.round(x.lon * 1e6) / 1e6 }));
+}
+
 export async function rotaDaObra(a: Ator, obraId: string): Promise<Rota> {
   if (!uuid(obraId)) throw new ErroDeRegra("Obra não encontrada.");
   const [sede, obra] = await Promise.all([

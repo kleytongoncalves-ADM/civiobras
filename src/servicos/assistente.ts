@@ -6,6 +6,7 @@
  */
 import { comContexto, type Contexto } from "../lib/db";
 import { compararTamanho, familiaDoMaterial, naoEMaterial, tamanhoDoMaterial } from "../lib/material-familia";
+import { ehEquivalente, motivoSemPreco, palavrasChave, semelhanca } from "../lib/sem-preco";
 import type { Regra } from "../lib/decimal";
 import type { Ator } from "./obras";
 import { colunasPublicado, custoAjustado, filtroBusca, obterComposicao, type DetalheComposicao, type Fonte, type Regime, type TipoInsumo } from "./precos";
@@ -63,6 +64,8 @@ export async function gruposDoAssunto(a: Ator, assuntoId: string, tabelaIds: str
 export type ServicoComCusto = {
   id: string; fonte: Fonte; tabelaId: string; mes: string; regime: Regime; codigo: string; descricao: string; unidade: string;
   classificacao: string | null; assuntoId: string | null; custo: string | null; material: string; maoDeObra: string; equipamento: string; semPreco: number;
+  /** Por que não há preço válido nesta data-base; null quando há. */
+  motivo: string | null;
 };
 
 /**
@@ -102,11 +105,56 @@ export async function buscarServicos(
         order by k.descricao, k.fonte`,
       params,
     );
-    return r.rows.map((l) => ({
-      id: l.id, fonte: l.fonte, tabelaId: l.tabelaId, mes: l.mes, regime: l.regime, codigo: l.codigo, descricao: l.descricao, unidade: l.unidade,
-      classificacao: l.classificacao, assuntoId: l.assuntoId, ...custoAjustado(l, f.regra ?? "arredondar"),
-    }));
+    return r.rows.map((l) => {
+      const c = custoAjustado(l, f.regra ?? "arredondar");
+      return {
+        id: l.id, fonte: l.fonte, tabelaId: l.tabelaId, mes: l.mes, regime: l.regime, codigo: l.codigo, descricao: l.descricao, unidade: l.unidade,
+        classificacao: l.classificacao, assuntoId: l.assuntoId, ...c,
+        motivo: motivoSemPreco({ tipo: "composicao", insumos: l.insumos, semPreco: l.sem_preco, valor: c.custo, semPublicado: !l.publicado && !!l.exige_publicado }),
+      };
+    });
   });
+}
+
+export type AlternativaComPreco = {
+  id: string; tabelaId: string; fonte: Fonte; mes: string; regime: Regime; codigo: string; descricao: string; unidade: string; custo: string;
+};
+
+/**
+ * Para cada serviço sem preço, o serviço equivalente com preço válido em outra base liberada (uma por serviço).
+ * Equivalente: mesmo assunto, mesma unidade, mesmas medidas e a maior parte das palavras da descrição.
+ * Só consulta: nada é trocado no orçamento. A chave do resultado é `${id}-${tabelaId}` do serviço sem preço.
+ */
+export async function alternativasComPreco(
+  a: Ator, servicos: ServicoComCusto[], outras: { tabelaId: string; fonte: Fonte }[], regra: Regra = "arredondar",
+): Promise<Record<string, AlternativaComPreco>> {
+  const semPreco = servicos.filter((k) => k.motivo).slice(0, 12);
+  const tabelas = soUuids(outras.map((b) => b.tabelaId));
+  const saida: Record<string, AlternativaComPreco> = {};
+  if (!semPreco.length || !tabelas.length) return saida;
+  for (const k of semPreco) {
+    const { palavras } = palavrasChave(k.descricao);
+    if (!palavras.length) continue;
+    const doutraFonte = outras.filter((b) => b.fonte !== k.fonte).map((b) => b.tabelaId);
+    if (!doutraFonte.length) continue;
+    const candidatos = await comContexto(ctx(a), async (c) => (await c.query(
+      `select k.id, k.codigo, k.descricao, k.unidade, t.id as "tabelaId"
+         from composicao k join tabela_preco t on t.id = any($1::uuid[]) and t.fonte = k.fonte and t.situacao = 'liberada'
+        where k.aprovada and upper(k.unidade) = upper($2) and ($3::text is null or k.assunto_id = $3)
+          and unaccent_simples(k.descricao) ilike unaccent_simples($4)
+        order by k.descricao limit 200`, [doutraFonte, k.unidade, k.assuntoId, `%${palavras[0]}%`])).rows as { id: string; codigo: string; descricao: string; unidade: string; tabelaId: string }[]);
+    const melhores = candidatos.filter((x) => ehEquivalente(k, x))
+      .map((x) => ({ ...x, nota: semelhanca(k.descricao, x.descricao) }))
+      .sort((x, y) => y.nota - x.nota || x.descricao.length - y.descricao.length).slice(0, 4);
+    for (const m of melhores) {
+      const [com] = (await buscarServicos(a, { tabelaIds: [m.tabelaId], codigos: [m.codigo], unidade: m.unidade, limite: 5, regra })).filter((x) => x.id === m.id);
+      if (com?.custo && !com.motivo) {
+        saida[`${k.id}-${k.tabelaId}`] = { id: com.id, tabelaId: com.tabelaId, fonte: com.fonte, mes: com.mes, regime: com.regime, codigo: com.codigo, descricao: com.descricao, unidade: com.unidade, custo: com.custo };
+        break;
+      }
+    }
+  }
+  return saida;
 }
 
 export type MaterialComPreco = {
