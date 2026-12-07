@@ -2661,3 +2661,61 @@ main.painel:focus { outline: none; }
 }
 @media print { .as-registrar form, .as-soltar, .as-semana a { display: none; } }
 .servico-anexo { display: block; font-size: 12.5px; font-weight: 600; color: var(--destaque); overflow-wrap: anywhere; }
+
+/* Equipe técnica mensal, em Dados do orçamento */
+.em .cartao-titulo { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.em .cartao-titulo .etiqueta { margin-top: 0; }
+.em .passo-cabecalho { flex-wrap: nowrap; align-items: flex-start; }
+.em .passo-cabecalho > div { flex: 1 1 auto; min-width: 0; }
+.em-encargos svg { flex: none; }
+.em-pe a { color: #0b7d8a; font-weight: 700; }
+.em-encargos { display: flex; align-items: flex-start; gap: 8px; margin: 0 0 12px; padding: 9px 12px; border-radius: 10px; background: var(--chip); font-size: 13px; color: var(--texto); }
+.em-lista { display: grid; border: 1px solid var(--linha); border-radius: 12px; overflow: hidden; }
+.em-funcao + .em-funcao { border-top: 1px solid var(--linha); }
+.em-funcao.em-ativa { background: rgba(25, 182, 194, 0.06); }
+.em-linha { display: grid; grid-template-columns: minmax(220px, 1.6fr) 84px 84px minmax(130px, 0.9fr) minmax(120px, 0.9fr) minmax(130px, 1fr); gap: 12px; align-items: center; padding: 10px 14px; }
+.em-cabeca { background: #eaf2f4; color: #0e3a47; font-size: 11.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; padding-block: 9px; }
+.em-cabeca span:nth-child(n+2) { text-align: right; }
+.em-nome b { display: block; font-size: 14px; }
+.em-nome small { display: block; margin-top: 2px; font-size: 11.5px; line-height: 1.4; color: var(--texto-suave); }
+.em-campo { display: grid; gap: 4px; min-width: 0; }
+.em-campo > span { font-size: 12px; font-weight: 700; color: var(--texto-suave); }
+.em-linha .em-campo > span, .em-valor > span { display: none; }
+.em-campo .entrada-texto { width: 100%; min-width: 0; }
+.em-linha .em-campo .entrada-texto { height: 36px; text-align: right; }
+.em-valor { display: grid; justify-items: end; text-align: right; min-width: 0; }
+.em-valor b { font-size: 14px; }
+.em-valor small { font-size: 11px; color: var(--texto-suave); }
+.em-detalhe { display: grid; gap: 12px; padding: 4px 14px 14px; }
+.em-beneficios { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.em-conta { display: grid; gap: 0; margin: 0; border: 1px solid var(--linha); border-radius: 10px; background: #fff; overflow: hidden; }
+.em-conta > div { display: flex; justify-content: space-between; gap: 12px; padding: 7px 12px; font-size: 13px; }
+.em-conta > div + div { border-top: 1px solid var(--linha); }
+.em-conta dt { color: var(--texto-suave); }
+.em-conta dd { margin: 0; font-weight: 700; white-space: nowrap; }
+.em-conta .em-conta-total { background: #eaf2f4; }
+.em-conta .em-conta-total dt, .em-conta .em-conta-total dd { color: #0e3a47; font-weight: 800; }
+.em-nota { margin: 0; font-size: 12px; line-height: 1.5; color: var(--texto-suave); }
+.em-rodape { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; margin-top: 14px; }
+.em-totais { display: flex; flex-wrap: wrap; gap: 10px 26px; }
+.em-totais > div { display: grid; gap: 2px; }
+.em-totais span { font-size: 12px; color: var(--texto-suave); }
+.em-totais b { font-size: 17px; color: var(--petroleo); }
+.em-pe { margin-top: 10px; }
+:root[data-tema="escuro"] .em-cabeca, :root[data-tema="escuro"] .em-conta .em-conta-total { background: #134552; color: #e8f3f5; }
+:root[data-tema="escuro"] .em-conta { background: #0f3540; }
+:root[data-tema="escuro"] .em-conta .em-conta-total dt, :root[data-tema="escuro"] .em-conta .em-conta-total dd, :root[data-tema="escuro"] .em-totais b { color: #e8f3f5; }
+@media (max-width: 900px) {
+  .em-cabeca { display: none; }
+  .em-linha { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; }
+  .em-nome { grid-column: 1 / -1; }
+  .em-linha .em-campo > span, .em-valor > span { display: block; }
+  .em-valor > span { font-size: 12px; font-weight: 700; color: var(--texto-suave); }
+  .em-linha .em-campo:nth-of-type(3) { grid-column: 1 / -1; }
+  .em-valor { justify-items: start; text-align: left; }
+}
+@media (max-width: 520px) {
+  .em-beneficios { grid-template-columns: 1fr; }
+  .em-conta > div { flex-direction: column; gap: 2px; }
+  .em-rodape .botao { width: 100%; justify-content: center; }
+}

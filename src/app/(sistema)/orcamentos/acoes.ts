@@ -5,8 +5,8 @@ import { redirect } from "next/navigation";
 import { ErroDeRegra } from "@/lib/db";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
 import { lancarMuro, sugerirMuro, type LinhaMuro, type ParametrosMuro } from "@/servicos/assistente-muro";
-import { lancarEquipe } from "@/servicos/equipe-tecnica-orcamento";
-import { FUNCOES } from "@/servicos/equipe-tecnica";
+import { lancarEquipe, salvarEquipeMensal } from "@/servicos/equipe-tecnica-orcamento";
+import { FUNCOES, FUNCOES_MENSAIS } from "@/servicos/equipe-tecnica";
 import type { TipoObraBdi } from "@/servicos/calculo";
 import {
   adicionarComposicao, adicionarCotacao, adicionarEtapa, adicionarInsumo, adicionarItemCotado, aprovarOrcamento,
@@ -291,6 +291,29 @@ export async function acaoLancarEquipe(id: string, _: Estado, f: FormData): Prom
   }
   revalidatePath(`/orcamentos/${id}`, "layout");
   redirect(`/orcamentos/${id}`);
+}
+
+/** Bloco "Equipe técnica mensal" de Dados do orçamento: grava nos mesmos itens da tela Equipe técnica. */
+export async function acaoEquipeMensal(id: string, _: Estado, f: FormData): Promise<Estado> {
+  const a = await ator();
+  const n = (v: string) => { const x = numeroDigitado(v); return Number.isFinite(x) ? x : 0; };
+  const linhas = FUNCOES_MENSAIS.map((x) => ({
+    chave: x.chave, pessoas: n(t(f, `pessoas_${x.chave}`)), meses: n(t(f, `meses_${x.chave}`)), salario: t(f, `salario_${x.chave}`),
+    alimentacao: t(f, `alimentacao_${x.chave}`), transporte: t(f, `transporte_${x.chave}`), epi: t(f, `epi_${x.chave}`), justificativa: t(f, `justificativa_${x.chave}`),
+  }));
+  let r: { gravadas: number; retiradas: number };
+  try {
+    r = await salvarEquipeMensal(a, id, linhas);
+  } catch (e) {
+    return falha(e);
+  }
+  revalidatePath(`/orcamentos/${id}`, "layout");
+  if (!r.gravadas && !r.retiradas) return { ok: "A equipe técnica já estava gravada assim." };
+  const partes = [
+    r.gravadas ? `${r.gravadas} ${r.gravadas === 1 ? "função gravada" : "funções gravadas"} na etapa Administração local` : "",
+    r.retiradas ? `${r.retiradas} ${r.retiradas === 1 ? "função retirada" : "funções retiradas"} do orçamento` : "",
+  ].filter(Boolean);
+  return { ok: `${partes.join(" e ")}.` };
 }
 
 const metros = (v: string) => { if (!v) return null; const n = numeroDigitado(v); return Number.isFinite(n) ? n : NaN; };

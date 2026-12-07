@@ -11,13 +11,15 @@ import { acaoLancarEquipe, type Estado } from "../../acoes";
 type Props = {
   id: string; custos: Partial<Record<ChaveFuncao, number | null>>; mesesPadrao: number; sugerido: Porte;
   noOrcamento: Partial<Record<ChaveFuncao, string[]>>;
+  /** Funções com salário informado em Dados do orçamento. */
+  comSalario?: Partial<Record<ChaveFuncao, boolean>>;
 };
 
 const num = (v: string) => { const x = Number(String(v).replace(/\./g, "").replace(",", ".")); return Number.isFinite(x) ? x : 0; };
 const fmt = (v: number) => v.toLocaleString("pt-BR", { maximumFractionDigits: 2 });
 
 /** Monta a equipe técnica por conjunto (porte da obra) ou função por função, com o custo da base SINAPI. */
-export function EquipeTecnica({ id, custos, mesesPadrao, sugerido, noOrcamento }: Props) {
+export function EquipeTecnica({ id, custos, mesesPadrao, sugerido, noOrcamento, comSalario = {} }: Props) {
   const [estado, lancar, lancando] = useActionState<Estado, FormData>(acaoLancarEquipe.bind(null, id), {});
   const [prazo, setPrazo] = useState(String(mesesPadrao));
   const [horas, setHoras] = useState(String(HORAS_MES));
@@ -91,7 +93,7 @@ export function EquipeTecnica({ id, custos, mesesPadrao, sugerido, noOrcamento }
                   <tr key={f.chave} className={l ? "eq-ativa" : undefined}>
                     <td>
                       <b>{f.nome}</b>
-                      <small className="eq-papel">{f.papel} · SINAPI {f.codigo}{noOrcamento[f.chave] ? ` · já no orçamento: item ${noOrcamento[f.chave]!.join(", ")}` : ""}</small>
+                      <small className="eq-papel">{f.papel} · SINAPI {f.codigo}{noOrcamento[f.chave] ? ` · já no orçamento: item ${noOrcamento[f.chave]!.join(", ")}, que será atualizado` : ""}{comSalario[f.chave] ? " · salário informado em BDI e dados" : ""}</small>
                     </td>
                     <td className="dir"><input name={`pessoas_${f.chave}`} className="entrada-texto num eq-num" inputMode="decimal" placeholder="0" value={pessoas[f.chave] ?? ""} onChange={(e) => setPessoas({ ...pessoas, [f.chave]: e.target.value })} aria-label={`Pessoas: ${f.nome}`} /></td>
                     <td className="dir"><input name={`meses_${f.chave}`} className="entrada-texto num eq-num" inputMode="decimal" value={meses[f.chave] ?? prazo} onChange={(e) => setMeses({ ...meses, [f.chave]: e.target.value })} aria-label={`Meses: ${f.nome}`} /></td>

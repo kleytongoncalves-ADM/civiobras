@@ -6,10 +6,13 @@ import { compararRegimes, predefinidos, responsavelTecnicoDaObra } from "@/servi
 import { listarTabelas, ROTULO_FONTE, ROTULO_REGIME } from "@/servicos/precos";
 import { listarObras } from "@/servicos/obras";
 import Link from "@/componentes/Ligacao";
-import { acaoDadosGerais, acaoImovelDoOrcamento, acaoTrocarBase, acaoVincularOrcamento } from "../../acoes";
+import { acaoDadosGerais, acaoEquipeMensal, acaoImovelDoOrcamento, acaoTrocarBase, acaoVincularOrcamento } from "../../acoes";
+import { FUNCOES_MENSAIS, mesesDoPrazo, type ChaveFuncao } from "@/servicos/equipe-tecnica";
+import { encargosDeMensalista, equipeNoOrcamento, precosDaEquipe } from "@/servicos/equipe-tecnica-orcamento";
 import { imoveisParaEscolher, ROTULO_TIPO_IMOVEL } from "@/servicos/imoveis";
 import { pode } from "@/servicos/permissoes";
 import { carregarOrcamento } from "../carregar";
+import { EquipeMensal, type FuncaoMensal } from "./EquipeMensal";
 import { FormDados } from "./FormDados";
 import { NavPassos } from "../ResumoOrcamento";
 
@@ -24,6 +27,18 @@ export default async function Dados({ params }: { params: Promise<{ id: string }
   const outras = tabelas.filter((t) => t.fonte === o.fonte && t.id !== o.tabelaId);
   const mudaImovel = !o.obraId && pode(ator, "orcamento.editar") && pode(ator, "imovel.ver") && o.situacao !== "cancelado";
   const imoveis = mudaImovel ? await imoveisParaEscolher(ator) : [];
+  // Equipe técnica mensal: os mesmos itens da tela Equipe técnica, com o preço do SINAPI de cada função.
+  const [equipe, precosEquipe] = await Promise.all([equipeNoOrcamento(ator, o), precosDaEquipe(ator, id, o.arredondamento)]);
+  const funcoesMensais = Object.fromEntries(FUNCOES_MENSAIS.map((f) => {
+    const i = equipe[f.chave];
+    return [f.chave, {
+      sinapi: precosEquipe.precos[f.chave]?.custo ?? null,
+      item: i ? { numero: i.numero, etapa: i.etapa, pessoas: i.pessoas, meses: i.meses, salario: i.salarioInformado ? i.salario : null,
+        alimentacao: i.alimentacao, transporte: i.transporte, epi: i.epi, justificativa: i.justificativa } : null,
+    }];
+  })) as Partial<Record<ChaveFuncao, FuncaoMensal>>;
+  const temEquipeMensal = FUNCOES_MENSAIS.some((f) => equipe[f.chave]);
+  const encargosBase = predefinidos(o.tipoObraBdi, o).encargos;
 
   return (
     <div className="grade">
@@ -67,6 +82,16 @@ export default async function Dados({ params }: { params: Promise<{ id: string }
           responsavelTecnico: o.responsavelTecnico ?? rt?.nome ?? "", registroProfissional: o.registroProfissional ?? rt?.registro ?? "", art: o.art ?? rt?.art ?? "",
         }}
       />
+
+      {(editavel || temEquipeMensal) && (precosEquipe.tabelaId
+        ? <EquipeMensal
+            id={id} acao={acaoEquipeMensal.bind(null, id)} editavel={editavel} regra={o.arredondamento}
+            encargosPct={encargosDeMensalista(o)} origemEncargos={encargosBase?.origem ?? `${ROTULO_FONTE[o.fonte]} ${o.uf} ${mesAno(o.mes)}`}
+            bdiObraPct={o.bdiObraPct} mesesPadrao={mesesDoPrazo(o.periodos, o.unidadePeriodo)} funcoes={funcoesMensais} />
+        : <section className="cartao" id="equipe-mensal">
+            <h3 className="cartao-titulo">Equipe técnica mensal</h3>
+            <p className="cartao-sub">As funções da equipe técnica têm preço no SINAPI. Inclua a base em <Link href={`/orcamentos/${id}/montar?escolher=1`} className="botao-texto">Bases de preços</Link>.</p>
+          </section>)}
 
       <section className="cartao">
         <h3 className="cartao-titulo">Data-base e regime</h3>
