@@ -5,8 +5,10 @@ import { ClipboardCheck, FileSpreadsheet, FileText, FlaskConical, Plus } from "l
 import { dataCurta, numero, unidadeMedida } from "@/lib/formato";
 import { pode } from "@/servicos/permissoes";
 import { painelQualidade, rotuloNc, TIPOS_ENSAIO } from "@/servicos/qualidade";
+import { vistoriaLiberada } from "@/servicos/vistoria";
 import { FormEnsaio } from "../../../qualidade/FormEnsaio";
 import { ListaInspecoes, NovaNc, TabelaNcs } from "../../../qualidade/Componentes";
+import { AbasQualidade } from "./AbasQualidade";
 import { CabecalhoObra } from "../CabecalhoObra";
 import { carregarObra } from "../carregar";
 
@@ -25,6 +27,7 @@ export default async function QualidadeDaObra({ params }: { params: Promise<{ id
   return (
     <>
       {cab}
+      <AbasQualidade obraId={id} ativa="inspecoes" vistoriaLiberada={vistoriaLiberada(obra.situacao)} />
       <ComoFunciona area="qualidade" />
       {p.podeRegistrar && (
         <div className="acoes-do-dia">

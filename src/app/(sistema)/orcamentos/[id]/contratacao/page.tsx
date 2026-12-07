@@ -10,7 +10,9 @@ import {
 import { formatarCnpj, listarEmpresas, type Empresa } from "@/servicos/contratos";
 import { pode } from "@/servicos/permissoes";
 import { convitesDaSelecao } from "@/servicos/portal-selecao";
+import { avisoDeReuniaoAutomatico, reunioesDaContratacao } from "@/servicos/reuniao-selecao";
 import { carregarOrcamento } from "../carregar";
+import { ReunioesDaSelecao, type Selecionado } from "./ReunioesDaSelecao";
 import { acaoAutorizar, acaoCancelar, acaoConvidar, acaoIniciar, acaoJulgar, acaoLancarProposta, acaoRemoverProposta, acaoRetirarConvite, acaoSalvarDados } from "./acoes";
 
 export const metadata: Metadata = { title: "Contratação" };
@@ -89,6 +91,12 @@ export default async function Contratacao({ params }: { params: Promise<{ id: st
   const convidaveis = livres.filter((e) => !convites.some((v) => v.empresaId === e.id));
   const semProposta = k.lotes.filter((l) => !l.vencedoraId).length;
   const podeLancar = edita && (!umaSo || k.propostas.length === 0);
+  // Reunião com quem foi selecionado: só depois do resultado autorizado.
+  const selecionados: Selecionado[] = k.situacao !== "autorizada" ? []
+    : porLote ? k.vencedoras.map((v) => ({ propostaId: v.propostaId, empresaId: v.empresaId, empresaNome: v.empresaNome }))
+      : k.vencedora ? [{ propostaId: k.vencedora.id, empresaId: k.vencedora.empresaId, empresaNome: k.vencedora.empresaNome }] : [];
+  const [reunioes, emailAutomatico] = selecionados.length
+    ? await Promise.all([reunioesDaContratacao(ator, k.id), avisoDeReuniaoAutomatico(ator)]) : [[], false];
 
   return (
     <>
@@ -312,6 +320,10 @@ export default async function Contratacao({ params }: { params: Promise<{ id: st
           </div>
           <p className="ajuda" style={{ marginTop: 10 }}>Reunião de formalização (opcional): cadastre o contrato, que fica em rascunho, e registre pauta, participantes, ata e pendências na página Formalização do contrato, antes da assinatura.</p>
         </section>
+      )}
+
+      {selecionados.length > 0 && (
+        <ReunioesDaSelecao orcamentoId={id} contratacaoId={k.id} selecionados={selecionados} reunioes={reunioes} edita={elabora} emailAutomatico={emailAutomatico} />
       )}
 
       {autoriza && !k.contratoId && (

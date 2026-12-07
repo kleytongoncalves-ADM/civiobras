@@ -116,6 +116,16 @@ ${botao("Ver cotação e responder", d.link)}
   return { assunto, html: moldura(`${d.orgao} solicita cotação até ${d.prazo}`, corpo), texto };
 }
 
+/** Aviso de reunião com o fornecedor selecionado: o mesmo texto da mensagem pronta, na moldura do CiviObras. */
+export function emailDeReuniao(m: { assunto: string; texto: string }) {
+  const paragrafos = m.texto.split(/\n{2,}/).map((p) => `<p style="margin:0 0 12px">${esc(p).replace(/\n/g, "<br>")}</p>`).join("");
+  const corpo = `
+<p style="margin:0 0 6px;font-size:12px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:${LARANJA}">Reunião</p>
+<h1 style="margin:0 0 14px;font-size:22px;line-height:1.25;color:${PETROLEO}">${esc(m.assunto)}</h1>
+${paragrafos}`;
+  return { html: moldura(m.assunto, corpo), texto: m.texto };
+}
+
 export function emailDeLembrete(d: DadosConviteEmail) {
   const assunto = `Lembrete: a cotação ${d.titulo} termina em ${d.prazo}`;
   const corpo = `

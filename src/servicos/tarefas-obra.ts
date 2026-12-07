@@ -235,6 +235,42 @@ export async function levantarTarefas(c: PoolClient, obraId: string): Promise<Ta
     }
   }
 
+  // Reunião marcada com o fornecedor selecionado: fica nas pendências até ser realizada ou cancelada.
+  const reunioes = (await c.query(
+    `select r.id, t.orcamento_id as "orcamentoId", e.razao_social as empresa, to_char(r.data, 'YYYY-MM-DD') as data, to_char(r.data, 'DD/MM') as dia, to_char(r.hora, 'HH24:MI') as hora
+       from reuniao_selecao r join contratacao t on t.id = r.contratacao_id join empresa e on e.id = r.empresa_id
+      where r.obra_id = $1 and r.situacao = 'marcada' order by r.data, r.hora`, [obraId])).rows;
+  for (const r of reunioes) {
+    t.push({ chave: `reuniao:${r.id}`, area: "contratacao", registroId: r.id, registro: "Reunião com o fornecedor selecionado",
+      titulo: `Realizar reunião com ${r.empresa}`, situacao: `marcada para ${r.dia} às ${r.hora}`, href: `/orcamentos/${r.orcamentoId}/contratacao#reuniao`,
+      acao: "cotacao.solicitar", responsavelId: null, responsavel: "compras e contratos",
+      aguardando: `Reunião com ${r.empresa} em ${r.dia} às ${r.hora}`, competencia: null, prazo: r.data, ordem: 30 });
+  }
+
+  // Vistoria da obra concluída: quem age agora é o inspetor (em andamento) ou a contratada (resposta).
+  const vistorias = (await c.query(
+    `select v.id, v.numero, v.situacao, to_char(v.apresentacao_data, 'YYYY-MM-DD') as "apData", to_char(v.apresentacao_data, 'DD/MM') as "apDia", to_char(v.apresentacao_hora, 'HH24:MI') as "apHora",
+            (select count(*)::int from vistoria_ponto p where p.vistoria_id = v.id and p.retirado_em is null) as pontos,
+            (select count(*)::int from vistoria_ponto p where p.vistoria_id = v.id and p.retirado_em is null and p.respondido_em is not null) as respondidos
+       from vistoria v where v.obra_id = $1 and (v.situacao <> 'respondida' or v.apresentacao_data >= hoje_local()) order by v.numero`, [obraId])).rows;
+  for (const v of vistorias) {
+    const reg = `Vistoria ${dois(v.numero)}`;
+    const href = `/obras/${obraId}/qualidade/vistoria/${v.id}`;
+    if (v.situacao === "em_andamento") {
+      t.push({ chave: `vistoria:${v.id}:concluir`, area: "obra", registroId: v.id, registro: reg, titulo: `Concluir ${minuscula(reg)}`,
+        situacao: v.pontos === 1 ? "1 ponto marcado" : `${v.pontos} pontos marcados`, href, acao: "qualidade.registrar", responsavelId: null, responsavel: "fiscalização",
+        aguardando: `${reg} em andamento pela fiscalização`, competencia: null, prazo: null, ordem: 30 });
+    } else if (v.situacao === "concluida") {
+      t.push({ chave: `vistoria:${v.id}:responder`, area: "obra", registroId: v.id, registro: reg, titulo: `Responder os pontos da ${minuscula(reg)}`,
+        situacao: `${v.respondidos} de ${v.pontos} pontos respondidos`, href, acao: "qualidade.corrigir", responsavelId: null, responsavel: "contratada",
+        aguardando: `${reg} aguardando a resposta da contratada`, competencia: null, prazo: null, ordem: 30 });
+    } else {
+      t.push({ chave: `vistoria:${v.id}:apresentar`, area: "obra", registroId: v.id, registro: reg, titulo: `Apresentar o relatório comparativo da ${minuscula(reg)}`,
+        situacao: `reunião em ${v.apDia} às ${v.apHora}`, href: `${href}#apresentacao`, acao: "qualidade.registrar", responsavelId: null, responsavel: "fiscalização",
+        aguardando: `Apresentação do relatório da ${minuscula(reg)} em ${v.apDia} às ${v.apHora}`, competencia: null, prazo: v.apData, ordem: 40 });
+    }
+  }
+
   for (const k of contratos) {
     const desde = t.length;
     const reg = rotK(k);

@@ -63,6 +63,7 @@ export const AJUDA: Record<AreaAjuda, { resumo: string; passos: PassoAjuda[] }> 
       { titulo: "Abra a não conformidade", texto: "Descreva o problema, o responsável e o prazo para corrigir." },
       { titulo: "Corrija e verifique", texto: "A contratada corrige e o fiscal verifica antes de encerrar." },
       { titulo: "Impeditiva", texto: "Não conformidade marcada como impeditiva trava a medição do item até ser resolvida." },
+      { titulo: "Vistoria da obra concluída", texto: "Na aba Vistoria, o inspetor marca os pontos na planta em grade, a contratada responde e o relatório comparativo sai em PDF." },
     ],
   },
   seguranca: {

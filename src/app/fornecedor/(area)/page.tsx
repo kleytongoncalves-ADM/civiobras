@@ -4,13 +4,16 @@ import { Inbox } from "lucide-react";
 import { dataHoraCurta } from "@/componentes/cotacao/Pecas";
 import { CartaoCotacao } from "@/componentes/fornecedor/CartaoCotacao";
 import { exigirFornecedor } from "@/lib/sessao";
+import { ReunioesMarcadas } from "@/componentes/fornecedor/ReunioesMarcadas";
 import { cotacoesDoFornecedor, mensagensDoFornecedor } from "@/servicos/fornecedores";
+import { reunioesDoFornecedor } from "@/servicos/reuniao-selecao";
 
 export const metadata: Metadata = { title: "Início · Fornecedor" };
 
 export default async function InicioFornecedor() {
   const f = await exigirFornecedor();
-  const [lista, mensagens] = await Promise.all([cotacoesDoFornecedor(f), mensagensDoFornecedor(f)]);
+  const [lista, mensagens, reunioes] = await Promise.all([cotacoesDoFornecedor(f), mensagensDoFornecedor(f), reunioesDoFornecedor(f)]);
+  const marcadas = reunioes.filter((r) => r.situacao === "marcada");
   const abertas = lista.filter((c) => c.estado === "pendente" || c.estado === "rascunho");
   const recentes = lista.filter((c) => !abertas.includes(c)).slice(0, 4);
   const novas = mensagens.filter((m) => !m.lida).slice(0, 3);
@@ -21,6 +24,8 @@ export default async function InicioFornecedor() {
         <div className="sobretitulo">Área do fornecedor</div>
         <h1 className="titulo">{f.nomeFantasia ?? f.razaoSocial}</h1>
       </div>
+
+      <ReunioesMarcadas reunioes={marcadas} />
 
       {abertas.length ? (
         <div className="forn-faixa surgir">
