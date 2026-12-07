@@ -5,6 +5,7 @@
  * grupos do SICRO, categoria > clã > família do SCO-Rio). A classificação original fica sempre visível.
  */
 import { comContexto, type Contexto } from "../lib/db";
+import { compararTamanho, familiaDoMaterial, naoEMaterial, tamanhoDoMaterial } from "../lib/material-familia";
 import type { Regra } from "../lib/decimal";
 import type { Ator } from "./obras";
 import { colunasPublicado, custoAjustado, filtroBusca, obterComposicao, type DetalheComposicao, type Fonte, type Regime, type TipoInsumo } from "./precos";
@@ -131,6 +132,47 @@ export async function buscarMateriais(
         order by (p.preco is null), i.descricao limit ${Math.min(f.limite ?? 40, 100)}`, params);
     return r.rows;
   });
+}
+
+export type MaterialDoAssunto = MaterialComPreco & { familia: string; tamanho: string | null };
+export type FamiliaDeMaterial = { nome: string; itens: MaterialDoAssunto[]; tamanhos: string[]; menor: number | null; maior: number | null; fontes: Fonte[] };
+
+/**
+ * Materiais que as composições de um assunto usam, organizados em família e tamanho
+ * (bloco cerâmico de vedação → 9 × 19 × 39 cm). Preço de cada base escolhida, sem alteração.
+ */
+export async function materiaisDoAssunto(a: Ator, assuntoId: string, tabelaIds: string[]): Promise<FamiliaDeMaterial[]> {
+  const ids = soUuids(tabelaIds);
+  if (!ids.length) return [];
+  const linhas: MaterialComPreco[] = await comContexto(ctx(a), async (c) => (await c.query(
+    `select i.id, i.fonte, t.id as "tabelaId", to_char(t.mes, 'YYYY-MM') as mes, i.codigo, i.descricao, i.unidade, i.tipo, p.preco::text as preco
+       from insumo i
+       join tabela_preco t on t.id = any($1::uuid[]) and t.fonte = i.fonte
+       left join preco_insumo p on p.insumo_id = i.id and p.tabela_id = t.id
+      where i.tipo = 'material'
+        and exists (select 1 from composicao_item ci join composicao k on k.id = ci.composicao_id
+                     where ci.insumo_id = i.id and k.aprovada and k.assunto_id = $2)
+      order by i.descricao limit 4000`, [ids, assuntoId])).rows);
+  const familias = new Map<string, FamiliaDeMaterial>();
+  for (const l of linhas) {
+    if (naoEMaterial(l.descricao)) continue;
+    const item: MaterialDoAssunto = { ...l, familia: familiaDoMaterial(l.descricao), tamanho: tamanhoDoMaterial(l.descricao) };
+    let f = familias.get(item.familia);
+    if (!f) { f = { nome: item.familia, itens: [], tamanhos: [], menor: null, maior: null, fontes: [] }; familias.set(item.familia, f); }
+    f.itens.push(item);
+    if (item.tamanho && !f.tamanhos.includes(item.tamanho)) f.tamanhos.push(item.tamanho);
+    if (!f.fontes.includes(item.fonte)) f.fontes.push(item.fonte);
+    if (l.preco != null) {
+      const v = Number(l.preco);
+      f.menor = f.menor == null ? v : Math.min(f.menor, v);
+      f.maior = f.maior == null ? v : Math.max(f.maior, v);
+    }
+  }
+  for (const f of familias.values()) {
+    f.tamanhos.sort(compararTamanho);
+    f.itens.sort((x, y) => compararTamanho(x.tamanho, y.tamanho) || x.descricao.localeCompare(y.descricao));
+  }
+  return [...familias.values()].sort((x, y) => y.itens.length - x.itens.length || x.nome.localeCompare(y.nome));
 }
 
 export type FichaDoServico = DetalheComposicao & { caminho: string[]; assunto: { id: string; nome: string } | null };
