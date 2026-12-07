@@ -94,9 +94,10 @@ export async function postosDaObra(a: Ator, obraId: string, corredor: Local[] = 
     const lats = corredor.map((p) => p.latitude);
     const lons = corredor.map((p) => p.longitude);
     const caixa = temRota ? [Math.min(...lats) - 0.03, Math.max(...lats) + 0.03, Math.min(...lons) - 0.04, Math.max(...lons) + 0.04] : [null, null, null, null];
-    const { rows } = await c.query<PostoAnp & { latitude: number | null; longitude: number | null }>(
+    const { rows } = await c.query<PostoAnp & { latitude: number | null; longitude: number | null; naObra: boolean }>(
       `select * from (
-        select distinct on (cnpj) cnpj, posto, municipio, endereco, coleta::text, preco::float8 as preco, fonte, latitude, longitude
+        select distinct on (cnpj) cnpj, posto, municipio, endereco, coleta::text, preco::float8 as preco, fonte, latitude, longitude,
+               (uf = $1 and municipio_busca = $2) as "naObra"
           from anp_gasolina
          where coleta >= current_date - 90
            and ((uf = $1 and municipio_busca = $2) or (uf = $3 and municipio_busca = $4)
@@ -104,10 +105,15 @@ export async function postosDaObra(a: Ator, obraId: string, corredor: Local[] = 
          order by cnpj, coleta desc
       ) postos order by coleta desc, municipio, posto limit 6000`,
       [l.ufDestino, normalizarAnp(l.destino ?? ""), l.ufOrigem, normalizarAnp(l.origem ?? ""), ...caixa]);
-    return rows.flatMap<PostoAnp>(({ latitude, longitude, ...p }) => {
+    // Ordem: mais perto da rota; sem rota, primeiro o município da obra, depois a coleta mais recente e o menor preço.
+    return rows.flatMap<PostoAnp & { naObra: boolean }>(({ latitude, longitude, ...p }) => {
       if (!temRota || latitude == null || longitude == null) return [{ ...p, distanciaKm: undefined }];
       const distanciaKm = distanciaDoCorredor({ latitude, longitude }, corredor);
       return distanciaKm <= 3 ? [{ ...p, distanciaKm }] : [];
-    }).sort((x, y) => (x.distanciaKm ?? Infinity) - (y.distanciaKm ?? Infinity) || y.coleta.localeCompare(x.coleta)).slice(0, 20);
+    }).sort((x, y) => (x.distanciaKm ?? Infinity) - (y.distanciaKm ?? Infinity)
+      || Number(y.naObra) - Number(x.naObra)
+      || y.coleta.localeCompare(x.coleta)
+      || x.preco - y.preco)
+      .slice(0, 20).map(({ naObra: _, ...p }) => p);
   });
 }

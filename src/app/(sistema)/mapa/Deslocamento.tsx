@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Printer } from "lucide-react";
 import { dataCurta, moeda, quantidade } from "@/lib/formato";
 import type { Local, Rota, PostoAnp } from "@/servicos/deslocamento";
-import { acaoRota } from "./acoes";
+import { acaoPostos, acaoRota } from "./acoes";
 
 export function Deslocamento({ obra, sede, destino, codigo }: { obra: string; codigo: string; sede: Local; destino: Local }) {
   const [resultado, setResultado] = useState<{ rota?: Rota; postos?: PostoAnp[]; erro?: string } | null>(null);
@@ -37,11 +37,21 @@ export function Deslocamento({ obra, sede, destino, codigo }: { obra: string; co
     finally { setCarregando(false); }
   }
 
+  async function informarDistancia() {
+    const ligar = !modoManual;
+    setModoManual(ligar);
+    if (!ligar || resultado?.postos) return;
+    setCarregando(true);
+    try { const { postos } = await acaoPostos(obra); setResultado((r) => ({ ...r, postos })); }
+    catch { setResultado((r) => ({ ...r, postos: [] })); }
+    finally { setCarregando(false); }
+  }
+
   return <section className="grade mapa-deslocamento">
     <h3 className="cartao-titulo">Deslocamento da sede à obra</h3>
     <div className="form-linha nao-imprimir">
       <button type="button" className="botao botao-neutro" onClick={consultar} disabled={carregando}>{carregando ? "Buscando rota…" : "Calcular trajeto"}</button>
-      <button type="button" className="botao botao-neutro" aria-pressed={modoManual} onClick={() => setModoManual((v) => !v)}>Informar distância</button>
+      <button type="button" className="botao botao-neutro" aria-pressed={modoManual} onClick={informarDistancia}>Informar distância</button>
       <a href={`https://www.google.com/maps/dir/?${direcoes}`} target="_blank" rel="noreferrer">Abrir rota no mapa</a>
     </div>
     {!modoManual && resultado?.erro && <p className="aviso aviso-erro" role="alert">{resultado.erro}</p>}
@@ -63,7 +73,7 @@ export function Deslocamento({ obra, sede, destino, codigo }: { obra: string; co
         </select>
       </label>}
       {posto && <p className="cartao-sub">ANP · {posto.posto}, {posto.endereco}, {posto.municipio} · preço coletado em {dataCurta(posto.coleta)}.{posto.distanciaKm != null && ` Distância aproximada em linha reta até a rota: ${quantidade(posto.distanciaKm)} km.`} <a href={posto.fonte} target="_blank" rel="noreferrer">Ver fonte</a></p>}
-      {!resultado?.postos?.length && <p className="cartao-sub">Sem preços recentes da ANP para os municípios da sede e da obra. Informe o valor que você encontrou.</p>}
+      {resultado?.postos && !resultado.postos.length && <p className="cartao-sub">Sem preços recentes da ANP para os municípios da sede e da obra. Informe o valor que você encontrou.</p>}
       {km != null && <div aria-live="polite">
         <p><b>{codigo} · {modoManual ? "Distância informada" : retorno ? "Ida e volta" : "Ida"}</b></p>
         <p>{quantidade(km)} km{!modoManual && minutos != null ? ` · ${Math.round(minutos)} min estimados por rota rodoviária` : ""}.</p>

@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { ErroDeRegra } from "@/lib/db";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
 import { definirLocal } from "@/servicos/mapa";
-import { definirSede, postosDaObra, rotaDaObra } from "@/servicos/deslocamento";
+import { definirSede, postosDaObra, rotaDaObra, type Local, type PostoAnp, type Rota } from "@/servicos/deslocamento";
 import { SemPermissao } from "@/servicos/permissoes";
 
 export async function acaoDefinirLocal(obraId: string, latitude: number, longitude: number): Promise<{ erro?: string }> {
@@ -38,12 +38,33 @@ export async function acaoSede(_: { erro?: string; ok?: string }, f: FormData) {
 
 export async function acaoRota(obraId: string) {
   const a = comoAtor(await exigirUsuario());
+  let erro: string | undefined;
+  let rota: Rota | undefined;
+  let corredor: Local[] = [];
   try {
-    const { corredor, ...rota } = await rotaDaObra(a, obraId);
-    const postos = await postosDaObra(a, obraId, corredor);
-    return { rota, postos };
+    const { corredor: c, ...r } = await rotaDaObra(a, obraId);
+    rota = r; corredor = c ?? [];
   } catch (e) {
-    if (e instanceof ErroDeRegra || e instanceof SemPermissao) return { erro: e.message };
+    if (e instanceof SemPermissao) return { erro: e.message };
+    if (!(e instanceof ErroDeRegra)) throw e;
+    erro = e.message;
+  }
+  // Sem rota, os postos ainda servem para o preço: vêm pelos municípios da sede e da obra.
+  try {
+    const postos = await postosDaObra(a, obraId, corredor);
+    return rota ? { rota, postos } : { erro, postos };
+  } catch (e) {
+    if (e instanceof ErroDeRegra || e instanceof SemPermissao) return { erro: erro ?? e.message };
+    throw e;
+  }
+}
+
+export async function acaoPostos(obraId: string) {
+  const a = comoAtor(await exigirUsuario());
+  try {
+    return { postos: await postosDaObra(a, obraId) };
+  } catch (e) {
+    if (e instanceof ErroDeRegra || e instanceof SemPermissao) return { postos: [] as PostoAnp[] };
     throw e;
   }
 }
