@@ -2310,3 +2310,28 @@ main.painel:focus { outline: none; }
 .eq-tabela tfoot th, .eq-tabela tfoot td { font-weight: 800; background: #eaf2f4; color: #0e3a47; text-transform: none; letter-spacing: 0; }
 :root[data-tema="escuro"] .eq-conjunto { background: #0f3540; }
 :root[data-tema="escuro"] .eq-tabela tfoot th, :root[data-tema="escuro"] .eq-tabela tfoot td { background: #134552; color: #e8f3f5; }
+.indicador-recomendado { border-color: rgba(23, 131, 74, 0.35) !important; background: rgba(23, 131, 74, 0.06) !important; }
+.indicador-recomendado b { color: #17834a; }
+.prazo-aplicar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 14px; }
+.prazo-aplicar .prazo-texto { flex: 1 1 320px; }
+.prazo-aplicar > .aviso { flex: 1 1 100%; }
+.prazo-aplicar .campo { margin: 0; }
+.prazo-aplicar .campo { width: 150px; }
+
+/* Como funciona: passo a passo no topo das páginas */
+.como-funciona { margin: -4px 0 16px; border: 1px solid var(--linha); border-radius: 12px; background: #fff; }
+.como-funciona > summary { display: flex; align-items: center; gap: 8px; padding: 10px 14px; cursor: pointer; list-style: none; font-size: 13.5px; font-weight: 700; color: #0e3a47; }
+.como-funciona > summary::-webkit-details-marker { display: none; }
+.como-funciona > summary svg { width: 16px; height: 16px; color: var(--laranja); flex: none; }
+.como-funciona > summary small { font-weight: 400; color: var(--texto-suave); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.como-funciona > summary::after { content: "Ver"; margin-left: auto; font-size: 12px; font-weight: 600; color: #0b7d8a; }
+.como-funciona[open] > summary::after { content: "Fechar"; }
+.como-funciona ol { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin: 0; padding: 0 14px 14px; list-style: none; }
+.como-funciona li { display: grid; grid-template-columns: 26px minmax(0, 1fr); column-gap: 10px; row-gap: 2px; padding: 10px 12px; border-radius: 10px; background: #f3f8f9; }
+.como-funciona li > span { grid-row: 1 / 3; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: #0e3a47; color: #fff; font-size: 12.5px; font-weight: 800; }
+.como-funciona li b { font-size: 13px; }
+.como-funciona li small { font-size: 12.5px; color: var(--texto-suave); line-height: 1.45; }
+:root[data-tema="escuro"] .como-funciona { background: #0f3540; }
+:root[data-tema="escuro"] .como-funciona li { background: #134552; }
+:root[data-tema="escuro"] .como-funciona > summary { color: #e8f3f5; }
+@media print { .como-funciona { display: none; } }

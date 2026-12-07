@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ComoFunciona } from "@/componentes/ComoFunciona";
 import Link from "@/componentes/Ligacao";
 import { Smartphone, Stamp } from "lucide-react";
 import { dataCurta } from "@/lib/formato";
@@ -25,6 +26,7 @@ export default async function Diarios() {
         </div>
         {p.podeLancar && <a href="/campo" className="botao botao-primario"><Smartphone /> Diário em campo</a>}
       </div>
+      <ComoFunciona area="diario" />
       <div className="indicadores">
         <div className="indicador surgir"><span>Obras em execução</span><b className="num">{p.linhas.length}</b></div>
         <div className="indicador surgir"><span>Sem diário hoje</span><b className="num">{semHoje}</b></div>

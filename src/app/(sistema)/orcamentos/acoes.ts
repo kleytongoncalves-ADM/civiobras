@@ -183,6 +183,20 @@ export async function acaoAplicarSugestaoPrazo(id: string): Promise<Estado> {
   }).then((r) => (r.erro ? r : { ok: msg }));
 }
 
+/** Aplica ao cronograma do orçamento o prazo recomendado (ou o digitado), mantendo a curva de cada etapa. */
+export async function acaoAplicarPrazo(id: string, _: Estado, f: FormData): Promise<Estado> {
+  const a = await ator();
+  let msg = "";
+  return executar(id, async () => {
+    const periodos = Number(t(f, "periodos"));
+    if (!Number.isInteger(periodos) || periodos < 1 || periodos > 60) throw new ErroDeRegra("Informe o prazo em períodos inteiros, de 1 a 60.");
+    const o = await obterOrcamento(a, id);
+    const percentuais = Object.fromEntries(o.etapas.map((e) => [e.id, redistribuir(e.percentuais, o.periodos, periodos)]));
+    await salvarCronograma(a, id, { periodos, unidadePeriodo: o.unidadePeriodo, inicio: o.inicio, percentuais });
+    msg = `Cronograma ajustado para ${periodos} ${o.unidadePeriodo === "mes" ? (periodos === 1 ? "mês" : "meses") : periodos === 1 ? "semana" : "semanas"}. Cada etapa manteve a mesma curva e a mesma soma.`;
+  }).then((r) => (r.erro ? r : { ok: msg }));
+}
+
 export async function acaoPrazoEstimado(id: string, _: Estado, f: FormData): Promise<Estado> {
   const a = await ator();
   const porItem = new Map<string, PremissaPrazo>();

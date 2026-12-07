@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ComoFunciona } from "@/componentes/ComoFunciona";
 import Form from "next/form";
 import { FileSpreadsheet, Printer } from "lucide-react";
 import Link from "@/componentes/Ligacao";
@@ -44,6 +45,7 @@ export default async function Pagamentos({ searchParams }: { searchParams: Promi
           <Link href={`/pagamentos/relatorio${consulta ? `?${consulta}` : ""}`} className="botao botao-neutro"><Printer /> Relatório</Link>
         </div>
       </div>
+      <ComoFunciona area="pagamentos" />
 
       <Form className="cartao obras-busca" action="/pagamentos" scroll={false}>
         <div className="campo">

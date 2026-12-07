@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ComoFunciona } from "@/componentes/ComoFunciona";
 import Link from "@/componentes/Ligacao";
 import { ArrowRight, ChevronLeft, ChevronRight, FileSpreadsheet, FileText, Plus, Smartphone } from "lucide-react";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
@@ -38,6 +39,7 @@ export default async function DiarioDaObra({ params, searchParams }: { params: P
   return (
     <>
       {cab}
+      <ComoFunciona area="diario" />
       {r.podeLancar && (
         <section className="cartao faixa-acao" id="diario-de-hoje">
           <div>

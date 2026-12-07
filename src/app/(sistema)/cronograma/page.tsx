@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ComoFunciona } from "@/componentes/ComoFunciona";
 import Link from "@/componentes/Ligacao";
 import { EtiquetaCronograma } from "@/componentes/Etiquetas";
 import { dataCurta, numero } from "@/lib/formato";
@@ -32,6 +33,7 @@ export default async function Cronogramas() {
           <h1 className="titulo">Cronograma</h1>
         </div>
       </div>
+      <ComoFunciona area="cronograma" />
 
       <div className="indicadores">
         <div className="indicador surgir" style={{ "--i": 0 } as React.CSSProperties}><span>Obras com cronograma</span><b className="num">{lista.length}</b></div>

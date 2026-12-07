@@ -4,6 +4,7 @@ import { calcularCpm, CicloNoCronograma, type TipoDependencia } from "./cpm";
 import type { Ator } from "./obras";
 import { obterOrcamento, rotuloOrcamento } from "./orcamentos";
 import { exigir } from "./permissoes";
+import { FUNCOES } from "./equipe-tecnica";
 import { equipeSugerida, estimarDias, JORNADA } from "./prazo-conta";
 
 const ctx = (a: Ator): Contexto => ({ usuarioId: a.id, orgaoId: a.orgaoId });
@@ -14,7 +15,7 @@ export type LinhaPrazo = {
   oficio: string | null; coeficiente: number | null; horas: number; horasTodas: number;
   oficios: { nome: string; horas: number; pessoas: number | null }[];
   equipe: number; equipeSalva: boolean; esperaDias: number; duracaoInformada: number | null;
-  dias: number | null; origem: "calculada" | "informada" | "sem_mao_de_obra";
+  dias: number | null; origem: "calculada" | "informada" | "sem_mao_de_obra" | "acompanha_prazo";
   /** O serviço termina dentro do período que o cronograma do orçamento reserva para a etapa. */
   cabe: boolean | null;
   /** Pessoas necessárias para caber no período da etapa, quando a equipe atual não basta. */
@@ -104,8 +105,22 @@ async function linhasBrutas(c: PoolClient, orcamentoId: string): Promise<Bruta[]
       where i.orcamento_id = $1 order by i.ordem`, [orcamentoId])).rows;
 }
 
+/** Itens medidos por tempo (equipe técnica, aluguel mensal): duram o prazo inteiro, não entram na conta da duração. */
+const UNIDADES_DE_TEMPO = new Set(["MES", "MÊS", "MESES", "DIA", "DIAS", "SEMANA", "ANO"]);
+const CODIGOS_DA_EQUIPE = new Set(FUNCOES.map((f) => f.codigo));
+export function acompanhaPrazo(unidade: string, codigo: string | null, fonte: string): boolean {
+  return UNIDADES_DE_TEMPO.has(unidade.trim().toUpperCase()) || (fonte === "sinapi" && codigo != null && CODIGOS_DA_EQUIPE.has(codigo));
+}
+
 function montarLinha(b: Bruta, numero: string, janelaDias?: number): LinhaPrazo {
   const q = Number(b.quantidade);
+  if (acompanhaPrazo(b.unidade, b.codigo, b.fonte) && b.duracaoInformada == null) {
+    return {
+      cabe: null, equipeParaCaber: null, oficios: [], itemId: b.itemId, numero, descricao: b.descricao, unidade: b.unidade, quantidade: b.quantidade,
+      fonte: b.fonte, codigo: b.codigo, oficio: null, coeficiente: null, horas: 0, horasTodas: 0, equipe: 0, equipeSalva: false,
+      esperaDias: b.esperaDias ?? 0, duracaoInformada: null, dias: null, origem: "acompanha_prazo",
+    };
+  }
   const coef = b.coeficiente != null ? Number(b.coeficiente) : null;
   const horas = coef != null ? coef * q : 0;
   const equipe = b.equipe ?? equipeSugerida(horas);
@@ -147,7 +162,7 @@ export async function prazoEstimado(a: Ator, orcamentoId: string): Promise<{
     const janela = janelaDaEtapa(e.percentuais, o.periodos, o.unidadePeriodo);
     const linhas = brutas.filter((b) => b.etapaId === e.id).map((b, n) => montarLinha(b, `${e.ordem}.${n + 1}`, janela.dias));
     return {
-      id: e.id, ordem: e.ordem, nome: e.nome, linhas, janela, fora: linhas.filter((l) => l.cabe === false).length, semDuracao: linhas.filter((l) => l.dias == null).length,
+      id: e.id, ordem: e.ordem, nome: e.nome, linhas, janela, fora: linhas.filter((l) => l.cabe === false).length, semDuracao: linhas.filter((l) => l.dias == null && l.origem !== "acompanha_prazo").length,
       duracao: Math.max(0, ...linhas.map((l) => l.dias ?? 0)),
     };
   });
@@ -172,6 +187,16 @@ export async function prazoEstimado(a: Ator, orcamentoId: string): Promise<{
     horas: Math.round(etapas.reduce((s, e) => s + e.linhas.reduce((t, l) => t + l.horasTodas, 0), 0)),
     fora: etapas.reduce((s, e) => s + e.fora, 0), semDuracao: etapas.reduce((s, e) => s + e.semDuracao, 0),
   };
+}
+
+/**
+ * Prazo recomendado pelas equipes sugeridas: com dependências, o caminho crítico; sem elas, as etapas uma depois
+ * da outra (conta conservadora; informar as dependências permite sobrepor etapas). Em períodos de 22 dias úteis por mês
+ * ou 5 por semana, arredondado para cima.
+ */
+export function prazoRecomendado(etapas: { duracao: number }[], temDependencias: boolean, diasDaSequencia: number, unidade: "semana" | "mes") {
+  const dias = temDependencias ? diasDaSequencia : etapas.reduce((s, e) => s + e.duracao, 0);
+  return { dias, periodos: Math.min(60, Math.max(1, Math.ceil(dias / DIAS_POR_PERIODO[unidade]))), criterio: temDependencias ? "sequencia" as const : "em_ordem" as const };
 }
 
 /** Dias estimados por item do orçamento, para quem monta o cronograma do contrato. */

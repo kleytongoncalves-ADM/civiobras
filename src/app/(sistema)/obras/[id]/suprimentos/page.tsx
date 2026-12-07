@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ComoFunciona } from "@/componentes/ComoFunciona";
 import Link from "@/componentes/Ligacao";
 import { Check, ArrowRightLeft, FileSpreadsheet, FileText, PackagePlus, Plus } from "lucide-react";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
@@ -27,6 +28,7 @@ export default async function SuprimentosDaObra({ params }: { params: Promise<{ 
   return (
     <>
       {cab}
+      <ComoFunciona area="suprimentos" />
       <div className="indicadores">
         <div className="indicador"><span>Valor em estoque</span><b className="num">{moeda(p.valorEstoque)}</b><small>{comSaldo.length} {comSaldo.length === 1 ? "material" : "materiais"} com saldo</small></div>
         <div className="indicador"><span>Material aplicado</span><b className="num">{moeda(p.consumoMateriais)}</b><small>saídas e perdas, pelo custo médio</small></div>

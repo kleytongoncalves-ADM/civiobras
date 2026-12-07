@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ComoFunciona } from "@/componentes/ComoFunciona";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
 import { pode } from "@/servicos/permissoes";
 import { ROTULO_PERFIL } from "@/servicos/rotulos";
@@ -25,6 +26,7 @@ export default async function Usuarios() {
           <p className="subtitulo"><b>{ativos}</b> {ativos === 1 ? "usuário ativo" : "usuários ativos"}</p>
         </div>
       </div>
+      <ComoFunciona area="usuarios" />
       <div className="grade duas-colunas" style={{ gridTemplateColumns: "minmax(0, 1.7fr) minmax(0, 1fr)", alignItems: "start" }}>
         <div className="tabela-caixa surgir">
           <table className="tabela">

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ComoFunciona } from "@/componentes/ComoFunciona";
 import Link from "@/componentes/Ligacao";
 import { ClipboardCheck, FileSpreadsheet, FileText, FlaskConical, Plus } from "lucide-react";
 import { dataCurta, numero, unidadeMedida } from "@/lib/formato";
@@ -24,6 +25,7 @@ export default async function QualidadeDaObra({ params }: { params: Promise<{ id
   return (
     <>
       {cab}
+      <ComoFunciona area="qualidade" />
       {p.podeRegistrar && (
         <div className="acoes-do-dia">
           <a href="#inspecoes" className="botao botao-primario"><ClipboardCheck /> Nova inspeção</a>

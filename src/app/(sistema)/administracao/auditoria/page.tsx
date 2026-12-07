@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ComoFunciona } from "@/componentes/ComoFunciona";
 import Link from "@/componentes/Ligacao";
 import { SemAcesso } from "@/componentes/SemAcesso";
 import { dataCurta, dataHora } from "@/lib/formato";
@@ -76,6 +77,7 @@ export default async function Auditoria({ searchParams }: { searchParams: Promis
           <p className="subtitulo">Últimos <b>{linhas.length}</b> registros.</p>
         </div>
       </div>
+      <ComoFunciona area="auditoria" />
       <div className="chips" style={{ marginBottom: 16 }}>
         <Link href="/administracao/auditoria" className={`chip ${!tabela ? "chip-ativo" : ""}`}>Tudo</Link>
         {Object.entries(ROTULO_TABELA).map(([k, r]) => (

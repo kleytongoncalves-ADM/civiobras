@@ -24,3 +24,23 @@ describe("equipe técnica", () => {
     expect(new Set(FUNCOES.map((f) => f.codigo)).size).toBe(FUNCOES.length);
   });
 });
+
+import { prazoRecomendado } from "../src/servicos/prazo-estimado";
+describe("prazo recomendado", () => {
+  it("sem dependências soma as etapas; com dependências usa a sequência", () => {
+    expect(prazoRecomendado([{ duracao: 20 }, { duracao: 30 }], false, 0, "mes")).toEqual({ dias: 50, periodos: 3, criterio: "em_ordem" });
+    expect(prazoRecomendado([{ duracao: 20 }, { duracao: 30 }], true, 35, "semana")).toEqual({ dias: 35, periodos: 7, criterio: "sequencia" });
+    expect(prazoRecomendado([], false, 0, "mes").periodos).toBe(1);
+  });
+});
+
+describe("itens medidos por tempo no prazo", () => {
+  it("equipe técnica e itens por mês acompanham o prazo", async () => {
+    const { acompanhaPrazo } = await import("../src/servicos/prazo-estimado");
+    expect(acompanhaPrazo("MES", "93567", "sinapi")).toBe(true);
+    expect(acompanhaPrazo("H", "100309", "sinapi")).toBe(true);
+    expect(acompanhaPrazo("mês", null, "propria")).toBe(true);
+    expect(acompanhaPrazo("M2", "87878", "sinapi")).toBe(false);
+    expect(acompanhaPrazo("H", "100309", "sicro")).toBe(false);
+  });
+});

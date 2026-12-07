@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ComoFunciona } from "@/componentes/ComoFunciona";
 import Link from "@/componentes/Ligacao";
 import { CalendarRange, CircleAlert, CopyPlus, FileSignature, FileSpreadsheet, Lock, Plus, Printer, Save, Trash2, TriangleAlert } from "lucide-react";
 import { CurvaSComparada } from "@/componentes/CurvaSComparada";
@@ -64,6 +65,7 @@ export default async function CronogramaDaObra({ params, searchParams }: { param
     return (
       <>
         {cab}
+        <ComoFunciona area="cronograma" />
         <div className="grade">
           {formCriar || (
             <div className="vazio-guia">
@@ -92,6 +94,7 @@ export default async function CronogramaDaObra({ params, searchParams }: { param
   return (
     <>
       {cab}
+      <ComoFunciona area="cronograma" />
       <div className="grade">
         <div className="barra-acoes">
           <div className="chips">

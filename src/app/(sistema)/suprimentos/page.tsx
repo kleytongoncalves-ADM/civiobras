@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ComoFunciona } from "@/componentes/ComoFunciona";
 import Link from "@/componentes/Ligacao";
 import { Boxes, Building2 } from "lucide-react";
 import { dataCurta, moeda } from "@/lib/formato";
@@ -24,6 +25,7 @@ export default async function Suprimentos() {
           <Link href="/suprimentos/fornecedores" className="botao botao-neutro"><Building2 /> Fornecedores</Link>
         </div>
       </div>
+      <ComoFunciona area="suprimentos" />
       <div className="indicadores">
         <div className="indicador surgir"><span>Valor em estoque</span><b className="num">{moeda(estoque)}</b><small>{p.obras.length} {p.obras.length === 1 ? "obra" : "obras"} em execução</small></div>
         <div className="indicador surgir"><span>Material aplicado</span><b className="num">{moeda(consumo)}</b></div>
