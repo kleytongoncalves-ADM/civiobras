@@ -2335,3 +2335,22 @@ main.painel:focus { outline: none; }
 :root[data-tema="escuro"] .como-funciona li { background: #134552; }
 :root[data-tema="escuro"] .como-funciona > summary { color: #e8f3f5; }
 @media print { .como-funciona { display: none; } }
+
+/* Anexar planta do AutoCAD */
+.dxf-caixa { width: min(860px, calc(100vw - 32px)); max-height: 88dvh; overflow-y: auto; gap: 12px; }
+.dxf-arquivo { position: relative; display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 64px; padding: 14px; border: 1.5px dashed #9fb8bf; border-radius: 12px; background: #f5fafb; color: #0e3a47; font-weight: 600; cursor: pointer; text-align: center; }
+.dxf-arquivo:hover { border-color: var(--laranja); background: #fff8f1; }
+.dxf-arquivo svg { width: 20px; height: 20px; color: var(--laranja); flex: none; }
+.dxf-arquivo input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.dxf-resumo { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 18px; font-size: 14px; }
+.dxf-resumo > span { flex: 1 1 200px; align-self: center; }
+.dxf-resumo label { display: grid; gap: 4px; font-size: 12.5px; font-weight: 600; color: var(--texto-suave); }
+.dxf-resumo select { min-width: 170px; height: 38px; }
+.dxf-titulo { display: flex; align-items: center; gap: 8px; margin: 6px 0 0; font-size: 14.5px; color: #0e3a47; }
+.dxf-titulo svg { width: 17px; height: 17px; color: #0b7d8a; }
+.dxf-caixa .tabela select { height: 34px; font-size: 13px; min-width: 190px; }
+.dxf-caixa .tabela td { vertical-align: middle; }
+.dxf-fora td { color: var(--texto-suave); }
+.dxf-fora td b { font-weight: 600; }
+.dxf-camadas { max-height: 280px; overflow-y: auto; }
+:root[data-tema="escuro"] .dxf-arquivo { background: #0f2a32; border-color: #2c5562; color: #dbe9ec; }
