@@ -17,8 +17,8 @@ import { NovoEstudo } from "./NovoEstudo";
 export const metadata: Metadata = { title: "Modo construção" };
 
 /** Estudos de planta: lista e início de um novo estudo, com ou sem obra. */
-export default async function Estudos({ searchParams }: { searchParams: Promise<{ obra?: string }> }) {
-  const { obra } = await searchParams;
+export default async function Estudos({ searchParams }: { searchParams: Promise<{ obra?: string; tipo?: string }> }) {
+  const { obra, tipo } = await searchParams;
   const ator = comoAtor(await exigirUsuario());
   if (!pode(ator, "orcamento.ver")) {
     return <div className="cartao vazio"><b>Seu perfil não acessa orçamentos</b>Peça o acesso ao administrador do sistema.</div>;
@@ -60,11 +60,12 @@ export default async function Estudos({ searchParams }: { searchParams: Promise<
         </div>
       )}
       {podeEditar && sinapi.length > 0 && (!obra || daObra) && (
-        <NovoEstudo
+        <div id="novo-estudo"><NovoEstudo
+          tipoInicial={tipo}
           tabelas={sinapi.map((x) => ({ id: x.id, rotulo: `${ROTULO_FONTE[x.fonte]} ${x.uf} ${mesAno(x.mes)} · ${ROTULO_REGIME[x.regime]}` }))}
           estudos={estudos.map((e) => ({ id: e.id, nome: e.nome, tipo: e.tipo }))}
           obra={daObra ? { id: daObra.id, codigo: daObra.codigo, nome: daObra.nome, tipo: daObra.tipo } : null}
-        />
+        /></div>
       )}
 
       <div className="cartao">

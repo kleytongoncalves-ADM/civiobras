@@ -85,7 +85,7 @@ export type OrcamentoCompleto = Cabecalho & {
 
 const COLUNAS = `o.id, o.obra_id as "obraId",
   coalesce(b.imovel_id, o.imovel_id) as "imovelId", (select im.nome from imovel im where im.id = coalesce(b.imovel_id, o.imovel_id)) as "imovelNome",
-  o.imovel_id as "imovelDireto", coalesce(b.nome, 'Orçamento sem obra') as "obraNome", coalesce(b.codigo, 'LIVRE') as "obraCodigo", coalesce(b.situacao::text, '') as "obraSituacao",
+  o.imovel_id as "imovelDireto", coalesce(b.nome, 'Orçamento livre sem obra vinculada') as "obraNome", coalesce(b.codigo, 'LIVRE') as "obraCodigo", coalesce(b.situacao::text, '') as "obraSituacao",
   o.numero, o.versao, o.versao_anterior_id as "versaoAnteriorId", o.nome, o.tabela_id as "tabelaId", o.fonte, o.uf,
   to_char(o.mes, 'YYYY-MM') as mes, o.regime, o.arredondamento, o.situacao, o.tipo_construcao as "tipoConstrucao", o.tipo_obra_bdi as "tipoObraBdi",
   o.bdi_obra as "bdiObra", o.bdi_fornecimento as "bdiFornecimento",

@@ -18,14 +18,18 @@ type Props = {
   tabelas: { id: string; rotulo: string }[];
   estudos: { id: string; nome: string; tipo: string }[];
   obra?: { id: string; codigo: string; nome: string; tipo: string } | null;
+  /** Tipo de obra já escolhido (vindo do novo orçamento). */
+  tipoInicial?: string;
 };
 
 /** Tipo de obra sugerido a partir do cadastro da obra (quando o estudo nasce de uma obra). */
 const DO_CADASTRO: Record<string, string> = { edificacao: "casa", reforma: "reforma-geral", pavimentacao: "pavimentacao", saneamento: "drenagem-viaria", urbanizacao: "praca", outro: "area-externa" };
 
 /** Novo estudo: Categoria → Tipo de obra → Forma de começar → Modo construção. */
-export function NovoEstudo({ tabelas, estudos, obra }: Props) {
-  const inicial = tipoObra(obra ? DO_CADASTRO[obra.tipo] ?? "casa" : "casa")!;
+export function NovoEstudo({ tabelas, estudos, obra, tipoInicial }: Props) {
+  const pedido = tipoObra(tipoInicial);
+  const doPedido = pedido ? (liberado(pedido) ? pedido : tiposDaCategoria(pedido.categoria).find(liberado)) : undefined;
+  const inicial = doPedido ?? tipoObra(obra ? DO_CADASTRO[obra.tipo] ?? "casa" : "casa")!;
   const [categoria, setCategoria] = useState(inicial.categoria);
   const [tipo, setTipo] = useState(inicial.id);
   const t = tipoObra(tipo);
