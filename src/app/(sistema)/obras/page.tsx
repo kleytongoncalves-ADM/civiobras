@@ -52,7 +52,7 @@ export default async function Obras({ searchParams }: { searchParams: Promise<Bu
         </div>
         <div className="barra-acoes">
           <Link href="/mapa" className="botao botao-neutro"><MapIcon /> Mapa</Link>
-          {pode(ator, "obra.criar") && <Link href="/obras/nova" className="botao botao-primario"><Plus /> Nova obra</Link>}
+          {pode(ator, "obra.criar") && <Link href="/obras/nova" className="botao botao-primario"><Plus /> Nova obra livre</Link>}
         </div>
       </div>
 
@@ -75,7 +75,7 @@ export default async function Obras({ searchParams }: { searchParams: Promise<Bu
           <div className="entrada-icone">
             <Search aria-hidden="true" />
             <input id="f-busca" name="busca" type="search" className="entrada-texto" defaultValue={q.busca ?? ""}
-              placeholder="Nome, código, endereço, processo, contrato, empresa ou CNPJ" />
+              placeholder="Nome, código, imóvel, endereço, processo, contrato, empresa ou CNPJ" />
           </div>
         </div>
         <div className="campo"><label htmlFor="f-ordem">Ordenar por</label>

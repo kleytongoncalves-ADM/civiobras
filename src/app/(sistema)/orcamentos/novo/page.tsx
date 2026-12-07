@@ -8,6 +8,7 @@ import { mesAno } from "@/lib/formato";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
 import { ROTULO_TIPO_BDI, TIPOS_OBRA_BDI } from "@/servicos/calculo";
 import { listarObras } from "@/servicos/obras";
+import { imoveisParaEscolher, ROTULO_TIPO_IMOVEL } from "@/servicos/imoveis";
 import { pode } from "@/servicos/permissoes";
 import { listarTabelas, ROTULO_FONTE, ROTULO_REGIME, type Fonte } from "@/servicos/precos";
 import { CATEGORIAS_OBRA, TIPOS_OBRA } from "@/servicos/planta/tipos-obra";
@@ -16,19 +17,24 @@ import { acaoCriarOrcamento } from "../acoes";
 
 export const metadata: Metadata = { title: "Novo orçamento" };
 
+const abertasDe = <T extends { situacao: string }>(obras: T[]) =>
+  obras.filter((o) => !["concluida", "recebida_provisoriamente", "recebida_definitivamente", "cancelada"].includes(o.situacao));
+
 // Só as bases oficiais são oferecidas para orçar.
 const ORDEM_FONTES: Fonte[] = ["sinapi", "sicro", "sco"];
 
 /** Novo orçamento: obra, nome, base de preços principal e regras do BDI. */
-export default async function NovoOrcamento({ searchParams }: { searchParams: Promise<{ obra?: string }> }) {
-  const { obra } = await searchParams;
+export default async function NovoOrcamento({ searchParams }: { searchParams: Promise<{ obra?: string; imovel?: string }> }) {
+  const { obra, imovel } = await searchParams;
   const ator = comoAtor(await exigirUsuario());
   if (!pode(ator, "orcamento.editar")) {
     return <div className="cartao vazio"><b>Seu perfil não elabora orçamentos</b>Quem pode: direção e engenheiro responsável.</div>;
   }
-  const [obras, liberadas] = await Promise.all([listarObras(ator), listarTabelas(ator, { somenteLiberadas: true })]);
+  const [obras, liberadas, imoveis] = await Promise.all([listarObras(ator), listarTabelas(ator, { somenteLiberadas: true }), imovel ? imoveisParaEscolher(ator) : Promise.resolve([])]);
+  const noImovel = imoveis.find((i) => i.id === imovel && i.situacao === "ativo") ?? null;
+  const daObra = noImovel ? null : abertasDe(obras).find((o) => o.id === obra) ?? null;
   const tabelas = liberadas.filter((t) => ORDEM_FONTES.includes(t.fonte));
-  const abertas = obras.filter((o) => !["concluida", "recebida_provisoriamente", "recebida_definitivamente", "cancelada"].includes(o.situacao));
+  const abertas = abertasDe(obras);
   const fontes = ORDEM_FONTES.filter((f) => tabelas.some((t) => t.fonte === f));
   // A base mais recente do SINAPI vem marcada; é a referência mais usada em obra pública.
   const sugerida = tabelas.filter((t) => t.fonte === "sinapi").sort((a, b) => b.mes.localeCompare(a.mes))[0] ?? tabelas[0];
@@ -38,9 +44,12 @@ export default async function NovoOrcamento({ searchParams }: { searchParams: Pr
       <div className="cabecalho orc-faixa">
         <span className="orc-faixa-foto" aria-hidden="true" />
         <div>
-          <div className="sobretitulo"><Link href="/orcamentos">Orçamentos</Link><span>/</span><span>Novo</span></div>
-          <h1 className="titulo">Novo orçamento</h1>
-          <p className="subtitulo">Crie o orçamento de forma simples, com a origem de cada preço guardada.</p>
+          <div className="sobretitulo">
+            {noImovel ? <><Link href="/imoveis">Imóveis</Link><span>/</span><Link href={`/imoveis/${noImovel.id}`}>{noImovel.nome}</Link></> : <Link href="/orcamentos">Orçamentos</Link>}
+            <span>/</span><span>Novo</span>
+          </div>
+          <h1 className="titulo">{noImovel ? "Novo orçamento no imóvel" : daObra ? "Novo orçamento da obra" : "Novo orçamento"}</h1>
+          <p className="subtitulo">{noImovel ? `Estime um serviço em ${noImovel.nome} antes de existir uma obra. Depois você pode vincular a uma obra.` : "Crie o orçamento de forma simples, com a origem de cada preço guardada."}</p>
         </div>
       </div>
       <Link href={obra ? `/estudos?obra=${obra}` : "/estudos"} className="cartao entrada-planta" style={{ maxWidth: 1000 }}>
@@ -57,13 +66,23 @@ export default async function NovoOrcamento({ searchParams }: { searchParams: Pr
             <div><h2 className="cartao-titulo">Identificação do orçamento</h2><p className="cartao-sub">Escolha a obra ou comece com um orçamento livre. Você pode vincular uma obra depois em BDI e dados.</p></div>
           </div>
           <div className="grade-form">
+            {noImovel ? (
+              <div className="campo c6">
+                <span className="rotulo-campo">Imóvel</span>
+                <input type="hidden" name="obraId" value="livre" />
+                <input type="hidden" name="imovelId" value={noImovel.id} />
+                <p className="campo-fixo"><b>{noImovel.nome}</b> · {ROTULO_TIPO_IMOVEL[noImovel.tipo]} · {noImovel.municipio}</p>
+              </div>
+            ) : (
             <div className="campo c6">
               <label htmlFor="obraId">Obra</label>
               <select id="obraId" name="obraId" className="entrada-texto" defaultValue={abertas.some((o) => o.id === obra) ? obra : "livre"} required>
-                <option value="livre">Orçamento livre sem obra vinculada</option>
-                {abertas.map((o) => <option key={o.id} value={o.id}>{o.codigo} · {o.nome}</option>)}
+                <option value="livre">Orçamento livre, sem obra nem imóvel</option>
+                {abertas.map((o) => <option key={o.id} value={o.id}>{o.codigo} · {o.nome}{o.imovelNome ? ` · ${o.imovelNome}` : ""}</option>)}
               </select>
+              <small className="ajuda">Com obra, o orçamento aparece também no imóvel da obra.</small>
             </div>
+            )}
             <div className="campo c6">
               <label htmlFor="nome">Nome do orçamento</label>
               <input id="nome" name="nome" className="entrada-texto" required defaultValue="Orçamento básico" />
@@ -122,7 +141,7 @@ export default async function NovoOrcamento({ searchParams }: { searchParams: Pr
           </div>
           <p className="aviso-fonte"><Info /> Cada item guarda a origem do preço (por exemplo, SINAPI 103328 de 10/2026). Dá para trocar a forma de montar depois.</p>
           <div className="nav-passos">
-            <Link href="/orcamentos" className="botao botao-neutro">Cancelar</Link>
+            <Link href={noImovel ? `/imoveis/${noImovel.id}` : "/orcamentos"} className="botao botao-neutro">Cancelar</Link>
             <BotaoEnviar enviando="Criando…">Criar e escolher os serviços <ArrowRight /></BotaoEnviar>
           </div>
         </FormAcao>

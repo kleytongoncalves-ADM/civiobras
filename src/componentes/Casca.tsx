@@ -4,7 +4,7 @@ import Link, { ManterRolagem } from "@/componentes/Ligacao";
 import { usePathname } from "next/navigation";
 import { Suspense, useState, useRef } from "react";
 import {
-  BookOpen, Building2, Gauge, Calculator, CalendarRange, ClipboardCheck, FileSignature, FolderOpen, HardHat, History,
+  BookOpen, Building2, Gauge, Landmark, Calculator, CalendarRange, ClipboardCheck, FileSignature, FolderOpen, HardHat, History,
   LayoutDashboard, LogOut, Map as IconeMapa, Menu, MessagesSquare, Moon, PencilRuler, Plus, Ruler, Search, Send, Sun, Tags, Truck, Users, UsersRound, Wallet, X,
   type LucideIcon,
 } from "lucide-react";
@@ -35,6 +35,7 @@ type Props = {
   podeVerEquipes: boolean;
   podeVerDocumentos: boolean;
   podeVerGerencial: boolean;
+  podeVerImoveis?: boolean;
   conversasNaoLidas?: number;
   children: React.ReactNode;
 };
@@ -72,6 +73,7 @@ export function Casca(p: Props) {
   const grupos: { titulo: string; itens: Item[] }[] = [
     { titulo: "Visão geral", itens: [
       { rotulo: "Início", icone: LayoutDashboard, href: "/inicio" },
+      ...(p.podeVerImoveis ? [{ rotulo: "Imóveis", icone: Landmark, href: "/imoveis" }] : []),
       { rotulo: "Obras", icone: Building2, href: "/obras", contagem: p.totalObras },
       { rotulo: "Mapa das obras", icone: IconeMapa, href: "/mapa" },
       ...(p.podeVerGerencial ? [{ rotulo: "Painel gerencial", icone: Gauge, href: "/gerencial" }] : []),

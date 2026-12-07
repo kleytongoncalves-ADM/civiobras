@@ -239,8 +239,9 @@ export async function panoramaDasObras(a: Ator, f: FiltrosPanorama = {}) {
       const em = (col: string) => `unaccent_simples(coalesce(${col}, '')) like ${p}`;
       const contrato = `exists (select 1 from contrato k left join empresa e on e.id = k.empresa_id where k.obra_id = o.id and (${em("k.numero")} or ${em("k.processo")} or ${em("e.razao_social")}${cnpj ? ` or e.cnpj like ${cnpj}` : ""}))`;
       const orcamento = `exists (select 1 from orcamento r where r.obra_id = o.id and ${em("r.nome")})`;
+      const imovel = `exists (select 1 from imovel im where im.id = o.imovel_id and ${em("im.nome")})`;
       cond.push(`(${em("o.nome")} or ${em("o.codigo")} or ${em("o.municipio")} or ${em("o.endereco")} or ${em("o.processo_administrativo")}
-                 or ${em("o.licitacao")} or ${em("o.convenio")} or ${em("o.art_numero")} or ${contrato} or ${orcamento})`);
+                 or ${em("o.licitacao")} or ${em("o.convenio")} or ${em("o.art_numero")} or ${contrato} or ${orcamento} or ${imovel})`);
       encontrado = `case when ${em("o.nome")} or ${em("o.codigo")} then null
                          when ${em("o.municipio")} or ${em("o.endereco")} then 'Endereço'
                          when ${em("o.processo_administrativo")} then 'Processo ' || o.processo_administrativo
@@ -248,6 +249,7 @@ export async function panoramaDasObras(a: Ator, f: FiltrosPanorama = {}) {
                          when ${em("o.convenio")} then 'Convênio ' || o.convenio
                          when ${em("o.art_numero")} then 'ART ' || o.art_numero
                          when ${contrato} then 'Contrato ou empresa'
+                         when ${imovel} then 'Imóvel'
                          else 'Nome do orçamento' end`;
     }
     if (f.tipo && (TIPOS_OBRA as readonly string[]).includes(f.tipo)) { params.push(f.tipo); cond.push(`o.tipo = $${params.length}`); }

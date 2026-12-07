@@ -57,7 +57,7 @@ export async function buscaGeral(a: Ator, termo: string): Promise<ResultadoBusca
       c.query(
         `select o.id, o.nome, o.codigo, o.municipio, o.uf from obra o
           where ${acesso("o.id")} and ${todasAsPalavras("'obra'", "o.codigo", "o.nome", "o.municipio", "o.uf", "o.endereco", "'processo'", "o.processo_administrativo",
-            "'licitacao'", "o.licitacao", "'convenio'", "o.convenio", "'art'", "o.art_numero", "'ordem de servico os'", "o.ordem_servico_numero")}
+            "'licitacao'", "o.licitacao", "'convenio'", "o.convenio", "'art'", "o.art_numero", "'ordem de servico os'", "o.ordem_servico_numero", "(select i.nome from imovel i where i.id = o.imovel_id)")}
           order by o.criado_em desc limit ${LIMITE}`, args),
       pode(a, "orcamento.ver") ? c.query(
         `select r.id, r.nome, r.numero, r.versao, r.situacao, b.nome as obra from orcamento r join obra b on b.id = r.obra_id

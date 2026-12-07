@@ -55,7 +55,9 @@ export type Acao =
   | "cotacao.ver"
   | "cotacao.solicitar"
   | "cotacao.apurar"
-  | "cotacao.homologar";
+  | "cotacao.homologar"
+  | "imovel.ver"
+  | "imovel.gerenciar";
 
 export type Quem = { perfil: Perfil; administrador: boolean };
 
@@ -114,6 +116,8 @@ const MATRIZ: Record<Exclude<Acao, "usuario.gerenciar">, Perfil[]> = {
   "cotacao.solicitar": ["direcao", "gestor_contrato", "engenheiro", "administrativo"],
   "cotacao.apurar": ["direcao", "gestor_contrato", "engenheiro"],
   "cotacao.homologar": ["direcao", "gestor_contrato"],
+  "imovel.ver": ["direcao", "gestor_contrato", "engenheiro", "fiscal", "administrativo", "financeiro", "campo"],
+  "imovel.gerenciar": ["direcao", "engenheiro", "administrativo"],
 };
 
 /** O administrador do sistema pode tudo. Os demais seguem a matriz por perfil. */
@@ -158,5 +162,7 @@ export function podeAbrir(quem: Quem, href: string): boolean {
   if (h.startsWith("/medicoes/") || h.endsWith("/medicoes") || h === "/pagamentos") return pode(quem, "medicao.ver");
   if (h.startsWith("/diario/")) return pode(quem, "diario.ver");
   if (/^\/obras\/[^/]+\/editar$/.test(h)) return pode(quem, "obra.editar");
+  if (h === "/imoveis/novo" || /^\/imoveis\/[^/]+\/editar$/.test(h)) return pode(quem, "imovel.gerenciar");
+  if (h.startsWith("/imoveis")) return pode(quem, "imovel.ver");
   return true;
 }

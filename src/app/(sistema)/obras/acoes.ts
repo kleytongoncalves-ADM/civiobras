@@ -45,7 +45,7 @@ export async function acaoSalvarObra(id: string | null, _anterior: Estado, f: Fo
     processoAdministrativo: texto(f, "processoAdministrativo"), licitacao: texto(f, "licitacao"),
     artNumero: texto(f, "artNumero"), ordemServicoNumero: texto(f, "ordemServicoNumero"),
     ordemServicoData: texto(f, "ordemServicoData"), dataInicioPrevista: texto(f, "dataInicioPrevista"),
-    dataFimPrevista: texto(f, "dataFimPrevista"),
+    dataFimPrevista: texto(f, "dataFimPrevista"), imovelId: texto(f, "imovelId") || null,
   };
   let destino = id;
   try {

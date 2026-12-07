@@ -13,7 +13,8 @@ import {
   configurarMontagem, etapaPeloNome, moverEtapa, moverItem, alterarQuantidade, salvarMedidasDaObra,
 } from "@/servicos/orcamentos";
 import { ehMedidaDaObra } from "@/servicos/pacotes";
-import { obterObra } from "@/servicos/obras";
+import { obterObra, editarObra, DadosInvalidos } from "@/servicos/obras";
+import { vincularOrcamentoAoImovel } from "@/servicos/imoveis";
 import { redistribuir, sugestaoDaObra } from "@/servicos/cronograma-orcamento";
 import { dataCurta } from "@/lib/formato";
 import { lerNumeroBr, texto, numeroDigitado } from "@/lib/decimal";
@@ -28,6 +29,7 @@ const t = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const ator = async () => comoAtor(await exigirUsuario());
 
 function falha(e: unknown): Estado {
+  if (e instanceof DadosInvalidos) return { erro: Object.values(e.erros)[0] ?? "Confira os dados." };
   if (e instanceof ErroDeRegra || e instanceof SemPermissao) return { erro: e.message };
   throw e;
 }
@@ -48,7 +50,7 @@ export async function acaoCriarOrcamento(_: Estado, f: FormData): Promise<Estado
   let id: string;
   try {
     id = await criarOrcamento(a, {
-      obraId: t(f, "obraId") === "livre" ? null : t(f, "obraId"), modo: t(f, "modo") === "livre" ? "livre" : "assunto", nome: t(f, "nome"), tabelaId: t(f, "tabelaId"),
+      obraId: t(f, "obraId") === "livre" ? null : t(f, "obraId"), imovelId: t(f, "imovelId") || null, modo: t(f, "modo") === "livre" ? "livre" : "assunto", nome: t(f, "nome"), tabelaId: t(f, "tabelaId"),
       tipoConstrucao: t(f, "tipoConstrucao"), arredondamento: (t(f, "arredondamento") || null) as Regra | null, tipoObraBdi: t(f, "tipoObraBdi") as TipoObraBdi,
     });
   } catch (e) {
@@ -60,8 +62,26 @@ export async function acaoCriarOrcamento(_: Estado, f: FormData): Promise<Estado
 
 export async function acaoVincularOrcamento(id: string, _: Estado, f: FormData): Promise<Estado> {
   const a = await ator();
-  const estado = await executar(id, () => vincularOrcamentoAObra(a, id, t(f, "obraId")), "Orçamento vinculado.");
-  if (estado.ok) revalidatePath("/orcamentos");
+  const obraId = t(f, "obraId");
+  const levarObra = f.get("levarObra") === "1";
+  const estado = await executar(id, async () => {
+    // Opção de levar a obra (sem imóvel) para o imóvel do orçamento, antes de vincular: assim o orçamento continua no mesmo imóvel.
+    if (levarObra) {
+      const o = await obterOrcamento(a, id);
+      const obra = await obterObra(a, obraId);
+      if (o.imovelDireto && !obra.imovelId) await editarObra(a, obraId, { ...obra, imovelId: o.imovelDireto });
+    }
+    await vincularOrcamentoAObra(a, id, obraId, { confirmarImovel: f.get("confirmarImovel") === "1" || levarObra });
+  }, "Orçamento vinculado.");
+  if (estado.ok) { revalidatePath("/orcamentos"); revalidatePath("/imoveis", "layout"); }
+  return estado;
+}
+
+export async function acaoImovelDoOrcamento(id: string, _: Estado, f: FormData): Promise<Estado> {
+  const a = await ator();
+  const imovelId = t(f, "imovelId") || null;
+  const estado = await executar(id, () => vincularOrcamentoAoImovel(a, id, imovelId), imovelId ? "Imóvel vinculado." : "Imóvel retirado.");
+  if (estado.ok) { revalidatePath("/orcamentos"); revalidatePath("/imoveis", "layout"); }
   return estado;
 }
 

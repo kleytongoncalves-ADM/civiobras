@@ -2074,3 +2074,16 @@ main.painel:focus { outline: none; }
   .nv-modos button { flex: 1; justify-content: center; padding: 10px 6px; }
   .nv-categorias { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* Imóveis: valor fixo no formulário (obra ou orçamento que já nasce num imóvel). */
+.campo-fixo { margin: 4px 0 0; padding: 9px 12px; border: 1px solid var(--campo-borda); border-radius: 8px; background: var(--chip); }
+.linha-inativa td { opacity: 0.68; }
+.indicadores a.indicador { text-decoration: none; color: inherit; }
+.indicadores a.indicador.ativo { outline: 2px solid var(--destaque); outline-offset: -2px; }
+.cartao-cabecalho { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.cartao-cabecalho .cartao-titulo { display: flex; align-items: center; gap: 8px; margin: 0; }
+.cartao-cabecalho .cartao-titulo svg { width: 18px; height: 18px; }
+.linha-tempo-simples { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px; font-size: 14px; }
+.linha-tempo-simples li { padding-left: 12px; border-left: 2px solid var(--linha); }
+.imoveis-busca .campo { flex: 1 1 150px; }
+.imoveis-busca .obras-busca-termo { flex: 2.4 1 260px; }

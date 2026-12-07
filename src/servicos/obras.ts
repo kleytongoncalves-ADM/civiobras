@@ -30,16 +30,19 @@ export type DadosObra = {
   ordemServicoData?: string | null;
   dataInicioPrevista?: string | null;
   dataFimPrevista?: string | null;
+  /** Imóvel (sede, unidade, inspetoria ou posto) atendido pela obra. Sem imóvel, é uma obra livre. */
+  imovelId?: string | null;
 };
 
 export type Obra = DadosObra & {
   id: string;
+  imovelNome: string | null;
   situacao: Situacao;
   criadoEm: Date;
   alteradoEm: Date | null;
 };
 
-export type ResumoObra = Pick<Obra, "id" | "codigo" | "nome" | "tipo" | "formaExecucao" | "municipio" | "uf" | "situacao" | "dataFimPrevista">;
+export type ResumoObra = Pick<Obra, "id" | "codigo" | "nome" | "tipo" | "formaExecucao" | "municipio" | "uf" | "situacao" | "dataFimPrevista" | "imovelId" | "imovelNome">;
 
 const limpo = (v: string | null | undefined) => {
   const t = (v ?? "").trim();
@@ -63,6 +66,7 @@ export function validarObra(d: DadosObra): Record<string, string> {
   if (d.dataInicioPrevista && d.dataFimPrevista && d.dataFimPrevista < d.dataInicioPrevista)
     e.dataFimPrevista = "O término previsto não pode ser antes do início.";
   if (limpo(d.ordemServicoNumero) && !d.ordemServicoData) e.ordemServicoData = "Informe a data da ordem de serviço.";
+  if (d.imovelId && !/^[0-9a-f-]{36}$/i.test(d.imovelId)) e.imovelId = "Escolha um imóvel da lista.";
   return e;
 }
 
@@ -80,7 +84,8 @@ const COLUNAS = `id, codigo, nome, tipo, forma_execucao as "formaExecucao", ende
   to_char(ordem_servico_data, 'YYYY-MM-DD') as "ordemServicoData",
   to_char(data_inicio_prevista, 'YYYY-MM-DD') as "dataInicioPrevista",
   to_char(data_fim_prevista, 'YYYY-MM-DD') as "dataFimPrevista",
-  situacao, criado_em as "criadoEm", alterado_em as "alteradoEm"`;
+  situacao, criado_em as "criadoEm", alterado_em as "alteradoEm",
+  imovel_id as "imovelId", (select i.nome from imovel i where i.id = imovel_id) as "imovelNome"`;
 
 function valores(d: DadosObra) {
   return [
@@ -88,8 +93,16 @@ function valores(d: DadosObra) {
     limpo(d.uf)?.toUpperCase() ?? null, d.latitude ?? null, d.longitude ?? null, d.areaM2 ?? null, d.extensaoM ?? null,
     limpo(d.fonteRecurso), limpo(d.convenio), limpo(d.processoAdministrativo), limpo(d.licitacao),
     limpo(d.artNumero), limpo(d.ordemServicoNumero), d.ordemServicoData || null,
-    d.dataInicioPrevista || null, d.dataFimPrevista || null,
+    d.dataInicioPrevista || null, d.dataFimPrevista || null, d.imovelId || null,
   ];
+}
+
+/** O imóvel escolhido precisa existir no órgão e estar ativo (o vínculo que já existia continua valendo). */
+async function conferirImovel(c: { query: (s: string, p: unknown[]) => Promise<{ rows: { situacao: string }[] }> }, imovelId: string | null | undefined, atual?: string | null) {
+  if (!imovelId || imovelId === atual) return;
+  const r = await c.query("select situacao from imovel where id = $1", [imovelId]);
+  if (!r.rows[0]) throw new DadosInvalidos({ imovelId: "Imóvel não encontrado." });
+  if (r.rows[0].situacao !== "ativo") throw new DadosInvalidos({ imovelId: "Este imóvel está inativo. Reative-o antes de vincular novas obras." });
 }
 
 /** Filtro de visibilidade: direção e administrador veem todas; os demais, só as obras a que estão vinculados. */
@@ -107,11 +120,12 @@ export async function criarObra(a: Ator, d: DadosObra): Promise<string> {
   const erros = validarObra(d);
   if (Object.keys(erros).length) throw new DadosInvalidos(erros);
   return comContexto(ctx(a), async (c) => {
+    await conferirImovel(c, d.imovelId);
     const r = await c.query(
       `insert into obra (orgao_id, codigo, nome, tipo, forma_execucao, endereco, municipio, uf, latitude, longitude,
                          area_m2, extensao_m, fonte_recurso, convenio, processo_administrativo, licitacao,
-                         art_numero, ordem_servico_numero, ordem_servico_data, data_inicio_prevista, data_fim_prevista)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21) returning id`,
+                         art_numero, ordem_servico_numero, ordem_servico_data, data_inicio_prevista, data_fim_prevista, imovel_id)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22) returning id`,
       [a.orgaoId, ...valores(d)],
     );
     const id = r.rows[0].id as string;
@@ -128,13 +142,14 @@ export async function editarObra(a: Ator, id: string, d: DadosObra): Promise<voi
   exigir(a, "obra.editar");
   const erros = validarObra(d);
   if (Object.keys(erros).length) throw new DadosInvalidos(erros);
-  await obterObra(a, id);
+  const atual = await obterObra(a, id);
   await comContexto(ctx(a), async (c) => {
+    await conferirImovel(c, d.imovelId, atual.imovelId);
     await c.query(
       `update obra set codigo=$2, nome=$3, tipo=$4, forma_execucao=$5, endereco=$6, municipio=$7, uf=$8, latitude=$9,
               longitude=$10, area_m2=$11, extensao_m=$12, fonte_recurso=$13, convenio=$14, processo_administrativo=$15,
               licitacao=$16, art_numero=$17, ordem_servico_numero=$18, ordem_servico_data=$19,
-              data_inicio_prevista=$20, data_fim_prevista=$21
+              data_inicio_prevista=$20, data_fim_prevista=$21, imovel_id=$22
         where id=$1`,
       [id, ...valores(d)],
     );
@@ -151,7 +166,7 @@ export async function obterObra(a: Ator, id: string): Promise<Obra> {
   });
 }
 
-export async function listarObras(a: Ator, filtros: { busca?: string; situacao?: string } = {}): Promise<ResumoObra[]> {
+export async function listarObras(a: Ator, filtros: { busca?: string; situacao?: string; imovelId?: string; semImovel?: boolean } = {}): Promise<ResumoObra[]> {
   return comContexto(ctx(a), async (c) => {
     const params: unknown[] = [];
     const cond: string[] = [];
@@ -166,9 +181,15 @@ export async function listarObras(a: Ator, filtros: { busca?: string; situacao?:
       params.push(filtros.situacao);
       cond.push(`o.situacao = $${params.length}`);
     }
+    if (filtros.imovelId && /^[0-9a-f-]{36}$/i.test(filtros.imovelId)) {
+      params.push(filtros.imovelId);
+      cond.push(`o.imovel_id = $${params.length}`);
+    }
+    if (filtros.semImovel) cond.push("o.imovel_id is null");
     const r = await c.query(
       `select id, codigo, nome, tipo, forma_execucao as "formaExecucao", municipio, uf, situacao,
-              to_char(data_fim_prevista, 'YYYY-MM-DD') as "dataFimPrevista"
+              to_char(data_fim_prevista, 'YYYY-MM-DD') as "dataFimPrevista",
+              imovel_id as "imovelId", (select i.nome from imovel i where i.id = o.imovel_id) as "imovelNome"
          from obra o where ${cond.join(" and ")} order by o.criado_em desc, o.codigo`,
       params,
     );
@@ -249,6 +270,7 @@ export function destinoDoEvento(e: Pick<Evento, "registroTipo" | "registroId">, 
     case "cronograma": return `/obras/${obraId}/cronograma?versao=${id}`;
     case "nao_conformidade": return `/nao-conformidades/${id}`;
     case "ocorrencia_seguranca": return `/seguranca/ocorrencias/${id}`;
+    case "imovel": return `/imoveis/${id}`;
     default: return `/obras/${obraId}/linha-do-tempo`;
   }
 }

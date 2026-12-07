@@ -7,9 +7,12 @@ import { Avisos } from "@/componentes/Avisos";
 import { FORMAS_EXECUCAO, ROTULO_FORMA, ROTULO_TIPO, TIPOS_OBRA } from "@/servicos/rotulos";
 import { acaoSalvarObra, type Estado } from "./acoes";
 
-type Props = { id: string | null; iniciais: Record<string, string>; cancelar: string };
+type OpcaoImovel = { id: string; nome: string; tipo: string; municipio: string; situacao: string };
+type Props = { id: string | null; iniciais: Record<string, string>; cancelar: string; imoveis?: OpcaoImovel[]; imovelFixo?: OpcaoImovel | null };
 
-export function FormObra({ id, iniciais, cancelar }: Props) {
+const TIPO_IMOVEL: Record<string, string> = { sede: "Sede", unidade: "Unidade", inspetoria: "Inspetoria", posto: "Posto" };
+
+export function FormObra({ id, iniciais, cancelar, imoveis = [], imovelFixo }: Props) {
   const [estado, acao, enviando] = useActionState<Estado, FormData>(acaoSalvarObra.bind(null, id), {});
   const v = (k: string) => estado.valores?.[k] ?? iniciais[k] ?? "";
   const e = (k: string) => estado.erros?.[k];
@@ -47,6 +50,25 @@ export function FormObra({ id, iniciais, cancelar }: Props) {
               {FORMAS_EXECUCAO.map((t) => <option key={t} value={t}>{ROTULO_FORMA[t]}</option>)}
             </select>
           </div>
+          {imovelFixo ? (
+            <div className="campo c12">
+              <span className="rotulo-campo">Imóvel</span>
+              <input type="hidden" name="imovelId" value={imovelFixo.id} />
+              <p className="campo-fixo"><b>{imovelFixo.nome}</b> · {TIPO_IMOVEL[imovelFixo.tipo] ?? imovelFixo.tipo} · {imovelFixo.municipio}</p>
+              <span className="dica">A obra já nasce vinculada a este imóvel.</span>
+            </div>
+          ) : imoveis.length > 0 && (
+            <div className="campo c12">
+              <label htmlFor="imovelId">Imóvel</label>
+              <select id="imovelId" name="imovelId" className="entrada-texto" defaultValue={v("imovelId")} aria-invalid={!!e("imovelId")}>
+                <option value="">Sem imóvel (obra livre)</option>
+                {imoveis.filter((i) => i.situacao === "ativo" || i.id === v("imovelId")).map((i) => (
+                  <option key={i.id} value={i.id}>{i.nome} · {TIPO_IMOVEL[i.tipo] ?? i.tipo} · {i.municipio}{i.situacao !== "ativo" ? " (inativo)" : ""}</option>
+                ))}
+              </select>
+              {e("imovelId") ? <span className="erro">{e("imovelId")}</span> : <span className="dica">Sede, unidade, inspetoria ou posto atendido. Pode ficar sem imóvel e ser vinculada depois.</span>}
+            </div>
+          )}
         </div>
       </section>
 
