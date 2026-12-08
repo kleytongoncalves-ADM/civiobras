@@ -14,7 +14,7 @@ function politica(nonce: string) {
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob: https:",
     "font-src 'self' data:",
-    `connect-src 'self' blob: data: https://server.arcgisonline.com${dev ? " ws: wss:" : ""}`,
+    `connect-src 'self' blob: data: https://server.arcgisonline.com https://overpass-api.de https://overpass.private.coffee https://maps.mail.ru${dev ? " ws: wss:" : ""}`,
     "worker-src 'self' blob:",
     "media-src 'self' blob:",
     "object-src 'none'",

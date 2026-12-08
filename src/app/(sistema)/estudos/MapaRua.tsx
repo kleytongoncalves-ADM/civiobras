@@ -7,7 +7,19 @@ import type { LatLng, LayerGroup, Map as MapaLeaflet, Rectangle } from "leaflet"
 import type { AreaReferencia } from "@/servicos/planta/quantitativos";
 import { comprimentoLinha, contornoRetangular, montarReferencia, type LatLon, type ViaOsm } from "@/servicos/planta/rua-mapa";
 import { numeroDigitado } from "@/lib/decimal";
+import { buscarViasOverpass, conferirCaixa, type RespostaVias } from "@/servicos/planta/overpass";
 import { acaoBuscarEndereco, acaoViasDaArea } from "./acoes";
+
+/**
+ * Busca as vias primeiro pelo navegador (o Overpass bloqueia os IPs de nuvem onde o servidor roda)
+ * e, se nenhum servidor público responder, pede ao servidor do sistema.
+ */
+async function viasDaArea(limites: [number, number, number, number]): Promise<RespostaVias | { erro: string }> {
+  const c = conferirCaixa(limites);
+  if ("erro" in c) return c;
+  const direto = await buscarViasOverpass(c.caixa, { tempo: 15000 });
+  return direto ?? acaoViasDaArea(c.caixa);
+}
 
 const SATELITE = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
 const RUAS = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
@@ -151,7 +163,7 @@ export function MapaRua({ aoImportar, importada }: { aoImportar: (r: AreaReferen
   }, []);
 
   function consultarVias(limites: [number, number, number, number]): Promise<ViaOsm[] | null> {
-    return acaoViasDaArea(limites).then((r) => {
+    return viasDaArea(limites).then((r) => {
       if ("erro" in r) { setErro(r.erro); return null; }
       if (!r.vias.length) {
         setVias(null);
