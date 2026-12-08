@@ -9,13 +9,17 @@ export type Local = { latitude: number; longitude: number };
 export type Rota = { km: number; minutos: number; voltaKm: number | null; voltaMinutos: number | null; corredor?: Local[] };
 export const podeDefinirSede = (a: Ator) => a.perfil === "direcao" || !!a.administrador;
 
-export async function sedeDoOrgao(a: Ator): Promise<Local | null> {
-  return comContexto(ctxCampo(a), async (c) => {
-    const { rows: [sede] } = await c.query(
+/** Sede marcada no órgão; sem ela, o imóvel do tipo sede que já tem local (`nome` diz qual). */
+export async function sedeDoOrgao(a: Ator): Promise<(Local & { nome?: string }) | null> {
+  const sede = await comContexto(ctxCampo(a), async (c) => {
+    const { rows: [s] } = await c.query(
       "select sede_latitude::float8 as latitude, sede_longitude::float8 as longitude from orgao where id = $1", [a.orgaoId],
     );
-    return sede?.latitude != null && sede.longitude != null ? sede : null;
+    return s?.latitude != null && s.longitude != null ? s as Local : null;
   });
+  if (sede) return sede;
+  const { sedeEntreImoveis } = await import("./imoveis");
+  return sedeEntreImoveis(a.orgaoId, a.id);
 }
 
 export async function definirSede(a: Ator, local: Local) {
@@ -24,6 +28,17 @@ export async function definirSede(a: Ator, local: Local) {
   await comContexto(ctxCampo(a), (c) => c.query(
     "update orgao set sede_latitude = $2, sede_longitude = $3 where id = $1", [a.orgaoId, local.latitude, local.longitude],
   ));
+}
+
+export type EnderecoDaSede = { nome: string; latitude: number; longitude: number };
+
+/** Endereços que combinam com o texto, para marcar a sede sem digitar coordenadas. Só pontos no Brasil. */
+export async function enderecosParaSede(a: Ator, termo: string): Promise<EnderecoDaSede[]> {
+  if (!podeDefinirSede(a)) throw new SemPermissao();
+  const { buscarEndereco } = await import("./mapa-ruas");
+  return (await buscarEndereco(String(termo ?? "")))
+    .filter((x) => localValido(x.lat, x.lon))
+    .map((x) => ({ nome: x.nome, latitude: Math.round(x.lat * 1e6) / 1e6, longitude: Math.round(x.lon * 1e6) / 1e6 }));
 }
 
 export async function rotaDaObra(a: Ator, obraId: string): Promise<Rota> {
@@ -94,9 +109,10 @@ export async function postosDaObra(a: Ator, obraId: string, corredor: Local[] = 
     const lats = corredor.map((p) => p.latitude);
     const lons = corredor.map((p) => p.longitude);
     const caixa = temRota ? [Math.min(...lats) - 0.03, Math.max(...lats) + 0.03, Math.min(...lons) - 0.04, Math.max(...lons) + 0.04] : [null, null, null, null];
-    const { rows } = await c.query<PostoAnp & { latitude: number | null; longitude: number | null }>(
+    const { rows } = await c.query<PostoAnp & { latitude: number | null; longitude: number | null; naObra: boolean }>(
       `select * from (
-        select distinct on (cnpj) cnpj, posto, municipio, endereco, coleta::text, preco::float8 as preco, fonte, latitude, longitude
+        select distinct on (cnpj) cnpj, posto, municipio, endereco, coleta::text, preco::float8 as preco, fonte, latitude, longitude,
+               (uf = $1 and municipio_busca = $2) as "naObra"
           from anp_gasolina
          where coleta >= current_date - 90
            and ((uf = $1 and municipio_busca = $2) or (uf = $3 and municipio_busca = $4)
@@ -104,10 +120,15 @@ export async function postosDaObra(a: Ator, obraId: string, corredor: Local[] = 
          order by cnpj, coleta desc
       ) postos order by coleta desc, municipio, posto limit 6000`,
       [l.ufDestino, normalizarAnp(l.destino ?? ""), l.ufOrigem, normalizarAnp(l.origem ?? ""), ...caixa]);
-    return rows.flatMap<PostoAnp>(({ latitude, longitude, ...p }) => {
+    // Ordem: mais perto da rota; sem rota, primeiro o município da obra, depois a coleta mais recente e o menor preço.
+    return rows.flatMap<PostoAnp & { naObra: boolean }>(({ latitude, longitude, ...p }) => {
       if (!temRota || latitude == null || longitude == null) return [{ ...p, distanciaKm: undefined }];
       const distanciaKm = distanciaDoCorredor({ latitude, longitude }, corredor);
       return distanciaKm <= 3 ? [{ ...p, distanciaKm }] : [];
-    }).sort((x, y) => (x.distanciaKm ?? Infinity) - (y.distanciaKm ?? Infinity) || y.coleta.localeCompare(x.coleta)).slice(0, 20);
+    }).sort((x, y) => (x.distanciaKm ?? Infinity) - (y.distanciaKm ?? Infinity)
+      || Number(y.naObra) - Number(x.naObra)
+      || y.coleta.localeCompare(x.coleta)
+      || x.preco - y.preco)
+      .slice(0, 20).map(({ naObra: _, ...p }) => p);
   });
 }

@@ -8,7 +8,7 @@ import { Avisos } from "./Avisos";
 type Alvo = { diarioId?: string; naoConformidadeId?: string; ocorrenciaSegurancaId?: string; inspecaoId?: string; medicaoId?: string };
 
 /** Reduz a foto no navegador (lado maior até `max` px) e devolve JPEG. */
-async function reduzir(arquivo: File, max: number, qualidade: number) {
+export async function reduzir(arquivo: File, max: number, qualidade: number) {
   const bmp = await createImageBitmap(arquivo, { imageOrientation: "from-image" } as ImageBitmapOptions);
   const escala = Math.min(1, max / Math.max(bmp.width, bmp.height));
   const w = Math.round(bmp.width * escala);

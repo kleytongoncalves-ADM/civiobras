@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { cargaDemonstracao } from "./dados/base-de-teste";
-import { fecharPool, pool } from "../src/lib/db";
+import { comContexto, fecharPool, pool } from "../src/lib/db";
 import { gravarCargaSinapi } from "../src/servicos/importador-sinapi";
-import type { Ator } from "../src/servicos/obras";
+import { criarObra, type Ator } from "../src/servicos/obras";
+import { aplicarImportacao, listarImportacoes, obterImportacao, lerParteDoPdf, importacaoDoPrefixo } from "../src/servicos/plantas-importadas";
 import { adicionarComposicao, aprovarOrcamento, editarItem, etapaPeloNome, obterOrcamento, salvarCronograma, salvarDadosGerais } from "../src/servicos/orcamentos";
 import { criarEstudo, gerarOrcamento, obterEstudo, planoDeGeracao, precosDoEstudo, salvarGeometria } from "../src/servicos/estudos-planta";
 import { buscarComposicoes } from "../src/servicos/precos";
@@ -126,6 +127,29 @@ describe("estudo de planta levado ao orçamento", () => {
     await expect(obterEstudo(outro, id)).rejects.toThrow(/não encontrado/);
     await salvarGeometria(eng, id, desenho(3), 1);
     await expect(salvarGeometria(eng, id, desenho(2), 1)).rejects.toThrow(/outra janela/);
+  });
+
+  it("planta anexada segue o acesso do estudo: quem não é da obra não lê nem aplica o arquivo", async () => {
+    const obra = await criarObra(eng, { codigo: `OB-PL-${Date.now() % 100000}`, nome: "Obra com planta", tipo: "edificacao", formaExecucao: "contratada" });
+    const id = await criarEstudo(eng, { nome: "Planta da obra", tipo: "edificacao", tabelaId: tabela, largura: 12, profundidade: 10, obraId: obra });
+    const orgaoId = eng.orgaoId;
+    const hash = "ab".repeat(32);
+    const imp = await comContexto({ usuarioId: eng.id, orgaoId }, async (c) => (await c.query(
+      `insert into planta_importada (orgao_id, estudo_id, arquivo, hash, tamanho, paginas, versao_leitor, leitura)
+       values ($1, $2, 'planta.pdf', $3, 1000, 1, '1', '{"folhas":[]}') returning id`, [orgaoId, id, hash])).rows[0].id as string);
+    const colega = await novoUsuario(orgaoId, "engenheiro");
+
+    // Quem criou a obra está vinculado e alcança a planta; a direção vê todas.
+    expect(await listarImportacoes(eng, id)).toHaveLength(1);
+    expect((await obterImportacao(direcao, imp)).arquivo).toBe("planta.pdf");
+
+    // Engenheiro do mesmo órgão, sem vínculo com a obra: nada do estudo nem do arquivo.
+    await expect(obterEstudo(colega, id)).rejects.toThrow(/não encontrado/);
+    await expect(listarImportacoes(colega, id)).rejects.toThrow(/não encontrado/);
+    await expect(obterImportacao(colega, imp)).rejects.toThrow(/não encontrada/);
+    await expect(aplicarImportacao(colega, imp, { revisao: 1 })).rejects.toThrow(/não encontrada/);
+    await expect(importacaoDoPrefixo(colega, id, `p${hash.slice(0, 7)}`)).rejects.toThrow(/não encontrado/);
+    expect(await lerParteDoPdf(colega, imp, 0)).toBeNull();
   });
 
   it("exemplo abre com o desenho pronto e abrir de novo leva ao mesmo estudo", async () => {

@@ -2,9 +2,10 @@ import type { PoolClient } from "pg";
 import { comContexto, ErroDeRegra, type Contexto } from "../lib/db";
 import { dec, div, lerNumeroBr, paraNumero, texto, ZERO } from "../lib/decimal";
 import {
-  calcularCpm, CicloNoCronograma, curvaS, datasDasAtividades, escreverPredecessoras, indicadoresPrazo, lerPredecessoras, periodos,
+  avancoAte, calcularCpm, CicloNoCronograma, curvaS, datasDasAtividades, escreverPredecessoras, indicadoresPrazo, lerPredecessoras, periodos,
   type AtividadeCurva, type Calendario, type PredecessoraTexto, type TipoDependencia,
 } from "./cpm";
+import { modoDoAvanco, type ModoDoAvanco } from "./avanco-semanal";
 import { rotuloContrato, type Regime } from "./contratos";
 import type { Ator } from "./obras";
 import { diasPorItemDoOrcamento } from "./prazo-estimado";
@@ -28,8 +29,16 @@ export type Atividade = {
   inicio: string | null; fim: string | null; folga: number | null; critica: boolean; origemId: string | null;
   itemNumero: string | null; itemDescricao: string | null; itemTotal: string | null;
   valor: string; peso: number; predecessoras: PredecessoraTexto[]; predecessorasTexto: string;
-  avancos: { data: string; percentual: number; origem: string; justificativa: string | null; por: string | null }[];
+  avancos: {
+    data: string; percentual: number; origem: string; justificativa: string | null; por: string | null; recuo: boolean;
+    /** Valor calculado pela quantidade do diário, com a quantidade acumulada e a prevista usadas na conta. */
+    calculado: boolean; quantidadeAcumulada: number | null; quantidadePrevista: number | null;
+  }[];
   avancoAtual: number; previstoHoje: number; atrasada: boolean;
+  /** Como o executado foi obtido: calculado pela quantidade do diário, informado à mão ou levado pela medição. */
+  modo: ModoDoAvanco;
+  /** Unidade do item do contrato, para escrever as quantidades. */
+  itemUnidade: string | null;
 };
 
 const COLUNAS = `c.id, c.obra_id as "obraId", c.contrato_id as "contratoId", k.numero as "contratoNumero", k.regime as "contratoRegime",
@@ -360,8 +369,10 @@ async function fixarLinhaBase(c: PoolClient, a: Ator, id: string) {
     if (anterior) {
       await c.query("select set_config('app.copiando_avanco', 'sim', true)");
       await c.query(
-        `insert into avanco (orgao_id, atividade_id, data, percentual, origem, justificativa, criado_por, criado_em)
-         select v.orgao_id, n.id, v.data, v.percentual, v.origem, v.justificativa, v.criado_por, v.criado_em
+        `insert into avanco (orgao_id, atividade_id, data, percentual, origem, justificativa, criado_por, criado_em, recuo,
+                             calculado, herdado, quantidade_acumulada, quantidade_prevista)
+         select v.orgao_id, n.id, v.data, v.percentual, v.origem, v.justificativa, v.criado_por, v.criado_em, v.recuo,
+                v.calculado, true, v.quantidade_acumulada, v.quantidade_prevista
            from avanco v join atividade n on n.origem_id = v.atividade_id
           where n.cronograma_id = $1 order by v.data, v.criado_em`, [id]);
       await c.query("select set_config('app.copiando_avanco', '', true)");
@@ -416,8 +427,12 @@ export async function registrarAvanco(a: Ator, cronogramaId: string, atividadeId
     if (!(await c.query("select 1 from atividade where id = $1 and cronograma_id = $2", [atividadeId, cronogramaId])).rowCount) {
       throw new ErroDeRegra("Atividade não encontrada.");
     }
-    await c.query("insert into avanco (orgao_id, atividade_id, data, percentual, origem, justificativa) values ($1,$2,$3,$4,'manual',$5)",
-      [a.orgaoId, atividadeId, d.data, texto(p, 4), d.justificativa.trim()]);
+    // Valor menor que o registrado antes é recuo: entra marcado, com a justificativa, e passa a valer dali em diante.
+    const anterior = (await c.query("select percentual::text as p from avanco where atividade_id = $1 and data <= $2 order by data desc, criado_em desc limit 1", [atividadeId, d.data])).rows[0]?.p as string | undefined;
+    const recuo = anterior != null && p < dec(anterior);
+    if (recuo && d.justificativa.trim().length < 10) throw new ErroDeRegra("Para registrar avanço menor que o anterior, a justificativa precisa de pelo menos 10 caracteres.");
+    await c.query("insert into avanco (orgao_id, atividade_id, data, percentual, origem, justificativa, recuo) values ($1,$2,$3,$4,'manual',$5,$6)",
+      [a.orgaoId, atividadeId, d.data, texto(p, 4), d.justificativa.trim(), recuo]);
   });
 }
 
@@ -433,7 +448,7 @@ export async function fisicoDoContratoEm(c: PoolClient, contratoId: string, dia:
     `select a.id, a.duracao, a.parcela::text, to_char(a.inicio, 'YYYY-MM-DD') as inicio, to_char(a.fim, 'YYYY-MM-DD') as fim, total_vigente(i.id)::text as "itemTotal"
        from atividade a left join item_servico i on i.id = a.item_servico_id where a.cronograma_id = $1`, [k.id])).rows;
   const avs = (await c.query(
-    `select v.atividade_id as "atividadeId", to_char(v.data, 'YYYY-MM-DD') as data, v.percentual::float8 as percentual
+    `select v.atividade_id as "atividadeId", to_char(v.data, 'YYYY-MM-DD') as data, v.percentual::float8 as percentual, v.recuo
        from avanco v join atividade a on a.id = v.atividade_id where a.cronograma_id = $1 and v.data <= $2 order by v.data, v.criado_em`, [k.id, dia])).rows;
   const cal = await calendario(c, k.calendario);
   const curva: AtividadeCurva[] = ats.map((a) => ({
@@ -452,13 +467,16 @@ export type CronogramaCompleto = CabecalhoCronograma & {
   criticas: number; atrasadas: number; pendencias: string[];
   itensContrato: { id: string; numero: string; descricao: string; total: string; distribuido: number }[];
   hoje: string; fimContrato: string | null;
+  /** Data em que o previsto, o executado e o IDP foram calculados: hoje, ou a data pedida (fim de uma semana passada). */
+  referencia: string;
 };
 
-async function montar(c: PoolClient, k: CabecalhoCronograma): Promise<CronogramaCompleto> {
+async function montar(c: PoolClient, k: CabecalhoCronograma, em?: string): Promise<CronogramaCompleto> {
   const ats = (await c.query(
     `select a.id, a.ordem, a.codigo, a.nome, a.duracao, a.item_servico_id as "itemServicoId", a.parcela::text,
             to_char(a.inicio, 'YYYY-MM-DD') as inicio, to_char(a.fim, 'YYYY-MM-DD') as fim, a.folga, a.critica, a.origem_id as "origemId",
-            i.numero as "itemNumero", i.descricao as "itemDescricao", total_vigente(i.id)::text as "itemTotal"
+            i.numero as "itemNumero", i.descricao as "itemDescricao", total_vigente(i.id)::text as "itemTotal", i.unidade as "itemUnidade",
+            coalesce(quantidade_vigente(i.id) * a.parcela / 100, 0) > 0 as "temQuantidade"
        from atividade a left join item_servico i on i.id = a.item_servico_id
       where a.cronograma_id = $1 order by a.inicio nulls last, a.ordem`, [k.id])).rows;
   const deps = (await c.query(
@@ -466,7 +484,8 @@ async function montar(c: PoolClient, k: CabecalhoCronograma): Promise<Cronograma
        from dependencia d join atividade p on p.id = d.predecessora_id join atividade a on a.id = d.atividade_id
       where a.cronograma_id = $1 order by p.ordem`, [k.id])).rows as { atividadeId: string; codigo: string; tipo: TipoDependencia; defasagem: number }[];
   const avs = (await c.query(
-    `select v.atividade_id as "atividadeId", to_char(v.data, 'YYYY-MM-DD') as data, v.percentual::float8 as percentual, v.origem, v.justificativa, u.nome as por
+    `select v.atividade_id as "atividadeId", to_char(v.data, 'YYYY-MM-DD') as data, v.percentual::float8 as percentual, v.origem, v.justificativa, u.nome as por, v.recuo,
+            v.calculado, v.quantidade_acumulada::float8 as "quantidadeAcumulada", v.quantidade_prevista::float8 as "quantidadePrevista"
        from avanco v join atividade a on a.id = v.atividade_id left join usuario u on u.id = v.criado_por
       where a.cronograma_id = $1 order by v.data, v.criado_em`, [k.id])).rows;
   const itens = (await c.query(
@@ -479,6 +498,8 @@ async function montar(c: PoolClient, k: CabecalhoCronograma): Promise<Cronograma
   const fimContrato = kr?.f ?? null;
   const cal = await calendario(c, k.calendario);
   const hj = hoje();
+  // Sem data pedida, tudo é calculado para hoje, como sempre. Uma data passada mostra a obra como estava naquele dia.
+  const ref = em && /^\d{4}-\d{2}-\d{2}$/.test(em) && em < hj ? em : hj;
 
   const valorDe = (a: { itemTotal: string | null; parcela: string }) => (a.itemTotal ? (dec(a.itemTotal) * dec(a.parcela)) / dec(100) : ZERO);
   const total = ats.reduce((s, a) => s + valorDe(a), ZERO);
@@ -488,13 +509,17 @@ async function montar(c: PoolClient, k: CabecalhoCronograma): Promise<Cronograma
     const minhas = avs.filter((v) => v.atividadeId === a.id);
     const ca: AtividadeCurva = { id: a.id, inicio: a.inicio ?? k.inicio, fim: a.fim ?? k.inicio, duracao: a.duracao, valor: Number(texto(valor, 6)), avancos: minhas };
     curvaAts.push(ca);
-    const atual = minhas.reduce((m, v) => Math.max(m, v.percentual), 0);
-    const ind = indicadoresPrazo([{ ...ca, valor: 100 }], cal, hj);
+    const atual = avancoAte(ca, ref === hj ? "9999-12-31" : ref);
+    const ind = indicadoresPrazo([{ ...ca, valor: 100 }], cal, ref);
     const preds = deps.filter((d) => d.atividadeId === a.id).map((d) => ({ codigo: d.codigo, tipo: d.tipo, defasagem: d.defasagem }));
+    const { temQuantidade, ...resto } = a;
+    const ateARef = minhas.filter((v) => v.data <= ref || ref === hj);
     return {
-      ...a, valor: texto(valor), peso: total > ZERO ? paraNumero(div(valor * 100n, total)) : 0,
+      ...resto, valor: texto(valor), peso: total > ZERO ? paraNumero(div(valor * 100n, total)) : 0,
       predecessoras: preds, predecessorasTexto: escreverPredecessoras(preds),
-      avancos: minhas.map(({ data, percentual, origem, justificativa, por }) => ({ data, percentual, origem, justificativa, por })),
+      avancos: minhas.map(({ data, percentual, origem, justificativa, por, recuo, calculado, quantidadeAcumulada, quantidadePrevista }) => (
+        { data, percentual, origem, justificativa, por, recuo: !!recuo, calculado: !!calculado, quantidadeAcumulada, quantidadePrevista })),
+      modo: modoDoAvanco(ateARef.at(-1) ?? null, !!temQuantidade),
       avancoAtual: atual, previstoHoje: ind.previstoPct,
       atrasada: k.situacao === "linha_base" && a.duracao > 0 && atual + 0.0001 < ind.previstoPct,
     };
@@ -506,21 +531,22 @@ async function montar(c: PoolClient, k: CabecalhoCronograma): Promise<Cronograma
   return {
     ...k, atividades, termino, prazoDias,
     diasCorridos: Math.round((Date.parse(`${termino}T00:00:00Z`) - Date.parse(`${k.inicio}T00:00:00Z`)) / 86_400_000) + 1,
-    curva: curvaS(curvaAts, lista, cal, k.situacao === "linha_base" ? hj : "0000-00-00"),
-    curvaMensal: curvaS(curvaAts, periodos(k.inicio, termino, "mes"), cal, k.situacao === "linha_base" ? hj : "0000-00-00"),
+    curva: curvaS(curvaAts, lista, cal, k.situacao === "linha_base" ? ref : "0000-00-00"),
+    curvaMensal: curvaS(curvaAts, periodos(k.inicio, termino, "mes"), cal, k.situacao === "linha_base" ? ref : "0000-00-00"),
     orcamentoId: kr?.orcamentoId ?? null,
     valorContrato: texto(itens.reduce((s2, i) => s2 + dec(i.total), ZERO)),
-    indicadores: indicadoresPrazo(curvaAts, cal, hj),
+    indicadores: indicadoresPrazo(curvaAts, cal, ref),
     criticas: atividades.filter((a) => a.critica).length,
     atrasadas: atividades.filter((a) => a.atrasada).length,
     pendencias: k.situacao === "rascunho" ? await pendencias(c, k) : [],
-    itensContrato: itens, hoje: hj, fimContrato,
+    itensContrato: itens, hoje: hj, fimContrato, referencia: ref,
   };
 }
 
-export async function obterCronograma(a: Ator, id: string): Promise<CronogramaCompleto> {
+/** Cronograma completo. Com `em`, o previsto, o executado e o IDP saem como estavam naquela data (usado nas semanas passadas). */
+export async function obterCronograma(a: Ator, id: string, em?: string): Promise<CronogramaCompleto> {
   exigirVer(a);
-  return comContexto(ctx(a), async (c) => montar(c, await cabecalho(c, a, id)));
+  return comContexto(ctx(a), async (c) => montar(c, await cabecalho(c, a, id), em));
 }
 
 /** Cronogramas da obra (todas as versões) e contratos que ainda não têm cronograma. */

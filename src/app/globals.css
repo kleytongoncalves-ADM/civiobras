@@ -832,3 +832,18 @@ a.dia:hover { transform: translateY(-2px); transition: transform 0.2s; }
   .filtros-acoes { width: 100%; }
 }
 .tabela details > summary { list-style-position: inside; white-space: nowrap; }
+
+/* Reunião com o fornecedor selecionado */
+.reuniao-lista { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 12px; }
+.reuniao-item { padding: 14px 16px; border: 1px solid var(--cartao-borda); border-radius: 12px; min-width: 0; }
+.reuniao-topo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.reuniao-aviso { margin-top: 10px; display: grid; gap: 8px; }
+.reuniao-aviso summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--texto-suave); width: fit-content; }
+.reuniao-mensagem { margin: 8px 0 0; padding: 12px 14px; border-radius: 10px; background: var(--chip); font-size: 13px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.reuniao-botoes { display: flex; flex-wrap: wrap; gap: 6px; }
+.reuniao-acoes { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 16px; margin-top: 12px; }
+.reuniao-acoes > details { margin-top: 0; }
+.reuniao-acoes > details[open] { flex-basis: 100%; }
+.reuniao-acoes summary.botao { list-style: none; color: #fff; }
+.reuniao-acoes summary.botao::-webkit-details-marker { display: none; }
+@media (max-width: 640px) { .reuniao-botoes .botao, .reuniao-acoes > form .botao { flex: 1 1 auto; } }

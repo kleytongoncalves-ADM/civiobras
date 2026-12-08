@@ -6,6 +6,7 @@ import { comoAtor, exigirUsuario } from "@/lib/sessao";
 import { obterObra, type Obra } from "@/servicos/obras";
 import { pode, SemPermissao } from "@/servicos/permissoes";
 import { FormObra } from "../../FormObra";
+import { imoveisParaEscolher } from "@/servicos/imoveis";
 import { SemAcesso } from "@/componentes/SemAcesso";
 
 export const metadata: Metadata = { title: "Editar obra" };
@@ -31,8 +32,10 @@ export default async function EditarObra({ params }: { params: Promise<{ id: str
     areaM2: br(o.areaM2), extensaoM: br(o.extensaoM), fonteRecurso: o.fonteRecurso ?? "", convenio: o.convenio ?? "",
     processoAdministrativo: o.processoAdministrativo ?? "", licitacao: o.licitacao ?? "", artNumero: o.artNumero ?? "",
     ordemServicoNumero: o.ordemServicoNumero ?? "", ordemServicoData: o.ordemServicoData ?? "",
-    dataInicioPrevista: o.dataInicioPrevista ?? "", dataFimPrevista: o.dataFimPrevista ?? "",
+    dataInicioPrevista: o.dataInicioPrevista ?? "", dataFimPrevista: o.dataFimPrevista ?? "", imovelId: o.imovelId ?? "",
+    intervencao: o.intervencao ?? "",
   };
+  const imoveis = await imoveisParaEscolher(ator);
   return (
     <>
       <div className="cabecalho">
@@ -41,7 +44,7 @@ export default async function EditarObra({ params }: { params: Promise<{ id: str
           <h1 className="titulo">Editar obra</h1>
         </div>
       </div>
-      <FormObra id={o.id} iniciais={iniciais} cancelar={`/obras/${o.id}`} />
+      <FormObra id={o.id} iniciais={iniciais} cancelar={`/obras/${o.id}`} imoveis={imoveis} />
     </>
   );
 }

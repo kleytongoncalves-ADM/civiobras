@@ -33,6 +33,7 @@ export default async function LayoutOrcamento({ children, params }: { children: 
         </div>
       </div>
 
+      {!o.obraId && <p className="faixa-livre faixa-livre-orcamento" role="note">Orçamento livre sem obra vinculada{o.imovelNome ? ` · imóvel ${o.imovelNome}` : ""}</p>}
       <AbasOrcamento id={id} servicos={o.etapas.reduce((n, e) => n + e.itens.length, 0)} modo={o.modoMontagem} vinculado={!!o.obraId} />
       {children}
     </>

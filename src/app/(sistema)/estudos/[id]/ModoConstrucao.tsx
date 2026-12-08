@@ -50,6 +50,8 @@ import { rotuloRef } from "@/servicos/planta/referencias";
 import { ETAPA_DA_DISCIPLINA } from "@/servicos/planta/contextos";
 import { CATALOGO } from "@/servicos/planta/catalogo";
 import { medir, type BasesDoEstudo } from "@/servicos/planta/quantitativos";
+import { custosDoEstudo } from "@/servicos/planta/custo-por-local";
+import { CartaoDoElemento, ResumoPorLocal } from "./CustoPorLocal";
 import { mesmaUnidade as mesmaUnidadeTela } from "@/servicos/planta/referencias";
 import { numeroDigitado } from "@/lib/decimal";
 import {
@@ -224,13 +226,13 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
   const [importarDxf, setImportarDxf] = useState(false);
   const [importar, setImportar] = useState<null | { importacaoId?: string; candidato?: string; folha?: number }>(null);
   const [aEnquadrar, setAEnquadrar] = useState<string[] | null>(null);
-  // Estudo criado com "Importar planta em PDF": abre a importação já na entrada.
+  // Estudo criado com "Anexar planta do AutoCAD": abre a importação já na entrada.
   useEffect(() => {
     const u = new URL(window.location.href);
     if (u.searchParams.get("anexar") !== "1") return;
     u.searchParams.delete("anexar");
     window.history.replaceState(window.history.state, "", u.pathname + u.search);
-    const q = requestAnimationFrame(() => setImportar({}));
+    const q = requestAnimationFrame(() => setImportarDxf(true));
     return () => cancelAnimationFrame(q);
   }, []);
   const [painel, setPainel] = useState<"elemento" | "catalogo" | "orcamento" | "avisos">(destacarInicial.length ? "orcamento" : "elemento");
@@ -1011,6 +1013,11 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
     const q = quantitativos(atualizarPavimento(projeto, piso.id, geoComparadaAdiada));
     return { ...q, linhas: agrupar(q.lancamentos, precos) };
   }, [geoComparadaAdiada, piso.id, precos, projeto]);
+  // Custo de cada elemento, pavimento e cômodo: o orçamento do estudo repartido, sem conta nova.
+  const custos = useMemo(
+    () => custosDoEstudo(comparada && geoComparadaAdiada ? atualizarPavimento(projeto, piso.id, geoComparadaAdiada) : projeto, (comparada ?? atual).lancamentos, precos),
+    [atual, comparada, geoComparadaAdiada, piso.id, precos, projeto]);
+  const [cartaoFechado, setCartaoFechado] = useState<string | null>(null);
   const totalPrevisto = comparada ? totalDe(comparada.linhas) : totalConfirmado;
   const custoAcao = r2(totalPrevisto - totalConfirmado);
   const geoTela = geoComparada ?? geo;
@@ -1778,6 +1785,11 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
     return soltas;
   })();
   const linhasOrcamento = (comparada ?? atual).linhas;
+  const elementoDoCartao = selecionado && selecionado !== cartaoFechado ? completo.elementos.find((e) => e.id === selecionado) : undefined;
+  const cartaoDeCusto = elementoDoCartao ? (
+    <CartaoDoElemento cartao={custos.cartoes.get(elementoDoCartao.id) ?? null} nome={elementoDoCartao.nome ?? itemDoCatalogo(elementoDoCartao.item)?.nome ?? "Elemento"}
+      rotuloRef={(c) => rotuloRef(c, fontePrincipal)} aoFechar={() => setCartaoFechado(elementoDoCartao.id)} />
+  ) : null;
   const etapas = [...new Set(linhasOrcamento.map((l) => l.etapa))];
   // Catálogo do tipo de obra: categorias em cartões; ao abrir uma, os itens dela no mesmo trilho.
   const categorias = gruposDoTipo(frente.tipo).map((c) => ({ ...c, ferramentas: c.itens.flatMap((id) => CATALOGO.filter((i) => i.id === id)) }));
@@ -1846,8 +1858,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
           <button type="button" className="mc-icone" onClick={refazer} disabled={!historico.depois.length} title="Refazer (Ctrl+Y)"><Redo2 /></button>
           <button type="button" className="mc-icone so-largo" onClick={async () => { if (await descarregar()) requestAnimationFrame(() => window.print()); }} title="Imprimir a planta (prancha com carimbo)"><Printer /></button>
           <button type="button" className="mc-icone so-largo" onClick={alternarTelaCheia} title={telaCheia ? "Sair da tela cheia" : "Tela cheia"}>{telaCheia ? <Minimize2 /> : <Maximize2 />}</button>
-          <button type="button" className="botao botao-neutro mc-botao" onClick={() => setImportar({})} title="Anexar a planta em PDF e conferir o que foi reconhecido" aria-label="Anexar PDF"><FileUp aria-hidden="true" /><span className="so-largo">Anexar PDF</span></button>
-          <button type="button" className="botao botao-neutro mc-botao" onClick={() => setImportarDxf(true)} title="Importar geometria editável de um DXF do AutoCAD">Importar DXF</button>
+          {podeEditar && <button type="button" className="botao botao-neutro mc-botao" onClick={() => setImportarDxf(true)} title="Anexar a planta do AutoCAD (DXF); os andares são identificados pelo desenho" aria-label="Anexar planta do AutoCAD"><FileUp aria-hidden="true" /><span className="so-largo">Anexar planta</span></button>}
           {podeEditar && <button type="button" className="botao botao-primario mc-botao" onClick={abrirGeracao}><span className="so-largo">Conferir e gerar orçamento</span><span className="so-estreito">Gerar</span></button>}
         </div>
       </header>
@@ -2006,8 +2017,8 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
           {modoVista === "cortes" ? (
             <PainelCortes geo={geoVista} />
           ) : modoVista === "3d" ? (
-            <Vista3D geo={geoVista} andares={andares} cotaAtual={piso.cota} soleira={config.estrutura.soleira} vistaAndares={vistaAndares} aoMudarVistaAndares={setVistaAndares} selecionado={selecionado} destacados={destaque} reforma={reforma}
-              aoSelecionar={(id) => { setSelecionado(id); setDestaque([]); if (id) setPainel("elemento"); }} />
+            <Vista3D geo={geoVista} andares={andares} cotaAtual={piso.cota} soleira={config.estrutura.soleira} vistaAndares={vistaAndares} aoMudarVistaAndares={setVistaAndares} selecionado={selecionado} destacados={destaque} reforma={reforma} sobreposto={cartaoDeCusto}
+              aoSelecionar={(id) => { setSelecionado(id); setCartaoFechado(null); setDestaque([]); if (id) setPainel("elemento"); }} />
           ) : (
           <div className={`mc-linha-palco ${modoVista === "dividida" ? "dividida" : ""}`}>
           <svg ref={svgRef} className={`mc-svg ${colorida ? "mc-colorida " : ""}${sobre && sobre !== selecionado ? "sobre " : ""}${ferramenta.tipo === "mao" || gesto?.tipo === "pan" ? "mao" : ferramenta.tipo === "item" ? "lapis" : ""}`}
@@ -2227,8 +2238,8 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
           </svg>
           {modoVista === "dividida" && (
             <div className="mc-3d-lado">
-              <Vista3D geo={geoVista} andares={andares} cotaAtual={piso.cota} soleira={config.estrutura.soleira} vistaAndares={vistaAndares} aoMudarVistaAndares={setVistaAndares} selecionado={selecionado} destacados={destaque} reforma={reforma} compacto
-                aoSelecionar={(id) => { setSelecionado(id); setDestaque([]); if (id) setPainel("elemento"); }} />
+              <Vista3D geo={geoVista} andares={andares} cotaAtual={piso.cota} soleira={config.estrutura.soleira} vistaAndares={vistaAndares} aoMudarVistaAndares={setVistaAndares} selecionado={selecionado} destacados={destaque} reforma={reforma} compacto sobreposto={cartaoDeCusto}
+                aoSelecionar={(id) => { setSelecionado(id); setCartaoFechado(null); setDestaque([]); if (id) setPainel("elemento"); }} />
             </div>
           )}
           </div>
@@ -2888,6 +2899,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
                     </div>
                   );
                 })()}
+                {linhasOrcamento.length > 0 && <ResumoPorLocal custos={custos} destacados={destacados} aoDestacar={(ids) => { setDestaque(ids); setSelecionado(null); }} />}
                 <p className="mc-nota">Preços com BDI de {n2(Number(bdi))}% ({origemBdi}). Clique numa etapa ou linha para ver de onde ela vem na planta.</p>
                 {linhasOrcamento.length === 0 ? <p className="mc-vazio">Nada desenhado ainda.</p> : etapas.map((et) => (
                   <div key={et} className="mc-etapa">
@@ -2981,15 +2993,17 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
       {importarDxf && podeEditar && <ImportarDxf
         pavimentos={pavimentos} limite={Math.max(0, 3000 - projeto.elementos.length)} podePiso={CATALOGO.some((item) => item.id === "piso" && item.tipos.includes(estudo.tipo))}
         aoFechar={() => setImportarDxf(false)}
-        aoImportar={(elementos) => {
+        aoImportar={(elementos, novos) => {
           const terreno = { ...projeto.terreno };
           if (!terreno.contorno) for (const el of elementos) for (const [x, y] of el.pontos ?? []) {
             terreno.largura = Math.max(terreno.largura, Math.ceil(x + 1));
             terreno.profundidade = Math.max(terreno.profundidade, Math.ceil(y + 1));
           }
-          registrarProjeto({ ...projeto, terreno, elementos: [...projeto.elementos, ...elementos] });
+          registrarProjeto({ ...projeto, terreno, ...(novos.length ? { pavimentos: [...pavimentos, ...novos] } : {}), elementos: [...projeto.elementos, ...elementos] });
           setPisoId(elementos[0].pavimentoId ?? TERREO.id);
           setImportarDxf(false);
+          const andares = new Set(elementos.map((e) => e.pavimentoId)).size;
+          setAvisoDesenho(`${elementos.length} ${elementos.length === 1 ? "elemento inserido" : "elementos inseridos"} em ${andares} ${andares === 1 ? "andar" : "andares"}${novos.length ? ` (${novos.map((p) => p.nome).join(", ")} ${novos.length === 1 ? "criado" : "criados"})` : ""}.`);
           setModoVista("planta");
           setAEnquadrar(elementos.map((e) => e.id));
         }}

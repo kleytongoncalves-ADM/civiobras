@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ComoFunciona } from "@/componentes/ComoFunciona";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
 import { pode } from "@/servicos/permissoes";
 import { ncsEmAberto } from "@/servicos/qualidade";
@@ -14,6 +15,7 @@ export default async function Qualidade() {
   return (
     <>
       <div className="cabecalho"><div><div className="sobretitulo">Controlar</div><h1 className="titulo">Qualidade</h1></div></div>
+      <ComoFunciona area="qualidade" />
       <div className="indicadores">
         <div className="indicador surgir"><span>Não conformidades em aberto</span><b className="num">{ncs.length}</b><small>em {obras} {obras === 1 ? "obra" : "obras"}</small></div>
         <div className={`indicador surgir${ncs.some((n) => n.vencida) ? " indicador-destaque" : ""}`}><span>Prazo vencido</span><b className="num">{ncs.filter((n) => n.vencida).length}</b></div>

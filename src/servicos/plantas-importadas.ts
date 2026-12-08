@@ -7,7 +7,7 @@ import { armazenamento, caminhoDoArquivo } from "../lib/armazenamento";
 import { comContexto, ErroDeRegra, type Contexto } from "../lib/db";
 import type { Ator } from "./obras";
 import { exigir } from "./permissoes";
-import { validarGeometria } from "./estudos-planta";
+import { exigirEstudoVisivel, validarGeometria } from "./estudos-planta";
 import { elementosDaLeitura, mesclarNaGeometria, type Decisoes, type ResumoAplicacao } from "./planta/leitura-pdf/converter";
 import type { Leitura } from "./planta/leitura-pdf/reconhecer";
 import type { Geometria } from "./planta/quantitativos";
@@ -37,15 +37,29 @@ const COLUNAS = `p.id, p.arquivo, p.hash, p.tamanho::int as tamanho, p.paginas, 
   p.elementos_aplicados as "elementosAplicados"`;
 const JUNCOES = "left join usuario ua on ua.id = p.aplicado_por left join usuario uc on uc.id = p.criado_por";
 
+/** A planta anexada segue o acesso do estudo: quem não alcança o estudo não lê nem altera o arquivo. */
+async function exigirImportacaoVisivel(a: Ator, id: string): Promise<void> {
+  if (!uuid(id)) throw new ErroDeRegra("Planta não encontrada.");
+  const r = await comContexto(ctx(a), (c) => c.query("select estudo_id from planta_importada where id = $1", [id]));
+  if (!r.rows[0]) throw new ErroDeRegra("Planta não encontrada.");
+  try {
+    await exigirEstudoVisivel(a, r.rows[0].estudo_id);
+  } catch (e) {
+    if (e instanceof ErroDeRegra) throw new ErroDeRegra("Planta não encontrada.");
+    throw e;
+  }
+}
+
 export async function listarImportacoes(a: Ator, estudoId: string): Promise<Importacao[]> {
   exigir(a, "orcamento.ver");
   if (!uuid(estudoId)) return [];
+  await exigirEstudoVisivel(a, estudoId);
   return comContexto(ctx(a), async (c) => (await c.query(`select ${COLUNAS} from planta_importada p ${JUNCOES} where p.estudo_id = $1 order by p.criado_em desc limit 50`, [estudoId])).rows);
 }
 
 export async function obterImportacao(a: Ator, id: string): Promise<Importacao & { estudoId: string; leitura: LeituraDoArquivo }> {
   exigir(a, "orcamento.ver");
-  if (!uuid(id)) throw new ErroDeRegra("Planta não encontrada.");
+  await exigirImportacaoVisivel(a, id);
   const r = await comContexto(ctx(a), (c) => c.query(`select ${COLUNAS}, p.estudo_id as "estudoId", p.leitura from planta_importada p ${JUNCOES} where p.id = $1`, [id]));
   if (!r.rows[0]) throw new ErroDeRegra("Planta não encontrada.");
   return r.rows[0];
@@ -189,6 +203,7 @@ export async function registrarImportacao(a: Ator, estudoId: string, d: DadosImp
   if (!num(d.tamanho, 1, LIMITE_PDF)) throw new ErroDeRegra(`O PDF passa de ${LIMITE_PDF / 1024 / 1024} MB.`);
   if (!num(d.paginas, 1, 500) || !Number.isInteger(d.paginas)) throw new ErroDeRegra("O PDF precisa ter de 1 a 500 folhas.");
   const leitura = validarLeitura(d.leitura);
+  await exigirEstudoVisivel(a, estudoId);
   return comContexto(ctx(a), async (c) => {
     if (!(await c.query("select 1 from estudo_planta where id = $1", [estudoId])).rowCount) throw new ErroDeRegra("Estudo não encontrado.");
     const ja = await c.query("select id from planta_importada where estudo_id = $1 and hash = $2", [estudoId, hash]);
@@ -212,6 +227,7 @@ export async function guardarParteDoPdf(a: Ator, id: string, parte: number, tota
   if (!uuid(id) || !Number.isInteger(parte) || !Number.isInteger(total) || total < 1 || total > LIMITE_PARTES_PDF || parte < 0 || parte >= total) throw new ErroDeRegra("Arquivo inválido.");
   if (!bytes.length || bytes.length > TAMANHO_DA_PARTE_PDF) throw new ErroDeRegra("Arquivo inválido.");
   if (parte === 0 && bytes.subarray(0, 5).toString("latin1") !== "%PDF-") throw new ErroDeRegra("O arquivo não é um PDF.");
+  await exigirImportacaoVisivel(a, id);
   const existe = await comContexto(ctx(a), (c) => c.query("select partes from planta_importada where id = $1", [id]));
   if (!existe.rows[0]) throw new ErroDeRegra("Planta não encontrada.");
   await arm.guardar(caminhoDaParte(a.orgaoId, id, parte), bytes, "application/pdf");
@@ -222,6 +238,12 @@ export async function guardarParteDoPdf(a: Ator, id: string, parte: number, tota
 export async function lerParteDoPdf(a: Ator, id: string, parte: number): Promise<Buffer | null> {
   exigir(a, "orcamento.ver");
   if (!uuid(id) || !Number.isInteger(parte) || parte < 0 || parte >= LIMITE_PARTES_PDF) return null;
+  try {
+    await exigirImportacaoVisivel(a, id);
+  } catch (e) {
+    if (e instanceof ErroDeRegra) return null;
+    throw e;
+  }
   const r = await comContexto(ctx(a), (c) => c.query("select partes from planta_importada where id = $1", [id]));
   if (!r.rows[0] || parte >= r.rows[0].partes) return null;
   return (await armazenamento()?.ler(caminhoDaParte(a.orgaoId, id, parte))) ?? null;
@@ -232,6 +254,7 @@ export async function substituirLeitura(a: Ator, id: string, leitura: unknown) {
   exigir(a, "orcamento.editar");
   if (!uuid(id)) throw new ErroDeRegra("Planta não encontrada.");
   const l = validarLeitura(leitura);
+  await exigirImportacaoVisivel(a, id);
   await comContexto(ctx(a), async (c) => {
     const r = await c.query("update planta_importada set leitura = $2 where id = $1 and cardinality(elementos_aplicados) = 0 returning id", [id, JSON.stringify(l)]);
     if (!r.rowCount) throw new ErroDeRegra("Esta planta já foi aplicada. Para calibrar de novo, apague os elementos importados e anexe outra vez.");
@@ -252,7 +275,7 @@ export async function guardarDecisoes(a: Ator, id: string, decisoes: unknown) {
  */
 export async function aplicarImportacao(a: Ator, id: string, d: { revisao: number; decisoes?: unknown }): Promise<{ revisao: number; resumo: ResumoAplicacao; geometria: Geometria }> {
   exigir(a, "orcamento.editar");
-  if (!uuid(id)) throw new ErroDeRegra("Planta não encontrada.");
+  await exigirImportacaoVisivel(a, id);
   return comContexto(ctx(a), async (c) => {
     const imp = (await c.query("select estudo_id, hash, leitura, decisoes, elementos_aplicados from planta_importada where id = $1 for update", [id])).rows[0];
     if (!imp) throw new ErroDeRegra("Planta não encontrada.");
@@ -291,6 +314,7 @@ export async function aplicarImportacao(a: Ator, id: string, d: { revisao: numbe
 export async function importacaoDoPrefixo(a: Ator, estudoId: string, prefixo: string): Promise<string | null> {
   exigir(a, "orcamento.ver");
   if (!uuid(estudoId) || !/^p[0-9a-f]{7}$/.test(prefixo)) return null;
+  await exigirEstudoVisivel(a, estudoId);
   const r = await comContexto(ctx(a), (c) => c.query("select id from planta_importada where estudo_id = $1 and hash like $2 limit 1", [estudoId, `${prefixo.slice(1)}%`]));
   return (r.rows[0]?.id as string) ?? null;
 }

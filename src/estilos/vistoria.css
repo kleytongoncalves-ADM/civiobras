@@ -1,0 +1,95 @@
+/* Vistoria da obra concluída: planta em grade, pontos marcados e relatório comparativo. */
+.vis-rolagem { overflow-x: auto; padding-bottom: 4px; }
+.vis-quadro {
+  --vis-margem: 24px;
+  display: grid; grid-template-columns: var(--vis-margem) minmax(0, 1fr); grid-template-rows: var(--vis-margem) auto;
+  min-width: calc(var(--vis-margem) + var(--vis-colunas) * 30px); max-width: 980px; margin: 0 auto;
+}
+.vis-letras, .vis-numeros { display: grid; font-size: 11px; font-weight: 700; color: var(--texto-suave); font-variant-numeric: tabular-nums; user-select: none; }
+.vis-letras { grid-column: 2; grid-template-columns: repeat(var(--vis-colunas), 1fr); }
+.vis-numeros { grid-row: 2; grid-template-rows: repeat(var(--vis-linhas), 1fr); }
+.vis-letras span, .vis-numeros span { display: grid; place-items: center; }
+
+/* O desenho técnico é sempre tinta sobre papel, no tema claro e no escuro. */
+.vis-planta {
+  --mc-tinta: #1d2528; --mc-tinta-suave: #5d6a6e; --mc-papel: #fbfbf8; --mc-fundo-vao: #fbfbf8; --mc-poche: #e3e1dc; --mc-existente: #c4c4c0;
+  --mc-piso: #f6f3ec; --mc-piso-existente: #eeeeea; --mc-junta: rgba(29, 37, 40, 0.22); --mc-calcada: #e7e6e1; --mc-canteiro: #dcebd1; --mc-vidro: #d6e8f0;
+  --mc-cota: #2b3538; --mc-cota-texto: #1d2528; --mc-parede-h: #3b484d;
+  grid-column: 2; grid-row: 2; position: relative; background: #fbfbf8; border: 1px solid #9aa7ab; overflow: hidden; color: #1d2528;
+}
+.vis-planta > svg, .vis-planta > img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.vis-planta > img { object-fit: fill; }
+.vis-planta .pt text { font-family: inherit; font-variant-numeric: tabular-nums; }
+
+.vis-grade { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(var(--vis-colunas), 1fr); grid-template-rows: repeat(var(--vis-linhas), 1fr); }
+.vis-celula {
+  position: relative; min-width: 0; min-height: 0; padding: 0; border: 0; border-right: 1px solid rgba(14, 58, 71, 0.28); border-bottom: 1px solid rgba(14, 58, 71, 0.28);
+  background: transparent; font: inherit; color: inherit; display: grid; place-items: center;
+}
+button.vis-celula { cursor: pointer; }
+button.vis-celula:hover, button.vis-celula:focus-visible { background: rgba(242, 140, 40, 0.22); outline: none; }
+.vis-celula.escolhida { background: rgba(242, 140, 40, 0.38); box-shadow: inset 0 0 0 2px #d9731a; }
+.vis-celula.marcada { background: rgba(200, 40, 40, 0.42); box-shadow: inset 0 0 0 2px #b3261e; }
+button.vis-celula.marcada:hover, button.vis-celula.marcada:focus-visible { background: rgba(200, 40, 40, 0.58); }
+.vis-celula b {
+  display: grid; place-items: center; min-width: 20px; height: 20px; padding: 0 4px; border-radius: 999px; background: #b3261e; color: #fff;
+  font-size: 11.5px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.85);
+}
+.vis-legenda { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 10px 0 0; font-size: 12.5px; color: var(--texto-suave); }
+.vis-legenda i { display: inline-block; width: 14px; height: 14px; margin-right: 6px; vertical-align: -2px; border: 1px solid rgba(14, 58, 71, 0.4); }
+.vis-legenda .lg-marcado { background: rgba(200, 40, 40, 0.55); border-color: #b3261e; }
+
+.vis-pontos { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.vis-ponto { padding: 14px 16px; border: 1px solid var(--cartao-borda); border-radius: 12px; min-width: 0; scroll-margin-top: 90px; }
+.vis-ponto:target { box-shadow: 0 0 0 2px var(--laranja); }
+.vis-ponto-topo { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.vis-ponto-topo .vis-numero { display: grid; place-items: center; min-width: 26px; height: 26px; padding: 0 6px; border-radius: 999px; background: #b3261e; color: #fff; font-weight: 800; font-size: 13px; }
+.vis-ponto p { margin: 8px 0 0; font-size: 14px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.vis-ponto .fraco { display: block; margin-top: 4px; font-size: 12.5px; font-weight: 500; }
+.vis-resposta { margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--cartao-borda); }
+.vis-resposta h4 { margin: 0 0 4px; font-size: 13px; color: var(--texto-suave); font-weight: 700; }
+.vis-etapas { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.vis-etapas li { padding: 10px 12px; border-radius: 12px; background: var(--chip); font-size: 13px; min-width: 0; }
+.vis-etapas li b { display: block; font-size: 13.5px; }
+.vis-etapas li.feita { box-shadow: inset 3px 0 0 #17834a; }
+.vis-etapas li.atual { box-shadow: inset 3px 0 0 var(--laranja); }
+.vis-escolha { display: grid; gap: 8px; }
+.vis-escolha label { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; }
+.vis-previa { margin-top: 10px; max-width: 520px; }
+.vis-previa canvas, .vis-previa img { display: block; width: 100%; height: auto; border: 1px solid var(--cartao-borda); border-radius: 8px; background: #fff; }
+
+/* Relatório comparativo: inspetor à esquerda, contratada à direita. */
+.vis-comparativo { display: grid; gap: 12px; }
+.vis-par { border: 1px solid #cfd8db; border-radius: 8px; overflow: hidden; break-inside: avoid; }
+.vis-par > header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; background: #eef3f4; font-size: 12.5px; }
+.vis-par > header .vis-numero { display: grid; place-items: center; min-width: 22px; height: 22px; padding: 0 5px; border-radius: 999px; background: #b3261e; color: #fff; font-weight: 800; font-size: 12px; }
+.vis-lados { display: grid; grid-template-columns: 1fr 1fr; }
+.vis-lado { padding: 10px 12px; min-width: 0; font-size: 12.5px; line-height: 1.5; }
+.vis-lado + .vis-lado { border-left: 1px solid #cfd8db; }
+.vis-lado h4 { margin: 0 0 6px; font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; color: #5b7078; }
+.vis-lado dt { font-weight: 700; margin-top: 6px; }
+.vis-lado dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.vis-lado figure { margin: 8px 0 0; }
+.vis-lado figure img { display: block; max-width: 100%; max-height: 62mm; border: 1px solid #cfd8db; border-radius: 4px; }
+.vis-lado figcaption { font-size: 11px; color: #5b7078; margin-top: 2px; }
+.vis-fotos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+.vis-fotos figure { margin: 0; }
+.vis-fotos img { width: 100%; aspect-ratio: 4 / 3; max-height: 48mm; object-fit: cover; }
+/* No relatório a planta cabe na primeira folha: a altura do desenho não passa de 95 mm. */
+.rel .vis-quadro { max-width: min(170mm, calc(95mm * var(--vis-proporcao, 1.4) + var(--vis-margem))); min-width: 0; break-inside: avoid; }
+.vis-metodologia { break-inside: avoid; }
+
+@media (max-width: 720px) {
+  .vis-etapas { grid-template-columns: 1fr; }
+  .vis-quadro { --vis-margem: 18px; min-width: calc(var(--vis-margem) + var(--vis-colunas) * 26px); }
+  .vis-celula b { min-width: 17px; height: 17px; font-size: 10.5px; }
+}
+@media screen and (max-width: 640px) {
+  .vis-lados { grid-template-columns: 1fr; }
+  .vis-lado + .vis-lado { border-left: 0; border-top: 1px solid #cfd8db; }
+}
+@media print {
+  .vis-planta { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .vis-celula.marcada, .vis-celula b, .vis-par > header, .vis-par > header .vis-numero { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .vis-rolagem { overflow: visible; }
+}

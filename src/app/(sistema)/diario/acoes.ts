@@ -5,9 +5,10 @@ import { redirect } from "next/navigation";
 import { ErroDeRegra } from "@/lib/db";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
 import {
-  abrirDiario, adicionarLinha, assinarDiario, complementarDiario, excluirFoto, removerLinha, repetirAnterior, trazerEquipeAlocada, salvarDiario, vistarDiario,
+  abrirDiario, adicionarLinha, assinarDiario, complementarDiario, excluirFoto, removerLinha, repetirAnterior, salvarConfiguracaoDoDiario, trazerEquipeAlocada, salvarDiario, vistarDiario,
   type LinhaDiario, type TipoOcorrenciaDiario,
 } from "@/servicos/campo";
+import { PADRAO_DO_DIARIO } from "@/servicos/perfis-do-diario";
 import { SemPermissao } from "@/servicos/permissoes";
 
 export type Estado = { erro?: string; ok?: string };
@@ -63,7 +64,8 @@ export async function acaoAdicionarLinha(id: string, tipo: LinhaDiario["tipo"], 
   const l: LinhaDiario =
     tipo === "efetivo" ? { tipo, funcao: t(f, "funcao"), empresa: t(f, "empresa"), quantidade: inteiro("quantidade") }
     : tipo === "equipamento" ? { tipo, descricao: t(f, "descricao"), quantidade: inteiro("quantidade"), horas: n(f, "horas") }
-    : tipo === "servico" ? { tipo, descricao: t(f, "descricao"), local: t(f, "local"), atividadeId: t(f, "atividadeId") || null, avancoPct: n(f, "avancoPct") }
+    : tipo === "servico" ? { tipo, descricao: t(f, "descricao"), local: t(f, "local"), atividadeId: t(f, "atividadeId") || null, avancoPct: n(f, "avancoPct"),
+        quantidade: n(f, "quantidade"), justificativa: t(f, "justificativa") || null, ajuste: t(f, "ajuste") === "1" }
     : { tipo, subtipo: t(f, "subtipo") as TipoOcorrenciaDiario, descricao: t(f, "descricao"), motivo: t(f, "motivo") || null, horas: n(f, "horas"),
         atividadeId: t(f, "subtipo") === "paralisacao" ? t(f, "atividadeId") || null : null, remanejamento: t(f, "subtipo") === "paralisacao" ? t(f, "remanejamento") || null : null };
   return executar(id, () => adicionarLinha(a, id, l));
@@ -106,4 +108,18 @@ export async function acaoComplementar(id: string, _: Estado, f: FormData): Prom
 export async function acaoExcluirFoto(id: string, fotoId: string): Promise<Estado> {
   const a = await ator();
   return executar(id, () => excluirFoto(a, fotoId));
+}
+
+/** Quem preenche o diário desta obra e quem dá o visto. Só a direção ou um administrador. */
+export async function acaoPerfisDoDiario(obraId: string, _: Estado, f: FormData): Promise<Estado> {
+  const a = await ator();
+  const lista = (k: string) => f.getAll(k).map(String);
+  let r: "gravada" | "igual";
+  try {
+    r = await salvarConfiguracaoDoDiario(a, obraId, f.get("padrao") ? PADRAO_DO_DIARIO : { preenchem: lista("preenchem"), visto: lista("visto") });
+  } catch (e) {
+    return falha(e);
+  }
+  revalidatePath(`/obras/${obraId}/diario`);
+  return { ok: r === "igual" ? "Nada mudou: os perfis já eram esses." : "Perfis do diário gravados. Valem para os próximos lançamentos." };
 }

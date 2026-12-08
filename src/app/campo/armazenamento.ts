@@ -6,7 +6,7 @@ import type { DadosCampo } from "@/servicos/diario-campo";
 export type LinhaLocal =
   | { id: string; tipo: "efetivo"; funcao: string; empresa: string; quantidade: number }
   | { id: string; tipo: "equipamento"; descricao: string; quantidade: number; horas: number | null }
-  | { id: string; tipo: "servico"; descricao: string; local: string; atividadeId: string | null; avancoPct: number | null }
+  | { id: string; tipo: "servico"; descricao: string; local: string; atividadeId: string | null; avancoPct: number | null; quantidade?: number | null; justificativa?: string | null }
   | { id: string; tipo: "ocorrencia"; subtipo: "ocorrencia" | "visita" | "paralisacao"; descricao: string; motivo: string | null; horas: number | null };
 
 export type EstadoLancamento = "rascunho" | "pendente" | "enviado" | "conflito" | "recusado";

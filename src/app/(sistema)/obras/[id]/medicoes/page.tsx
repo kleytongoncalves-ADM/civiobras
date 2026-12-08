@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ComoFunciona } from "@/componentes/ComoFunciona";
 import Link from "@/componentes/Ligacao";
 import { Plus, Ruler } from "lucide-react";
 import { EtiquetaMedicao, EtiquetaPagamento } from "@/componentes/Etiquetas";
@@ -27,6 +28,7 @@ export default async function MedicoesDaObra({ params }: { params: Promise<{ id:
   return (
     <>
       {cab}
+      <ComoFunciona area="medicoes" />
       {extratos.length === 0 ? (
         <div className="vazio-guia">
           <Ruler aria-hidden="true" />

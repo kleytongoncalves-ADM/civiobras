@@ -1,14 +1,16 @@
 import type { Metadata } from "next";
+import { ComoFunciona } from "@/componentes/ComoFunciona";
 import Link from "@/componentes/Ligacao";
 import { ArrowRight, ChevronLeft, ChevronRight, FileSpreadsheet, FileText, Plus, Smartphone } from "lucide-react";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
 import { dataCurta, mesAno, numero } from "@/lib/formato";
-import { resumoDiarios, ROTULO_MOTIVO } from "@/servicos/campo";
+import { configuracaoDoDiario, periodoSemDiario, resumoDiarios, ROTULO_MOTIVO } from "@/servicos/campo";
 import { somarDias } from "@/servicos/cpm";
 import { pode } from "@/servicos/permissoes";
 import { acaoAbrirDiario } from "../../../diario/acoes";
 import { CabecalhoObra } from "../CabecalhoObra";
 import { carregarObra } from "../carregar";
+import { PerfisDoDiario } from "./PerfisDoDiario";
 
 export const metadata: Metadata = { title: "Diário de obra" };
 
@@ -25,7 +27,7 @@ export default async function DiarioDaObra({ params, searchParams }: { params: P
   const { ator, obra } = await carregarObra(id);
   const cab = <CabecalhoObra obra={obra} aba="diario" podeEditar={pode(ator, "obra.editar")} />;
   if (!pode(ator, "diario.ver")) return <>{cab}<div className="cartao vazio"><b>Seu perfil não acessa o diário de obra</b></div></>;
-  const r = await resumoDiarios(ator, id, mes);
+  const [r, perfis] = await Promise.all([resumoDiarios(ator, id, mes), configuracaoDoDiario(ator, id)]);
   const porData = new Map(r.dias.map((d) => [d.data, d]));
   const pend = new Set(r.pendentes);
   const primeiro = `${r.mes}-01`;
@@ -38,6 +40,7 @@ export default async function DiarioDaObra({ params, searchParams }: { params: P
   return (
     <>
       {cab}
+      <ComoFunciona area="diario" />
       {r.podeLancar && (
         <section className="cartao faixa-acao" id="diario-de-hoje">
           <div>
@@ -56,15 +59,27 @@ export default async function DiarioDaObra({ params, searchParams }: { params: P
             )}
         </section>
       )}
+      <PerfisDoDiario obraId={id} cfg={perfis} />
       <div className="indicadores">
         <div className="indicador"><span>Diários registrados</span><b className="num">{r.dias.length}</b><small>em {mesAno(primeiro)}</small></div>
-        <div className={`indicador${r.totalPendentes ? " indicador-destaque" : ""}`}><span>Dias úteis sem diário</span><b className="num">{r.totalPendentes}</b><small>desde o início da obra</small></div>
-        <div className="indicador"><span>Aguardando visto do fiscal</span><b className="num">{r.semVisto}</b></div>
+        <div className={`indicador${r.totalPendentes ? " indicador-destaque" : ""}`}>
+          <span>Dias úteis sem diário</span>
+          <b className="num">{r.totalPendentes ? <Link href={`/obras/${id}/diario?mes=${r.pendentesPorMes[0].mes}#calendario`} scroll title="Ver no calendário">{r.totalPendentes}</Link> : 0}</b>
+          <small>{periodoSemDiario(r.contadoDe, r.contadoAte)}</small>
+          {r.pendentesPorMes.length > 0 && (
+            <small className="sem-diario-meses">
+              {r.pendentesPorMes.map((m) => (
+                <Link key={m.mes} href={`/obras/${id}/diario?mes=${m.mes}#calendario`} scroll className={m.mes === r.mes ? "ativo" : ""}>{mesAno(`${m.mes}-01`)}: <b className="num">{m.dias}</b></Link>
+              ))}
+            </small>
+          )}
+        </div>
+        <div className="indicador"><span>{perfis.padrao ? "Aguardando visto do fiscal" : "Aguardando visto"}</span><b className="num">{r.semVisto}</b></div>
         <div className="indicador"><span>Horas paradas</span><b className="num">{numero(horasParadas, 1)} h</b><small>{r.diasChuva} {r.diasChuva === 1 ? "dia" : "dias"} com chuva</small></div>
       </div>
 
       <div className="diario-mes">
-        <section className="cartao" style={{ minWidth: 0 }}>
+        <section className="cartao" id="calendario" style={{ minWidth: 0, scrollMarginTop: 84 }}>
           <div className="barra-acoes">
             <Link href={`?mes=${mesVizinho(r.mes, -1)}`} className="botao botao-neutro botao-pequeno" aria-label="Mês anterior"><ChevronLeft /></Link>
             <h2 className="cartao-titulo" style={{ textTransform: "capitalize" }}>{mesAno(primeiro)}</h2>
@@ -111,6 +126,7 @@ export default async function DiarioDaObra({ params, searchParams }: { params: P
             <span style={{ ["--c" as string]: "rgba(242,140,40,0.3)" }}>Em elaboração</span>
             <span style={{ ["--c" as string]: "transparent", ["--b" as string]: "#c23a3a" }}>Dia útil sem diário{r.podeLancar ? " (clique para abrir)" : ""}</span>
           </div>
+          <p className="calendario-resumo">Neste mês: <b className="num">{r.pendentes.length}</b> {r.pendentes.length === 1 ? "dia útil sem diário" : "dias úteis sem diário"}, de <b className="num">{r.totalPendentes}</b> no total da obra.</p>
         </section>
 
         <div className="grade">

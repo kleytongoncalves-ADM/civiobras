@@ -7,6 +7,8 @@
 export type ResultadoEmail = { situacao: "enviado"; id: string | null } | { situacao: "falhou"; erro: string } | { situacao: "sem_servico" };
 
 export const emailConfigurado = () => !!process.env.RESEND_API_KEY && !!process.env.EMAIL_REMETENTE;
+/** O que já está cadastrado na hospedagem, sem revelar os valores. */
+export const servicoDeEmail = () => ({ chaveResend: !!process.env.RESEND_API_KEY, remetente: !!process.env.EMAIL_REMETENTE });
 
 /** Endereço público do sistema, para os links dos e-mails. No Netlify, URL vem pronta; na Vercel, o domínio de produção. */
 export function enderecoDoSistema() {
@@ -114,6 +116,16 @@ ${botao("Ver cotação e responder", d.link)}
   return { assunto, html: moldura(`${d.orgao} solicita cotação até ${d.prazo}`, corpo), texto };
 }
 
+/** Aviso de reunião com o fornecedor selecionado: o mesmo texto da mensagem pronta, na moldura do CiviObras. */
+export function emailDeReuniao(m: { assunto: string; texto: string }) {
+  const paragrafos = m.texto.split(/\n{2,}/).map((p) => `<p style="margin:0 0 12px">${esc(p).replace(/\n/g, "<br>")}</p>`).join("");
+  const corpo = `
+<p style="margin:0 0 6px;font-size:12px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:${LARANJA}">Reunião</p>
+<h1 style="margin:0 0 14px;font-size:22px;line-height:1.25;color:${PETROLEO}">${esc(m.assunto)}</h1>
+${paragrafos}`;
+  return { html: moldura(m.assunto, corpo), texto: m.texto };
+}
+
 export function emailDeLembrete(d: DadosConviteEmail) {
   const assunto = `Lembrete: a cotação ${d.titulo} termina em ${d.prazo}`;
   const corpo = `
@@ -162,3 +174,13 @@ ${botao("Criar nova senha", d.link)}
   return { assunto, html: moldura(assunto, corpo, "Mensagem automática do CiviObras."), texto: `Para criar uma nova senha, acesse: ${d.link} (vale por 1 hora).` };
 }
 
+export function emailDeTeste(d: { orgao: string; pedidoPor: string }) {
+  const assunto = "Teste de envio do CiviObras";
+  const corpo = `
+<p style="margin:0 0 6px;font-size:12px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:${LARANJA}">Teste de envio</p>
+<h1 style="margin:0 0 14px;font-size:21px;line-height:1.3;color:#0e3a47">O e-mail automático está funcionando</h1>
+<p style="margin:0 0 10px">Esta mensagem confirma que o CiviObras consegue enviar e-mails em nome de ${esc(d.orgao)}.</p>
+${quadro([["Órgão", d.orgao], ["Teste pedido por", d.pedidoPor]])}
+<p style="margin:0;color:#5d7378;font-size:13px">Nenhuma ação é necessária.</p>`;
+  return { assunto, html: moldura(assunto, corpo, "Mensagem de teste do CiviObras."), texto: `Teste de envio do CiviObras em nome de ${d.orgao}, pedido por ${d.pedidoPor}. Nenhuma ação é necessária.` };
+}

@@ -3,8 +3,9 @@ import type { Metadata } from "next";
 import { FileSpreadsheet } from "lucide-react";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
 import { numero, quantidade, unidadeMedida } from "@/lib/formato";
-import { JORNADA, prazoEstimado } from "@/servicos/prazo-estimado";
-import { acaoPrazoEstimado } from "../../acoes";
+import { JORNADA, prazoEstimado, prazoRecomendado } from "@/servicos/prazo-estimado";
+import { Dica } from "@/componentes/Dica";
+import { acaoAplicarPrazo, acaoPrazoEstimado } from "../../acoes";
 import { carregarOrcamento } from "../carregar";
 
 export const metadata: Metadata = { title: "Prazo estimado" };
@@ -20,6 +21,7 @@ export default async function PrazoEstimado({ params }: { params: Promise<{ id: 
   const p = await prazoEstimado(ator, id);
   const edita = editavel;
   const temServico = p.etapas.some((e) => e.linhas.length);
+  const rec = prazoRecomendado(p.etapas, p.temDependencias, p.diasDaSequencia, p.unidade);
 
   if (!temServico) return <div className="cartao vazio"><b>Sem serviços</b>Inclua os serviços para estimar o prazo.</div>;
 
@@ -33,12 +35,27 @@ export default async function PrazoEstimado({ params }: { params: Promise<{ id: 
         </p>
         <p className="cartao-sub">Para simular outro prazo, ajuste os períodos no <Link className="botao-texto" href={`/orcamentos/${id}/cronograma`}>cronograma do orçamento</Link>. A equipe por ofício é estimada para cada serviço, considerando o tempo disponível e a espera técnica registrada.</p>
         <div className="indicadores" style={{ marginTop: 14 }}>
+          <div className="indicador indicador-recomendado"><span>Prazo recomendado <Dica texto={rec.criterio === "sequencia" ? "Caminho crítico da sequência das etapas, com as equipes sugeridas para cada serviço." : "Etapas uma depois da outra, com as equipes sugeridas. Informe as dependências abaixo para sobrepor etapas e encurtar o prazo."} /></span><b className="num">{rec.dias > 0 ? periodo(rec.periodos, p.unidade) : "Sem base"}</b><small>{rec.dias > 0 ? <>{dias(rec.dias)} de trabalho{rec.criterio === "em_ordem" ? ", etapas em sequência" : ", pela sequência informada"}{p.semDuracao > 0 ? `, sem contar ${p.semDuracao} sem duração` : ""}</> : p.semDuracao > 0 ? "informe a duração dos serviços abaixo" : "só há itens medidos por tempo, que seguem o prazo da obra"}</small></div>
           <div className="indicador indicador-destaque"><span>Prazo da obra</span><b className="num">{periodo(p.periodos, p.unidade)}</b><small>pelo cronograma do orçamento, cerca de {dias(p.diasDoPrazo)} de trabalho</small></div>
           <div className="indicador"><span>Fora do período</span><b className="num">{p.fora}</b><small>{p.fora === 0 ? "todos os serviços cabem no período da etapa" : p.fora === 1 ? "serviço precisa de mais gente ou de mais prazo na etapa" : "serviços precisam de mais gente ou de mais prazo na etapa"}</small></div>
           <div className="indicador"><span>Mão de obra</span><b className="num">{numero(p.horas, 0)} h</b><small>todos os ofícios do orçamento</small></div>
-          <div className="indicador"><span>Sem duração</span><b className="num">{p.semDuracao}</b><small>{p.semDuracao === 1 ? "serviço sem mão de obra em horas" : "serviços sem mão de obra em horas"}; informe a duração</small></div>
+          {p.semDuracao > 0 && <div className="indicador"><span>Sem duração</span><b className="num">{p.semDuracao}</b><small>{p.semDuracao === 1 ? "serviço sem mão de obra em horas" : "serviços sem mão de obra em horas"}; informe a duração</small></div>}
         </div>
       </section>
+
+      {edita && (
+        <FormAcao acao={acaoAplicarPrazo.bind(null, id)} className="cartao prazo-aplicar">
+          <div className="prazo-texto">
+            <h2 className="cartao-titulo">Ajustar o prazo do cronograma</h2>
+            <p className="cartao-sub">{rec.dias > 0 ? "O recomendado já vem preenchido. Mude se precisar: " : "Informe o novo prazo: "}as etapas mantêm a mesma curva e a mesma soma na nova grade. A equipe técnica medida por mês acompanha o prazo.</p>
+          </div>
+          <div className="campo">
+            <label htmlFor="periodos-rec">Prazo ({p.unidade === "mes" ? "meses" : "semanas"})</label>
+            <input id="periodos-rec" name="periodos" className="entrada-texto num" inputMode="numeric" defaultValue={rec.dias > 0 ? rec.periodos : p.periodos} required />
+          </div>
+          <BotaoEnviar enviando="Ajustando…">Aplicar ao cronograma</BotaoEnviar>
+        </FormAcao>
+      )}
 
       <FormAcao acao={acaoPrazoEstimado.bind(null, id)} className="grade">
         <section className="cartao">
@@ -97,7 +114,7 @@ export default async function PrazoEstimado({ params }: { params: Promise<{ id: 
                       <td style={{ minWidth: 150 }}>{l.oficio
                         ? <>{l.oficio.replace(/ COM ENCARGOS COMPLEMENTARES/i, "")}<br /><span className="fraco num">{numero(l.coeficiente, 4)} h por {unidadeMedida(l.unidade)}</span>
                           <details><summary>Ver profissionais</summary><ul>{l.oficios.map((f) => <li key={f.nome}>{f.nome.replace(/ COM ENCARGOS COMPLEMENTARES/i, "")} · {numero(f.horas, 1)} h{f.pessoas ? ` · ${f.pessoas} ${f.pessoas === 1 ? "pessoa" : "pessoas"}` : ""}</li>)}</ul></details></>
-                        : <span className="fraco">Sem mão de obra em horas</span>}</td>
+                        : <span className="fraco">{l.origem === "acompanha_prazo" ? "Medido por tempo" : "Sem mão de obra em horas"}</span>}</td>
                       <td className="dir num">{l.horas ? numero(l.horas, 1) : "—"}</td>
                       <td className="dir">{edita
                         ? <input name={`equipe_${l.itemId}`} className="entrada-texto num" inputMode="numeric" style={{ width: 64, textAlign: "right" }} defaultValue={l.equipeSalva ? l.equipe : ""} placeholder={l.horas ? String(l.equipe) : ""} aria-label={`Pessoas no serviço ${l.numero}`} disabled={!l.horas} />
@@ -108,7 +125,7 @@ export default async function PrazoEstimado({ params }: { params: Promise<{ id: 
                       <td className="dir">{edita
                         ? <input name={`informada_${l.itemId}`} className="entrada-texto num" inputMode="numeric" style={{ width: 72, textAlign: "right" }} defaultValue={l.duracaoInformada ?? ""} aria-label={`Duração informada do serviço ${l.numero}`} />
                         : <span className="num">{l.duracaoInformada ?? "—"}</span>}</td>
-                      <td className="dir num forte sem-quebra">{l.dias != null ? dias(l.dias) : <span className="fraco">Informe</span>}
+                      <td className="dir num forte sem-quebra">{l.dias != null ? dias(l.dias) : l.origem === "acompanha_prazo" ? <span className="fraco" style={{ fontWeight: 500 }}>todo o prazo</span> : <span className="fraco">Informe</span>}
                         {l.origem === "informada" && <><br /><span className="fraco" style={{ fontWeight: 500 }}>informada</span></>}
                         {l.cabe === false && <><br /><span className="etiqueta et-vermelha etiqueta-mini">{l.equipeParaCaber ? `cabe com ${l.equipeParaCaber} pessoas` : "passa do período da etapa"}</span></>}</td>
                     </tr>

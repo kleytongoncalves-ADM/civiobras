@@ -8,7 +8,7 @@ import { ajustar, dec, mul, paraNumero, soma, texto, UM, div } from "../lib/deci
 import { bdiPadrao, calcularBdi, type Bdi, type TipoObraBdi } from "./calculo";
 import { criarObra, proximoCodigoObra, type Ator } from "./obras";
 import { adicionarComposicao, adicionarInsumo, criarOrcamento, editarItem, etapaPeloNome, novaVersao, removerItem } from "./orcamentos";
-import { exigir } from "./permissoes";
+import { exigir, pode } from "./permissoes";
 import { CATALOGO, corValida, codigosDoCatalogo, itemDoCatalogo, SITUACOES, TIPO_OBRA_DO_ESTUDO, TIPOS_ESTUDO, type TipoEstudo } from "./planta/catalogo";
 import { agrupar, MEDIDAS_POR_CLASSE, n2, quantitativos, r2, totalDe, TERREO, pavimentoDo, type Geometria, type Linha, type Preco } from "./planta/quantitativos";
 import { refValida } from "./planta/referencias";
@@ -35,12 +35,33 @@ export type Estudo = {
   tabela: { fonte: string; uf: string; mes: string; regime: string };
 };
 
+/**
+ * Plantas sem obra ficam abertas a quem orça no órgão; plantas de uma obra seguem o acesso da obra
+ * (direção vê todas; os demais, só as obras a que estão vinculados).
+ */
+function estudoVisivel(a: Ator, alias: string, n: number) {
+  if (pode(a, "obra.ver_todas")) return { sql: "true", params: [] as unknown[] };
+  return {
+    sql: `(${alias}.obra_id is null or exists (select 1 from vinculo_obra v where v.obra_id = ${alias}.obra_id and v.usuario_id = $${n} and (v.fim is null or v.fim >= hoje_local())))`,
+    params: [a.id] as unknown[],
+  };
+}
+
+/** Recusa quem não alcança o estudo (planta de uma obra a que a pessoa não está vinculada). */
+export async function exigirEstudoVisivel(a: Ator, estudoId: string): Promise<void> {
+  if (!uuid(estudoId)) throw new ErroDeRegra("Estudo não encontrado.");
+  const vis = estudoVisivel(a, "e", 2);
+  const r = await comContexto(ctx(a), (c) => c.query(`select 1 from estudo_planta e where e.id = $1 and ${vis.sql}`, [estudoId, ...vis.params]));
+  if (!r.rowCount) throw new ErroDeRegra("Estudo não encontrado.");
+}
+
 export async function listarEstudos(a: Ator, f: { obraId?: string } = {}): Promise<ResumoEstudo[]> {
   exigir(a, "orcamento.ver");
   return comContexto(ctx(a), async (c) => {
-    const params: unknown[] = [];
-    let onde = "";
-    if (uuid(f.obraId)) { params.push(f.obraId); onde = "where e.obra_id = $1"; }
+    const vis = estudoVisivel(a, "e", 1);
+    const params: unknown[] = [...vis.params];
+    let onde = `where ${vis.sql}`;
+    if (uuid(f.obraId)) { params.push(f.obraId); onde += ` and e.obra_id = $${params.length}`; }
     const r = await c.query(
       `select e.id, e.nome, e.tipo, e.obra_id as "obraId", concat_ws(' · ', o.codigo, o.nome) as obra, e.orcamento_id as "orcamentoId",
               e.geometria->'classificacao'->>'tipo' as "tipoObra",
@@ -114,6 +135,7 @@ export async function criarEstudo(a: Ator, d: NovoEstudo): Promise<string> {
 export async function obterEstudo(a: Ator, id: string): Promise<Estudo> {
   exigir(a, "orcamento.ver");
   if (!uuid(id)) throw new ErroDeRegra("Estudo não encontrado.");
+  const vis = estudoVisivel(a, "e", 2);
   return comContexto(ctx(a), async (c) => {
     const r = (await c.query(
       `select e.*, o.codigo as obra_codigo, o.nome as obra_nome, q.numero, q.versao, q.situacao as orc_situacao,
@@ -122,7 +144,7 @@ export async function obterEstudo(a: Ator, id: string): Promise<Estudo> {
          join tabela_preco t on t.id = e.tabela_id
          left join obra o on o.id = e.obra_id
          left join orcamento q on q.id = e.orcamento_id
-        where e.id = $1`, [id])).rows[0];
+        where e.id = $1 and ${vis.sql}`, [id, ...vis.params])).rows[0];
     if (!r) throw new ErroDeRegra("Estudo não encontrado.");
     return {
       id: r.id, nome: r.nome, tipo: r.tipo, tabelaId: r.tabela_id, obraId: r.obra_id, orcamentoId: r.orcamento_id,
@@ -341,6 +363,7 @@ export async function salvarGeometria(a: Ator, id: string, geometria: unknown, r
   exigir(a, "orcamento.editar");
   if (!uuid(id)) throw new ErroDeRegra("Estudo não encontrado.");
   const g = validarGeometria(geometria);
+  await obterEstudo(a, id);
   return comContexto(ctx(a), async (c) => {
     const atual = (await c.query("select tipo, geometria from estudo_planta where id = $1", [id])).rows[0];
     if (atual) conferirCatalogo(atual.tipo, g, atual.geometria);
@@ -357,6 +380,7 @@ export async function salvarGeometria(a: Ator, id: string, geometria: unknown, r
 export async function renomearEstudo(a: Ator, id: string, nome: string) {
   exigir(a, "orcamento.editar");
   if (!nome.trim()) throw new ErroDeRegra("Dê um nome ao estudo.");
+  await obterEstudo(a, id);
   await comContexto(ctx(a), (c) => c.query("update estudo_planta set nome = $2 where id = $1", [id, nome.trim().slice(0, 160)]));
 }
 
@@ -366,7 +390,7 @@ export async function renomearEstudo(a: Ator, id: string, nome: string) {
  */
 export async function excluirEstudo(a: Ator, id: string) {
   exigir(a, "orcamento.editar");
-  if (!uuid(id)) throw new ErroDeRegra("Estudo não encontrado.");
+  await obterEstudo(a, id);
   await comContexto(ctx(a), async (c) => {
     const r = await c.query("delete from estudo_planta where id = $1", [id]);
     if (!r.rowCount) throw new ErroDeRegra("Estudo não encontrado.");
@@ -614,7 +638,7 @@ async function moverVinculos(a: Ator, estudoId: string, de: string, para: string
 
 /** Revisões geradas, com o total de cada uma, para comparar. */
 export async function revisoesDoEstudo(a: Ator, id: string) {
-  exigir(a, "orcamento.ver");
+  await obterEstudo(a, id);
   return comContexto(ctx(a), async (c) => (await c.query(
     "select revisao, total::text, criado_em as \"criadoEm\" from estudo_planta_revisao where estudo_id = $1 order by revisao desc limit 30", [id])).rows as { revisao: number; total: string; criadoEm: Date }[]);
 }

@@ -1,7 +1,8 @@
 import type { Ponto } from "./geometria";
 
 export type TracoDxf = { camada: string; cota: number; pontos: Ponto[]; fechado: boolean };
-export type LeituraDxf = { metrosPorUnidade: number | null; tracos: TracoDxf[]; ignoradas: Record<string, number> };
+export type TextoDxf = { camada: string; texto: string; x: number; y: number; altura: number };
+export type LeituraDxf = { metrosPorUnidade: number | null; tracos: TracoDxf[]; textos: TextoDxf[]; ignoradas: Record<string, number> };
 const ESCALA: Record<number, number> = { 1: 0.0254, 2: 0.3048, 4: 0.001, 5: 0.01, 6: 1, 7: 1000, 10: 0.9144, 14: 0.1 };
 
 const volta = Math.PI * 2;
@@ -30,6 +31,12 @@ function expandirPolilinha(pontos: Ponto[], curvas: number[], fechado: boolean):
   });
 }
 
+/** Tira os códigos de formatação do AutoCAD (\\P, \\f...;, {}, %%d, %%c) do texto. */
+function limparTexto(t: string): string {
+  return t.replace(/\\P/g, " ").replace(/\\[fFHCWQTAp][^;\\]*;/g, "").replace(/\\[LlOoKk]/g, "").replace(/[{}]/g, "")
+    .replace(/%%[dD]/g, "°").replace(/%%[cC]/g, "Ø").replace(/%%[pP]/g, "±").replace(/%%[uUoO]/g, "").replace(/\s+/g, " ").trim();
+}
+
 /** Lê apenas geometria plana do Model Space de um DXF ASCII. */
 export function lerDxf(texto: string): LeituraDxf {
   const linhas = texto.replace(/^\uFEFF/, "").trimEnd().split(/\r\n|\r|\n/);
@@ -48,6 +55,7 @@ export function lerDxf(texto: string): LeituraDxf {
   if (fim < 0) throw new Error("O desenho DXF está incompleto.");
 
   const tracos: TracoDxf[] = [];
+  const textos: TextoDxf[] = [];
   const ignoradas: Record<string, number> = Object.create(null);
   const rejeitar = (motivo: string) => { ignoradas[motivo] = (ignoradas[motivo] ?? 0) + 1; };
   for (let i = inicio + 2; i < fim;) {
@@ -61,6 +69,14 @@ export function lerDxf(texto: string): LeituraDxf {
       return v == null ? padrao : v ? Number(v) : NaN;
     };
     if (num(67, 0) !== 0 || (valor(410) && valor(410)?.toLowerCase() !== "model")) { rejeitar("Espaço do papel"); continue; }
+    if (entidade.valor === "TEXT" || entidade.valor === "MTEXT") {
+      // Títulos ("PLANTA BAIXA - TÉRREO") identificam os andares; o texto não vira elemento.
+      const bruto = entidade.valor === "MTEXT" ? itens.filter((c) => c.codigo === 3 || c.codigo === 1).map((c) => c.valor).join("") : valor(1) ?? "";
+      const texto = limparTexto(bruto);
+      const x = num(10), y = num(20);
+      if (texto && Number.isFinite(x) && Number.isFinite(y) && textos.length < 5000) textos.push({ camada: valor(8)?.slice(0, 150) || "0", texto: texto.slice(0, 200), x, y, altura: num(40, 0) || 0 });
+      continue;
+    }
     if (!["LINE", "LWPOLYLINE", "ARC", "CIRCLE"].includes(entidade.valor)) { rejeitar(entidade.valor); continue; }
     if (num(210, 0) !== 0 || num(220, 0) !== 0 || num(230, 1) !== 1 || num(39, 0) !== 0) { rejeitar("Geometria fora do plano XY"); continue; }
     const linha = entidade.valor === "LINE";
@@ -105,5 +121,5 @@ export function lerDxf(texto: string): LeituraDxf {
     }
     tracos.push({ camada: valor(8)?.slice(0, 150) || "0", cota, pontos, fechado });
   }
-  return { metrosPorUnidade, tracos, ignoradas };
+  return { metrosPorUnidade, tracos, textos, ignoradas };
 }

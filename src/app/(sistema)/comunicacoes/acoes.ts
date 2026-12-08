@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { ErroDeRegra } from "@/lib/db";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
 import {
-  abrirConversa, enviarMensagemContratante, informarEmailCorporativo, ligarEmailAutomatico, salvarWhatsapp, testarWhatsapp, validarCodigo,
+  abrirConversa, enviarMensagemContratante, informarEmailCorporativo, ligarEmailAutomatico, salvarWhatsapp, testarEmail, testarWhatsapp, validarCodigo,
 } from "@/servicos/comunicacao";
 import { SemPermissao } from "@/servicos/permissoes";
 
@@ -65,4 +65,10 @@ export async function acaoSalvarWhatsapp(_: Estado, f: FormData): Promise<Estado
 export async function acaoTestarWhatsapp(_: Estado, f: FormData): Promise<Estado> {
   const a = await ator();
   return executar(() => testarWhatsapp(a, t(f, "numero")), "Mensagem de teste enviada. Confira o celular.");
+}
+
+export async function acaoTestarEmail(_: Estado, f: FormData): Promise<Estado> {
+  const a = await ator();
+  const para = t(f, "email");
+  return executar(() => testarEmail(a, para), `Mensagem de teste enviada para ${para}. Confira a caixa de entrada e o spam.`);
 }

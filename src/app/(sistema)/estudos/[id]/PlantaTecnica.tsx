@@ -371,7 +371,7 @@ function Area({ el, u, prefixo, reforma, opacidade, humanizada }: { el: Elemento
         <path d={d} fill="var(--mc-calcada)" /><path d={d} fill="none" stroke="var(--mc-tinta)" strokeWidth={PENA.vista * u} />
         <line x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} stroke="var(--mc-tinta)" strokeWidth={PENA.fina * u} />
         <path d={`M ${b[0]} ${b[1]} L ${b[0] - s * Math.cos(ang - 0.4)} ${b[1] - s * Math.sin(ang - 0.4)} L ${b[0] - s * Math.cos(ang + 0.4)} ${b[1] - s * Math.sin(ang + 0.4)} Z`} fill="var(--mc-tinta)" />
-        <text x={(a[0] + b[0]) / 2} y={(a[1] + b[1]) / 2 - 3 * u} fontSize={7 * u} textAnchor="middle" fill="var(--mc-tinta)">{`RAMPA · i = ${n2(i * 100)}%`}</text>
+        <text x={(a[0] + b[0]) / 2} y={(a[1] + b[1]) / 2 - 3 * u} style={{ fontSize: 7 * u }} textAnchor="middle" fill="var(--mc-tinta)">{`RAMPA · i = ${n2(i * 100)}%`}</text>
       </g>
     );
   }
@@ -708,7 +708,7 @@ function Escada2D({ el, u, opacidade }: { el: Elemento; u: number; opacidade?: n
       <path d={caminho(seta)} fill="none" stroke={t} strokeWidth={PENA.fina * u} />
       <circle cx={ini[0]} cy={ini[1]} r={0.05} fill={t} />
       <path d={`M ${fim[0]} ${fim[1]} L ${fim[0] - s * Math.cos(ang - 0.38)} ${fim[1] - s * Math.sin(ang - 0.38)} L ${fim[0] - s * Math.cos(ang + 0.38)} ${fim[1] - s * Math.sin(ang + 0.38)} Z`} fill={t} />
-      <text x={ini[0]} y={ini[1] + 11 * u} fontSize={7 * u} textAnchor="middle" fill={t} fontWeight={600}>SOBE</text>
+      <text x={ini[0]} y={ini[1] + 11 * u} style={{ fontSize: 7 * u, fontWeight: 600 }} textAnchor="middle" fill={t}>SOBE</text>
     </g>
   );
 }

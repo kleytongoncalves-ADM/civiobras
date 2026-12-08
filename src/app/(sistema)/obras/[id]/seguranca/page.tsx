@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ComoFunciona } from "@/componentes/ComoFunciona";
 import Link from "@/componentes/Ligacao";
 import { ClipboardCheck, FileSpreadsheet, FileText, HardHat, Plus } from "lucide-react";
 import { dataCurta } from "@/lib/formato";
@@ -29,6 +30,7 @@ export default async function SegurancaDaObra({ params }: { params: Promise<{ id
   return (
     <>
       {cab}
+      <ComoFunciona area="seguranca" />
       {p.podeRegistrar && (
         <div className="acoes-do-dia">
           <a href="#entrega-epi" className="botao botao-primario"><HardHat /> Registrar entrega de EPI</a>

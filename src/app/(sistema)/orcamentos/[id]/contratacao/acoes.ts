@@ -12,6 +12,7 @@ import {
 } from "@/servicos/contratacoes";
 import { SemPermissao } from "@/servicos/permissoes";
 import { convidarParaASelecao, retirarConviteDaSelecao } from "@/servicos/portal-selecao";
+import { cancelarReuniao, concluirReuniao, marcarReuniao, registrarAvisoManual, ReuniaoInvalida } from "@/servicos/reuniao-selecao";
 
 export type Estado = { erro?: string; ok?: string };
 
@@ -105,4 +106,37 @@ export async function acaoConvidar(orcamentoId: string, id: string, _: Estado, f
 export async function acaoRetirarConvite(orcamentoId: string, id: string, conviteId: string): Promise<Estado> {
   const a = comoAtor(await exigirUsuario());
   return executar(orcamentoId, () => retirarConviteDaSelecao(a, id, conviteId));
+}
+
+/** Marca a reunião com o fornecedor selecionado, ou remarca a que está em aberto. */
+export async function acaoMarcarReuniao(orcamentoId: string, contratacaoId: string, propostaId: string, _: Estado, f: FormData): Promise<Estado> {
+  const a = comoAtor(await exigirUsuario());
+  let texto = "Reunião marcada.";
+  try {
+    return await executar(orcamentoId, async () => {
+      const r = await marcarReuniao(a, contratacaoId, propostaId, { data: t(f, "data"), hora: t(f, "hora"), local: t(f, "local"), link: t(f, "link"), observacao: t(f, "observacao") });
+      const feito = r.remarcada ? "Reunião remarcada." : "Reunião marcada.";
+      texto = r.email === "enviado" ? `${feito} O aviso foi enviado por e-mail.`
+        : r.email === "falhou" ? `${feito} O e-mail automático falhou: envie a mensagem pronta.` : `${feito} Envie a mensagem pronta ao fornecedor.`;
+    }).then((e) => (e.erro ? e : { ok: texto }));
+  } catch (e) {
+    if (e instanceof ReuniaoInvalida) return { erro: Object.values(e.erros)[0] };
+    throw e;
+  }
+}
+
+export async function acaoConcluirReuniao(orcamentoId: string, reuniaoId: string): Promise<Estado> {
+  const a = comoAtor(await exigirUsuario());
+  return executar(orcamentoId, () => concluirReuniao(a, reuniaoId), "Reunião registrada como realizada.");
+}
+
+export async function acaoCancelarReuniao(orcamentoId: string, reuniaoId: string, _: Estado, f: FormData): Promise<Estado> {
+  const a = comoAtor(await exigirUsuario());
+  return executar(orcamentoId, () => cancelarReuniao(a, reuniaoId, t(f, "motivo")), "Reunião cancelada.");
+}
+
+/** A equipe abriu o e-mail ou o WhatsApp com a mensagem pronta. */
+export async function acaoRegistrarAvisoDaReuniao(reuniaoId: string, canal: "email" | "whatsapp"): Promise<void> {
+  const a = comoAtor(await exigirUsuario());
+  await registrarAvisoManual(a, reuniaoId, canal === "whatsapp" ? "whatsapp" : "email");
 }

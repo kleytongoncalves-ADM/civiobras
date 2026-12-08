@@ -5,7 +5,7 @@ import { FotoOuIcone } from "@/componentes/IconeAssunto";
 import { fotoDoServico } from "@/lib/fotos-obra";
 import { pool } from "@/lib/db";
 import { NavPassos, ResumoOrcamento } from "./ResumoOrcamento";
-import { acoesFinais, itensARevisar, ListaContratos, RodapeOrcamento } from "./AcoesOrcamento";
+import { acoesFinais, itensARevisar, ListaContratos } from "./AcoesOrcamento";
 import { PainelFicha } from "@/componentes/PainelFicha";
 import { EtiquetaOrcamento } from "@/componentes/EtiquetaOrcamento";
 import { recortarQuadro, tarefasDaObra, ultimasMovimentacoes } from "@/servicos/tarefas-obra";
@@ -307,7 +307,6 @@ export default async function Planilha({ params, searchParams }: { params: Promi
         </section>
       )}
       {o.etapas.some((e) => e.itens.length > 0) && <NavPassos voltar={editavel ? `/orcamentos/${id}/montar` : undefined} rotuloVoltar="Incluir mais serviços" proximo={`/orcamentos/${id}/planilhas`} rotuloProximo="Ver as planilhas" />}
-      {o.etapas.some((e) => e.itens.length > 0) && <RodapeOrcamento o={o} acoes={acoes} />}
     </div>
     <ResumoOrcamento o={o} acoes={acoes} detalhe={false} />
     </div>

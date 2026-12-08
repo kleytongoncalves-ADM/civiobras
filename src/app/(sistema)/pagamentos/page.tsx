@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
+import { Exportar } from "@/componentes/Exportar";
+import { ComoFunciona } from "@/componentes/ComoFunciona";
 import Form from "next/form";
-import { FileSpreadsheet, Printer } from "lucide-react";
 import Link from "@/componentes/Ligacao";
 import { dataCurta, diaLocal, mesAno, moeda } from "@/lib/formato";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
@@ -40,10 +41,13 @@ export default async function Pagamentos({ searchParams }: { searchParams: Promi
           <p className="subtitulo">Medições aprovadas, pagamentos e retenções, pela competência da medição ou pela data do pagamento.</p>
         </div>
         <div className="barra-acoes">
-          <a href={`/pagamentos/excel${consulta ? `?${consulta}` : ""}`} className="botao botao-neutro"><FileSpreadsheet /> Planilha Excel</a>
-          <Link href={`/pagamentos/relatorio${consulta ? `?${consulta}` : ""}`} className="botao botao-neutro"><Printer /> Relatório</Link>
+          <Exportar opcoes={[
+            { tipo: "pdf", rotulo: "Relatório de pagamentos", descricao: "Com os filtros aplicados", href: `/pagamentos/relatorio${consulta ? `?${consulta}` : ""}` },
+            { tipo: "excel", rotulo: "Planilha Excel", descricao: "Com os filtros aplicados", href: `/pagamentos/excel${consulta ? `?${consulta}` : ""}` },
+          ]} />
         </div>
       </div>
+      <ComoFunciona area="pagamentos" />
 
       <Form className="cartao obras-busca" action="/pagamentos" scroll={false}>
         <div className="campo">
