@@ -8,7 +8,7 @@ import { dataHora, mesAno, moeda, valor, unidadeMedida } from "@/lib/formato";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
 import { pode, SemPermissao } from "@/servicos/permissoes";
 import {
-  buscarComposicoes, buscarInsumos, listarTabelas, obterComposicao, ROTULO_FONTE, ROTULO_REGIME, ROTULO_TIPO_INSUMO,
+  buscarComposicoes, buscarInsumos, classificacaoDaComposicao, listarTabelas, obterComposicao, ROTULO_FONTE, ROTULO_REGIME, ROTULO_TIPO_INSUMO,
 } from "@/servicos/precos";
 import { acaoAprovarComposicao, acaoItemComposicao } from "../../acoes";
 
@@ -21,9 +21,9 @@ export default async function Composicao({ params, searchParams }: { params: Pro
   const liberadas = (await listarTabelas(ator, { somenteLiberadas: true }));
   const tabelaId = liberadas.find((t) => t.id === q.tabela)?.id ?? liberadas[0]?.id;
   if (!tabelaId) notFound();
-  let k;
+  let k, cl;
   try {
-    k = await obterComposicao(ator, id, tabelaId);
+    [k, cl] = await Promise.all([obterComposicao(ator, id, tabelaId), classificacaoDaComposicao(ator, id)]);
   } catch (e) {
     if (e instanceof ErroDeRegra || e instanceof SemPermissao) notFound();
     throw e;
@@ -45,7 +45,7 @@ export default async function Composicao({ params, searchParams }: { params: Pro
           <div className="sobretitulo"><Link href={`/precos?tabela=${tabelaId}`}>Base de preços</Link><span>/</span><span className="num">{ROTULO_FONTE[k.fonte]} {k.codigo}</span></div>
           <h1 className="titulo" style={{ fontSize: 24 }}>{k.descricao}</h1>
           <p className="subtitulo" style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center" }}>
-            <span>{unidadeMedida(k.unidade)}</span>{k.grupo && <span>· {k.grupo}</span>}
+            <span>{unidadeMedida(k.unidade)}</span>{cl.classe && <span>· {cl.classe.nome}</span>}
             {propria && (k.aprovada ? <span className="etiqueta et-verde">Aprovada</span> : <span className="etiqueta et-laranja">Aguardando aprovação</span>)}
           </p>
         </div>
@@ -76,6 +76,33 @@ export default async function Composicao({ params, searchParams }: { params: Pro
           <div className="indicador indicador-destaque"><span>Custo unitário</span><b className="num">{k.custo ? moeda(k.custo) : "Sem preço"}</b></div>
         </div>
         {k.fonte === "sicro" && <p className="cartao-sub">Custo sem o momento de transporte, que depende da DMT da obra.</p>}
+
+        {!propria && (
+          <section className="cartao" aria-labelledby="classificacao-fonte">
+            <h2 className="cartao-titulo" id="classificacao-fonte">Classificação na fonte</h2>
+            <dl className="dados" style={{ marginTop: 12 }}>
+              <div><dt>Código de referência</dt><dd className="num">{ROTULO_FONTE[k.fonte]} {k.codigo}</dd></div>
+              {k.fonte === "sinapi" && <div><dt>Código estruturado</dt><dd className="num">{cl.codigoEstruturado ?? <span className="fraco">Não publicado no arquivo mensal</span>}</dd></div>}
+              {cl.macrotema && <div><dt>Macrotema</dt><dd>{cl.macrotema.nome}</dd></div>}
+              {k.fonte === "sinapi" && (
+                <div><dt>Classe</dt><dd>{cl.classe
+                  ? <>{cl.classe.sigla} · {cl.classe.nome}<small className="fraco" style={{ display: "block" }}>{cl.classe.origem === "arquivo" ? "Pelo código estruturado" : "Pelo grupo publicado pela Caixa"}</small></>
+                  : <span className="fraco">A revisar</span>}</dd></div>
+              )}
+              {cl.caminho.length > 0 && <div><dt>{k.fonte === "sco" ? "Categoria, clã e família" : "Grupo"}</dt><dd>{cl.caminho.join(" › ")}</dd></div>}
+              <div><dt>Grupo no catálogo</dt><dd>{cl.assunto ?? <span className="fraco">Fora da navegação (auxiliar)</span>}</dd></div>
+              <div><dt>Referência de preço</dt><dd>{k.tabela.uf} · {mesAno(k.tabela.mes)} · {ROTULO_REGIME[k.tabela.regime]}</dd></div>
+              <div><dt>Uso como auxiliar</dt><dd>{cl.usadaEm ? `Entra em ${cl.usadaEm} ${cl.usadaEm === 1 ? "composição" : "composições"}` : "Só como principal"}</dd></div>
+            </dl>
+            {cl.revisao && (
+              <div className="aviso aviso-info" style={{ marginTop: 12 }}>
+                <span>{cl.revisao.situacao === "sem_classe"
+                  ? cl.revisao.observacao ?? "Grupo sem classe de serviço."
+                  : <>O grupo cabe em mais de uma classe ({cl.revisao.candidatas.join(", ")}). A classe fica em branco até a validação.{cl.revisao.observacao ? ` ${cl.revisao.observacao}` : ""}</>}</span>
+              </div>
+            )}
+          </section>
+        )}
 
         <div className="tabela-caixa">
           <table className="tabela tabela-compacta">

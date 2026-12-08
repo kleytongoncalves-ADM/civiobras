@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Fragment } from "react";
 import Link from "@/componentes/Ligacao";
 import { notFound } from "next/navigation";
 import { CalendarRange, CircleAlert, ClipboardCheck, ClipboardList, FileSpreadsheet, FileSignature, Plus, Ruler, Save, TriangleAlert, CalendarClock } from "lucide-react";
@@ -16,7 +17,7 @@ import { ROTULO_FONTE } from "@/servicos/precos";
 import { ROTULO_PERFIL, type Perfil } from "@/servicos/rotulos";
 import { acaoAssinar, acaoDesignar, acaoEncerrarContrato, acaoExecutor, acaoGarantia, acaoLiberarGarantia, acaoSalvarContrato } from "../acoes";
 import { situacaoDoEncerramento } from "@/servicos/encerramento";
-import { hoje } from "@/servicos/medicoes";
+import { hoje, medicaoPorEtapa } from "@/servicos/medicoes";
 import { CamposContrato } from "../CamposContrato";
 import { alteracoesDoContrato, rerratificacoesDoContrato } from "@/servicos/aditivos";
 import { Alteracoes } from "./Alteracoes";
@@ -26,8 +27,9 @@ import { recortarQuadro, tarefasDaObra, ultimasMovimentacoes } from "@/servicos/
 
 export const metadata: Metadata = { title: "Contrato" };
 
-export default async function FichaContrato({ params }: { params: Promise<{ id: string }> }) {
+export default async function FichaContrato({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ ver?: string }> }) {
   const { id } = await params;
+  const { ver } = await searchParams;
   const ator = comoAtor(await exigirUsuario());
   let k;
   try {
@@ -38,6 +40,7 @@ export default async function FichaContrato({ params }: { params: Promise<{ id: 
   }
   const editar = pode(ator, "contrato.editar");
   const rascunho = k.situacao === "rascunho";
+  const porEtapa = ver === "medicao" && !rascunho && pode(ator, "medicao.ver") ? await medicaoPorEtapa(ator, id) : null;
   const [empresas, pessoas] = editar ? await Promise.all([listarEmpresas(ator), pessoasDesignaveis(ator)]) : [[], []];
   const alteracoes = rascunho ? null : await alteracoesDoContrato(ator, id);
   const rerratificacoes = rascunho ? [] : await rerratificacoesDoContrato(ator, id);
@@ -180,11 +183,18 @@ export default async function FichaContrato({ params }: { params: Promise<{ id: 
           </section>
         )}
 
-        <section className="surgir">
+        <section className="surgir" id="planilha">
           <div className="barra-acoes" style={{ marginBottom: 10 }}>
             <h2 className="cartao-titulo">Planilha contratual</h2>
+            {!rascunho && pode(ator, "medicao.ver") && (
+              <nav className="abas" aria-label="Visão da planilha" style={{ margin: 0 }}>
+                <Link href={`/contratos/${id}#planilha`} className={`aba ${porEtapa ? "" : "aba-ativa"}`} aria-current={porEtapa ? undefined : "page"}>Valores</Link>
+                <Link href={`/contratos/${id}?ver=medicao#planilha`} className={`aba ${porEtapa ? "aba-ativa" : ""}`} aria-current={porEtapa ? "page" : undefined}>Medição por etapa</Link>
+              </nav>
+            )}
             <span className="cartao-sub" style={{ marginLeft: "auto" }}>{k.itens.length} {k.itens.length === 1 ? "item" : "itens"} · {moeda(k.valorContratual)}{aditivado ? " com aditivos" : ""}</span>
           </div>
+          {porEtapa ? <MedicaoPorEtapa contratoId={id} d={porEtapa} /> : (
           <div className="tabela-caixa">
             <table className="tabela tabela-compacta">
               <thead><tr><th>Item</th><th>Código</th><th>Descrição</th><th>Und.</th><th className="dir">Quant.</th><th className="dir">Preço unit.</th><th className="dir">Total</th><th>Executor</th></tr></thead>
@@ -218,6 +228,7 @@ export default async function FichaContrato({ params }: { params: Promise<{ id: 
               </tbody>
             </table>
           </div>
+          )}
         </section>
 
         {alteracoes && <Alteracoes d={alteracoes} rerratificacoes={rerratificacoes} podeDecidir={pode(ator, "aditivo.assinar")} reoneracao={reoneracao} />}
@@ -322,6 +333,47 @@ function EtapaPlanilha({ nome, total, children }: { nome: string; total: string;
     <>
       <tr className="linha-grupo"><td colSpan={6}>{nome}</td><td className="dir num">{moeda(total)}</td><td /></tr>
       {children}
+    </>
+  );
+}
+
+function MedicaoPorEtapa({ contratoId, d }: { contratoId: string; d: Awaited<ReturnType<typeof medicaoPorEtapa>> }) {
+  return (
+    <>
+      <p className="cartao-sub" style={{ marginBottom: 8 }}>
+        Quantidades vigentes do contrato e medições aprovadas{d.ultimaMedicao ? `; a última é a medição ${d.ultimaMedicao}` : "; nenhuma medição aprovada ainda"}.
+      </p>
+      <div className="tabela-caixa">
+        <table className="tabela tabela-compacta">
+          <thead><tr><th>Item</th><th>Descrição</th><th>Und.</th><th className="dir">Contratada</th><th className="dir">Última medição</th><th className="dir">Acumulada</th><th className="dir">Saldo</th><th className="dir">Medido</th></tr></thead>
+          <tbody>
+            {d.etapas.map((e) => (
+              <Fragment key={e.nome}>
+                <tr className="linha-grupo">
+                  <td colSpan={3}>{e.nome}</td>
+                  <td className="dir num">{moeda(e.valorContratado)}</td>
+                  <td className="dir num">{moeda(e.valorUltimo)}</td>
+                  <td className="dir num">{moeda(e.valorAcumulado)}</td>
+                  <td className="dir num">{moeda(e.saldo)}</td>
+                  <td className="dir num">{percentual(e.pct)}</td>
+                </tr>
+                {e.itens.map((i) => (
+                  <tr key={i.id}>
+                    <td className="num"><Link href={`/contratos/${contratoId}/itens/${i.id}`} title="Histórico e saldo do item" className="link-item">{i.numero}</Link></td>
+                    <td>{i.descricao}<small className="fraco num" style={{ display: "block" }}>{ROTULO_FONTE[i.fonte as keyof typeof ROTULO_FONTE] ?? i.fonte} {i.codigo ?? ""}</small></td>
+                    <td>{unidadeMedida(i.unidade)}</td>
+                    <td className="dir num">{quantidade(i.contratado)}</td>
+                    <td className="dir num">{Number(i.ultimo) ? quantidade(i.ultimo) : "—"}</td>
+                    <td className="dir num">{quantidade(i.acumulado)}</td>
+                    <td className="dir num">{quantidade(i.saldo)}</td>
+                    <td className="dir num">{percentual(i.pct)}</td>
+                  </tr>
+                ))}
+              </Fragment>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </>
   );
 }

@@ -12,6 +12,7 @@ import {
   entrarPlataforma, redefinirSenha, sairPlataforma, trocarSenhaDono,
 } from "@/servicos/plataforma";
 import { prepararDemonstracaoCrea } from "@/servicos/demonstracao-crea";
+import { validarGrupoSinapi } from "@/servicos/matriz-classificacao";
 import { SemPermissao } from "@/servicos/permissoes";
 import type { Estado } from "../(sistema)/obras/acoes";
 
@@ -170,4 +171,19 @@ export async function acaoMarcarErro(f: FormData) {
   const { marcarErroResolvido } = await import("@/servicos/erros");
   await marcarErroResolvido(id, f.get("resolvido") === "sim");
   revalidatePath("/plataforma/erros");
+}
+
+/** Confirma a classe SINAPI de um grupo publicado (vazio volta o grupo para revisão). */
+export async function acaoValidarGrupoSinapi(grupo: string, _anterior: Estado, f: FormData): Promise<Estado> {
+  const dono = await exigirDono();
+  const classe = String(f.get("classe") ?? "").trim() || null;
+  try {
+    await validarGrupoSinapi(dono, grupo, classe);
+  } catch (e) {
+    if (e instanceof ErroDeRegra) return { erro: e.message };
+    throw e;
+  }
+  revalidatePath("/plataforma/classificacao");
+  revalidatePath("/precos", "layout");
+  return { ok: classe ? `Classe ${classe} confirmada.` : "Grupo voltou para revisão." };
 }

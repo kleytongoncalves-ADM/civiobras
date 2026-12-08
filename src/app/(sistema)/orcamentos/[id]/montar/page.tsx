@@ -1,3 +1,4 @@
+import { etapaExistente, etapaSugerida } from "@/servicos/etapas-obra";
 import type { Metadata } from "next";
 import Link from "@/componentes/Ligacao";
 import { ArrowRight, Calculator, Ruler, ChevronRight, CircleCheck, LayoutGrid, Package, Plus, Search, SearchCode, Users, Zap } from "lucide-react";
@@ -185,8 +186,8 @@ export default async function Montar({ params, searchParams }: { params: Promise
     return s ? `${base}?${s}` : base;
   };
   const linkFicha = (k: { id: string; tabelaId: string }) => { const l = link({}); return `${l}${l.includes("?") ? "&" : "?"}servico=${k.id}&tabela=${k.tabelaId}`; };
-  const nomeEtapa = ficha?.assunto?.nome ?? assunto?.nome ?? "Serviços";
-  const etapaDoNome = o.etapas.find((e) => e.nome.toLowerCase() === nomeEtapa.toLowerCase());
+  const nomeEtapa = etapaSugerida(ficha?.assunto?.id ?? assunto?.id, ficha?.assunto?.nome ?? assunto?.nome) ?? "Serviços";
+  const etapaDoNome = etapaExistente(o.etapas, nomeEtapa);
   const etapaPadrao = etapaDoNome?.id ?? (!porAssunto && o.etapas.length ? o.etapas.at(-1)!.id : "nova");
   const icone = (assuntoId: string | null | undefined) => assuntos.find((s) => s.id === assuntoId)?.icone ?? "Layers";
   // Serviços que já estão no orçamento: avisa na ficha e no cartão, para não incluir duas vezes sem querer.
@@ -350,7 +351,7 @@ export default async function Montar({ params, searchParams }: { params: Promise
                       </div>
                       {!abaServicos && (
                         <MateriaisDoAssunto orcamentoId={id} assunto={assunto} familias={familias} familia={q.familia} tamanho={q.tamanho} filtro={q.filtro ?? ""} todas={q.todas === "1"}
-                          etapas={o.etapas} etapaPadrao={o.etapas.find((e) => e.nome.toLowerCase() === assunto.nome.toLowerCase())?.id ?? "nova"} noOrcamento={insumosNoOrcamento}
+                          etapas={o.etapas} etapaPadrao={etapaExistente(o.etapas, etapaSugerida(assunto.id, assunto.nome))?.id ?? "nova"} noOrcamento={insumosNoOrcamento}
                           link={link} acaoGet={base} />
                       )}
                     </>
@@ -358,7 +359,7 @@ export default async function Montar({ params, searchParams }: { params: Promise
                   {porAssunto && pacote && (
                     <details className="pacote-caixa" open={q.calc === "1" || q.medidas === "1"}>
                       <summary><Calculator /> Calcular pelas medidas <small>{pacote.resumo}</small></summary>
-                      <PacoteAssunto ator={ator} orcamentoId={id} pacote={pacote} assuntoId={assunto.id} assuntoNome={assunto.nome} regra={o.arredondamento}
+                      <PacoteAssunto ator={ator} orcamentoId={id} pacote={pacote} assuntoId={assunto.id} assuntoNome={etapaSugerida(assunto.id, assunto.nome) ?? assunto.nome} regra={o.arredondamento}
                         bases={escolhidas} etapas={o.etapas} valores={q as Record<string, string | undefined>} acaoGet={base} medidasObra={medidasObra} />
                     </details>
                   )}

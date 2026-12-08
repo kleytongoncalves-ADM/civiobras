@@ -5,7 +5,7 @@ import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
 import { numero, quantidade, unidadeMedida } from "@/lib/formato";
 import { JORNADA, prazoEstimado, prazoRecomendado } from "@/servicos/prazo-estimado";
 import { Dica } from "@/componentes/Dica";
-import { acaoAplicarPrazo, acaoPrazoEstimado } from "../../acoes";
+import { acaoAplicarPrazo, acaoPrazoEstimado, acaoSequenciaUsual } from "../../acoes";
 import { carregarOrcamento } from "../carregar";
 
 export const metadata: Metadata = { title: "Prazo estimado" };
@@ -57,6 +57,13 @@ export default async function PrazoEstimado({ params }: { params: Promise<{ id: 
         </FormAcao>
       )}
 
+      {edita && p.etapas.some((e) => e.linhas.length && e.sugerida) && (
+        <FormAcao acao={acaoSequenciaUsual.bind(null, id)} className="aviso aviso-info form-linha" style={{ justifyContent: "space-between" }}>
+          <span>{p.etapas.filter((e) => e.linhas.length && e.sugerida).length === 1 ? "1 etapa está" : `${p.etapas.filter((e) => e.linhas.length && e.sugerida).length} etapas estão`} sem dependência. A sequência usual da obra aparece abaixo de cada campo; aplicar preenche só as vazias.</span>
+          <BotaoEnviar className="botao botao-neutro botao-pequeno" enviando="Aplicando…">Aplicar a sequência usual</BotaoEnviar>
+        </FormAcao>
+      )}
+
       <FormAcao acao={acaoPrazoEstimado.bind(null, id)} className="grade">
         <section className="cartao">
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
@@ -84,7 +91,8 @@ export default async function PrazoEstimado({ params }: { params: Promise<{ id: 
                     <td className="dir num sem-quebra">{e.duracao ? dias(e.duracao) : "—"}</td>
                     <td>{edita
                       ? <input name={`depende_${e.id}`} className="entrada-texto num" style={{ width: 130 }} defaultValue={e.dependeDe} placeholder="nenhuma" aria-label={`Etapas de que a etapa ${e.ordem} depende`} />
-                      : <span className="num">{e.dependeDe || "—"}</span>}</td>
+                      : <span className="num">{e.dependeDe || "—"}</span>}
+                      {e.sugerida && <small className="fraco num" style={{ display: "block", marginTop: 2 }}>Usual: {e.sugerida}</small>}</td>
                     <td className="dir num sem-quebra">{e.duracao ? `dia ${e.inicioDia}` : "—"}</td>
                     <td className="dir num sem-quebra">{e.duracao ? `dia ${e.terminoDia}` : "—"}</td>
                     <td className="dir num sem-quebra">{p.temDependencias && e.duracao ? dias(e.folga) : "—"}</td>

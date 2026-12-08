@@ -21,7 +21,7 @@ import { redistribuir, sugestaoDaObra } from "@/servicos/cronograma-orcamento";
 import { dataCurta } from "@/lib/formato";
 import { lerNumeroBr, texto, numeroDigitado } from "@/lib/decimal";
 import { SemPermissao } from "@/servicos/permissoes";
-import { salvarDependenciasDasEtapas, salvarPremissasDePrazo, type PremissaPrazo } from "@/servicos/prazo-estimado";
+import { aplicarSequenciaUsual, salvarDependenciasDasEtapas, salvarPremissasDePrazo, type PremissaPrazo } from "@/servicos/prazo-estimado";
 import type { TipoInsumo } from "@/servicos/precos";
 import type { Regra } from "@/lib/decimal";
 
@@ -218,6 +218,15 @@ export async function acaoPrazoEstimado(id: string, _: Estado, f: FormData): Pro
     await salvarPremissasDePrazo(a, id, [...porItem.values()]);
     if (Object.keys(dependencias).length) await salvarDependenciasDasEtapas(a, id, dependencias);
   }, "Prazo estimado salvo.");
+}
+
+/** Etapas sem dependência recebem a sequência usual da obra; as já informadas não mudam. */
+export async function acaoSequenciaUsual(id: string): Promise<Estado> {
+  const a = await ator();
+  let n = 0;
+  const r = await executar(id, async () => { n = await aplicarSequenciaUsual(a, id); }, "Sequência aplicada.");
+  if (r.erro) return r;
+  return { ...r, ok: n ? `Sequência usual aplicada em ${n} ${n === 1 ? "etapa" : "etapas"}.` : "Todas as etapas com regra já têm dependências." };
 }
 
 export async function acaoAprovar(id: string): Promise<Estado> {

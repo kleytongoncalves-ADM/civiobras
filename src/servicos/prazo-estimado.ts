@@ -6,6 +6,7 @@ import { obterOrcamento, rotuloOrcamento } from "./orcamentos";
 import { exigir } from "./permissoes";
 import { FUNCOES } from "./equipe-tecnica";
 import { equipeSugerida, estimarDias, JORNADA } from "./prazo-conta";
+import { sugerirSequencia } from "./etapas-obra";
 
 const ctx = (a: Ator): Contexto => ({ usuarioId: a.id, orgaoId: a.orgaoId });
 export { equipeSugerida, estimarDias, JORNADA };
@@ -35,6 +36,8 @@ export type EtapaPrazo = {
   inicioDia: number; terminoDia: number; folga: number; critica: boolean;
   /** Dependências que o cronograma do orçamento não respeita. */
   conflitos: string[];
+  /** Predecessoras pela sequência usual da obra, quando a etapa ainda não tem nenhuma (texto como o digitado). */
+  sugerida: string;
 };
 
 const TIPOS: TipoDependencia[] = ["TI", "II", "TT", "IT"];
@@ -167,6 +170,7 @@ export async function prazoEstimado(a: Ator, orcamentoId: string): Promise<{
     };
   });
   const porId = new Map(parciais.map((e) => [e.id, e]));
+  const sugestao = sugerirSequencia(parciais.filter((e) => e.linhas.length));
   const cpm = calcularCpm(parciais.map((e) => ({ id: e.id, duracao: e.duracao })), deps.map((d) => ({ atividadeId: d.etapaId, predecessoraId: d.predecessoraId, tipo: d.tipo, defasagem: d.defasagem })));
   const etapas: EtapaPrazo[] = parciais.map((e) => {
     const minhas = deps.filter((d) => d.etapaId === e.id && porId.has(d.predecessoraId))
@@ -178,6 +182,7 @@ export async function prazoEstimado(a: Ator, orcamentoId: string): Promise<{
       dependeDe: escreverDependencias(minhas.map((d) => ({ ordem: d.pred.ordem, tipo: d.tipo, defasagem: d.defasagem }))),
       inicioDia: r.es + 1, terminoDia: Math.max(r.es + 1, r.ef), folga: r.folga, critica: deps.length > 0 && r.critica && e.duracao > 0,
       conflitos: minhas.map((d) => conflitoNoCronograma(e, d.pred, d.tipo, o.unidadePeriodo)).filter((x): x is string => !!x),
+      sugerida: minhas.length ? "" : escreverDependencias((sugestao.get(e.ordem) ?? []).map((ordem) => ({ ordem, tipo: "TI" as const, defasagem: 0 }))),
     };
   });
   return {
@@ -280,4 +285,18 @@ export async function salvarDependenciasDasEtapas(a: Ator, orcamentoId: string, 
         [d.etapaId, d.predecessoraId, a.orgaoId, d.tipo, d.defasagem]);
     }
   });
+}
+
+/**
+ * Preenche as etapas sem dependência com a sequência usual da obra (etapas com serviço). As que já têm
+ * dependências ficam como estão. Ciclo é recusado como na digitação. Devolve quantas etapas receberam sugestão.
+ */
+export async function aplicarSequenciaUsual(a: Ator, orcamentoId: string): Promise<number> {
+  exigir(a, "orcamento.editar");
+  const p = await prazoEstimado(a, orcamentoId);
+  const porEtapa: Record<string, string> = {};
+  for (const e of p.etapas) if (e.linhas.length && !e.dependeDe && e.sugerida) porEtapa[e.id] = e.sugerida;
+  if (!Object.keys(porEtapa).length) return 0;
+  await salvarDependenciasDasEtapas(a, orcamentoId, porEtapa);
+  return Object.keys(porEtapa).length;
 }

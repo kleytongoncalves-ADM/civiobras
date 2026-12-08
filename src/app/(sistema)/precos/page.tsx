@@ -6,13 +6,13 @@ import { dataHora, mesAno, moeda, unidadeMedida } from "@/lib/formato";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
 import { pode } from "@/servicos/permissoes";
 import {
-  avisoDaBase, buscarComposicoes, buscarInsumos, listarComposicoesProprias, listarTabelas, ROTULO_FONTE, ROTULO_REGIME, ROTULO_TIPO_INSUMO,
+  avisoDaBase, buscarComposicoes, buscarInsumos, listarComposicoesProprias, listarTabelas, opcoesDeFiltro, ROTULO_FONTE, ROTULO_REGIME, ROTULO_TIPO_INSUMO,
   type TabelaPreco, type TipoInsumo,
 } from "@/servicos/precos";
 
 export const metadata: Metadata = { title: "Base de preços" };
 
-type Busca = { ver?: string; tabela?: string; busca?: string; tipo?: string };
+type Busca = { ver?: string; tabela?: string; busca?: string; tipo?: string; classe?: string; grupo?: string; unidade?: string; papel?: string };
 const ROTULO_CARGA = { liberada: ["Liberada", "et-verde"], em_conferencia: ["Em conferência", "et-laranja"], recusada: ["Recusada", "et-vermelha"] } as const;
 const rotuloTabela = (t: TabelaPreco) => `${ROTULO_FONTE[t.fonte]} ${t.uf} ${mesAno(t.mes)} · ${ROTULO_REGIME[t.regime]}`;
 
@@ -27,7 +27,12 @@ export default async function Precos({ searchParams }: { searchParams: Promise<B
   const aviso = avisoDaBase(tabelas, new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date()));
   const link = (v: string) => `/precos?ver=${v}${tabela ? `&tabela=${tabela.id}` : ""}`;
 
-  const composicoes = ver === "composicoes" && tabela ? await buscarComposicoes(ator, { tabelaId: tabela.id, busca: q.busca, limite: 60 }) : [];
+  const papel = q.papel === "principal" || q.papel === "auxiliar" ? q.papel : "";
+  const filtros = ver === "composicoes" && tabela ? await opcoesDeFiltro(ator, tabela.id) : null;
+  const composicoes = ver === "composicoes" && tabela
+    ? await buscarComposicoes(ator, { tabelaId: tabela.id, busca: q.busca, limite: 60, classe: q.classe, grupo: q.grupo, unidade: q.unidade, papel })
+    : [];
+  const nomeClasse = new Map((filtros?.classes ?? []).map((c) => [c.sigla, c.nome]));
   const insumos = ver === "insumos" && tabela ? await buscarInsumos(ator, { tabelaId: tabela.id, busca: q.busca, tipo: (q.tipo || "") as TipoInsumo | "", limite: 100 }) : [];
   const proprias = ver === "proprias" ? await listarComposicoesProprias(ator) : [];
 
@@ -51,6 +56,7 @@ export default async function Precos({ searchParams }: { searchParams: Promise<B
           <Link key={v} href={link(v)} className={`aba ${ver === v ? "aba-ativa" : ""}`} aria-current={ver === v ? "page" : undefined}>{r}</Link>
         ))}
         <Link href="/precos/cobertura" className="aba">Cobertura</Link>
+        <Link href="/precos/classificacao" className="aba">Classificação</Link>
       </nav>
 
       {(ver === "composicoes" || ver === "insumos") && tabela && (
@@ -61,8 +67,34 @@ export default async function Precos({ searchParams }: { searchParams: Promise<B
           </select>
           <div className="busca-campo">
             <Search />
-            <input name="busca" type="search" defaultValue={q.busca} placeholder="Código ou descrição" aria-label="Buscar" />
+            <input name="busca" type="search" defaultValue={q.busca} placeholder="Código, descrição ou nome usual" aria-label="Buscar" />
           </div>
+          {ver === "composicoes" && filtros && (
+            <>
+              {filtros.classes.length > 0 && (
+                <select name="classe" className="entrada-texto" defaultValue={q.classe ?? ""} aria-label="Classe" style={{ width: 200 }}>
+                  <option value="">Todas as classes</option>
+                  {filtros.classes.map((c) => <option key={c.sigla} value={c.sigla}>{c.sigla} · {c.nome}</option>)}
+                  {filtros.semClasse > 0 && <option value="sem">Sem classe (a revisar)</option>}
+                </select>
+              )}
+              {filtros.grupos.length > 0 && (
+                <select name="grupo" className="entrada-texto" defaultValue={q.grupo ?? ""} aria-label="Grupo" style={{ width: 220 }}>
+                  <option value="">Todos os grupos</option>
+                  {filtros.grupos.map((g) => <option key={g.nome} value={g.nome}>{g.nome}</option>)}
+                </select>
+              )}
+              <select name="unidade" className="entrada-texto" defaultValue={q.unidade ?? ""} aria-label="Unidade" style={{ width: 120 }}>
+                <option value="">Unidade</option>
+                {filtros.unidades.map((u) => <option key={u} value={u}>{unidadeMedida(u)}</option>)}
+              </select>
+              <select name="papel" className="entrada-texto" defaultValue={papel} aria-label="Principal ou auxiliar" style={{ width: 150 }}>
+                <option value="">Principais e auxiliares</option>
+                <option value="principal">Só principais</option>
+                <option value="auxiliar">Só auxiliares</option>
+              </select>
+            </>
+          )}
           {ver === "insumos" && (
             <select name="tipo" className="entrada-texto" defaultValue={q.tipo ?? ""} aria-label="Tipo" style={{ width: 170 }}>
               <option value="">Todos os tipos</option>
@@ -81,13 +113,20 @@ export default async function Precos({ searchParams }: { searchParams: Promise<B
         composicoes.length === 0 ? <div className="cartao vazio"><b>Nenhuma composição encontrada</b></div> : (
           <div className="tabela-caixa surgir">
             <table className="tabela tabela-compacta">
-              <thead><tr><th>Código</th><th>Descrição</th><th>Grupo</th><th>Und.</th><th className="dir">Material</th><th className="dir">Mão de obra</th><th className="dir">Equip.</th><th className="dir">Custo</th></tr></thead>
+              <thead><tr><th>Código</th><th>Descrição</th><th>Classificação</th><th>Und.</th><th className="dir">Material</th><th className="dir">Mão de obra</th><th className="dir">Equip.</th><th className="dir">Custo</th></tr></thead>
               <tbody>
                 {composicoes.map((k) => (
                   <tr key={k.id}>
                     <td className="num fraco" style={{ whiteSpace: "nowrap" }}>{ROTULO_FONTE[k.fonte]} {k.codigo}</td>
-                    <td><Link href={`/precos/composicoes/${k.id}?tabela=${tabela.id}`} className="link-item">{k.descricao}</Link>{!k.aprovada && <> <span className="etiqueta et-laranja">Aguardando aprovação</span></>}</td>
-                    <td className="fraco">{k.grupo ?? "—"}</td>
+                    <td>
+                      <Link href={`/precos/composicoes/${k.id}?tabela=${tabela.id}`} className="link-item">{k.descricao}</Link>
+                      {!k.aprovada && <> <span className="etiqueta et-laranja">Aguardando aprovação</span></>}
+                      {!!k.usadaEm && <> <span className="etiqueta et-neutra etiqueta-mini" title={`Entra em ${k.usadaEm} ${k.usadaEm === 1 ? "composição" : "composições"}`}>Auxiliar</span></>}
+                    </td>
+                    <td className="fraco">
+                      {k.classe && <span className="etiqueta et-azul etiqueta-mini" title={nomeClasse.get(k.classe) ?? k.classe}>{k.classe}</span>}{k.classe && " "}
+                      {k.grupo ?? (k.classe ? "" : "—")}
+                    </td>
                     <td>{unidadeMedida(k.unidade)}</td>
                     <td className="dir num">{moeda(k.material)}</td>
                     <td className="dir num">{moeda(k.maoDeObra)}</td>
