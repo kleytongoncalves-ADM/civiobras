@@ -9,9 +9,11 @@ import { ErroDeRegra } from "@/lib/db";
 import { dataCurta, dataHora, numero, unidadeMedida } from "@/lib/formato";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
 import {
-  CLIMAS, CONDICOES, diariosSemVisto, FUNCOES_SUGERIDAS, MOTIVOS, obterDiario, ROTULO_CLIMA, ROTULO_CONDICAO, ROTULO_MOTIVO, ROTULO_OCORRENCIA_DIARIO,
+  avancoComODiario, CLIMAS, CONDICOES, diariosSemVisto, FUNCOES_SUGERIDAS, MOTIVOS, obterDiario, ROTULO_CLIMA, ROTULO_CONDICAO, ROTULO_MOTIVO, ROTULO_OCORRENCIA_DIARIO,
+  type ServicoDiario,
 } from "@/servicos/campo";
 import { enviosDoDiario } from "@/servicos/diario-campo";
+import { ehPadraoDoDiario } from "@/servicos/perfis-do-diario";
 import { pode, SemPermissao } from "@/servicos/permissoes";
 import {
   acaoAdicionarLinha, acaoAssinarDiario, acaoComplementar, acaoExcluirFoto, acaoRemoverLinha, acaoRepetirAnterior, acaoTrazerEquipe, acaoSalvarDiario, acaoVistoDiario,
@@ -30,6 +32,18 @@ function Remover({ acao, rotulo }: { acao: () => Promise<{ erro?: string }>; rot
   );
 }
 
+const pctAvanco = (v: number) => `${numero(v, Number.isInteger(v) ? 0 : 2)}%`;
+
+/** Avanço do serviço: calculado pela quantidade, informado à mão ou ajuste da direção ou do fiscal. */
+function EtiquetaDoServico({ servico: s, calculado, assinado }: { servico: ServicoDiario; calculado: number | null; assinado: boolean }) {
+  if (s.ajuste && s.avancoPct != null) return <span className="etiqueta et-laranja num" data-modo="informado">Ajuste para {pctAvanco(s.avancoPct)} · Informado</span>;
+  if (s.avancoPct != null) return <span className="etiqueta et-laranja num" data-modo="informado">{pctAvanco(s.avancoPct)} acumulado · Informado</span>;
+  if (s.quantidade != null && calculado != null) {
+    return <span className="etiqueta et-verde num" data-modo="calculado" title={assinado ? undefined : "Vale no cronograma quando o diário for assinado."}>{pctAvanco(calculado)} acumulado · Calculado</span>;
+  }
+  return null;
+}
+
 export default async function DiarioDoDia({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const a = comoAtor(await exigirUsuario());
@@ -43,6 +57,9 @@ export default async function DiarioDoDia({ params }: { params: Promise<{ id: st
   const envios = await enviosDoDiario(a, id);
   const proximoSemVisto = d.vistoEm ? (await diariosSemVisto(a)).find((x) => x.id !== id) ?? null : null;
   const ed = d.podeEditar;
+  // Obra com perfis próprios para o visto: o visto pode não ser do fiscal.
+  const rotuloVisto = ehPadraoDoDiario(d.obra.diarioPerfis) ? "Visto do fiscal" : "Visto";
+  const calculadoDe = new Map(d.atividades.map((x) => [x.id, avancoComODiario(d, x)]));
   const podeContrato = pode(a, "contrato.ver");
   const podePedirPrazo = pode(a, "aditivo.elaborar");
   const caminho = `/diario/${id}`;
@@ -57,7 +74,7 @@ export default async function DiarioDoDia({ params }: { params: Promise<{ id: st
           <h1 className="titulo">Diário nº {d.numero} · <span className="num">{dataCurta(d.data)}</span></h1>
           <p className="subtitulo" style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center" }}>
             <span className={`etiqueta ${d.situacao === "assinado" ? "et-verde" : "et-laranja"}`}>{d.situacao === "assinado" ? "Assinado" : "Em elaboração"}</span>
-            {d.vistoEm && <span className="etiqueta et-azul">Visto do fiscal</span>}
+            {d.vistoEm && <span className="etiqueta et-azul">{rotuloVisto}</span>}
             <span>{diaSemana(d.data).replace(/^./, (c) => c.toUpperCase())}</span><span>· {d.obra.nome}</span>
           </p>
         </div>
@@ -186,7 +203,7 @@ export default async function DiarioDoDia({ params }: { params: Promise<{ id: st
                         <a key={x.id} href={`/diario/anexos/${x.id}`} target="_blank" rel="noreferrer" className="servico-anexo">Evidência: {x.nome}</a>
                       ))}
                     </div>
-                    {s.avancoPct != null && <span className="etiqueta et-azul num">{numero(s.avancoPct, 0)}% acumulado</span>}
+                    <EtiquetaDoServico servico={s} calculado={calculadoDe.get(s.atividadeId ?? "") ?? null} assinado={d.situacao === "assinado"} />
                     {ed && <Remover acao={acaoRemoverLinha.bind(null, id, "servico", s.id)} rotulo="Remover serviço" />}
                   </li>
                 ))}
@@ -194,7 +211,15 @@ export default async function DiarioDoDia({ params }: { params: Promise<{ id: st
             )}
             {ed && (
               <FormAcao acao={acaoAdicionarLinha.bind(null, id, "servico")} className="grade-form form-diario" mostrarOk={false} limpar>
-                {d.atividades.length > 0 ? <CamposDoServico key={d.servicos.length} atividades={d.atividades.map((x) => ({ id: x.id, codigo: x.codigo, nome: x.nome, avanco: Number(x.avanco) }))} /> : (
+                {d.atividades.length > 0 ? (
+                  <CamposDoServico key={d.servicos.length} podeAjustar={pode(a, "diario.ajustar_avanco")} atividades={d.atividades.map((x) => {
+                    const meus = d.servicos.filter((sv) => sv.atividadeId === x.id);
+                    return {
+                      id: x.id, codigo: x.codigo, nome: x.nome, avanco: Number(x.avanco), unidade: x.unidade, prevista: x.prevista, base: x.base, acumulada: x.acumulada,
+                      noDiario: meus.filter((sv) => sv.quantidade != null && sv.avancoPct == null).reduce((t, sv) => t + (sv.quantidade ?? 0), 0), ajustada: meus.some((sv) => sv.ajuste),
+                    };
+                  })} />
+                ) : (
                   <>
                     <div className="campo c12"><label htmlFor="sv-d">Descrição</label><input id="sv-d" name="descricao" className="entrada-texto" required /></div>
                     <div className="campo c12"><label htmlFor="sv-l">Local</label><input id="sv-l" name="local" className="entrada-texto" placeholder="Bloco, eixo, trecho" /></div>
@@ -274,7 +299,7 @@ export default async function DiarioDoDia({ params }: { params: Promise<{ id: st
             {d.assinadoEm ? <b>{d.assinadoPor} · <span className="num">{dataHora(d.assinadoEm)}</span></b> : <b className="fraco">Pendente</b>}
           </div>
           <div>
-            <span>Visto do fiscal</span>
+            <span>{rotuloVisto}</span>
             {d.vistoEm ? <b>{d.vistoPor} · <span className="num">{dataHora(d.vistoEm)}</span></b> : <b className="fraco">Pendente</b>}
             {d.vistoObservacao && <small>{d.vistoObservacao}</small>}
           </div>

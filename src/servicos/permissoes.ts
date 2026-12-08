@@ -33,6 +33,7 @@ export type Acao =
   | "diario.lancar"
   | "diario.assinar"
   | "diario.visto"
+  | "diario.ajustar_avanco"
   | "qualidade.ver"
   | "qualidade.registrar"
   | "qualidade.corrigir"
@@ -93,6 +94,7 @@ const MATRIZ: Record<Exclude<Acao, "usuario.gerenciar">, Perfil[]> = {
   "diario.lancar": ["direcao", "engenheiro", "fiscal", "campo", "contratada"],
   "diario.assinar": ["direcao", "engenheiro", "contratada"],
   "diario.visto": ["direcao", "gestor_contrato", "fiscal"],
+  "diario.ajustar_avanco": ["direcao", "fiscal"],
   "qualidade.ver": ["direcao", "gestor_contrato", "engenheiro", "fiscal", "administrativo", "campo", "contratada"],
   "qualidade.registrar": ["direcao", "engenheiro", "fiscal"],
   "qualidade.corrigir": ["direcao", "engenheiro", "campo", "contratada"],
@@ -125,6 +127,11 @@ export function pode(quem: Quem, acao: Acao): boolean {
   if (quem.administrador) return true;
   if (acao === "usuario.gerenciar") return false;
   return MATRIZ[acao].includes(quem.perfil);
+}
+
+/** Perfis que a matriz libera para a ação, na ordem em que estão cadastrados. Cópia: a matriz não se altera por aqui. */
+export function perfisDe(acao: Exclude<Acao, "usuario.gerenciar">): Perfil[] {
+  return [...MATRIZ[acao]];
 }
 
 /**

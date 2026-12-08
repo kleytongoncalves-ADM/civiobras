@@ -9,7 +9,7 @@ import { CurvaSComparada } from "@/componentes/CurvaSComparada";
 import { EtiquetaCronograma } from "@/componentes/Etiquetas";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
 import { Gantt } from "@/componentes/Gantt";
-import { dataCurta, dataHora, moeda, numero, paraCampo } from "@/lib/formato";
+import { dataCurta, dataHora, moeda, numero, paraCampo, unidadeMedida } from "@/lib/formato";
 import { periodos } from "@/servicos/cpm";
 import { cronogramasDaObra, obterCronograma } from "@/servicos/cronogramas";
 import { tresCronogramas } from "@/servicos/tres-cronogramas";
@@ -97,7 +97,7 @@ export default async function CronogramaDaObra({ params, searchParams }: { param
   const estoura = c.fimContrato && c.termino > c.fimContrato;
   const totalItens = c.itensContrato.reduce((s, i) => s + Number(i.total), 0);
   const distribuidoPct = totalItens ? c.itensContrato.reduce((s, i) => s + Number(i.total) * Math.min(100, i.distribuido), 0) / totalItens : 100;
-  const ultimosAvancos = c.atividades.flatMap((a) => a.avancos.map((v) => ({ ...v, codigo: a.codigo, nome: a.nome }))).sort((x, y) => (x.data < y.data ? 1 : -1)).slice(0, 8);
+  const ultimosAvancos = c.atividades.flatMap((a) => a.avancos.map((v) => ({ ...v, codigo: a.codigo, nome: a.nome, unidade: a.itemUnidade }))).sort((x, y) => (x.data < y.data ? 1 : -1)).slice(0, 8);
 
   return (
     <>
@@ -166,7 +166,7 @@ export default async function CronogramaDaObra({ params, searchParams }: { param
               {pode(ator, "cronograma.avanco") && (
                 <section>
                   <h3 className="cartao-titulo" id="registrar-avanco">Lançar avanço direto no cronograma</h3>
-                  <p className="cartao-sub" style={{ marginTop: 4 }}>O registro da semana e o diário de obra já alimentam o cronograma. Use este quadro só para conferências e correções.</p>
+                  <p className="cartao-sub" style={{ marginTop: 4 }}>O registro da semana e o diário de obra já alimentam o cronograma. Use este quadro só para conferências e correções. O valor lançado aqui fica marcado como Informado, e as quantidades dos próximos diários somam sobre ele.</p>
                   <FormAcao acao={acaoAvanco.bind(null, id, c.id)} className="grade-form" style={{ marginTop: 14 }} limpar>
                     <div className="campo c12"><label htmlFor="av-at">Atividade</label>
                       <select id="av-at" name="atividadeId" className="entrada-texto" required>
@@ -187,7 +187,13 @@ export default async function CronogramaDaObra({ params, searchParams }: { param
                   <h3 className="cartao-titulo">Últimos avanços no cronograma</h3>
                   <ul className="lista-simples">
                     {ultimosAvancos.map((v, i) => (
-                      <li key={i}><b className="num">{dataCurta(v.data)}</b> · {v.codigo} {v.nome}: {numero(v.percentual, 0)}% · {v.justificativa}{v.por ? ` (${v.por})` : ""}</li>
+                      <li key={i}>
+                        <b className="num">{dataCurta(v.data)}</b> · {v.codigo} {v.nome}: <span className="num">{numero(v.percentual, v.percentual % 1 ? 2 : 0)}%</span>{" "}
+                        <span className={`etiqueta ${v.calculado ? "et-verde" : v.origem === "medicao" ? "et-azul" : "et-laranja"}`}>{v.calculado ? "Calculado" : v.origem === "medicao" ? "Medição" : "Informado"}</span>
+                        {v.calculado && v.quantidadeAcumulada != null && v.quantidadePrevista != null
+                          ? <> · <span className="num">{numero(v.quantidadeAcumulada, 2)} de {numero(v.quantidadePrevista, 2)} {unidadeMedida(v.unidade)}</span></> : null}
+                        {" "}· {v.justificativa}{v.por ? ` (${v.por})` : ""}
+                      </li>
                     ))}
                   </ul>
                 </section>

@@ -5,7 +5,7 @@ import {
 import Link from "@/componentes/Ligacao";
 import { dataCurta, numero, unidadeMedida } from "@/lib/formato";
 import type { AcompanhamentoSemanal as Dados } from "@/servicos/acompanhamento-semanal";
-import { ROTULO_STATUS, type Nivel, type StatusPrazo } from "@/servicos/avanco-semanal";
+import { AJUDA_MODO, ROTULO_MODO, ROTULO_STATUS, type ModoDoAvanco, type Nivel, type StatusPrazo } from "@/servicos/avanco-semanal";
 import { diasEntre } from "@/servicos/cpm";
 import { RegistrarSemana } from "./RegistrarSemana";
 
@@ -23,6 +23,11 @@ function IconeNivel({ n }: { n: Nivel }) {
   if (n === "sugestao") return <CircleAlert className="as-i-sugestao" aria-hidden="true" />;
   if (n === "atencao") return <TriangleAlert className="as-i-atencao" aria-hidden="true" />;
   return <Circle className="as-i-vazio" aria-hidden="true" />;
+}
+
+const COR_MODO: Record<ModoDoAvanco, string> = { calculado: "et-verde", informado: "et-laranja", medicao: "et-azul" };
+function Modo({ m }: { m: ModoDoAvanco }) {
+  return <span className={`etiqueta ${COR_MODO[m]}`} data-modo={m} title={AJUDA_MODO[m]}>{ROTULO_MODO[m]}</span>;
 }
 
 /**
@@ -76,7 +81,7 @@ export function AcompanhamentoSemanal({ d, obraId, caminho, parametros, todas, a
       </div>
 
       <div className="as-grade">
-        <RegistrarSemana key={s.inicio} acao={acao} opcoes={d.opcoes} semana={{ inicio: s.inicio, fim: s.fim }} podeRegistrar={d.podeRegistrar} motivo={d.motivoSemRegistro}>
+        <RegistrarSemana key={s.inicio} acao={acao} opcoes={d.opcoes} semana={{ inicio: s.inicio, fim: s.fim }} podeRegistrar={d.podeRegistrar} podeAjustar={d.podeAjustar} motivo={d.motivoSemRegistro}>
           {podeVerDiario && (
             <section className="cartao surgir as-registros">
               <h3 className="as-titulo"><NotebookPen aria-hidden="true" /> Registros desta semana</h3>
@@ -86,7 +91,9 @@ export function AcompanhamentoSemanal({ d, obraId, caminho, parametros, todas, a
                     <li key={x.id}>
                       <div className="as-registro-topo">
                         <b><span className="num">{x.codigo}</span> {x.nome}</b>
-                        {x.avancoPct != null && <span className="etiqueta et-azul num">{numero(x.avancoPct, x.avancoPct % 1 ? 2 : 0)}%</span>}
+                        {x.avancoPct != null
+                          ? <span className="etiqueta et-laranja num">{x.ajuste ? "Ajuste para " : ""}{numero(x.avancoPct, x.avancoPct % 1 ? 2 : 0)}% · Informado</span>
+                          : x.quantidade != null ? <span className="etiqueta et-verde">Calculado</span> : null}
                       </div>
                       <span>
                         {[x.quantidade != null ? `${numero(x.quantidade, 2)} ${unidadeMedida(x.unidade ?? "")}` : null, x.local, x.descricao !== `${x.codigo} ${x.nome}` ? x.descricao : null].filter(Boolean).join(" · ") || "Sem descrição."}
@@ -147,10 +154,10 @@ export function AcompanhamentoSemanal({ d, obraId, caminho, parametros, todas, a
           {visiveis.length === 0 ? <p className="cartao-sub" style={{ marginTop: 10 }}>Nenhuma atividade prevista, em andamento ou fora do prazo nesta semana.</p> : (
             <div className="as-tabela-caixa" tabIndex={0} role="region" aria-label="Cronograma e andamento real por atividade">
               <table className="as-tabela">
-                <colgroup><col style={{ width: 250 }} /><col style={{ width: 86 }} /><col style={{ width: 86 }} /><col style={{ width: 76 }} /><col style={{ width: 76 }} /><col style={{ width: 104 }} /><col /></colgroup>
+                <colgroup><col style={{ width: 180 }} /><col style={{ width: 86 }} /><col style={{ width: 86 }} /><col style={{ width: 76 }} /><col style={{ width: 76 }} /><col style={{ width: 96 }} /><col style={{ width: 100 }} /><col /></colgroup>
                 <thead>
                   <tr>
-                    <th>Atividade</th><th>Início</th><th>Fim</th><th className="dir">Plan. (%)</th><th className="dir">Real (%)</th><th>Status</th>
+                    <th>Atividade</th><th>Início</th><th>Fim</th><th className="dir">Plan. (%)</th><th className="dir">Real (%)</th><th>Executado</th><th>Status</th>
                     <th className="as-escala">
                       <div className="as-meses">
                         {d.meses.map((m) => <span key={m.indice} style={{ left: pos(m.inicio), width: larg(m.inicio, m.fim > d.escala.fim ? d.escala.fim : m.fim) }}>{d.meses.length > 9 ? m.rotulo.slice(0, 3) : m.rotulo}</span>)}
@@ -166,6 +173,7 @@ export function AcompanhamentoSemanal({ d, obraId, caminho, parametros, todas, a
                       <td className="num">{l.fim ? dataCurta(l.fim) : "—"}</td>
                       <td className="dir num">{pct(l.planejado, 0)}</td>
                       <td className="dir num"><b>{pct(l.real, 0)}</b></td>
+                      <td>{l.modo ? <Modo m={l.modo} /> : <span className="fraco">—</span>}</td>
                       <td><Status s={l.status} /></td>
                       <td className="as-trilho-celula">
                         {d.meses.map((m) => <i key={m.indice} className="as-grade-mes" style={{ left: pos(m.inicio) }} />)}
@@ -185,6 +193,11 @@ export function AcompanhamentoSemanal({ d, obraId, caminho, parametros, todas, a
               </table>
             </div>
           )}
+          <p className="as-modos" data-modos={`${d.modos.calculado}/${d.modos.informado}/${d.modos.medicao}`}>
+            <span><Modo m="calculado" /> <b className="num">{d.modos.calculado}</b> {d.modos.calculado === 1 ? "atividade" : "atividades"}: quantidade do diário dividida pela prevista do item.</span>
+            <span><Modo m="informado" /> <b className="num">{d.modos.informado}</b> à mão: sem item do contrato, ajuste ou percentual lançado antes.</span>
+            {d.modos.medicao > 0 && <span><Modo m="medicao" /> <b className="num">{d.modos.medicao}</b> com o percentual levado pela medição aprovada.</span>}
+          </p>
           <div className="as-legenda">
             <span><i className="as-barra as-legenda-plan" /> Prazo planejado (cronograma)</span>
             <span><i className="as-barra as-legenda-real"><b style={{ width: "100%" }} /></i> Andamento real (executado)</span>

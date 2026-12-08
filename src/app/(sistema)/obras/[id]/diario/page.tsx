@@ -4,12 +4,13 @@ import Link from "@/componentes/Ligacao";
 import { ArrowRight, ChevronLeft, ChevronRight, FileSpreadsheet, FileText, Plus, Smartphone } from "lucide-react";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
 import { dataCurta, mesAno, numero } from "@/lib/formato";
-import { periodoSemDiario, resumoDiarios, ROTULO_MOTIVO } from "@/servicos/campo";
+import { configuracaoDoDiario, periodoSemDiario, resumoDiarios, ROTULO_MOTIVO } from "@/servicos/campo";
 import { somarDias } from "@/servicos/cpm";
 import { pode } from "@/servicos/permissoes";
 import { acaoAbrirDiario } from "../../../diario/acoes";
 import { CabecalhoObra } from "../CabecalhoObra";
 import { carregarObra } from "../carregar";
+import { PerfisDoDiario } from "./PerfisDoDiario";
 
 export const metadata: Metadata = { title: "Diário de obra" };
 
@@ -26,7 +27,7 @@ export default async function DiarioDaObra({ params, searchParams }: { params: P
   const { ator, obra } = await carregarObra(id);
   const cab = <CabecalhoObra obra={obra} aba="diario" podeEditar={pode(ator, "obra.editar")} />;
   if (!pode(ator, "diario.ver")) return <>{cab}<div className="cartao vazio"><b>Seu perfil não acessa o diário de obra</b></div></>;
-  const r = await resumoDiarios(ator, id, mes);
+  const [r, perfis] = await Promise.all([resumoDiarios(ator, id, mes), configuracaoDoDiario(ator, id)]);
   const porData = new Map(r.dias.map((d) => [d.data, d]));
   const pend = new Set(r.pendentes);
   const primeiro = `${r.mes}-01`;
@@ -58,6 +59,7 @@ export default async function DiarioDaObra({ params, searchParams }: { params: P
             )}
         </section>
       )}
+      <PerfisDoDiario obraId={id} cfg={perfis} />
       <div className="indicadores">
         <div className="indicador"><span>Diários registrados</span><b className="num">{r.dias.length}</b><small>em {mesAno(primeiro)}</small></div>
         <div className={`indicador${r.totalPendentes ? " indicador-destaque" : ""}`}>
@@ -72,7 +74,7 @@ export default async function DiarioDaObra({ params, searchParams }: { params: P
             </small>
           )}
         </div>
-        <div className="indicador"><span>Aguardando visto do fiscal</span><b className="num">{r.semVisto}</b></div>
+        <div className="indicador"><span>{perfis.padrao ? "Aguardando visto do fiscal" : "Aguardando visto"}</span><b className="num">{r.semVisto}</b></div>
         <div className="indicador"><span>Horas paradas</span><b className="num">{numero(horasParadas, 1)} h</b><small>{r.diasChuva} {r.diasChuva === 1 ? "dia" : "dias"} com chuva</small></div>
       </div>
 

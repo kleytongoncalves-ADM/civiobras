@@ -139,8 +139,13 @@ describe("lançamento recebido do aparelho", () => {
     expect(await consulta("select id from diario where obra_id = $1 and data = '2026-11-11'", [obraId])).toHaveLength(0);
     expect(await consulta("select id from diario_envio where id = $1", [ruim.chave])).toHaveLength(0);
 
-    const avanco = pacote(campo, obraId, "2026-11-11", { linhas: [{ tipo: "servico", descricao: "", atividadeId: atividade.id, avancoPct: 150 }] });
-    expect((await receberPacote(campo, avanco)).situacao).toBe("recusado");
+    // Atividade com item do contrato: percentual digitado e quantidade acima do previsto (20 m²) são recusados.
+    const avanco = pacote(campo, obraId, "2026-11-11", { linhas: [{ tipo: "servico", descricao: "", atividadeId: atividade.id, avancoPct: 30 }] });
+    expect(await receberPacote(campo, avanco)).toMatchObject({ situacao: "recusado", mensagem: expect.stringMatching(/informe a quantidade executada/) });
+    const demais = pacote(campo, obraId, "2026-11-11", { linhas: [
+      { tipo: "servico", descricao: "Trecho 1", atividadeId: atividade.id, quantidade: 12 }, { tipo: "servico", descricao: "Trecho 2", atividadeId: atividade.id, quantidade: 9 }] });
+    expect(await receberPacote(campo, demais)).toMatchObject({ situacao: "recusado", mensagem: expect.stringMatching(/passa do previsto.*Ainda cabem 8,00 m²/) });
+    expect(await consulta("select id from diario where obra_id = $1 and data = '2026-11-11'", [obraId])).toHaveLength(0);
 
     expect(await receberPacote(eng, pacote(campo, obraId, "2026-11-11"))).toMatchObject({ situacao: "recusado", mensagem: expect.stringMatching(/outro login/) });
     expect(await receberPacote(gestor, pacote(gestor, obraId, "2026-11-11"))).toMatchObject({ situacao: "recusado", mensagem: expect.stringMatching(/não lança/) });
@@ -152,9 +157,11 @@ describe("lançamento recebido do aparelho", () => {
   it("assina pelo login no envio; diário assinado recebe o lançamento como complemento", async () => {
     const { obraId, atividade } = await obraEmExecucao();
     await vincular(direcao, obraId, eng.id, "responsavel_tecnico").catch(() => {});
-    const p = pacote(eng, obraId, "2026-11-12", { assinar: true, linhas: [{ tipo: "servico", descricao: "", atividadeId: atividade.id, avancoPct: 30 }] });
+    const p = pacote(eng, obraId, "2026-11-12", { assinar: true, linhas: [{ tipo: "servico", descricao: "", atividadeId: atividade.id, quantidade: 6 }] });
     const r = await receberPacote(eng, p);
     expect(r).toMatchObject({ situacao: "enviado", assinado: true });
+    // A quantidade enviada sem internet entra na mesma conta: 6 de 20 m².
+    expect(await consulta("select percentual::float8 as p, calculado from avanco where atividade_id = $1", [atividade.id])).toEqual([{ p: 30, calculado: true }]);
     const d = await obterDiario(eng, r.diarioId!);
     expect(d.situacao).toBe("assinado");
     expect(d.assinadoPor).toBe("Pessoa engenheiro");
@@ -189,6 +196,8 @@ describe("lançamento recebido do aparelho", () => {
     const d = await dadosParaCampo({ ...campo, nome: "Pessoa campo", orgaoNome: "Órgão" });
     const o = d.obras.find((x) => x.id === obraId)!;
     expect(o.atividades.map((x) => x.id)).toContain(atividade.id);
+    // O celular recebe a unidade, a quantidade prevista e o saldo, para pedir a quantidade no lugar do percentual.
+    expect(o.atividades.find((x) => x.id === atividade.id)).toMatchObject({ unidade: "M2", prevista: 20, saldo: 20 });
     expect(o.diarios[0]).toMatchObject({ data: "2026-11-10", situacao: "rascunho" });
     expect(d.usuario.id).toBe(campo.id);
     expect(d.rotulos.clima.chuva_forte).toBe("Chuva forte");

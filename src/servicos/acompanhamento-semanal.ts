@@ -10,15 +10,16 @@ import { comContexto, ErroDeRegra } from "../lib/db";
 import { lerNumeroBr, paraNumero } from "../lib/decimal";
 import { unidadeMedida } from "../lib/formato";
 import {
-  analiseDaSemana, coerenteComAEtapa, diaDoRegistro, emFoco, fraseDoStatus, igualAoSugerido, semanaDe, statusDaAtividade, statusGeral, sugerirAvanco,
-  type ItemAnalise, type LinhaSemana, type Semana, type StatusPrazo,
+  analiseDaSemana, avancoCalculado, coerenteComAEtapa, diaDoRegistro, emFoco, fraseDoStatus, semanaDe, statusDaAtividade, statusGeral,
+  type ItemAnalise, type LinhaSemana, type ModoDoAvanco, type Semana, type StatusPrazo,
 } from "./avanco-semanal";
-import { ctxCampo, hoje, inserirLinha, lerDiario, lerGuardado, limpo, obraNoAcesso, obrasVisiveis, uuid } from "./campo";
+import { ctxCampo, exigirNoDiario, hoje, inserirLinha, lerDiario, lerGuardado, limpo, obraNoAcesso, obrasVisiveis, uuid } from "./campo";
 import { periodos, type Calendario, type Periodo } from "./cpm";
 import type { CronogramaCompleto } from "./cronogramas";
 import { conferirArquivo, type Arquivo } from "./documentos";
 import type { Ator } from "./obras";
-import { exigir, pode } from "./permissoes";
+import { podeNoDiario } from "./perfis-do-diario";
+import { pode, SemPermissao } from "./permissoes";
 
 export type OpcaoAtividade = {
   id: string; codigo: string; nome: string; inicio: string | null; fim: string | null;
@@ -26,6 +27,8 @@ export type OpcaoAtividade = {
   anterior: number;
   /** Unidade e quantidade prevista (item do contrato × parcela da atividade). Nulos quando a atividade não tem item. */
   unidade: string | null; prevista: number | null;
+  /** Conta do avanço calculado: último avanço informado (%) e quantidade lançada em diário assinado depois dele. */
+  base: number; acumulada: number;
   /** Códigos das predecessoras ainda sem 100%. */
   pendentes: string[];
   grupo: "semana" | "andamento" | "a_comecar" | "concluida";
@@ -38,13 +41,17 @@ export type AnexoDoRegistro = { id: string; nome: string; mime: string; tamanho:
 export type RegistroDaSemana = {
   id: string; diarioId: string; diarioNumero: number; data: string; assinado: boolean;
   atividadeId: string; codigo: string; nome: string; descricao: string; local: string | null;
-  quantidade: number | null; unidade: string | null; avancoPct: number | null; justificativa: string | null;
+  quantidade: number | null; unidade: string | null; avancoPct: number | null; justificativa: string | null; ajuste: boolean;
   anexos: AnexoDoRegistro[]; fotos: number;
 };
 
 export type AcompanhamentoSemanal = {
   semana: Semana;
-  linhas: (LinhaSemana & { foco: boolean; registrada: boolean })[];
+  linhas: (LinhaSemana & { foco: boolean; registrada: boolean; modo: ModoDoAvanco | null })[];
+  /** Atividades (sem os marcos) por modo do avanço: calculado pela quantidade, informado à mão e levado pela medição. */
+  modos: Record<ModoDoAvanco, number>;
+  /** Quem pode registrar ajuste do avanço de atividade com item do contrato. */
+  podeAjustar: boolean;
   opcoes: OpcaoAtividade[];
   registros: RegistroDaSemana[];
   resumo: { planejado: number; realizado: number; desvio: number; idp: number | null; prazoFinal: string; fimContrato: string | null; status: StatusPrazo | null; frase: string };
@@ -96,15 +103,22 @@ export async function acompanhamentoDaSemana(a: Ator, c: CronogramaCompleto, sem
   });
 
   const lidos = await comContexto(ctxCampo(a), async (k) => {
-    await obraNoAcesso(k, a, c.obraId);
+    const { diarioPerfis } = await obraNoAcesso(k, a, c.obraId);
     const itens = (await k.query(
-      `select t.id, i.id as "itemId", i.numero, i.unidade, t.parcela::float8 as parcela, (quantidade_vigente(i.id) * t.parcela / 100)::float8 as prevista
-         from atividade t join item_servico i on i.id = t.item_servico_id where t.cronograma_id = $1`, [c.id])).rows as
-      { id: string; itemId: string; numero: string; unidade: string; parcela: number; prevista: number }[];
+      `select t.id, i.id as "itemId", i.numero, i.unidade, t.parcela::float8 as parcela, (quantidade_vigente(i.id) * t.parcela / 100)::float8 as prevista,
+              coalesce(b.percentual, 0)::float8 as base,
+              coalesce((select sum(s.quantidade) from diario_servico s join diario x on x.id = s.diario_id
+                         where s.atividade_id = t.id and s.quantidade is not null and s.avanco_pct is null and x.situacao = 'assinado'
+                           and (b.data is null or x.data > b.data or (x.data = b.data and x.assinado_em > b.criado_em))), 0)::float8 as acumulada
+         from atividade t join item_servico i on i.id = t.item_servico_id
+         left join lateral (select v.data, v.percentual, v.criado_em from avanco v
+                             where v.atividade_id = t.id and (not v.calculado or v.herdado) order by v.data desc, v.criado_em desc limit 1) b on true
+        where t.cronograma_id = $1`, [c.id])).rows as
+      { id: string; itemId: string; numero: string; unidade: string; parcela: number; prevista: number; base: number; acumulada: number }[];
     const registros = pode(a, "diario.ver") ? (await k.query(
       `select s.id, d.id as "diarioId", d.numero as "diarioNumero", to_char(d.data, 'YYYY-MM-DD') as data, d.situacao = 'assinado' as assinado,
               s.atividade_id as "atividadeId", t.codigo, t.nome, s.descricao, s.local, s.quantidade::float8 as quantidade, s.unidade,
-              s.avanco_pct::float8 as "avancoPct", s.justificativa, (select count(*)::int from foto f where f.diario_id = d.id) as fotos
+              s.avanco_pct::float8 as "avancoPct", s.justificativa, s.ajuste, (select count(*)::int from foto f where f.diario_id = d.id) as fotos
          from diario_servico s join diario d on d.id = s.diario_id join atividade t on t.id = s.atividade_id
         where d.obra_id = $1 and d.data between $2 and $3 and t.cronograma_id = $4
         order by d.data, t.ordem, s.id`, [c.obraId, semana.inicio, semana.fim, c.id])).rows as Omit<RegistroDaSemana, "anexos">[] : [];
@@ -116,7 +130,7 @@ export async function acompanhamentoDaSemana(a: Ator, c: CronogramaCompleto, sem
          from item_medido n join medicao m on m.id = n.medicao_id
         where m.contrato_id = $1 and m.situacao in ('atestada', 'aprovada') and m.periodo_fim <= $2 group by n.item_servico_id`, [c.contratoId, ref])).rows as
       { itemId: string; pct: number | null }[] : null;
-    return { itens, registros: registros.map((r) => ({ ...r, anexos: anexos.filter((x) => x.servicoId === r.id).map(({ id, nome, mime, tamanho }) => ({ id, nome, mime, tamanho })) })),
+    return { diarioPerfis, itens, registros: registros.map((r) => ({ ...r, anexos: anexos.filter((x) => x.servicoId === r.id).map(({ id, nome, mime, tamanho }) => ({ id, nome, mime, tamanho })) })),
       medido, assinados: await diasAssinados(k, c.obraId, semana), cal: await feriados(k) };
   });
 
@@ -125,7 +139,10 @@ export async function acompanhamentoDaSemana(a: Ator, c: CronogramaCompleto, sem
   /** Último diário assinado da semana com registro da atividade: o novo registro dela só cabe depois dele. */
   const assinadoDe = new Map<string, string>();
   for (const r of lidos.registros) if (r.assinado && r.data > (assinadoDe.get(r.atividadeId) ?? "")) assinadoDe.set(r.atividadeId, r.data);
-  const linhas = base.map((l) => ({ ...l, foco: emFoco(l, semana, registradas), registrada: registradas.has(l.id) }));
+  const modoDe = new Map(c.atividades.map((x) => [x.id, x.modo]));
+  const linhas = base.map((l) => ({ ...l, foco: emFoco(l, semana, registradas), registrada: registradas.has(l.id), modo: l.marco ? null : modoDe.get(l.id) ?? null }));
+  const modos: Record<ModoDoAvanco, number> = { calculado: 0, informado: 0, medicao: 0 };
+  for (const l of linhas) if (l.modo) modos[l.modo] += 1;
   const linhaDe = new Map(linhas.map((l) => [l.id, l]));
   const itemDe = new Map(lidos.itens.map((i) => [i.id, i]));
 
@@ -139,7 +156,7 @@ export async function acompanhamentoDaSemana(a: Ator, c: CronogramaCompleto, sem
       const naSemana = !!x.inicio && !!x.fim && x.inicio <= semana.fim && x.fim >= semana.inicio;
       return {
         id: x.id, codigo: x.codigo, nome: x.nome, inicio: x.inicio, fim: x.fim, anterior: x.avancoAtual,
-        unidade: i?.unidade ?? null, prevista: i && i.prevista > 0 ? i.prevista : null,
+        unidade: i?.unidade ?? null, prevista: i && i.prevista > 0 ? i.prevista : null, base: i?.base ?? 0, acumulada: i?.acumulada ?? 0,
         pendentes: x.predecessoras.filter((p) => realDe(p.codigo) < 100).map((p) => p.codigo),
         grupo: x.avancoAtual >= 100 ? "concluida" : naSemana ? "semana" : x.avancoAtual > 0 ? "andamento" : "a_comecar",
         registrada: registradas.has(x.id),
@@ -172,9 +189,9 @@ export async function acompanhamentoDaSemana(a: Ator, c: CronogramaCompleto, sem
 
   const status = statusGeral(c.indicadores.idp);
   const escalaFim = [c.termino, c.fimContrato ?? c.termino].sort().at(-1)!;
-  const podeLancar = pode(a, "diario.lancar");
+  const podeLancar = podeNoDiario(a, lidos.diarioPerfis, "preenchem");
   return {
-    semana, linhas, opcoes, registros: lidos.registros,
+    semana, linhas, opcoes, registros: lidos.registros, modos, podeAjustar: pode(a, "diario.ajustar_avanco"),
     resumo: {
       planejado: c.indicadores.previstoPct, realizado: c.indicadores.realizadoPct, desvio: c.indicadores.realizadoPct - c.indicadores.previstoPct,
       idp: c.indicadores.idp, prazoFinal: c.termino, fimContrato: c.fimContrato, status, frase: fraseDoStatus(status),
@@ -196,9 +213,13 @@ export type NovoRegistroSemanal = {
   /** Qualquer dia da semana (a tela manda a segunda-feira). */
   semana: string;
   local?: string | null; descricao?: string | null;
-  /** Quantidade executada na semana, na unidade do item do contrato, e o executado acumulado (%), como digitados. */
-  quantidade?: string | null; percentual?: string | null;
+  /** Quantidade executada na semana, na unidade do item do contrato: é dela que sai o avanço da atividade com item. */
+  quantidade?: string | null;
+  /** Executado acumulado (%), só para atividade sem item do contrato ou para o ajuste. Sempre com justificativa. */
+  percentual?: string | null;
   justificativa?: string | null;
+  /** Ajuste do avanço de atividade com item, pela direção ou pelo fiscal: percentual informado no lugar da quantidade. */
+  ajuste?: boolean;
   /** Evidências que não são foto: boletim em PDF, planilha de medição física. As fotos seguem para as fotos do diário. */
   anexos?: Arquivo[];
 };
@@ -226,11 +247,12 @@ async function gravarAnexo(c: PoolClient, a: Ator, obraId: string, diarioId: str
 }
 
 /**
- * Registra o avanço da semana como serviço no diário de obra. Com a quantidade, o percentual sai sugerido
- * (acumulado ÷ previsto); percentual diferente do sugerido, menor que o anterior ou semana já registrada pedem justificativa.
+ * Registra o avanço da semana como serviço no diário de obra. Atividade com item do contrato recebe a quantidade
+ * executada e o avanço é calculado (acumulado ÷ previsto) quando o diário é assinado. Atividade sem item, e o ajuste
+ * da direção ou do fiscal, recebem o percentual com justificativa. Semana já registrada também pede justificativa.
  */
 export async function registrarAvancoSemanal(a: Ator, obraId: string, d: NovoRegistroSemanal) {
-  exigir(a, "diario.lancar");
+  if (!pode(a, "diario.ver")) throw new SemPermissao();
   const hj = hoje();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(d.semana ?? "")) throw new ErroDeRegra("Semana inválida.");
   if (d.semana > hj) throw new ErroDeRegra("Semana futura não recebe registro.");
@@ -243,7 +265,7 @@ export async function registrarAvancoSemanal(a: Ator, obraId: string, d: NovoReg
   const arm = armazenamento();
 
   const r = await comContexto(ctxCampo(a), async (c) => {
-    await obraNoAcesso(c, a, obraId);
+    exigirNoDiario(a, await obraNoAcesso(c, a, obraId), "preenchem");
     const k = (await c.query(
       "select id, to_char(inicio, 'YYYY-MM-DD') as inicio from cronograma where id = $1 and obra_id = $2 and situacao = 'linha_base'", [d.cronogramaId, obraId])).rows[0];
     if (!k) throw new ErroDeRegra("O avanço da semana é registrado na linha de base em vigor.");
@@ -275,31 +297,29 @@ export async function registrarAvancoSemanal(a: Ator, obraId: string, d: NovoReg
     if (!noDiario) throw new ErroDeRegra("Esta atividade não recebe avanço. Escolha uma atividade com duração.");
     const anterior = Number(noDiario.avanco);
 
-    const prevista = at.prevista && at.prevista > 0 ? at.prevista : null;
+    const prevista = noDiario.prevista;
+    const ajuste = d.ajuste === true;
     let quantidade: number | null = null;
-    if (limpo(d.quantidade)) {
-      const q = lerNumeroBr(d.quantidade!);
+    let pct: number | null = null;
+    if (prevista && !ajuste) {
+      if (limpo(d.percentual)) throw new ErroDeRegra("Esta atividade tem item do contrato: informe a quantidade executada. O avanço é calculado pelo sistema.");
+      const q = limpo(d.quantidade) ? lerNumeroBr(d.quantidade!) : null;
       if (q == null || q <= 0n) throw new ErroDeRegra("Informe a quantidade executada, maior que zero.");
-      if (!prevista) throw new ErroDeRegra("Esta atividade não tem item do contrato. Informe o executado acumulado (%).");
       quantidade = paraNumero(q);
-    }
-    const sugerido = sugerirAvanco({ anterior, quantidade, prevista });
-    let pct: number;
-    if (limpo(d.percentual)) {
-      const p = lerNumeroBr(d.percentual!);
-      if (p == null || p < 0n || paraNumero(p) > 100) throw new ErroDeRegra("O executado acumulado vai de 0% a 100%.");
+    } else {
+      if (limpo(d.quantidade)) throw new ErroDeRegra(prevista ? "O ajuste informa só o percentual." : "Esta atividade não tem item do contrato. Informe o executado acumulado (%).");
+      const p = limpo(d.percentual) ? lerNumeroBr(d.percentual!) : null;
+      if (p == null) throw new ErroDeRegra(ajuste ? "Informe o avanço ajustado (%)." : "Informe o executado acumulado (%).");
+      if (p < 0n || paraNumero(p) > 100) throw new ErroDeRegra("O executado acumulado vai de 0% a 100%.");
       pct = Math.round(paraNumero(p) * 100) / 100;
-    } else if (sugerido != null) pct = sugerido;
-    else throw new ErroDeRegra(prevista ? "Informe a quantidade executada." : "Informe o executado acumulado (%).");
-
-    let justificativa = limpo(d.justificativa);
-    if (sugerido != null && !igualAoSugerido(pct, sugerido) && !justificativa) {
-      throw new ErroDeRegra(`O executado acumulado informado (${pctTexto(pct)}) difere do sugerido pela quantidade (${pctTexto(sugerido)}). Informe a justificativa.`);
     }
+    let justificativa = limpo(d.justificativa);
     // Semana já registrada só muda com justificativa. No mesmo diário em elaboração, o registro novo toma o lugar do anterior
     // e a justificativa guarda o que foi substituído; em outro dia, os dois ficam no histórico.
     if (ja.length && !justificativa) throw new ErroDeRegra("Esta atividade já tem registro nesta semana. Para mudar, informe a justificativa.");
     const trocados = ja.filter((x) => x.diarioId === diarioId);
+    // O registro que sai deixa de contar no que já está lançado neste diário.
+    diario.servicos = diario.servicos.filter((x) => !trocados.some((t) => t.id === x.id));
     if (trocados.length) {
       const antes = trocados.map((x) => [x.pct != null ? pctTexto(x.pct) : null, x.quantidade != null ? `${String(x.quantidade).replace(".", ",")} ${unidadeMedida(x.unidade)}`.trim() : null].filter(Boolean).join(", ")).filter(Boolean).join("; ");
       justificativa = `Substitui o registro anterior desta semana${antes ? ` (${antes})` : ""}. ${justificativa}`.slice(0, 500);
@@ -309,11 +329,13 @@ export async function registrarAvancoSemanal(a: Ator, obraId: string, d: NovoReg
     }
 
     const servicoId = (await inserirLinha(c, a, diario, {
-      tipo: "servico", descricao: limpo(d.descricao) ?? "", local: limpo(d.local), atividadeId: at.id, avancoPct: pct,
-      quantidade, unidade: quantidade != null ? at.unidade : null, justificativa,
+      tipo: "servico", descricao: limpo(d.descricao) ?? "", local: limpo(d.local), atividadeId: at.id, avancoPct: pct, quantidade, justificativa, ajuste,
     })) as string;
     for (const f of anexos) await gravarAnexo(c, a, obraId, diarioId, servicoId, f, enviados);
-    return { diarioId, diarioNumero: diario.numero, data: dia, servicoId, percentual: pct, sugerido, anterior, substituiu: trocados.length > 0 };
+    // Com quantidade, o percentual é o que a atividade terá quando o diário for assinado, somando o que já está lançado nele.
+    const noMesmoDiario = diario.servicos.filter((x) => x.atividadeId === at.id && x.quantidade != null && x.avancoPct == null).reduce((t, x) => t + (x.quantidade ?? 0), 0);
+    const percentual = pct ?? avancoCalculado({ base: noDiario.base, acumulada: noDiario.acumulada + noMesmoDiario, prevista: prevista!, quantidade: quantidade! });
+    return { diarioId, diarioNumero: diario.numero, data: dia, servicoId, percentual, calculado: pct == null, anterior, substituiu: trocados.length > 0 };
   }).catch(async (e) => {
     // Nada fica solto no armazenamento se a gravação no banco não acontecer.
     if (arm && enviados.length) await arm.remover(enviados).catch(() => {});

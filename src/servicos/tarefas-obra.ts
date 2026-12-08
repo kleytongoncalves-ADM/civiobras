@@ -3,8 +3,9 @@ import { comContexto, type Contexto } from "../lib/db";
 import { mesAno } from "../lib/formato";
 import { obraNoAcesso } from "./campo";
 import { destinoDoEvento, type Ator } from "./obras";
+import { ehPadraoDoDiario, nomesDosPerfis, PADRAO_DO_DIARIO } from "./perfis-do-diario";
 import { cabeAoPerfil, podeAbrir, type Acao } from "./permissoes";
-import { ROTULO_PERFIL, type Perfil } from "./rotulos";
+import { PERFIS, ROTULO_PERFIL, type Perfil } from "./rotulos";
 
 const ctx = (a: Ator): Contexto => ({ usuarioId: a.id, orgaoId: a.orgaoId });
 const dois = (n: number) => String(n).padStart(2, "0");
@@ -31,6 +32,8 @@ export type Tarefa = {
   href: string;
   /** Permissão para executar (não basta abrir a página). */
   acao: Acao;
+  /** Perfis que executam nesta obra, quando a obra tem configuração própria (visto do diário). Sem isso, vale a matriz de permissões. */
+  perfis?: Perfil[];
   /** Quando a tarefa é de uma pessoa designada (fiscal ou gestor do contrato). */
   responsavelId: string | null;
   /** Quem resolve, em palavras: "fiscal Rafael Pinto", "financeiro". */
@@ -67,7 +70,7 @@ const designado = (a: Ator, id: string | null) => !id || a.perfil === "direcao" 
 /** Transforma as tarefas brutas no que a pessoa logada vê. */
 export function verTarefas(a: Ator, tarefas: Tarefa[]): QuadroDeTarefas {
   const todas = [...tarefas].sort((x, y) => x.ordem - y.ordem).map((t): TarefaVista => {
-    const minha = cabeAoPerfil(a, t.acao) && designado(a, t.responsavelId);
+    const minha = (t.perfis ? t.perfis.includes(a.perfil) : cabeAoPerfil(a, t.acao)) && designado(a, t.responsavelId);
     const consultar = !minha && podeAbrir(a, t.href) ? { rotulo: `Consultar ${minuscula(t.registro)}`, href: t.href } : null;
     return { ...t, minha, consultar };
   });
@@ -435,11 +438,18 @@ export async function levantarTarefas(c: PoolClient, obraId: string): Promise<Ta
     const fiscalObra = (await c.query(
       `select v.usuario_id as id, u.nome from vinculo_obra v join usuario u on u.id = v.usuario_id
         where v.obra_id = $1 and v.papel = 'fiscal' and (v.fim is null or v.fim >= hoje_local()) limit 1`, [obraId])).rows[0];
+    // Obra com perfis próprios para o visto: a tarefa é de quem foi marcado nela.
+    const cfg = (await c.query("select visto from obra_diario_perfis where obra_id = $1", [obraId])).rows[0] as { visto: Perfil[] | string } | undefined;
+    const visto = cfg ? PERFIS.filter((p) => (Array.isArray(cfg.visto) ? cfg.visto : String(cfg.visto).replace(/[{}]/g, "").split(",")).includes(p)) : null;
+    const proprio = visto != null && !ehPadraoDoDiario({ preenchem: PADRAO_DO_DIARIO.preenchem, visto });
+    const doFiscal = fiscalObra && (!proprio || visto!.includes("fiscal")) ? fiscalObra : null;
     if (semVisto) {
+      const quem = proprio && !doFiscal ? nomesDosPerfis(visto!).toLowerCase() : doFiscal ? `fiscal ${doFiscal.nome}` : perfil("fiscal");
       t.push({ chave: "diario:visto", area: "diario", registroId: obraId, registro: "Diário de obra", titulo: semVisto === 1 ? "Dar visto no diário assinado" : `Dar o visto em ${semVisto} diários assinados`,
         situacao: `${semVisto} ${semVisto === 1 ? "diário aguarda" : "diários aguardam"} visto`, href: `/obras/${obraId}/diario`, acao: "diario.visto",
-        responsavelId: fiscalObra?.id ?? null, responsavel: fiscalObra ? `fiscal ${fiscalObra.nome}` : perfil("fiscal"),
-        aguardando: `Diário aguardando o visto do ${fiscalObra ? `fiscal ${fiscalObra.nome}` : "fiscal"}`, competencia: null, prazo: null, ordem: 50 });
+        ...(proprio ? { perfis: visto! } : {}),
+        responsavelId: doFiscal?.id ?? null, responsavel: quem,
+        aguardando: proprio && !doFiscal ? `Diário aguardando o visto (${quem})` : `Diário aguardando o visto do ${doFiscal ? `fiscal ${doFiscal.nome}` : "fiscal"}`, competencia: null, prazo: null, ordem: 50 });
     }
   }
   return t;

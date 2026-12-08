@@ -6,7 +6,7 @@ import { BotaoImprimir } from "@/componentes/BotaoImprimir";
 import { CabecalhoRelatorio, Indicadores, RodapeRelatorio, Secao } from "@/componentes/relatorio/Estrutura";
 import { BarrasHorizontais, ColunasDiarias, COR } from "@/componentes/relatorio/Graficos";
 import { ErroDeRegra } from "@/lib/db";
-import { dataCurta, dataHora, numero } from "@/lib/formato";
+import { dataCurta, dataHora, numero, unidadeMedida } from "@/lib/formato";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
 import { relatorioDiario, ROTULO_CLIMA, ROTULO_CONDICAO, ROTULO_MOTIVO, ROTULO_OCORRENCIA_DIARIO } from "@/servicos/campo";
 import { SemPermissao } from "@/servicos/permissoes";
@@ -107,7 +107,7 @@ export default async function RelatorioDiario({ params, searchParams }: { params
               {d.relato && <p>{d.relato}</p>}
               {d.efetivo.length > 0 && <p><b>Efetivo ({d.totalEfetivo}):</b> {d.efetivo.map((e) => `${e.quantidade} ${e.funcao.toLowerCase()}${e.empresa ? ` (${e.empresa})` : ""}`).join(", ")}.</p>}
               {d.equipamentos.length > 0 && <p><b>Equipamentos:</b> {d.equipamentos.map((e) => `${e.quantidade} ${e.descricao}${e.horas != null ? `, ${numero(e.horas, 1)} h` : ""}`).join("; ")}.</p>}
-              {d.servicos.length > 0 && <p><b>Serviços:</b> {d.servicos.map((s) => `${s.descricao}${s.local ? ` (${s.local})` : ""}${s.avancoPct != null ? `, ${numero(s.avancoPct, 0)}% acumulado` : ""}`).join("; ")}.</p>}
+              {d.servicos.length > 0 && <p><b>Serviços:</b> {d.servicos.map((s) => `${s.descricao}${s.local ? ` (${s.local})` : ""}${s.quantidade != null ? `, ${numero(s.quantidade, 2)} ${unidadeMedida(s.unidade)} executados` : ""}${s.avancoPct != null ? `, ${numero(s.avancoPct, s.avancoPct % 1 ? 2 : 0)}% acumulado (${s.ajuste ? "ajuste" : "informado"})` : ""}`).join("; ")}.</p>}
               {d.ocorrencias.map((o) => <p key={o.id}><b>{ROTULO_OCORRENCIA_DIARIO[o.tipo]}{o.motivo ? ` · ${ROTULO_MOTIVO[o.motivo]}` : ""}{o.horas ? ` · ${numero(o.horas, 1)} h` : ""}:</b> {o.descricao}</p>)}
               {d.complementos.map((c) => <p key={c.id}><b>Complemento em {dataHora(c.em)} ({c.por}):</b> {c.texto}</p>)}
               {d.vistoObservacao && <p><b>Observação do fiscal:</b> {d.vistoObservacao}</p>}

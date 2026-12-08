@@ -5,6 +5,7 @@ import {
   avancoAte, calcularCpm, CicloNoCronograma, curvaS, datasDasAtividades, escreverPredecessoras, indicadoresPrazo, lerPredecessoras, periodos,
   type AtividadeCurva, type Calendario, type PredecessoraTexto, type TipoDependencia,
 } from "./cpm";
+import { modoDoAvanco, type ModoDoAvanco } from "./avanco-semanal";
 import { rotuloContrato, type Regime } from "./contratos";
 import type { Ator } from "./obras";
 import { diasPorItemDoOrcamento } from "./prazo-estimado";
@@ -28,8 +29,16 @@ export type Atividade = {
   inicio: string | null; fim: string | null; folga: number | null; critica: boolean; origemId: string | null;
   itemNumero: string | null; itemDescricao: string | null; itemTotal: string | null;
   valor: string; peso: number; predecessoras: PredecessoraTexto[]; predecessorasTexto: string;
-  avancos: { data: string; percentual: number; origem: string; justificativa: string | null; por: string | null; recuo: boolean }[];
+  avancos: {
+    data: string; percentual: number; origem: string; justificativa: string | null; por: string | null; recuo: boolean;
+    /** Valor calculado pela quantidade do diário, com a quantidade acumulada e a prevista usadas na conta. */
+    calculado: boolean; quantidadeAcumulada: number | null; quantidadePrevista: number | null;
+  }[];
   avancoAtual: number; previstoHoje: number; atrasada: boolean;
+  /** Como o executado foi obtido: calculado pela quantidade do diário, informado à mão ou levado pela medição. */
+  modo: ModoDoAvanco;
+  /** Unidade do item do contrato, para escrever as quantidades. */
+  itemUnidade: string | null;
 };
 
 const COLUNAS = `c.id, c.obra_id as "obraId", c.contrato_id as "contratoId", k.numero as "contratoNumero", k.regime as "contratoRegime",
@@ -360,8 +369,10 @@ async function fixarLinhaBase(c: PoolClient, a: Ator, id: string) {
     if (anterior) {
       await c.query("select set_config('app.copiando_avanco', 'sim', true)");
       await c.query(
-        `insert into avanco (orgao_id, atividade_id, data, percentual, origem, justificativa, criado_por, criado_em, recuo)
-         select v.orgao_id, n.id, v.data, v.percentual, v.origem, v.justificativa, v.criado_por, v.criado_em, v.recuo
+        `insert into avanco (orgao_id, atividade_id, data, percentual, origem, justificativa, criado_por, criado_em, recuo,
+                             calculado, herdado, quantidade_acumulada, quantidade_prevista)
+         select v.orgao_id, n.id, v.data, v.percentual, v.origem, v.justificativa, v.criado_por, v.criado_em, v.recuo,
+                v.calculado, true, v.quantidade_acumulada, v.quantidade_prevista
            from avanco v join atividade n on n.origem_id = v.atividade_id
           where n.cronograma_id = $1 order by v.data, v.criado_em`, [id]);
       await c.query("select set_config('app.copiando_avanco', '', true)");
@@ -464,7 +475,8 @@ async function montar(c: PoolClient, k: CabecalhoCronograma, em?: string): Promi
   const ats = (await c.query(
     `select a.id, a.ordem, a.codigo, a.nome, a.duracao, a.item_servico_id as "itemServicoId", a.parcela::text,
             to_char(a.inicio, 'YYYY-MM-DD') as inicio, to_char(a.fim, 'YYYY-MM-DD') as fim, a.folga, a.critica, a.origem_id as "origemId",
-            i.numero as "itemNumero", i.descricao as "itemDescricao", total_vigente(i.id)::text as "itemTotal"
+            i.numero as "itemNumero", i.descricao as "itemDescricao", total_vigente(i.id)::text as "itemTotal", i.unidade as "itemUnidade",
+            coalesce(quantidade_vigente(i.id) * a.parcela / 100, 0) > 0 as "temQuantidade"
        from atividade a left join item_servico i on i.id = a.item_servico_id
       where a.cronograma_id = $1 order by a.inicio nulls last, a.ordem`, [k.id])).rows;
   const deps = (await c.query(
@@ -472,7 +484,8 @@ async function montar(c: PoolClient, k: CabecalhoCronograma, em?: string): Promi
        from dependencia d join atividade p on p.id = d.predecessora_id join atividade a on a.id = d.atividade_id
       where a.cronograma_id = $1 order by p.ordem`, [k.id])).rows as { atividadeId: string; codigo: string; tipo: TipoDependencia; defasagem: number }[];
   const avs = (await c.query(
-    `select v.atividade_id as "atividadeId", to_char(v.data, 'YYYY-MM-DD') as data, v.percentual::float8 as percentual, v.origem, v.justificativa, u.nome as por, v.recuo
+    `select v.atividade_id as "atividadeId", to_char(v.data, 'YYYY-MM-DD') as data, v.percentual::float8 as percentual, v.origem, v.justificativa, u.nome as por, v.recuo,
+            v.calculado, v.quantidade_acumulada::float8 as "quantidadeAcumulada", v.quantidade_prevista::float8 as "quantidadePrevista"
        from avanco v join atividade a on a.id = v.atividade_id left join usuario u on u.id = v.criado_por
       where a.cronograma_id = $1 order by v.data, v.criado_em`, [k.id])).rows;
   const itens = (await c.query(
@@ -499,10 +512,14 @@ async function montar(c: PoolClient, k: CabecalhoCronograma, em?: string): Promi
     const atual = avancoAte(ca, ref === hj ? "9999-12-31" : ref);
     const ind = indicadoresPrazo([{ ...ca, valor: 100 }], cal, ref);
     const preds = deps.filter((d) => d.atividadeId === a.id).map((d) => ({ codigo: d.codigo, tipo: d.tipo, defasagem: d.defasagem }));
+    const { temQuantidade, ...resto } = a;
+    const ateARef = minhas.filter((v) => v.data <= ref || ref === hj);
     return {
-      ...a, valor: texto(valor), peso: total > ZERO ? paraNumero(div(valor * 100n, total)) : 0,
+      ...resto, valor: texto(valor), peso: total > ZERO ? paraNumero(div(valor * 100n, total)) : 0,
       predecessoras: preds, predecessorasTexto: escreverPredecessoras(preds),
-      avancos: minhas.map(({ data, percentual, origem, justificativa, por, recuo }) => ({ data, percentual, origem, justificativa, por, recuo: !!recuo })),
+      avancos: minhas.map(({ data, percentual, origem, justificativa, por, recuo, calculado, quantidadeAcumulada, quantidadePrevista }) => (
+        { data, percentual, origem, justificativa, por, recuo: !!recuo, calculado: !!calculado, quantidadeAcumulada, quantidadePrevista })),
+      modo: modoDoAvanco(ateARef.at(-1) ?? null, !!temQuantidade),
       avancoAtual: atual, previstoHoje: ind.previstoPct,
       atrasada: k.situacao === "linha_base" && a.duracao > 0 && atual + 0.0001 < ind.previstoPct,
     };

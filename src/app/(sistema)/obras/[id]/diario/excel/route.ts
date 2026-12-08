@@ -1,8 +1,8 @@
 import { ErroDeRegra } from "@/lib/db";
 import { abaTabela, capa, FORMATO, novaPasta, responderPlanilha, type Linha } from "@/lib/excel-modelo";
-import { dataCurta } from "@/lib/formato";
+import { dataCurta, unidadeMedida } from "@/lib/formato";
 import { comoAtor, usuarioAtual } from "@/lib/sessao";
-import { relatorioDiario, ROTULO_CLIMA, ROTULO_CONDICAO, ROTULO_MOTIVO, ROTULO_OCORRENCIA_DIARIO } from "@/servicos/campo";
+import { avancoComODiario, relatorioDiario, ROTULO_CLIMA, ROTULO_CONDICAO, ROTULO_MOTIVO, ROTULO_OCORRENCIA_DIARIO } from "@/servicos/campo";
 import { SemPermissao } from "@/servicos/permissoes";
 
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -60,8 +60,16 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
 
   await abaTabela(wb, doc, "Serviços", {
     titulo: "Serviços executados", paisagem: true,
-    colunas: [{ titulo: "Data", largura: 11, alinhar: "center" }, { titulo: "Atividade", largura: 12 }, { titulo: "Serviço", largura: 60 }, { titulo: "Local", largura: 26 }, { titulo: "Avanço acumulado", largura: 14, formato: FORMATO.pct }],
-    linhas: r.diarios.flatMap((d) => d.servicos.map((s): Linha => ({ valores: [dataCurta(d.data), s.atividadeCodigo ?? "", s.descricao, s.local ?? "", s.avancoPct] }))),
+    colunas: [{ titulo: "Data", largura: 11, alinhar: "center" }, { titulo: "Atividade", largura: 12 }, { titulo: "Serviço", largura: 54 }, { titulo: "Local", largura: 24 },
+      { titulo: "Quantidade executada", largura: 14, formato: FORMATO.numero }, { titulo: "Unidade", largura: 9, alinhar: "center" },
+      { titulo: "Avanço acumulado", largura: 14, formato: FORMATO.pct }, { titulo: "Avanço", largura: 12 }],
+    linhas: r.diarios.flatMap((d) => d.servicos.map((s): Linha => {
+      // Com quantidade, o avanço é o calculado para a atividade naquele diário; sem ela, o informado.
+      const at = d.atividades.find((x) => x.id === s.atividadeId);
+      const calculado = s.quantidade != null && s.avancoPct == null && at ? avancoComODiario(d, at) : null;
+      return { valores: [dataCurta(d.data), s.atividadeCodigo ?? "", s.descricao, s.local ?? "", s.quantidade, s.quantidade != null ? unidadeMedida(s.unidade) : "",
+        s.avancoPct ?? calculado, s.avancoPct != null ? (s.ajuste ? "Ajuste" : "Informado") : calculado != null ? "Calculado" : ""] };
+    })),
   });
 
   await abaTabela(wb, doc, "Ocorrências", {

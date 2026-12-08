@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, ArrowLeft, CloudUpload, Moon, Plus, RefreshCw, Sun, Trash2, Wifi, WifiOff } from "lucide-react";
 import { LogoHorizontal } from "@/componentes/Logo";
+import { unidadeMedida } from "@/lib/formato";
 import type { DadosCampo, ObraParaCampo, ResultadoEnvio } from "@/servicos/diario-campo";
 import {
   apagarLancamento, gravarDados, gravarLancamento, lerDados, listarLancamentos, pedirArmazenamentoPersistente,
@@ -14,6 +15,7 @@ const dataBr = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4
 const dataHora = (iso: string) => new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" }).format(new Date(iso));
 const novoId = () => crypto.randomUUID();
 const numero = (v: string) => { const t = v.replace(",", ".").trim(); return t === "" ? null : Number(t); };
+const br = (v: number) => String(Math.round(v * 100) / 100).replace(".", ",");
 const TRINTA_DIAS = 30 * 86400000;
 /** O id da linha serve só à tela; não vai para o servidor. */
 const semId = (l: LinhaLocal) => Object.fromEntries(Object.entries(l).filter(([k]) => k !== "id"));
@@ -450,7 +452,7 @@ function Formulario({ inicial, dados, obra, aoGuardar, aoConcluir, aoCancelar, a
         <NovoEquipamento aoAdicionar={adicionar} />
       </Bloco>
       <Bloco titulo="Serviços executados" linhas={l.linhas.filter((x) => x.tipo === "servico")} aoRemover={remover}
-        texto={(x) => x.tipo === "servico" ? `${x.descricao || obra?.atividades.find((a) => a.id === x.atividadeId)?.nome || ""}${x.local ? ` · ${x.local}` : ""}${x.avancoPct != null ? ` · ${String(x.avancoPct).replace(".", ",")}%` : ""}` : ""}>
+        texto={(x) => x.tipo === "servico" ? `${x.descricao || obra?.atividades.find((a) => a.id === x.atividadeId)?.nome || ""}${x.local ? ` · ${x.local}` : ""}${x.quantidade != null ? ` · ${br(x.quantidade)} ${unidadeMedida(obra?.atividades.find((a) => a.id === x.atividadeId)?.unidade ?? "")}` : ""}${x.avancoPct != null ? ` · ${br(x.avancoPct)}%` : ""}` : ""}>
         <NovoServico atividades={obra?.atividades ?? []} aoAdicionar={adicionar} />
       </Bloco>
       <Bloco titulo="Ocorrências e visitas" linhas={l.linhas.filter((x) => x.tipo === "ocorrencia")} aoRemover={remover}
@@ -530,27 +532,49 @@ function NovoEquipamento({ aoAdicionar }: { aoAdicionar: (l: LinhaLocal) => void
   );
 }
 
+/** Serviço do dia. Atividade com item do contrato recebe a quantidade executada; a sem item, o percentual com justificativa. */
 function NovoServico({ atividades, aoAdicionar }: { atividades: ObraParaCampo["atividades"]; aoAdicionar: (l: LinhaLocal) => void }) {
-  const [atividadeId, setAtividadeId] = useState(""), [descricao, setDescricao] = useState(""), [local, setLocal] = useState(""), [avanco, setAvanco] = useState("");
+  const [atividadeId, setAtividadeId] = useState(""), [descricao, setDescricao] = useState(""), [local, setLocal] = useState("");
+  const [avanco, setAvanco] = useState(""), [quantidade, setQuantidade] = useState(""), [justificativa, setJustificativa] = useState("");
   const at = atividades.find((a) => a.id === atividadeId) ?? null;
-  const pct = numero(avanco);
-  const erroAvanco = pct != null && (!at ? "Escolha a atividade para lançar o avanço." : pct < 0 || pct > 100 ? "O avanço vai de 0% a 100%." : pct < at.avanco ? `O avanço acumulado já é ${String(at.avanco).replace(".", ",")}%.` : null);
-  const ok = (descricao.trim() !== "" || !!at) && !erroAvanco;
+  // Dados baixados antes desta versão não trazem a quantidade prevista: a atividade segue como sem item até atualizar.
+  const comItem = !!at && at.prevista != null && at.prevista > 0;
+  const un = comItem ? unidadeMedida(at.unidade ?? "") : "";
+  const pct = comItem ? null : numero(avanco);
+  const qtd = comItem ? numero(quantidade) : null;
+  const erro = comItem
+    ? qtd != null && (qtd <= 0 ? "Informe a quantidade executada, maior que zero." : at.saldo != null && qtd > at.saldo + 0.005 ? `A quantidade passa do previsto. Ainda cabem ${br(at.saldo)} ${un}.` : null)
+    : pct != null && (!at ? "Escolha a atividade para lançar o avanço." : pct < 0 || pct > 100 ? "O avanço vai de 0% a 100%." : justificativa.trim().length < 10 ? "Informe a justificativa do avanço, com pelo menos 10 caracteres." : null);
+  const ok = (descricao.trim() !== "" || !!at) && !erro;
+  const limpar = () => { setDescricao(""); setLocal(""); setAvanco(""); setQuantidade(""); setJustificativa(""); setAtividadeId(""); };
   return (
     <div className="grade-form">
       {atividades.length > 0 && (
         <div className="campo c12"><label htmlFor="sv-a">Atividade do cronograma</label>
-          <select id="sv-a" className="entrada-texto" value={atividadeId} onChange={(e) => setAtividadeId(e.target.value)}>
+          <select id="sv-a" className="entrada-texto" value={atividadeId} onChange={(e) => { setAtividadeId(e.target.value); setAvanco(""); setQuantidade(""); setJustificativa(""); }}>
             <option value="">Sem vínculo com o cronograma</option>
-            {atividades.map((a) => <option key={a.id} value={a.id}>{a.codigo} {a.nome} ({String(a.avanco).replace(".", ",")}%)</option>)}
+            {atividades.map((a) => <option key={a.id} value={a.id}>{a.codigo} {a.nome} ({br(a.avanco)}%)</option>)}
           </select></div>
       )}
       <div className="campo c6"><label htmlFor="sv-d">Descrição</label><input id="sv-d" className="entrada-texto" value={descricao} onChange={(e) => setDescricao(e.target.value)} placeholder={at ? `${at.codigo} ${at.nome}` : ""} /></div>
       <div className="campo c3"><label htmlFor="sv-l">Local</label><input id="sv-l" className="entrada-texto" value={local} onChange={(e) => setLocal(e.target.value)} /></div>
-      <div className="campo c3"><label htmlFor="sv-p">Avanço acumulado (%)</label><input id="sv-p" className="entrada-texto" inputMode="decimal" value={avanco} onChange={(e) => setAvanco(e.target.value)} disabled={!at} aria-invalid={!!erroAvanco} /></div>
-      {erroAvanco && <div className="c12 aviso aviso-erro"><AlertTriangle /><span>{erroAvanco}</span></div>}
+      {comItem ? (
+        <div className="campo c3"><label htmlFor="sv-q">Quantidade executada ({un})</label>
+          <input id="sv-q" className="entrada-texto" inputMode="decimal" value={quantidade} onChange={(e) => setQuantidade(e.target.value)} aria-invalid={!!erro} placeholder="0,00" />
+          <small className="ajuda">Ainda cabem {br(at.saldo ?? 0)} {un}. O avanço é calculado na assinatura.</small></div>
+      ) : (
+        <div className="campo c3"><label htmlFor="sv-p">Avanço acumulado (%)</label><input id="sv-p" className="entrada-texto" inputMode="decimal" value={avanco} onChange={(e) => setAvanco(e.target.value)} disabled={!at} aria-invalid={!!erro} /></div>
+      )}
+      {!comItem && at && pct != null && (
+        <div className="campo c12"><label htmlFor="sv-j">Justificativa do avanço</label>
+          <input id="sv-j" className="entrada-texto" value={justificativa} onChange={(e) => setJustificativa(e.target.value)} maxLength={500} placeholder="Atividade sem item do contrato: diga como chegou ao percentual" /></div>
+      )}
+      {erro && <div className="c12 aviso aviso-erro"><AlertTriangle /><span>{erro}</span></div>}
       <div className="c12"><button className="botao botao-neutro botao-pequeno" disabled={!ok}
-        onClick={() => { aoAdicionar({ id: novoId(), tipo: "servico", descricao: descricao.trim(), local: local.trim(), atividadeId: at?.id ?? null, avancoPct: pct }); setDescricao(""); setLocal(""); setAvanco(""); setAtividadeId(""); }}><Plus /> Adicionar</button></div>
+        onClick={() => {
+          aoAdicionar({ id: novoId(), tipo: "servico", descricao: descricao.trim(), local: local.trim(), atividadeId: at?.id ?? null, avancoPct: pct, quantidade: qtd, justificativa: pct != null ? justificativa.trim() : null });
+          limpar();
+        }}><Plus /> Adicionar</button></div>
     </div>
   );
 }

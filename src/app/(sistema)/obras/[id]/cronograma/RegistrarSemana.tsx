@@ -6,11 +6,12 @@ import { Avisos } from "@/componentes/Avisos";
 import { reduzir } from "@/componentes/Fotos";
 import { numeroDigitado } from "@/lib/decimal";
 import { dataCurta, numero, unidadeMedida } from "@/lib/formato";
-import { checagensDoRegistro, igualAoSugerido, sugerirAvanco } from "@/servicos/avanco-semanal";
+import { avancoCalculado, cabeNoSaldo, checagensDoRegistro, saldoDaAtividade } from "@/servicos/avanco-semanal";
 
 type Estado = { erro?: string; ok?: string };
 export type OpcaoDaTela = {
   id: string; codigo: string; nome: string; inicio: string | null; fim: string | null; anterior: number; unidade: string | null; prevista: number | null;
+  base: number; acumulada: number;
   pendentes: string[]; grupo: "semana" | "andamento" | "a_comecar" | "concluida"; registrada: boolean; dia: string | null;
 };
 type Evidencia = { chave: string; arquivo: File; foto: boolean };
@@ -27,13 +28,14 @@ const periodoDaSemana = (ini: string, fim: string) => `${ini.slice(0, 7) === fim
 const tamanho = (b: number) => (b >= 1024 * 1024 ? `${numero(b / 1024 / 1024, 1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
 
 /**
- * Blocos "Registrar avanço da semana" e "Sugestão de avanço". Com a quantidade executada, o percentual acumulado
- * aparece sugerido (acumulado ÷ previsto); quem altera o sugerido justifica. O registro é gravado no diário de obra.
+ * Blocos "Registrar avanço da semana" e "Avanço calculado". Atividade com item do contrato recebe só a quantidade executada
+ * e o sistema calcula o percentual (acumulado ÷ previsto). Atividade sem item, e o ajuste da direção ou do fiscal, recebem
+ * o percentual com justificativa. O registro é gravado no diário de obra.
  */
-export function RegistrarSemana({ acao, opcoes, semana, podeRegistrar, motivo, children }: {
+export function RegistrarSemana({ acao, opcoes, semana, podeRegistrar, podeAjustar, motivo, children }: {
   acao: (estado: Estado, f: FormData) => Promise<Estado>;
   opcoes: OpcaoDaTela[]; semana: { inicio: string; fim: string };
-  podeRegistrar: boolean; motivo: string | null;
+  podeRegistrar: boolean; podeAjustar: boolean; motivo: string | null;
   /** Registros já feitos na semana, num quadro próprio logo depois do formulário. */
   children?: React.ReactNode;
 }) {
@@ -43,6 +45,7 @@ export function RegistrarSemana({ acao, opcoes, semana, podeRegistrar, motivo, c
   const [descricao, setDescricao] = useState("");
   const [quantidade, setQuantidade] = useState("");
   const [digitado, setDigitado] = useState<string | null>(null);
+  const [ajuste, setAjuste] = useState(false);
   const [justificativa, setJustificativa] = useState("");
   const [evidencias, setEvidencias] = useState<Evidencia[]>([]);
   const [estado, setEstado] = useState<Estado>({});
@@ -53,13 +56,20 @@ export function RegistrarSemana({ acao, opcoes, semana, podeRegistrar, motivo, c
   const atividade = useMemo(() => opcoes.find((o) => o.id === atividadeId) ?? null, [opcoes, atividadeId]);
   const anterior = atividade?.anterior ?? 0;
   const qtd = numeroDigitado(quantidade);
-  const sugerido = atividade ? sugerirAvanco({ anterior, quantidade: Number.isFinite(qtd) ? qtd : null, prevista: atividade.prevista }) : null;
-  const informado = digitado != null ? numeroDigitado(digitado) : NaN;
-  const valor = digitado != null && Number.isFinite(informado) ? informado : sugerido;
-  const alterou = sugerido != null && digitado != null && Number.isFinite(informado) && !igualAoSugerido(informado, sugerido);
+  // Com item do contrato, o percentual sai da conta. Sem item, ou no ajuste, é informado com justificativa.
+  const comItem = atividade?.prevista != null;
+  const porQuantidade = comItem && !ajuste;
+  const conta = comItem ? { base: atividade.base, acumulada: atividade.acumulada, prevista: atividade.prevista! } : null;
+  const saldo = conta ? saldoDaAtividade(conta) : null;
+  const passa = !!conta && porQuantidade && Number.isFinite(qtd) && qtd > 0 && !cabeNoSaldo(conta, qtd);
+  const sugerido = conta && porQuantidade && Number.isFinite(qtd) && qtd > 0 && !passa ? avancoCalculado({ ...conta, quantidade: qtd }) : null;
+  const informado = !porQuantidade && digitado != null ? numeroDigitado(digitado) : NaN;
+  const valor = porQuantidade ? sugerido : Number.isFinite(informado) ? informado : null;
   const recuo = valor != null && valor < anterior;
-  const justificar = alterou || recuo || !!atividade?.registrada;
-  const motivoDaJustificativa = recuo ? "O valor é menor que o anterior." : alterou ? "O percentual difere do sugerido." : atividade?.registrada ? "Esta atividade já tem registro nesta semana." : null;
+  const justificar = !porQuantidade || !!atividade?.registrada;
+  const motivoDaJustificativa = !atividade ? null : ajuste ? "O ajuste troca o avanço calculado por um valor informado."
+    : !comItem ? (recuo ? "O valor é menor que o anterior." : "Atividade sem item do contrato: o percentual é informado à mão.")
+    : atividade.registrada ? "Esta atividade já tem registro nesta semana." : null;
   const checagens = checagensDoRegistro({
     descricao, evidencias: evidencias.length, quantidade: Number.isFinite(qtd) ? qtd : null, prevista: atividade?.prevista ?? null, anterior, semana,
     atividade: atividade ? { inicio: atividade.inicio, fim: atividade.fim, pendentes: atividade.pendentes } : null,
@@ -93,8 +103,9 @@ export function RegistrarSemana({ acao, opcoes, semana, podeRegistrar, motivo, c
       f.set("atividadeId", atividade.id);
       f.set("local", local);
       f.set("descricao", descricao);
-      f.set("quantidade", quantidade);
-      f.set("percentual", digitado ?? "");
+      f.set("quantidade", porQuantidade ? quantidade : "");
+      f.set("percentual", porQuantidade ? "" : digitado ?? "");
+      if (ajuste) f.set("ajuste", "1");
       f.set("justificativa", justificativa);
       f.set("legendaFoto", `${atividade.codigo} ${descricao.trim() || atividade.nome}`);
       let total = 0;
@@ -118,15 +129,18 @@ export function RegistrarSemana({ acao, opcoes, semana, podeRegistrar, motivo, c
       const r = await acao({}, f);
       setEstado(r);
       if (r.ok) {
-        setLocal(""); setDescricao(""); setQuantidade(""); setDigitado(null); setJustificativa(""); setEvidencias([]);
+        setLocal(""); setDescricao(""); setQuantidade(""); setDigitado(null); setAjuste(false); setJustificativa(""); setEvidencias([]);
       }
     });
   }
 
+  const un = unidadeMedida(atividade?.unidade);
   const sugestaoTexto = !atividade ? "Escolha a atividade."
-    : atividade.prevista == null ? "Atividade sem item do contrato: informe o percentual acumulado."
-    : sugerido == null ? "Informe a quantidade executada para o sistema sugerir o percentual."
-    : `${numero(qtd, 2)} ${unidadeMedida(atividade.unidade)} nesta semana, de ${numero(atividade.prevista, 2)} ${unidadeMedida(atividade.unidade)} previstos, sobre ${pct(anterior)} já executados.`;
+    : ajuste ? "Ajuste do avanço: o valor informado substitui o calculado e fica no histórico com a justificativa."
+    : !conta ? "Atividade sem item do contrato: informe o percentual acumulado, com a justificativa."
+    : passa ? (saldo! > 0 ? `A quantidade passa do previsto. Ainda cabem ${numero(saldo!, 2)} ${un}.` : "A quantidade prevista desta atividade já foi toda lançada.")
+    : sugerido == null ? "Informe a quantidade executada para o sistema calcular o percentual."
+    : `${numero(conta.acumulada + qtd, 2)} ${un} executados de ${numero((conta.prevista * (100 - conta.base)) / 100, 2)} ${un}${conta.base > 0 ? `, sobre ${pct(conta.base)} informados antes` : " previstos"}.`;
 
   return (
     <>
@@ -138,7 +152,7 @@ export function RegistrarSemana({ acao, opcoes, semana, podeRegistrar, motivo, c
           <form className="as-form" onSubmit={enviar}>
             <div className="campo"><label htmlFor="as-atividade">Atividade do cronograma</label>
               <select id="as-atividade" name="atividadeId" className="entrada-texto" value={atividadeId} required
-                onChange={(e) => { setAtividadeId(e.target.value); setDigitado(null); setQuantidade(""); }}>
+                onChange={(e) => { setAtividadeId(e.target.value); setDigitado(null); setQuantidade(""); setAjuste(false); }}>
                 <option value="" disabled>Escolha a atividade</option>
                 {GRUPOS.map(([g, rotulo]) => {
                   const lista = opcoes.filter((o) => o.grupo === g);
@@ -165,8 +179,8 @@ export function RegistrarSemana({ acao, opcoes, semana, podeRegistrar, motivo, c
             </div>
             <div className="as-par">
               <div className="campo"><label htmlFor="as-quantidade">Quantidade executada</label>
-                <input id="as-quantidade" name="quantidade" className="entrada-texto num" inputMode="decimal" value={quantidade} disabled={!atividade || atividade.prevista == null}
-                  onChange={(e) => setQuantidade(e.target.value)} placeholder={atividade?.prevista == null ? "—" : "0,00"} aria-describedby="as-quantidade-ajuda" />
+                <input id="as-quantidade" name="quantidade" className="entrada-texto num" inputMode="decimal" value={porQuantidade ? quantidade : ""} disabled={!porQuantidade}
+                  required={porQuantidade} aria-invalid={passa} onChange={(e) => setQuantidade(e.target.value)} placeholder={porQuantidade ? "0,00" : "—"} aria-describedby="as-quantidade-ajuda" />
               </div>
               <div className="campo"><label htmlFor="as-unidade">Unidade de medida</label>
                 <input id="as-unidade" className="entrada-texto" value={atividade?.unidade ? unidadeMedida(atividade.unidade) : "—"} readOnly tabIndex={-1} />
@@ -174,26 +188,30 @@ export function RegistrarSemana({ acao, opcoes, semana, podeRegistrar, motivo, c
             </div>
             <small className="ajuda as-ajuda-par" id="as-quantidade-ajuda">
               {!atividade ? "A unidade é a do item do contrato." : atividade.prevista == null ? "Esta atividade não tem item do contrato."
-                : `Previsto para a atividade: ${numero(atividade.prevista, 2)} ${unidadeMedida(atividade.unidade)}. A unidade é a do item do contrato.`}
+                : `Previsto para a atividade: ${numero(atividade.prevista, 2)} ${un}. Ainda cabem ${numero(saldo ?? 0, 2)} ${un}.`}
             </small>
             <div className="as-par as-par-pct">
-              <div className="campo"><label htmlFor="as-pct">Executado acumulado (%)</label>
-                <input id="as-pct" name="percentual" className="entrada-texto num" inputMode="decimal" required={sugerido == null}
-                  value={digitado ?? (sugerido != null ? String(sugerido).replace(".", ",") : "")} onChange={(e) => setDigitado(e.target.value)} placeholder="0,00" />
+              <div className="campo"><label htmlFor="as-pct">{ajuste ? "Avanço ajustado (%)" : "Executado acumulado (%)"}</label>
+                {porQuantidade
+                  ? <input id="as-pct" className="entrada-texto num" value={sugerido != null ? String(sugerido).replace(".", ",") : ""} readOnly tabIndex={-1} placeholder="Calculado" aria-describedby="as-pct-nota" />
+                  : <input id="as-pct" name="percentual" className="entrada-texto num" inputMode="decimal" required value={digitado ?? ""} onChange={(e) => setDigitado(e.target.value)} placeholder="0,00" aria-describedby="as-pct-nota" />}
               </div>
-              <p className="as-nota-pct">
+              <p className="as-nota-pct" id="as-pct-nota">
                 <Zap aria-hidden="true" />
                 <span>
-                  {sugerido != null && !alterou ? "Percentual sugerido pelo sistema. Você pode alterar, com justificativa."
-                    : sugerido != null ? <>Sugerido: <b className="num">{pct(sugerido)}</b>. <button type="button" className="botao-texto as-usar" onClick={() => setDigitado(null)}>Usar o sugerido</button></>
-                    : `Anterior: ${pct(anterior)}. Com a quantidade, o sistema sugere o percentual.`}
+                  {porQuantidade ? <>Calculado pelo sistema: quantidade executada dividida pela prevista. Anterior: <b className="num">{pct(anterior)}</b>.</>
+                    : ajuste ? <>Calculado hoje: <b className="num">{pct(anterior)}</b>. O ajuste fica marcado como Informado.</>
+                    : <>Anterior: <b className="num">{pct(anterior)}</b>. Sem item do contrato, o percentual é informado à mão.</>}
+                  {comItem && podeAjustar && (
+                    <> <button type="button" className="botao-texto as-usar" onClick={() => { setAjuste(!ajuste); setDigitado(null); setQuantidade(""); }}>{ajuste ? "Voltar para a quantidade" : "Ajustar o avanço"}</button></>
+                  )}
                 </span>
               </p>
             </div>
             <div className="campo"><label htmlFor="as-justificativa">Justificativa ou observações{justificar ? "" : " (opcional)"}</label>
               <textarea id="as-justificativa" name="justificativa" className="entrada-texto" rows={2} maxLength={400} minLength={10} required={justificar}
                 value={justificativa} onChange={(e) => setJustificativa(e.target.value)} placeholder="Ex.: avanço conforme previsto, sem impedimentos na semana" />
-              {motivoDaJustificativa && <small className="ajuda as-obrigatoria">{motivoDaJustificativa} Informe a justificativa (pelo menos 10 caracteres).</small>}
+              {justificar && motivoDaJustificativa && <small className="ajuda as-obrigatoria">{motivoDaJustificativa} Informe a justificativa (pelo menos 10 caracteres).</small>}
             </div>
             <div className="campo">
               <span className="as-rotulo"><Paperclip aria-hidden="true" /> Evidências anexadas</span>
@@ -220,7 +238,7 @@ export function RegistrarSemana({ acao, opcoes, semana, podeRegistrar, motivo, c
             <Avisos erro={estado.erro} ok={estado.ok} />
             {bloqueio ? <p className="aviso aviso-info"><Info aria-hidden="true" /><span>{bloqueio}</span></p> : (
               <>
-                <button className="botao botao-primario as-enviar" disabled={pendente || !atividade}><Check aria-hidden="true" /> {pendente ? "Registrando…" : "Registrar avanço"}</button>
+                <button className="botao botao-primario as-enviar" disabled={pendente || !atividade || passa}><Check aria-hidden="true" /> {pendente ? "Registrando…" : "Registrar avanço"}</button>
                 {dia && <small className="ajuda as-destino">Vai para o diário de obra de {dataCurta(dia)}. O avanço vale no cronograma quando o diário for assinado.</small>}
               </>
             )}
@@ -230,12 +248,12 @@ export function RegistrarSemana({ acao, opcoes, semana, podeRegistrar, motivo, c
       {children}
 
       <section className="cartao surgir as-bloco as-sugestao" aria-live="polite">
-        <h2 className="as-titulo"><Target aria-hidden="true" /> Sugestão de avanço</h2>
-        <p className="cartao-sub">Com base no que você informou, o sistema sugere:</p>
-        <b className={`as-numero num${sugerido == null ? " as-numero-vazio" : ""}`}>{sugerido != null ? pct(sugerido) : "—"}</b>
-        <div className="as-trilho" role="img" aria-label={sugerido != null ? `Anterior ${pct(anterior)}, sugerido ${pct(sugerido)}` : `Executado anterior ${pct(anterior)}`}>
+        <h2 className="as-titulo"><Target aria-hidden="true" /> {porQuantidade || !atividade ? "Avanço calculado" : "Avanço informado"}</h2>
+        <p className="cartao-sub">{porQuantidade || !atividade ? "Com a quantidade informada, o executado acumulado da atividade fica em:" : "Valor informado à mão, com justificativa:"}</p>
+        <b className={`as-numero num${valor == null ? " as-numero-vazio" : ""}`} data-avanco={porQuantidade ? "calculado" : "informado"}>{valor != null ? pct(valor) : "—"}</b>
+        <div className="as-trilho" role="img" aria-label={valor != null ? `Anterior ${pct(anterior)}, novo ${pct(valor)}` : `Executado anterior ${pct(anterior)}`}>
           <i className="as-trilho-anterior" style={{ width: `${Math.min(100, anterior)}%` }} />
-          {sugerido != null && sugerido > anterior && <i className="as-trilho-semana" style={{ left: `${Math.min(100, anterior)}%`, width: `${Math.min(100, sugerido) - Math.min(100, anterior)}%` }} />}
+          {valor != null && valor > anterior && <i className="as-trilho-semana" style={{ left: `${Math.min(100, anterior)}%`, width: `${Math.min(100, valor) - Math.min(100, anterior)}%` }} />}
         </div>
         <p className="as-conta">{sugestaoTexto}</p>
         <ul className="as-checagens">
@@ -250,7 +268,7 @@ export function RegistrarSemana({ acao, opcoes, semana, podeRegistrar, motivo, c
             );
           })}
         </ul>
-        <p className="as-rodape"><Info aria-hidden="true" /><span>A sugestão é a quantidade executada acumulada dividida pela quantidade prevista da atividade. As checagens orientam o registro e não o impedem.</span></p>
+        <p className="as-rodape"><Info aria-hidden="true" /><span>O avanço é a quantidade executada acumulada dividida pela quantidade prevista da atividade no contrato. Vale no cronograma quando o diário for assinado. As checagens orientam o registro e não o impedem.</span></p>
       </section>
     </>
   );

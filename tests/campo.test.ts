@@ -7,7 +7,7 @@ import {
   repetirAnterior, resumoDiarios, salvarDiario, vistarDiario,
 } from "../src/servicos/campo";
 import { assinarContrato, criarContrato, obterContrato, salvarEmpresa } from "../src/servicos/contratos";
-import { criarCronograma, gravarLinhaBase, obterCronograma } from "../src/servicos/cronogramas";
+import { criarCronograma, gravarLinhaBase, novaVersaoCronograma, obterCronograma, registrarAvanco } from "../src/servicos/cronogramas";
 import { criarMedicao, salvarBoletim } from "../src/servicos/medicoes";
 import { criarObra, mudarSituacao, vincular, type Ator } from "../src/servicos/obras";
 import { adicionarComposicao, adicionarEtapa, aprovarOrcamento, criarOrcamento, obterOrcamento, salvarCronograma, salvarDadosGerais } from "../src/servicos/orcamentos";
@@ -77,6 +77,40 @@ const foto = (obraId: string, alvo: Record<string, string>, momento?: "antes" | 
 });
 
 describe("diário de obra", () => {
+  it("avanço informado antes é o ponto de partida: as quantidades novas somam sobre ele", async () => {
+    const { obraId, atividade, cronoId } = await obraEmExecucao();
+    const ler = async (c = cronoId) => (await obterCronograma(eng, c)).atividades.find((x) => x.codigo === atividade.codigo)!;
+    // Percentual lançado à mão no cronograma, como era antes: a atividade aparece como Informado.
+    await registrarAvanco(eng, cronoId, atividade.id, { data: "2026-11-05", percentual: "30", justificativa: "Levantamento em campo antes do diário." });
+    expect(await ler()).toMatchObject({ avancoAtual: 30, modo: "informado" });
+    const id = await abrirDiario(campo, obraId, "2026-11-10");
+    const no = (await obterDiario(campo, id)).atividades.find((x) => x.id === atividade.id)!;
+    expect(no).toMatchObject({ avanco: 30, base: 30, acumulada: 0, prevista: 20, modo: "informado" });
+    // Sobre 30% informados cabem 70% de 20 m²: 14 m².
+    await expect(adicionarLinha(campo, id, { tipo: "servico", descricao: "", atividadeId: atividade.id, quantidade: 14.5 })).rejects.toThrow(/Ainda cabem 14,00 m² de 20,00 m²/);
+    await adicionarLinha(campo, id, { tipo: "servico", descricao: "", atividadeId: atividade.id, quantidade: 5 });
+    await assinarDiario(eng, id);
+    const depois = await ler();
+    expect(depois).toMatchObject({ avancoAtual: 55, modo: "calculado" });
+    expect(depois.avancos.map((v) => [v.percentual, v.calculado])).toEqual([[30, false], [55, true]]);
+    expect(depois.avancos.at(-1)).toMatchObject({ quantidadeAcumulada: 5, quantidadePrevista: 20 });
+
+    // Nova linha de base: o avanço acompanha a atividade e vale como ponto de partida das próximas quantidades.
+    const v2 = await novaVersaoCronograma(eng, cronoId, "Replanejamento do trecho 2.");
+    await gravarLinhaBase(eng, v2);
+    const nova = await ler(v2);
+    expect(nova.id).not.toBe(atividade.id);
+    expect(nova).toMatchObject({ avancoAtual: 55, modo: "calculado" });
+    const id2 = await abrirDiario(campo, obraId, "2026-11-12");
+    expect((await obterDiario(campo, id2)).atividades.find((x) => x.id === nova.id)).toMatchObject({ avanco: 55, base: 55, acumulada: 0 });
+    await expect(adicionarLinha(campo, id2, { tipo: "servico", descricao: "", atividadeId: nova.id, quantidade: 9.5 })).rejects.toThrow(/Ainda cabem 9,00 m²/);
+    await adicionarLinha(campo, id2, { tipo: "servico", descricao: "", atividadeId: nova.id, quantidade: 4 });
+    await assinarDiario(eng, id2);
+    expect(await ler(v2)).toMatchObject({ avancoAtual: 75, modo: "calculado" });
+    // Nada do diário chega à medição.
+    expect(await consulta("select 1 from medicao m join contrato k on k.id = m.contrato_id where k.obra_id = $1", [obraId])).toHaveLength(0);
+  });
+
   it("lança o dia, assina, lança o avanço e congela", async () => {
     const { obraId, atividade, cronoId: cronogramaDaObra } = await obraEmExecucao();
     await expect(abrirDiario(campo, obraId, "2099-01-01")).rejects.toThrow(/futura/);
@@ -87,7 +121,10 @@ describe("diário de obra", () => {
     await adicionarLinha(campo, id, { tipo: "efetivo", funcao: "pedreiro", empresa: "Construtora Campo", quantidade: 1 });
     await adicionarLinha(campo, id, { tipo: "efetivo", funcao: "Servente", empresa: "Construtora Campo", quantidade: 4 });
     await adicionarLinha(campo, id, { tipo: "equipamento", descricao: "Betoneira 400 L", quantidade: 1, horas: 6 });
-    await adicionarLinha(campo, id, { tipo: "servico", descricao: "", atividadeId: atividade.id, avancoPct: 40 });
+    // Atividade com item do contrato (20 m²): entra a quantidade executada; o percentual não é digitado.
+    await expect(adicionarLinha(campo, id, { tipo: "servico", descricao: "", atividadeId: atividade.id, avancoPct: 40 })).rejects.toThrow(/informe a quantidade executada/);
+    await expect(adicionarLinha(campo, id, { tipo: "servico", descricao: "", atividadeId: atividade.id, quantidade: 20.5 })).rejects.toThrow(/passa do previsto.*Ainda cabem 20,00 m² de 20,00 m²/);
+    await adicionarLinha(campo, id, { tipo: "servico", descricao: "", atividadeId: atividade.id, quantidade: 8 });
     await adicionarLinha(campo, id, { tipo: "ocorrencia", subtipo: "paralisacao", motivo: "chuva", horas: 3, descricao: "Chuva forte à tarde." });
     await expect(adicionarLinha(campo, id, { tipo: "ocorrencia", subtipo: "paralisacao", descricao: "x" })).rejects.toThrow(/motivo/);
     const fotoId = await enviarFoto(campo, foto(obraId, { diarioId: id }));
@@ -97,6 +134,8 @@ describe("diário de obra", () => {
     expect(d.efetivo.find((e) => e.funcao === "Pedreiro")!.quantidade).toBe(4);
     expect(d.horasParadas).toBe(3);
     expect(d.servicos[0].descricao).toContain(atividade.nome);
+    expect(d.servicos[0]).toMatchObject({ quantidade: 8, unidade: "M2", avancoPct: null, ajuste: false });
+    expect(d.atividades.find((x) => x.id === atividade.id)).toMatchObject({ avanco: 0, prevista: 20, base: 0, acumulada: 0, modo: "calculado" });
     expect(d.fotos).toHaveLength(1);
     expect(d.podeAssinar).toBe(false);
 
@@ -105,8 +144,8 @@ describe("diário de obra", () => {
     d = await obterDiario(eng, id);
     expect(d.situacao).toBe("assinado");
     expect(d.podeVisto).toBe(false);
-    const crono = await consulta("select percentual::float8 as p, origem from avanco where atividade_id = $1", [atividade.id]);
-    expect(crono).toEqual([{ p: 40, origem: "diario" }]);
+    const crono = await consulta("select percentual::float8 as p, origem, calculado, quantidade_acumulada::float8 as acumulada, quantidade_prevista::float8 as prevista from avanco where atividade_id = $1", [atividade.id]);
+    expect(crono).toEqual([{ p: 40, origem: "diario", calculado: true, acumulada: 8, prevista: 20 }]);
 
     await expect(salvarDiario(eng, id, { climaManha: "bom", climaTarde: "bom", condicao: "praticavel", relato: "Mudou" })).rejects.toThrow(/complemento/);
     await expect(adicionarLinha(campo, id, { tipo: "efetivo", funcao: "Pintor", quantidade: 1 })).rejects.toThrow(/complemento/);
@@ -122,23 +161,27 @@ describe("diário de obra", () => {
     expect(d.vistoPor).toBeTruthy();
     expect(d.complementos).toHaveLength(1);
 
-    // Dia seguinte repete o efetivo; avanço menor que o já lançado é recusado.
+    // Dia seguinte repete o efetivo. Valor menor que o calculado só entra como ajuste da direção ou do fiscal, com justificativa.
     const id2 = await abrirDiario(campo, obraId, "2026-11-11");
     expect(await repetirAnterior(campo, id2)).toBe(3);
-    await expect(adicionarLinha(campo, id2, { tipo: "servico", descricao: "", atividadeId: atividade.id, avancoPct: 30 })).rejects.toThrow(/anterior desta atividade é 40%.*justificativa/);
-    await expect(adicionarLinha(campo, id2, { tipo: "servico", descricao: "", atividadeId: atividade.id, avancoPct: 30, justificativa: "curta" })).rejects.toThrow(/pelo menos 10 caracteres/);
-    // Com justificativa, o valor menor entra no diário; só passa a valer no cronograma quando o diário é assinado.
-    await adicionarLinha(campo, id2, { tipo: "servico", descricao: "", atividadeId: atividade.id, avancoPct: 30, justificativa: "Retrabalho na concretagem do trecho 2." });
+    const ajuste = { tipo: "servico" as const, descricao: "", atividadeId: atividade.id, avancoPct: 30, ajuste: true };
+    await expect(adicionarLinha(campo, id2, { ...ajuste, justificativa: "Retrabalho na concretagem do trecho 2." })).rejects.toThrow(SemPermissao);
+    await expect(adicionarLinha(fiscal, id2, ajuste)).rejects.toThrow(/justificativa do ajuste/);
+    await expect(adicionarLinha(fiscal, id2, { ...ajuste, justificativa: "curta" })).rejects.toThrow(/pelo menos 10 caracteres/);
+    // Com justificativa, o ajuste entra no diário; só passa a valer no cronograma quando o diário é assinado.
+    await adicionarLinha(fiscal, id2, { ...ajuste, justificativa: "Retrabalho na concretagem do trecho 2." });
     const comRecuo = await obterDiario(campo, id2);
-    expect(comRecuo.servicos[0]).toMatchObject({ avancoPct: 30, justificativa: "Retrabalho na concretagem do trecho 2." });
+    expect(comRecuo.servicos[0]).toMatchObject({ avancoPct: 30, quantidade: null, ajuste: true, justificativa: "Retrabalho na concretagem do trecho 2." });
     expect(comRecuo.atividades.find((x) => x.id === atividade.id)!.avanco).toBe(40);
     const antesDoRecuo = (await obterCronograma(eng, cronogramaDaObra)).atividades.find((x) => x.id === atividade.id)!;
     expect(antesDoRecuo.avancoAtual).toBe(40);
+    expect(antesDoRecuo.modo).toBe("calculado");
     await assinarDiario(eng, id2);
     const depoisDoRecuo = await obterCronograma(eng, cronogramaDaObra);
     const recuada = depoisDoRecuo.atividades.find((x) => x.id === atividade.id)!;
     expect(recuada.avancoAtual).toBe(30);
-    expect(recuada.avancos.at(-1)).toMatchObject({ percentual: 30, recuo: true, origem: "diario" });
+    expect(recuada.modo).toBe("informado");
+    expect(recuada.avancos.at(-1)).toMatchObject({ percentual: 30, recuo: true, origem: "diario", calculado: false });
     expect(recuada.avancos.at(-1)!.justificativa).toContain("Retrabalho na concretagem do trecho 2.");
     expect(recuada.avancos.map((v) => v.percentual)).toEqual([40, 30]); // o histórico guarda os dois registros
     // O banco continua recusando valor menor sem a marca de recuo justificado.

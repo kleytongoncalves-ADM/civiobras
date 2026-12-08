@@ -1,11 +1,12 @@
 /**
  * Conferência na tela do Comando B, no computador (1440 × 900) e no celular (375 px):
  * B4 (intervenção da obra), B3 (relatório do imóvel por intervenção e período), B5 (custo por elemento, pavimento e cômodo no estudo), B6 (reunião com o fornecedor selecionado),
- * B9 (vistoria na planta em grade) e B10 (resposta da contratada e relatório comparativo).
+ * B9 (vistoria na planta em grade), B10 (resposta da contratada e relatório comparativo), B7 (avanço calculado pela quantidade do diário)
+ * e B8 (perfis que preenchem o diário e que dão o visto, por obra).
  * Não entra na esteira de testes: depende dos dados de demonstração do banco local e grava vistoria, reunião e fotos neles.
  *
  * Uso: BASE=http://localhost:3000 SENHA_DEMO=... OBRA=<em execução> CONCLUIDA=<obra concluída com planta> IMOVEL=<imóvel> ORCAMENTO=<orçamento com seleção autorizada>
- *      ESTUDO=<estudo com pavimentos e cômodos> [FORNECEDOR=<e-mail da conta do fornecedor selecionado>] node scripts/robo-comando-b.mjs [pasta das fotos] [b4,b3,b5,b6,b9,b10]
+ *      ESTUDO=<estudo com pavimentos e cômodos> [FORNECEDOR=<e-mail da conta do fornecedor selecionado>] node scripts/robo-comando-b.mjs [pasta das fotos] [b4,b3,b5,b6,b9,b10,b7,b8]
  */
 import { chromium } from "playwright";
 import { mkdtempSync } from "node:fs";
@@ -14,7 +15,7 @@ import { join, resolve } from "node:path";
 
 const BASE = process.env.BASE || "http://localhost:3000";
 const PASTA = (process.argv[2] || "telas-comando-b").replace(/\/?$/, "/");
-const partes = new Set((process.argv[3] || "b4,b3,b5,b6,b9,b10").split(","));
+const partes = new Set((process.argv[3] || "b4,b3,b5,b6,b9,b10,b7,b8").split(","));
 const { OBRA, CONCLUIDA, IMOVEL, ORCAMENTO, FORNECEDOR, ESTUDO } = process.env;
 const DIRECAO = "direcao@teste.civiobras.com.br", FISCAL = "fiscal@teste.civiobras.com.br", CONTRATADA = "contratada@teste.civiobras.com.br";
 
@@ -405,6 +406,247 @@ if (partes.has("b10")) {
   await foto(cel, "b10-vistoria-respondida-celular");
   await cel.context().close();
   await nasDuasTelas("b9-lista-de-vistorias", baseVistoria, FISCAL);
+}
+
+// ---------------------------------------------------------------------------
+// B7: avanço calculado pela quantidade lançada no diário
+// ---------------------------------------------------------------------------
+const ENGENHEIRA = "engenheira@teste.civiobras.com.br";
+const ATIVIDADE = process.env.ATIVIDADE || "4.1"; // atividade com item do contrato e sem avanço
+const INFORMADA = process.env.INFORMADA || "2.2"; // atividade com percentual informado antes
+const pct2 = (v) => `${(Math.round(v * 100) / 100).toLocaleString("pt-BR", { maximumFractionDigits: 2 })}%`;
+/** Abre (ou cria) o diário da data pela aba Diário da obra e devolve o caminho dele. */
+async function diarioDe(p, data) {
+  await abrir(p, `/obras/${OBRA}/diario?mes=${data.slice(0, 7)}`);
+  await p.fill("input#dt", data);
+  await Promise.all([p.waitForURL(/\/diario\/[0-9a-f-]{36}/), p.locator("form:has(input#dt) button").click()]);
+  await p.waitForLoadState("networkidle");
+  return new URL(p.url()).pathname;
+}
+const escolherAtividade = async (p, codigo, seletor = "select#sv-a") => {
+  const valor = await p.locator(`${seletor} option`).evaluateAll((os, c) => os.find((o) => o.textContent.trim().startsWith(`${c} `))?.value ?? "", codigo);
+  await p.selectOption(seletor, valor);
+  await p.waitForTimeout(300);
+  return valor;
+};
+const previstaDe = async (p) => numero((await p.locator("#sv-q-ajuda").innerText()).match(/Previsto para a atividade: ([\d.,]+)/)?.[1]);
+
+if (partes.has("b7")) {
+  const anterior = process.env.DIA_ANTERIOR || emDias(-4), hoje = emDias(0);
+  const p = await pagina(DIRECAO);
+  const caminhoA = await diarioDe(p, anterior);
+  let prevista = 0;
+  if (/Em elaboração/.test(await p.locator("main").innerText())) {
+    await escolherAtividade(p, ATIVIDADE);
+    conferir("B7, diário: atividade com item pede a quantidade, sem barra de percentual", await p.locator(".avanco-diario[data-modo=quantidade] input#sv-q").count() === 1 && await p.locator("input[type=range]").count() === 0);
+    prevista = await previstaDe(p);
+    await p.fill("input#sv-q", "40,00");
+    const calculado = await p.locator(".avanco-quantidade-conta b").innerText();
+    conferir(`B7, diário: 40,00 de ${prevista} dá ${pct2(40 / prevista * 100)} na tela (${calculado})`, calculado === pct2(40 / prevista * 100));
+    await foto(p, "b7-diario-quantidade-desktop");
+    await p.fill("input#sv-q", String(Math.ceil(prevista) + 10));
+    conferir("B7, diário: quantidade acima do previsto avisa o saldo antes de enviar", /passa do previsto\. Ainda cabem/.test(await p.locator("#sv-q-ajuda").innerText()));
+    await p.locator("form:has(select#sv-a) button", { hasText: "Incluir" }).click();
+    await p.waitForTimeout(1200);
+    conferir("B7, diário: o servidor recusa a quantidade acima do previsto, com o saldo", /passa do previsto para a atividade .*Ainda cabem/.test(await p.locator("main").innerText()));
+    await foto(p, "b7-diario-limite-desktop");
+    await abrir(p, caminhoA);
+    await escolherAtividade(p, INFORMADA);
+    await p.fill("input#sv-q", "10,00");
+    conferir("B7, diário: o percentual informado antes aparece como ponto de partida da conta", /sobre \d+(,\d+)?% informados antes/.test(await p.locator(".avanco-quantidade-conta small").innerText()));
+    await foto(p, "b7-diario-ponto-de-partida-desktop");
+    await p.locator("button", { hasText: "Ajustar o avanço" }).click();
+    conferir("B7, diário: o ajuste pede o percentual e a justificativa", await p.locator(".avanco-diario[data-modo=ajuste] input[name=avancoPct]").count() === 1 && await p.locator("textarea[name=justificativa][required]").count() === 1);
+    await p.fill("input[name=avancoPct]", "26,00");
+    await p.fill("textarea[name=justificativa]", "Conferência em campo com o fiscal: trecho 2 refeito.");
+    await foto(p, "b7-diario-ajuste-desktop");
+    await abrir(p, caminhoA);
+    await escolherAtividade(p, ATIVIDADE);
+    await p.fill("input#sv-q", "40,00");
+    await p.locator("form:has(select#sv-a) button", { hasText: "Incluir" }).click();
+    await p.waitForTimeout(1500);
+    conferir("B7, diário: o serviço entra com a quantidade e a etiqueta Calculado", /40,00 m² executados/.test(await p.locator("main").innerText()) && await p.locator("[data-modo=calculado]", { hasText: "Calculado" }).count() >= 1);
+    await p.locator("button", { hasText: "Assinar diário" }).click();
+    await p.waitForTimeout(2000);
+    await abrir(p, caminhoA);
+    conferir("B7, diário: assinado pelo login", /Assinado/.test(await p.locator("main").innerText()));
+  } else console.log("     (diário anterior já assinado: lançamento não repetido)");
+  await foto(p, "b7-diario-assinado-desktop");
+
+  // Diário de hoje: a segunda quantidade soma com a que já foi assinada.
+  const caminhoH = await diarioDe(p, hoje);
+  if (/Em elaboração/.test(await p.locator("main").innerText()) && !/35,50 m² executados/.test(await p.locator("main").innerText())) {
+    await escolherAtividade(p, ATIVIDADE);
+    prevista ||= await previstaDe(p);
+    await p.fill("input#sv-q", "35,50");
+    const soma = await p.locator(".avanco-quantidade-conta b").innerText();
+    conferir(`B7, diário: 40,00 + 35,50 de ${prevista} dá ${pct2(75.5 / prevista * 100)} (${soma})`, soma === pct2(75.5 / prevista * 100));
+    await p.locator("form:has(select#sv-a) button", { hasText: "Incluir" }).click();
+    await p.waitForTimeout(1500);
+  }
+  conferir("B7, diário de hoje: quantidade lançada, valendo quando assinar", /35,50 m² executados/.test(await p.locator("main").innerText()));
+  await foto(p, "b7-diario-de-hoje-desktop");
+  // A recusa não grava nada, então esta conferência se repete a cada rodada.
+  await escolherAtividade(p, ATIVIDADE);
+  prevista ||= await previstaDe(p);
+  await p.fill("input#sv-q", String(Math.ceil(prevista) + 10));
+  await p.locator("form:has(select#sv-a) button", { hasText: "Incluir" }).click();
+  await p.waitForTimeout(1200);
+  const recusa = p.locator("form:has(select#sv-a) .aviso-erro");
+  conferir("B7, diário: a recusa da quantidade acima do previsto mostra o saldo, na largura do formulário",
+    /passa do previsto para a atividade .*Ainda cabem/.test(await recusa.innerText()) && (await recusa.boundingBox()).width > 300);
+  await foto(p, "b7-diario-limite-desktop");
+  await p.context().close();
+
+  // Engenheira lança a quantidade, mas não ajusta. No celular, o campo cabe em 375 px.
+  const e = await pagina(ENGENHEIRA, true);
+  await abrir(e, caminhoH);
+  await escolherAtividade(e, INFORMADA);
+  await e.fill("input#sv-q", "12,50");
+  conferir("B7, diário: o ajuste aparece só para a direção e o fiscal", await e.locator("button", { hasText: "Ajustar o avanço" }).count() === 0);
+  conferir("B7, diário no celular: cabe em 375 px", await semRolagemLateral(e));
+  await e.locator("input#sv-q").scrollIntoViewIfNeeded();
+  await foto(e, "b7-diario-quantidade-celular");
+  await e.context().close();
+  const f = await pagina(FISCAL);
+  await abrir(f, caminhoH);
+  await escolherAtividade(f, INFORMADA);
+  conferir("B7, diário: o fiscal tem o botão de ajuste", await f.locator("button", { hasText: "Ajustar o avanço" }).count() === 1);
+  await f.context().close();
+
+  // Cronograma: executado calculado e contagem das atividades à mão.
+  for (const celular of [false, true]) {
+    const c = await pagina(DIRECAO, celular);
+    await abrir(c, `/obras/${OBRA}/cronograma?todas=1`);
+    const modos = (await c.locator(".as-modos").getAttribute("data-modos") ?? "").split("/").map(Number);
+    const etiquetas = await c.locator(".as-andamento [data-modo]").count() || await c.locator("table [data-modo]").count();
+    if (!celular) {
+      conferir(`B7, cronograma: contagem por etiqueta (${modos[0]} calculadas, ${modos[1]} à mão, ${modos[2]} pela medição)`, modos.length === 3 && modos[0] >= 1 && modos[1] >= 1);
+      conferir("B7, cronograma: cada atividade tem a etiqueta Calculado, Informado ou Medição", etiquetas >= modos[0] + modos[1] + modos[2]);
+      const texto = await c.locator("main").evaluate((m) => m.textContent); // o bloco dos últimos avanços fica recolhido
+      conferir("B7, cronograma: últimos avanços mostram a quantidade acumulada e a prevista", /40,00 de [\d.,]+ m²/.test(texto) && /Calculado/.test(texto));
+    } else conferir("B7, cronograma no celular: cabe em 375 px", await semRolagemLateral(c));
+    await foto(c, `b7-cronograma-${celular ? "celular" : "desktop"}`);
+    // O quadro das atividades sozinho: a página inteira passa do tamanho que a foto aguenta sem falhas.
+    await c.locator("#andamento").scrollIntoViewIfNeeded();
+    await c.locator("#andamento").screenshot({ path: `${PASTA}depois-b7-andamento-${celular ? "celular" : "desktop"}.png` });
+    console.log(`     depois-b7-andamento-${celular ? "celular" : "desktop"}.png`);
+    // Registro da semana: a atividade com item pede a quantidade.
+    await escolherAtividade(c, ATIVIDADE, "select#as-atividade");
+    if (!celular) {
+      conferir("B7, registro da semana: pede a quantidade e mostra o avanço calculado", await c.locator("input#as-quantidade:not([disabled])").count() === 1 && await c.locator("input#as-pct[readonly]").count() === 1 && await c.locator("#acompanhar input[name=percentual]").count() === 0);
+      await c.fill("input#as-quantidade", "20,00");
+      conferir("B7, registro da semana: o quadro ao lado é o do avanço calculado", await c.locator("[data-avanco=calculado]").count() === 1);
+    } else await c.fill("input#as-quantidade", "20,00");
+    await c.locator("#acompanhar").scrollIntoViewIfNeeded();
+    await c.locator("#acompanhar").screenshot({ path: `${PASTA}depois-b7-registro-semanal-${celular ? "celular" : "desktop"}.png` });
+    console.log(`     depois-b7-registro-semanal-${celular ? "celular" : "desktop"}.png`);
+    await c.context().close();
+  }
+  // Relatório do diário: a quantidade aparece no texto do dia.
+  const r = await pagina(DIRECAO);
+  await abrir(r, `/obras/${OBRA}/diario/relatorio?de=${anterior}&ate=${hoje}`);
+  conferir("B7, relatório do diário: mostra a quantidade executada", /40,00 m² executados/.test(await r.locator("body").innerText()));
+  await foto(r, "b7-relatorio-do-diario-desktop");
+  await r.context().close();
+}
+
+// ---------------------------------------------------------------------------
+// B8: quem preenche o diário e quem dá o visto, por obra
+// ---------------------------------------------------------------------------
+if (partes.has("b8")) {
+  const aba = `/obras/${OBRA}/diario`;
+  const abrirBloco = async (p) => { if (!(await p.locator("details#quem-preenche").getAttribute("open") != null)) await p.locator("details#quem-preenche > summary").click(); await p.waitForTimeout(300); };
+  const marcado = (p, nome, valor) => p.locator(`details#quem-preenche input[name=${nome}][value=${valor}]`);
+  const d = await pagina(DIRECAO);
+  await abrir(d, aba);
+  if ((await d.locator("details#quem-preenche").getAttribute("data-padrao")) !== "sim") {
+    await abrirBloco(d);
+    await d.locator("details#quem-preenche button", { hasText: "Voltar ao padrão" }).click();
+    await d.waitForTimeout(1500);
+    await abrir(d, aba);
+  }
+  conferir("B8: a obra nasce no padrão do sistema, com o bloco recolhido", (await d.locator("details#quem-preenche").getAttribute("open")) == null && /Padrão do sistema/.test(await d.locator("details#quem-preenche summary").innerText()));
+  await abrirBloco(d);
+  const padrao = { preenchem: ["direcao", "engenheiro", "fiscal", "campo", "contratada"], visto: ["direcao", "gestor_contrato", "fiscal"] };
+  let igual = true;
+  for (const perfil of ["direcao", "gestor_contrato", "engenheiro", "fiscal", "administrativo", "campo", "contratada"]) {
+    for (const nome of ["preenchem", "visto"]) igual &&= (await marcado(d, nome, perfil).isChecked()) === padrao[nome].includes(perfil);
+  }
+  conferir("B8: as caixas marcadas no padrão são as de hoje (preenchem 5 perfis, visto 3)", igual);
+  conferir("B8: a direção fica sempre marcada e o financeiro não aparece", await marcado(d, "preenchem", "direcao").isDisabled() && await marcado(d, "visto", "direcao").isDisabled() && await marcado(d, "preenchem", "financeiro").count() === 0);
+  await foto(d, "b8-padrao-desktop");
+
+  // Fiscal no padrão: preenche e vê a configuração sem poder mudar.
+  const f = await pagina(FISCAL);
+  await abrir(f, aba);
+  conferir("B8, padrão: o fiscal preenche o diário de hoje", await f.locator("#diario-de-hoje").count() === 1);
+  await abrirBloco(f);
+  conferir("B8: quem não é da direção só consulta a configuração", await f.locator("details#quem-preenche input[type=checkbox]").count() === 0 && /Só a direção ou um administrador altera/.test(await f.locator("details#quem-preenche").innerText()));
+  await foto(f, "b8-consulta-do-fiscal-desktop");
+
+  // Direção tira o fiscal do preenchimento, põe o administrativo e passa o visto para o engenheiro.
+  await marcado(d, "preenchem", "fiscal").uncheck();
+  await marcado(d, "preenchem", "administrativo").check();
+  await marcado(d, "visto", "fiscal").uncheck();
+  await marcado(d, "visto", "gestor_contrato").uncheck();
+  await marcado(d, "visto", "engenheiro").check();
+  await d.locator("details#quem-preenche button", { hasText: "Salvar" }).click();
+  await d.waitForTimeout(1500);
+  conferir("B8: a gravação confirma que vale para os próximos lançamentos", /Valem para os próximos lançamentos/.test(await d.locator("details#quem-preenche").innerText()));
+  await abrir(d, aba);
+  conferir("B8: a obra passa a mostrar Definido para esta obra", /Definido para esta obra/.test(await d.locator("details#quem-preenche summary").innerText()) && /Visto: Direção e Engenheiro responsável/.test(await d.locator("details#quem-preenche summary").innerText()));
+  await abrirBloco(d);
+  await foto(d, "b8-definido-para-a-obra-desktop");
+  await abrir(f, aba);
+  conferir("B8, obra configurada: o fiscal deixa de preencher o diário", await f.locator("#diario-de-hoje").count() === 0 && await f.locator("input#dt").count() === 0);
+  await foto(f, "b8-fiscal-sem-preencher-desktop");
+  await abrir(d, `/obras/${OBRA}/linha-do-tempo`);
+  conferir("B8: a mudança fica na linha do tempo da obra", /Diário de obra: preenchem direção, engenheiro, administrativo, equipe de campo, contratada; dão o visto direção, engenheiro\./.test(await d.locator("main").innerText()));
+  await foto(d, "b8-linha-do-tempo-desktop");
+
+  // No celular, e de volta ao padrão.
+  const cel = await pagina(DIRECAO, true);
+  await abrir(cel, aba);
+  await abrirBloco(cel);
+  conferir("B8 no celular: cabe em 375 px", await semRolagemLateral(cel));
+  await foto(cel, "b8-definido-para-a-obra-celular");
+  await cel.locator("details#quem-preenche button", { hasText: "Voltar ao padrão" }).click();
+  await cel.waitForTimeout(1500);
+  await abrir(cel, aba);
+  conferir("B8: Voltar ao padrão devolve o comportamento de hoje", (await cel.locator("details#quem-preenche").getAttribute("data-padrao")) === "sim");
+  await abrirBloco(cel);
+  await foto(cel, "b8-padrao-celular");
+  await cel.context().close();
+  await abrir(f, aba);
+  conferir("B8, de volta ao padrão: o fiscal preenche de novo", await f.locator("#diario-de-hoje").count() === 1);
+  await f.context().close();
+  await d.context().close();
+}
+
+// ---------------------------------------------------------------------------
+// Fotos de antes do B7 e do B8 (rodar com a versão anterior do sistema no ar): só fotografa, sem conferir.
+// ---------------------------------------------------------------------------
+if (partes.has("antes78")) {
+  const fotoAntes = async (p, nome) => { await p.screenshot({ path: `${PASTA}antes-${nome}.png`, fullPage: true }); console.log(`     antes-${nome}.png`); };
+  for (const celular of [false, true]) {
+    const sufixo = celular ? "celular" : "desktop";
+    const p = await pagina(DIRECAO, celular);
+    await diarioDe(p, emDias(0));
+    await escolherAtividade(p, ATIVIDADE);
+    await p.locator("select#sv-a").scrollIntoViewIfNeeded();
+    await fotoAntes(p, `b7-diario-quantidade-${sufixo}`);
+    await abrir(p, `/obras/${OBRA}/cronograma?todas=1`);
+    await fotoAntes(p, `b7-cronograma-${sufixo}`);
+    await p.locator("#andamento").scrollIntoViewIfNeeded();
+    await p.locator("#andamento").screenshot({ path: `${PASTA}antes-b7-andamento-${sufixo}.png` });
+    await escolherAtividade(p, ATIVIDADE, "select#as-atividade");
+    await p.locator("#acompanhar").scrollIntoViewIfNeeded();
+    await p.locator("#acompanhar").screenshot({ path: `${PASTA}antes-b7-registro-semanal-${sufixo}.png` });
+    await abrir(p, `/obras/${OBRA}/diario`);
+    await fotoAntes(p, `b8-aba-diario-${sufixo}`);
+    await p.context().close();
+  }
 }
 
 await navegador.close();

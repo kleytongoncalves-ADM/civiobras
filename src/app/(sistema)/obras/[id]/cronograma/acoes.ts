@@ -111,7 +111,7 @@ export async function acaoRegistrarSemana(obraId: string, cronogramaId: string, 
   try {
     r = await registrarAvancoSemanal(a, obraId, {
       cronogramaId, semana, atividadeId: t(f, "atividadeId"), local: t(f, "local"), descricao: t(f, "descricao"),
-      quantidade: t(f, "quantidade"), percentual: t(f, "percentual"), justificativa: t(f, "justificativa"),
+      quantidade: t(f, "quantidade"), percentual: t(f, "percentual"), justificativa: t(f, "justificativa"), ajuste: t(f, "ajuste") === "1",
       anexos: await Promise.all(arquivos.map(async (x) => ({ nome: x.name, conteudo: Buffer.from(await x.arrayBuffer()) }))),
     });
   } catch (e) {
@@ -137,7 +137,9 @@ export async function acaoRegistrarSemana(obraId: string, cronogramaId: string, 
   revalidatePath("/cronograma");
   const pct = String(r.percentual).replace(".", ",");
   return {
-    ok: `Avanço de ${pct}% registrado no diário nº ${r.diarioNumero}, de ${dm(r.data)}. Ele passa a valer no cronograma quando o diário for assinado.`,
+    ok: r.calculado
+      ? `Quantidade registrada no diário nº ${r.diarioNumero}, de ${dm(r.data)}. O avanço calculado fica em ${pct}% e passa a valer no cronograma quando o diário for assinado.`
+      : `Avanço de ${pct}% registrado no diário nº ${r.diarioNumero}, de ${dm(r.data)}. Ele passa a valer no cronograma quando o diário for assinado.`,
     erro: recusadas.length ? `Foto não enviada: ${recusadas[0]}` : undefined,
   };
 }

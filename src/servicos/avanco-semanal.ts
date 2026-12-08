@@ -64,6 +64,50 @@ export function quantidadeCabe(x: { anterior: number; quantidade: number; previs
   return x.anterior + (x.quantidade / x.prevista) * 100 <= 100.005;
 }
 
+// ---------------------------------------------------------------------------
+// Avanço calculado pela quantidade (atividade com item do contrato)
+// ---------------------------------------------------------------------------
+/**
+ * Quantidades de uma atividade com item do contrato. `base` é o último avanço informado (%), ponto de partida da conta;
+ * `acumulada` é a quantidade já lançada em diário assinado depois dele; `prevista` é a quantidade da atividade no contrato vigente.
+ */
+export type ContaDaAtividade = { base: number; acumulada: number; prevista: number };
+
+/** Avanço acumulado: ponto de partida + quantidade executada ÷ quantidade prevista, com duas casas e teto de 100%. A mesma conta do banco. */
+export function avancoCalculado(x: ContaDaAtividade & { quantidade?: number }): number {
+  const v = x.base + duasCasas(((x.acumulada + (x.quantidade ?? 0)) / x.prevista) * 100);
+  return Math.min(100, Math.round(v * 10000) / 10000);
+}
+
+/** Quantidade que ainda cabe na atividade, na unidade do item. */
+export function saldoDaAtividade(x: ContaDaAtividade): number {
+  return Math.max(0, Math.round(((x.prevista * (100 - x.base)) / 100 - x.acumulada) * 10000) / 10000);
+}
+
+/** A quantidade cabe no saldo? A folga é a mesma do percentual: meio centésimo de ponto. */
+export function cabeNoSaldo(x: ContaDaAtividade, quantidade: number): boolean {
+  return x.base + ((x.acumulada + quantidade) / x.prevista) * 100 <= 100.005;
+}
+
+/** Como o executado da atividade foi obtido. */
+export type ModoDoAvanco = "calculado" | "informado" | "medicao";
+export const ROTULO_MODO: Record<ModoDoAvanco, string> = { calculado: "Calculado", informado: "Informado", medicao: "Medição" };
+export const AJUDA_MODO: Record<ModoDoAvanco, string> = {
+  calculado: "Quantidade lançada no diário dividida pela quantidade prevista do item.",
+  informado: "Percentual informado à mão, com justificativa.",
+  medicao: "Percentual levado pela medição aprovada.",
+};
+
+/**
+ * Modo da atividade pelo último avanço que vale. Sem avanço nenhum, a atividade com item do contrato já nasce
+ * calculada (vai receber quantidade) e a sem item, informada.
+ */
+export function modoDoAvanco(ultimo: { calculado: boolean; origem: string } | null | undefined, temItem: boolean): ModoDoAvanco {
+  if (!ultimo) return temItem ? "calculado" : "informado";
+  if (ultimo.calculado) return "calculado";
+  return ultimo.origem === "medicao" ? "medicao" : "informado";
+}
+
 /** O percentual informado é o sugerido? (diferença de até um centésimo de ponto) */
 export const igualAoSugerido = (informado: number, sugerido: number) => Math.abs(informado - sugerido) < 0.01;
 

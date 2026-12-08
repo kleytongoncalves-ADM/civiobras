@@ -2451,6 +2451,15 @@ main.painel:focus { outline: none; }
 
 /* Diário: avanço da atividade sem digitar número (botões de soma e barra deslizante) */
 .avanco-diario { padding: 12px 14px; border: 1px solid var(--borda); border-radius: 12px; background: var(--chip); display: grid; gap: 8px; min-width: 0; }
+.avanco-quantidade { display: grid; grid-template-columns: minmax(140px, 220px) minmax(0, 1fr); gap: 10px 16px; align-items: end; }
+.avanco-quantidade .campo { margin: 0; }
+.avanco-quantidade-conta { display: grid; gap: 1px; min-width: 0; }
+.avanco-quantidade-conta span { font-size: 12px; color: var(--texto-suave); }
+.avanco-quantidade-conta b { font-size: 22px; line-height: 1.15; color: var(--texto); }
+.avanco-quantidade-conta small { font-size: 12px; color: var(--texto-suave); overflow-wrap: anywhere; }
+.avanco-quantidade-erro { color: #a02c2c; font-weight: 600; }
+:root[data-tema="escuro"] .avanco-quantidade-erro { color: #ffb0b0; }
+@media (max-width: 520px) { .avanco-quantidade { grid-template-columns: minmax(0, 1fr); } }
 .avanco-diario-topo { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; font-size: 13px; }
 .avanco-diario-rotulo { font-weight: 650; color: var(--texto); }
 .avanco-diario-anterior { color: var(--texto-suave); }
@@ -2598,7 +2607,7 @@ main.painel:focus { outline: none; }
 .as-legenda-status { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; color: var(--texto-suave); }
 .as-legenda-status .etiqueta { padding: 2px 9px; font-size: 11.5px; }
 .as-tabela-caixa { overflow-x: auto; max-height: 520px; overflow-y: auto; border: 1px solid var(--linha); border-radius: 12px; }
-.as-tabela { width: 100%; min-width: 900px; border-collapse: collapse; table-layout: fixed; font-size: 12.5px; }
+.as-tabela { width: 100%; min-width: 1020px; border-collapse: collapse; table-layout: fixed; font-size: 12.5px; }
 .as-tabela th { position: sticky; top: 0; z-index: 4; text-align: left; font-size: 10.5px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--texto-suave); padding: 9px 8px; border-bottom: 1px solid var(--linha); white-space: nowrap; background: #f3f7f8; }
 :root[data-tema="escuro"] .as-tabela th { background: #0d2f39; }
 .as-tabela td { padding: 0 8px; height: 38px; border-bottom: 1px solid var(--linha); white-space: nowrap; }
@@ -2612,7 +2621,7 @@ main.painel:focus { outline: none; }
 .as-linha-registrada .as-atividade span { font-weight: 650; }
 .as-escala { position: relative; padding: 0 !important; }
 .as-meses { position: relative; height: 34px; }
-.as-meses span { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; justify-content: center; border-left: 1px solid var(--linha); font-size: 10.5px; overflow: hidden; }
+.as-meses span { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; justify-content: center; border-left: 1px solid var(--linha); font-size: 10px; overflow: hidden; letter-spacing: 0; }
 .as-tabela td.as-trilho-celula { position: relative; padding: 0; }
 .as-grade-mes { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--linha); }
 .as-ref { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--laranja); z-index: 2; }
@@ -2624,6 +2633,10 @@ main.painel:focus { outline: none; }
 .as-barra-atrasado { border-color: #c23a3a; box-shadow: 0 0 0 1px #c23a3a; }
 .as-marco { position: absolute; top: 13px; width: 12px; height: 12px; margin-left: -6px; transform: rotate(45deg); background: var(--cartao); border: 2px solid var(--laranja-escuro); z-index: 3; }
 .as-marco-ok { background: var(--laranja); }
+.as-modos { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 10px 0 8px; font-size: 12.5px; color: var(--texto-suave); }
+.as-modos > span { display: block; min-width: 0; line-height: 1.9; }
+.as-modos > span .etiqueta { margin-right: 2px; }
+.as-modos b { color: var(--texto); }
 .as-legenda { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; font-size: 12px; color: var(--texto-suave); }
 .as-legenda > span { display: inline-flex; align-items: center; gap: 7px; }
 .as-legenda .as-barra { position: static; display: inline-block; width: 34px; height: 12px; }
@@ -2719,3 +2732,42 @@ main.painel:focus { outline: none; }
   .em-conta > div { flex-direction: column; gap: 2px; }
   .em-rodape .botao { width: 100%; justify-content: center; }
 }
+
+/* Diário: quem preenche e quem dá o visto, por obra */
+.diario-perfis { margin: 0 0 16px; border: 1px solid var(--linha); border-radius: 12px; background: #fff; }
+.diario-perfis > summary { display: flex; align-items: center; gap: 10px; padding: 10px 14px; cursor: pointer; list-style: none; min-height: 44px; }
+.diario-perfis > summary::-webkit-details-marker { display: none; }
+.diario-perfis > summary > svg { width: 18px; height: 18px; color: var(--laranja); flex: none; }
+.diario-perfis-titulo { display: grid; gap: 1px; min-width: 0; flex: 1 1 auto; }
+.diario-perfis-titulo b { font-size: 13.5px; color: #0e3a47; }
+.diario-perfis-titulo small { font-size: 12.5px; color: var(--texto-suave); overflow-wrap: anywhere; }
+.diario-perfis > summary .etiqueta { flex: none; }
+.diario-perfis > summary::after { content: "Ver"; font-size: 12px; font-weight: 600; color: #0b7d8a; flex: none; }
+.diario-perfis[open] > summary::after { content: "Fechar"; }
+.diario-perfis-corpo { padding: 2px 14px 14px; }
+.diario-perfis-rolagem { overflow-x: auto; }
+.diario-perfis-tabela { max-width: 560px; }
+.diario-perfis-tabela .diario-perfis-marca { text-align: center; width: 150px; }
+.diario-perfis-tabela input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--laranja); vertical-align: middle; }
+.diario-perfis-tabela input[type="checkbox"]:disabled { opacity: .55; }
+.diario-perfis-botoes { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-top: 10px; }
+.diario-perfis-lista { display: grid; gap: 8px; margin: 6px 0 8px; }
+.diario-perfis-lista dt { font-size: 12px; font-weight: 700; color: var(--texto-suave); }
+.diario-perfis-lista dd { margin: 0; font-size: 13.5px; }
+.diario-perfis-rodape { font-size: 12.5px; margin: 10px 0 0; }
+:root[data-tema="escuro"] .diario-perfis { background: #0f3540; }
+:root[data-tema="escuro"] .diario-perfis-titulo b { color: #e8f3f5; }
+@media (max-width: 520px) {
+  .diario-perfis > summary { flex-wrap: wrap; }
+  .diario-perfis > summary .etiqueta { order: 3; margin-left: 28px; }
+  .diario-perfis-tabela .diario-perfis-marca { width: 86px; }
+}
+@media print { .diario-perfis { display: none; } }
+
+/* Diário: a etiqueta do avanço desce para a linha de baixo quando não cabe ao lado da descrição */
+.lista-diario li { flex-wrap: wrap; }
+.lista-diario li > div { flex: 1 1 200px; min-width: 0; }
+.lista-diario li > .etiqueta { white-space: normal; text-align: left; }
+
+/* A mensagem de erro ou de confirmação ocupa a largura inteira do formulário em grade. */
+.grade-form > .aviso { grid-column: 1 / -1; }
