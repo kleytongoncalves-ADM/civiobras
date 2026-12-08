@@ -17,7 +17,7 @@ export const FOTO_TIPO_OBRA: Readonly<Record<string, string>> = {
   "redes-via": fotoNova("saneamento"), iluminacao: modelo("ELE-IPU-004"), sinalizacao: modelo("PAV-SIN-001"), paradas: foto("mobiliario"),
   praca: fotoNova("urbanizacao"), parque: foto("paisagismo"), estacionamento: fotoNova("garagem"),
   lazer: foto("piscina"), "area-externa": foto("deck"), "drenagem-lote": modelo("HID-DRN-001"),
-  agua: foto("tubo-pvc"), esgoto: modelo("HID-DRN-006"), reservatorio: foto("drenagem"),
+  agua: foto("tubo-pvc"), esgoto: modelo("HID-DRN-006"), reservatorio: modelo("HID-RES-004"),
   "preparo-terreno": foto("escavacao"), contencao: fotoNova("terraplenagem"), taludes: foto("aterro"),
   ponte: fotoNova("especiais"), passarela: foto("ponte"),
 };
@@ -39,5 +39,7 @@ export const FOTO_FERRAMENTA: Readonly<Record<string, string>> = {
   "conj-varanda": fotoNova("varanda"), "conj-piscina": foto("piscina"),
   redeAgua: foto("tubo-pvc"), redeEsgoto: modelo("HID-ESG-005"), pvEsgoto: modelo("HID-DRN-006"),
   faixaPintada: foto("sinalizacao"), tacha: modelo("PAV-SIN-002"),
+  reservatorio: modelo("HID-RES-002"), bomba: modelo("HID-BOM-001"), tabuleiro: foto("ponte"), passarela: foto("estrutura-metalica"),
+  pilarPonte: foto("fundacao"), reparoConcreto: foto("armacao"), fissura: foto("reboco"),
   ...IMAGEM_ITEM,
 };

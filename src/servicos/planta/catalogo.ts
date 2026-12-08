@@ -64,12 +64,14 @@ export type Medida =
   | "tomadas" | "interruptores" | "pontosLuz" | "caixas4x2" | "eletroduto" | "caboEletrico"
   | "volumeConcreto" | "areaForma" | "acoLongitudinal" | "acoEstribo" | "escavacaoVolume"
   | "piscinaEscavacao" | "piscinaSuperficie" | "piscinaConcreto" | "piscinaTubos" | "piscinaForma" | "piscinaAco"
-  | "volumeRevestimento" | "volumeBase" | "volumeSubbase" | "transporteCbuq";
+  | "volumeRevestimento" | "volumeBase" | "volumeSubbase" | "transporteCbuq"
+  /** Obras de arte especiais e recuperação estrutural (oae.ts). */
+  | `oae:${string}`;
 
 export type Regra = {
   chave: string;
   nome: string;
-  unidade: "M" | "M2" | "M3" | "UN" | "KG" | "TXKM";
+  unidade: "M" | "M2" | "M3" | "UN" | "KG" | "TXKM" | "DM3";
   medida: Medida;
   /** Código da composição; quando depende de uma propriedade, usa `porOpcao`. */
   codigo?: string;
@@ -361,7 +363,7 @@ export const CATALOGO: ItemCatalogo[] = [
       { chave: "rodape", nome: "Rodapé", tipo: "opcao", padrao: "sim", opcoes: [{ valor: "sim", nome: "Com rodapé" }, { valor: "nao", nome: "Sem rodapé" }] },
       { chave: "uso", nome: "Uso do cômodo", tipo: "opcao", padrao: "ambiente", opcoes: [
         { valor: "ambiente", nome: "Ambiente" }, { valor: "sala", nome: "Sala" }, { valor: "quarto", nome: "Quarto" }, { valor: "cozinha", nome: "Cozinha" },
-        { valor: "servico", nome: "Área de serviço" }, { valor: "banheiro", nome: "Banheiro" }, { valor: "circulacao", nome: "Circulação" }] },
+        { valor: "servico", nome: "Área de serviço" }, { valor: "banheiro", nome: "Banheiro" }, { valor: "garagem", nome: "Garagem" }, { valor: "circulacao", nome: "Circulação" }] },
       { chave: "eletrica", nome: "Elétrica", tipo: "opcao", padrao: "sim", opcoes: [{ valor: "sim", nome: "Tomadas e luz (NBR 5410)" }, { valor: "nao", nome: "Não incluir" }] },
     ],
     regras: [
@@ -845,6 +847,121 @@ export const CATALOGO: ItemCatalogo[] = [
   {
     id: "quadro", nome: "Quadro de distribuição", grupo: "Instalações elétricas", desenho: "ponto", tipos: [], cor: "#6d7378", principal: "unidade", automatico: true, props: [],
     regras: [{ chave: "quadro", nome: "Quadro de distribuição de embutir, 6 disjuntores", unidade: "UN", medida: "unidade", codigo: "101876", etapa: "Instalações elétricas" }],
+  },
+  // ----------------------------------------------------------------- reservatórios e bombas
+  {
+    id: "reservatorio", nome: "Reservatório", grupo: "Reservatórios e bombas", desenho: "ponto", tipos: ["drenagem", "urbanizacao", "edificacao", "livre"], cor: "#3f7fa6", principal: "unidade",
+    props: [{ chave: "modelo", nome: "Reservatório", tipo: "opcao", padrao: "pe1000", opcoes: [
+      { valor: "pe500", nome: "Polietileno 500 L" }, { valor: "pe750", nome: "Polietileno 750 L" }, { valor: "pe1000", nome: "Polietileno 1.000 L" },
+      { valor: "pe1500", nome: "Polietileno 1.500 L" }, { valor: "pe2000", nome: "Polietileno 2.000 L" }, { valor: "pe3000", nome: "Polietileno 3.000 L" },
+      { valor: "fv500", nome: "Fibra de vidro 500 L" }, { valor: "fv1000", nome: "Fibra de vidro 1.000 L" }, { valor: "fv2000", nome: "Fibra de vidro 2.000 L" },
+      { valor: "fv3000", nome: "Fibra de vidro 3.000 L" }, { valor: "fv5000", nome: "Fibra de vidro 5.000 L" }, { valor: "fv7000", nome: "Fibra de vidro 7.000 L" },
+      { valor: "fv10000", nome: "Fibra de vidro 10.000 L" }, { valor: "fv15000", nome: "Fibra de vidro 15.000 L" }, { valor: "fv20000", nome: "Fibra de vidro 20.000 L" }] }],
+    regras: [{ chave: "reservatorio", nome: "Caixa d'água, fornecimento e instalação", unidade: "UN", medida: "unidade", etapa: "Reservatórios", porOpcao: { prop: "modelo", codigos: {
+      pe500: "102605", pe750: "102606", pe1000: "102607", pe1500: "102608", pe2000: "102609", pe3000: "102610",
+      fv500: "102611", fv1000: "102613", fv2000: "102615", fv3000: "102616", fv5000: "102617", fv7000: "102618", fv10000: "102619", fv15000: "102620", fv20000: "102621" } } }],
+  },
+  {
+    id: "bomba", nome: "Bomba centrífuga", grupo: "Reservatórios e bombas", desenho: "ponto", tipos: ["drenagem", "urbanizacao", "edificacao", "livre"], cor: "#2f5d7c", principal: "unidade",
+    props: [{ chave: "potencia", nome: "Bomba", tipo: "opcao", padrao: "1", opcoes: [
+      { valor: "0.5", nome: "0,5 cv monofásica, 6 a 20 mca" }, { valor: "1", nome: "1 cv trifásica, 14 a 40 mca" }, { valor: "1.5", nome: "1,5 cv trifásica, 10 a 24 mca" },
+      { valor: "3", nome: "3 cv trifásica, 34 a 40 mca" }, { valor: "10", nome: "10 cv trifásica, 85 a 140 mca" }] }],
+    regras: [{ chave: "bomba", nome: "Bomba centrífuga, fornecimento e instalação", unidade: "UN", medida: "unidade", etapa: "Reservatórios", porOpcao: { prop: "potencia", codigos: { "0.5": "102111", "1": "102113", "1.5": "102116", "3": "102118", "10": "102122" } } }],
+  },
+  // ----------------------------------------------------------------- obras de arte especiais (estimativa até o projeto estrutural)
+  {
+    id: "tabuleiro", nome: "Tabuleiro de ponte", grupo: "Ponte", desenho: "percurso", tipos: ["urbanizacao", "livre"], cor: "#8c8f93", principal: "comprimento",
+    props: [
+      { chave: "largura", nome: "Largura do tabuleiro", tipo: "numero", unidade: "m", padrao: 10, min: 3, max: 30, passo: 0.1 },
+      { chave: "vao", nome: "Vão máximo entre apoios", tipo: "numero", unidade: "m", padrao: 15, min: 5, max: 35, passo: 0.5 },
+      { chave: "vigas", nome: "Vigas pré-moldadas por vão", tipo: "numero", unidade: "un", padrao: 4, min: 2, max: 12, passo: 1 },
+      { chave: "alturaViga", nome: "Altura das vigas", tipo: "numero", unidade: "m", padrao: 1.2, min: 0.5, max: 2.5, passo: 0.05 },
+      { chave: "larguraViga", nome: "Largura da alma das vigas", tipo: "numero", unidade: "m", padrao: 0.4, min: 0.2, max: 0.8, passo: 0.05 },
+      { chave: "espLaje", nome: "Espessura da laje", tipo: "numero", unidade: "m", padrao: 0.2, min: 0.15, max: 0.4, passo: 0.01 },
+      { chave: "taxaAco", nome: "Taxa de armadura", tipo: "numero", unidade: "kg/m³", padrao: 100, min: 40, max: 250, passo: 5 },
+      { chave: "cota", nome: "Altura do tabuleiro sobre o terreno", tipo: "numero", unidade: "m", padrao: 6, min: 1, max: 30, passo: 0.1 },
+      { chave: "borda", nome: "Proteção lateral", tipo: "opcao", padrao: "barreira", opcoes: [{ valor: "barreira", nome: "Barreira de concreto New Jersey" }, { valor: "guardacorpo", nome: "Guarda-corpo metálico para pedestres" }] },
+    ],
+    regras: [
+      { chave: "concreto", nome: "Concreto fck 35 MPa da laje e das vigas", unidade: "M3", medida: "oae:concreto", codigo: "sicro:1107904", etapa: "Superestrutura" },
+      { chave: "aco", nome: "Armação em aço CA-50", unidade: "KG", medida: "oae:aco", codigo: "sicro:0407819", etapa: "Superestrutura" },
+      { chave: "formaLaje", nome: "Fôrma de compensado resinado 12 mm da laje", unidade: "M2", medida: "oae:formaLaje", codigo: "sicro:3108001", etapa: "Superestrutura" },
+      { chave: "formaVigas", nome: "Fôrma metálica para vigas pré-moldadas", unidade: "M2", medida: "oae:formaVigas", codigo: "sicro:3106427", etapa: "Superestrutura" },
+      { chave: "lancamento", nome: "Lançamento de viga pré-moldada com guindaste", unidade: "UN", medida: "oae:lancamento", codigo: "sicro:3806420", etapa: "Superestrutura" },
+      { chave: "apoios", nome: "Aparelho de apoio de neoprene fretado", unidade: "DM3", medida: "oae:apoios", codigo: "sicro:0307732", etapa: "Superestrutura" },
+      { chave: "juntas", nome: "Junta de dilatação em elastômero, perfil VV 25 × 50 mm", unidade: "M", medida: "oae:juntas", codigo: "sicro:0307734", etapa: "Superestrutura" },
+      { chave: "barreira", nome: "Barreira de concreto New Jersey moldada no local", unidade: "M", medida: "oae:bordas", codigo: "sicro:3713617", etapa: "Acabamentos da ponte", se: { prop: "borda", valores: ["barreira"] } },
+      { chave: "guardacorpo", nome: "Guarda-corpo e corrimão metálico", unidade: "M", medida: "oae:bordas", codigo: "sicro:3806386", etapa: "Acabamentos da ponte", se: { prop: "borda", valores: ["guardacorpo"] } },
+    ],
+  },
+  {
+    id: "passarela", nome: "Passarela metálica", grupo: "Passarela", desenho: "percurso", tipos: ["urbanizacao", "livre"], cor: "#5d6b78", principal: "comprimento",
+    props: [
+      { chave: "vao", nome: "Vão da superestrutura", tipo: "opcao", padrao: "25", opcoes: [{ valor: "15", nome: "PL-15 (15 m)" }, { valor: "20", nome: "PL-20 (20 m)" }, { valor: "25", nome: "PL-25 (25 m)" }, { valor: "30", nome: "PL-30 (30 m)" }, { valor: "35", nome: "PL-35 (35 m)" }] },
+      { chave: "largura", nome: "Largura útil", tipo: "numero", unidade: "m", padrao: 2, min: 1.5, max: 4, passo: 0.1 },
+      { chave: "espPiso", nome: "Espessura do piso de concreto", tipo: "numero", unidade: "m", padrao: 0.1, min: 0.08, max: 0.2, passo: 0.01 },
+      { chave: "taxaAco", nome: "Taxa de armadura do piso", tipo: "numero", unidade: "kg/m³", padrao: 80, min: 30, max: 200, passo: 5 },
+      { chave: "cota", nome: "Altura livre sob a passarela", tipo: "numero", unidade: "m", padrao: 5.5, min: 2.5, max: 12, passo: 0.1 },
+    ],
+    regras: [
+      { chave: "superestrutura", nome: "Fabricação de superestrutura metálica de passarela (exceto piso)", unidade: "UN", medida: "oae:vaos", etapa: "Superestrutura", porOpcao: { prop: "vao", codigos: { "15": "sicro:3806400", "20": "sicro:3806399", "25": "sicro:3806387", "30": "sicro:3806397", "35": "sicro:3806396" } } },
+      { chave: "lancamento", nome: "Lançamento da superestrutura metálica com guindaste", unidade: "UN", medida: "oae:vaos", codigo: "sicro:3806401", etapa: "Superestrutura" },
+      { chave: "piso", nome: "Concreto fck 30 MPa do piso", unidade: "M3", medida: "oae:piso", codigo: "sicro:1107900", etapa: "Superestrutura" },
+      { chave: "pisoAco", nome: "Armação do piso em aço CA-50", unidade: "KG", medida: "oae:pisoAco", codigo: "sicro:0407819", etapa: "Superestrutura" },
+      { chave: "guardacorpo", nome: "Guarda-corpo e corrimão metálico para passarela", unidade: "M", medida: "oae:guardaCorpo", codigo: "sicro:3806386", etapa: "Acabamentos da passarela" },
+    ],
+  },
+  {
+    id: "pilarPonte", nome: "Apoio (pilares e estacas)", grupo: "Ponte", desenho: "ponto", tipos: ["urbanizacao", "livre"], cor: "#6d7378", principal: "unidade",
+    props: [
+      { chave: "quantidade", nome: "Pilares no apoio", tipo: "numero", unidade: "un", padrao: 2, min: 1, max: 8, passo: 1 },
+      { chave: "diametro", nome: "Diâmetro do pilar", tipo: "numero", unidade: "m", padrao: 1, min: 0.4, max: 2.5, passo: 0.05 },
+      { chave: "altura", nome: "Altura do pilar", tipo: "numero", unidade: "m", padrao: 6, min: 1, max: 30, passo: 0.1 },
+      { chave: "afastamento", nome: "Afastamento entre pilares", tipo: "numero", unidade: "m", padrao: 5, min: 1, max: 20, passo: 0.1 },
+      { chave: "taxaAco", nome: "Taxa de armadura do pilar", tipo: "numero", unidade: "kg/m³", padrao: 120, min: 40, max: 300, passo: 5 },
+      { chave: "diametroEstaca", nome: "Diâmetro da estaca escavada", tipo: "numero", unidade: "m", padrao: 1, min: 0.6, max: 2.5, passo: 0.05 },
+      { chave: "comprimentoEstaca", nome: "Comprimento da estaca", tipo: "numero", unidade: "m", padrao: 12, min: 3, max: 50, passo: 0.5 },
+      { chave: "taxaEstaca", nome: "Taxa de armadura da estaca", tipo: "numero", unidade: "kg/m³", padrao: 60, min: 20, max: 200, passo: 5 },
+    ],
+    regras: [
+      { chave: "estaca", nome: "Estaca escavada com fluido estabilizante", unidade: "M3", medida: "oae:estaca", codigo: "sicro:2306072", etapa: "Fundações da ponte" },
+      { chave: "acoEstaca", nome: "Armação de estaca escavada em aço CA-50", unidade: "KG", medida: "oae:acoEstaca", codigo: "sicro:2306076", etapa: "Fundações da ponte" },
+      { chave: "concreto", nome: "Concreto fck 35 MPa dos pilares", unidade: "M3", medida: "oae:concreto", codigo: "sicro:1107904", etapa: "Mesoestrutura" },
+      { chave: "aco", nome: "Armação dos pilares em aço CA-50", unidade: "KG", medida: "oae:aco", codigo: "sicro:0407819", etapa: "Mesoestrutura" },
+      { chave: "forma", nome: "Fôrma curva de compensado resinado", unidade: "M2", medida: "oae:forma", codigo: "sicro:3107970", etapa: "Mesoestrutura" },
+    ],
+  },
+  // ----------------------------------------------------------------- recuperação estrutural
+  {
+    id: "reparoConcreto", nome: "Reparo de concreto", grupo: "Recuperação estrutural", desenho: "area", tipos: ["manutencao", "reforma", "edificacao", "livre"], cor: "#9aa3a8", principal: "area",
+    props: [
+      { chave: "local", nome: "Onde fica", tipo: "opcao", padrao: "teto", opcoes: [{ valor: "teto", nome: "Fundo de laje ou viga" }, { valor: "piso", nome: "Piso ou face superior" }] },
+      { chave: "profundidade", nome: "Profundidade do reparo", tipo: "numero", unidade: "m", padrao: 0.03, min: 0.01, max: 0.15, passo: 0.005 },
+      { chave: "preparo", nome: "Remoção do concreto solto", tipo: "opcao", padrao: "manual", opcoes: [{ valor: "manual", nome: "Apicoamento manual" }, { valor: "mecanizado", nome: "Apicoamento mecanizado" }] },
+      { chave: "material", nome: "Material de reparo", tipo: "opcao", padrao: "argamassa", opcoes: [{ valor: "argamassa", nome: "Argamassa para reparo, lançamento manual" }, { valor: "microconcreto", nome: "Microconcreto para reparo" }, { valor: "polimerica", nome: "Argamassa polimérica projetada" }] },
+      { chave: "pe", nome: "Pé-direito (fundo da laje)", tipo: "numero", unidade: "m", padrao: 2.8, min: 2, max: 12, passo: 0.05 },
+    ],
+    regras: [
+      { chave: "apicoamento", nome: "Apicoamento de concreto", unidade: "M2", medida: "area", etapa: "Recuperação estrutural", porOpcao: { prop: "preparo", codigos: { manual: "sicro:1600408", mecanizado: "sicro:3806413" } } },
+      { chave: "limpeza", nome: "Limpeza do concreto com jato d'água sob pressão", unidade: "M2", medida: "area", codigo: "sicro:3806402", etapa: "Recuperação estrutural" },
+      { chave: "reparo", nome: "Reparo com argamassa ou microconcreto", unidade: "M3", medida: "volume", etapa: "Recuperação estrutural", porOpcao: { prop: "material", codigos: { argamassa: "sicro:1109680", microconcreto: "sicro:1108059", polimerica: "sicro:1107748" } } },
+    ],
+  },
+  {
+    id: "fissura", nome: "Tratamento de fissura", grupo: "Recuperação estrutural", desenho: "percurso", tipos: ["manutencao", "reforma", "edificacao", "livre"], cor: "#3b3f44", principal: "comprimento",
+    props: [
+      { chave: "local", nome: "Onde fica", tipo: "opcao", padrao: "teto", opcoes: [{ valor: "teto", nome: "Fundo de laje ou viga" }, { valor: "piso", nome: "Piso ou face superior" }] },
+      { chave: "tratamento", nome: "Tratamento", tipo: "opcao", padrao: "injecao", opcoes: [{ valor: "injecao", nome: "Injeção de resina epóxi com selagem" }, { valor: "selagem", nome: "Só selagem superficial com epóxi" }] },
+      { chave: "consumoSelagem", nome: "Consumo de resina na selagem", tipo: "numero", unidade: "kg/m", padrao: 0.25, min: 0.05, max: 2, passo: 0.05 },
+      { chave: "consumoInjecao", nome: "Consumo de resina na injeção", tipo: "numero", unidade: "kg/m", padrao: 0.2, min: 0.02, max: 3, passo: 0.02 },
+      { chave: "espacamento", nome: "Espaçamento dos bicos", tipo: "numero", unidade: "m", padrao: 0.25, min: 0.1, max: 0.6, passo: 0.05 },
+      { chave: "pe", nome: "Pé-direito (fundo da laje)", tipo: "numero", unidade: "m", padrao: 2.8, min: 2, max: 12, passo: 0.05 },
+    ],
+    regras: [
+      { chave: "selagem", nome: "Selagem superficial de fissuras com epóxi de alta viscosidade", unidade: "KG", medida: "oae:selagem", codigo: "sicro:4915653", etapa: "Recuperação estrutural" },
+      { chave: "injecao", nome: "Injeção de resina epóxi de baixa viscosidade em fissuras", unidade: "KG", medida: "oae:injecao", codigo: "sicro:4915645", etapa: "Recuperação estrutural", se: { prop: "tratamento", valores: ["injecao"] } },
+      { chave: "bicos", nome: "Bico de adesão para injeção de epóxi", unidade: "UN", medida: "oae:bicos", codigo: "sicro:4915652", etapa: "Recuperação estrutural", se: { prop: "tratamento", valores: ["injecao"] } },
+    ],
   },
   // ----------------------------------------------------------------- peças
   {
