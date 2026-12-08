@@ -1990,6 +1990,13 @@ main.painel:focus { outline: none; }
 .entrada-planta > svg { width: 18px; height: 18px; color: var(--laranja-escuro); flex: none; }
 .entrada-planta:hover b { text-decoration: underline; }
 
+/* Atalho das pendências: destaque breve no ponto de destino. */
+.destaque-ancora { animation: destaque-ancora 2.2s ease-out; border-radius: 12px; }
+@keyframes destaque-ancora {
+  0%, 35% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--laranja, #e8772e) 70%, transparent); }
+  100% { box-shadow: 0 0 0 3px transparent; }
+}
+@media (prefers-reduced-motion: reduce) { .destaque-ancora { animation: none; outline: 3px solid var(--laranja, #e8772e); } }
 /* Auditoria 03/12: no computador, todas as abas ficam à vista (quebram linha em vez de esconder as últimas). */
 @media (min-width: 1100px) {
   .abas { flex-wrap: wrap; overflow-x: visible; }

@@ -109,7 +109,7 @@ export async function pendenciasDaObra(a: Ator, obraId: string): Promise<Pendenc
     if (pode(a, "cronograma.ver")) {
       for (const k of contratos.filter((x) => x.situacao === "vigente")) {
         if (!k.temCronograma) add("cronograma", { texto: `Contrato ${k.numero} sem cronograma`, href: `${base}/cronograma#novo-cronograma`, acao: "Criar cronograma", grave: ativa });
-        else if (!k.linhaBase) add("cronograma", { texto: `Cronograma do contrato ${k.numero} sem linha de base`, href: `${base}/cronograma`, acao: "Concluir", grave: false });
+        else if (!k.linhaBase) add("cronograma", { texto: `Cronograma do contrato ${k.numero} sem linha de base`, href: `${base}/cronograma#linha-de-base`, acao: "Concluir", grave: false });
       }
       const versoes = (await c.query(
         `select x.id, x.situacao, (select count(*)::int from item_servico i
@@ -140,7 +140,7 @@ export async function pendenciasDaObra(a: Ator, obraId: string): Promise<Pendenc
         if (med.some((m) => m.contrato === k.numero)) continue;
         const ult = (await c.query(`select to_char(max(periodo_fim), 'YYYY-MM-DD') as f from medicao where contrato_id = $1 and situacao <> 'cancelada' and not ajuste`, [k.id])).rows[0].f as string | null;
         const desde = ult ? somarDias(ult, 1) : k.os;
-        if (desde <= somarDias(hj, -30)) add("medicoes", { texto: `Contrato ${k.numero} sem medição desde ${dataBr(desde)}`, href: `${base}/medicoes`, acao: "Lançar medição", grave: true });
+        if (desde <= somarDias(hj, -30)) add("medicoes", { texto: `Contrato ${k.numero} sem medição desde ${dataBr(desde)}`, href: `${base}/medicoes#nova-medicao`, acao: "Lançar medição", grave: true });
       }
     }
 
@@ -148,8 +148,11 @@ export async function pendenciasDaObra(a: Ator, obraId: string): Promise<Pendenc
     if (pode(a, "diario.ver") && obra.situacao === "em_execucao") {
       const pend = await diasPendentes(c, obra);
       if (pend.length) add("diario", { texto: `${plural(pend.length, "dia útil", "dias úteis")} sem diário${pend.length <= 4 ? `: ${pend.map(dataBr).join(", ")}` : `${obra.inicio ? ` desde o início da obra (${dataBr(obra.inicio)})` : ""}, o mais antigo em ${dataBr(pend[0])}`}`, href: `${base}/diario?mes=${pend[0].slice(0, 7)}#calendario`, acao: "Ver no calendário", grave: true });
-      const semVisto = (await c.query("select count(*)::int as n from diario where obra_id = $1 and situacao = 'assinado' and visto_em is null", [obraId])).rows[0].n;
-      if (semVisto && podeNoDiario(a, obra.diarioPerfis, "visto")) add("diario", { texto: `${plural(semVisto, "diário aguarda", "diários aguardam")} o visto${obra.diarioPerfis ? "" : " do fiscal"}`, href: `${base}/diario`, acao: "Ver", grave: false });
+      const sv = (await c.query(
+        `select count(*)::int as n, (array_agg(id order by data))[1] as primeiro
+           from diario where obra_id = $1 and situacao = 'assinado' and visto_em is null`, [obraId])).rows[0];
+      // Abre o diário mais antigo sem visto, onde fica o botão de dar o visto.
+      if (sv.n && podeNoDiario(a, obra.diarioPerfis, "visto")) add("diario", { texto: `${plural(sv.n, "diário aguarda", "diários aguardam")} o visto${obra.diarioPerfis ? "" : " do fiscal"}`, href: `/diario/${sv.primeiro}#assinaturas`, acao: sv.n === 1 ? "Abrir" : "Abrir o mais antigo", grave: false });
     }
 
     // Qualidade e segurança: não conformidades
