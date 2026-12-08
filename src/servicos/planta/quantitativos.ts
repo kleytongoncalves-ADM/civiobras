@@ -56,7 +56,8 @@ export type ItemManual = {
 export type Pavimento = { id: string; nome: string; cota: number; altura?: number };
 export const TERREO: Pavimento = { id: "terreo", nome: "Térreo", cota: 0 };
 /** Versão de preço escolhida para cada fonte além da principal (tabela da competência), guardada no estudo. */
-export type BasesDoEstudo = Partial<Record<"sinapi" | "sicro" | "sco", string>>;
+/** Competência escolhida de cada fonte; `modo: "unica"` usa só a base principal, sem completar preço em outras bases. */
+export type BasesDoEstudo = Partial<Record<"sinapi" | "sicro" | "sco", string>> & { modo?: "todas" | "unica" };
 /** Categoria e tipo de obra do estudo; `confirmada: false` é a sugestão para um estudo antigo. */
 export type ClassificacaoEstudo = { categoria: string; tipo: string; confirmada?: boolean };
 export type FrenteEstudo = { id: string; tipo: string; nome: string };

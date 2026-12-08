@@ -28,6 +28,8 @@ export type BaseUsada = {
   tabelaId: string; fonte: FonteRef; uf: string; localidade: string; mes: string; regime: string; principal: boolean;
   /** A base de outra fonte não tem o mesmo regime da principal (ex.: SCO-Rio só publica desonerado). */
   regimeDiferente: boolean;
+  /** Estudo em uma base só: não completa preço com outras fontes nem competências. */
+  unica?: boolean;
 };
 
 /**
@@ -45,6 +47,7 @@ export async function basesParaEstudo(a: Ator, principalId: string, escolhidas: 
       ?? (await c.query("select id, fonte::text, uf, to_char(mes, 'YYYY-MM') as mes, regime::text from tabela_preco where id = $1", [principalId])).rows[0];
     if (!principal) throw new ErroDeRegra("Base de preços não encontrada.");
     const out: BaseUsada[] = [{ ...principal, tabelaId: principal.id, localidade: LOCALIDADE_DA_FONTE(principal.fonte, principal.uf), principal: true, regimeDiferente: false }];
+    if (escolhidas.modo === "unica") { out[0].unica = true; return out; }
     for (const fonte of FONTES_OFICIAIS) {
       if (fonte === principal.fonte) continue;
       const candidatas = todas.filter((t) => t.fonte === fonte && t.uf === principal.uf);
@@ -291,7 +294,7 @@ export async function registrosDasRefs(a: Ator, refs: string[], bases: BaseUsada
   // Nenhum item sem preço: o que não tem preço (ou não existe) na competência em uso é procurado nas
   // outras competências liberadas da mesma fonte e UF, da mais recente para a mais antiga, primeiro no mesmo regime.
   let faltam = refs.filter((r) => !out.get(r)?.custo);
-  if (!faltam.length || !bases.length) return out;
+  if (!faltam.length || !bases.length || bases.some((b) => b.unica)) return out;
   const reservas = await basesReserva(a, bases);
   for (const rodada of reservas) {
     if (!faltam.length) break;

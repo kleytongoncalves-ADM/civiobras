@@ -53,3 +53,12 @@ describe("rede de esgoto e sinalização", () => {
     expect(q.find((l) => l.elementoId === "t")).toMatchObject({ codigo: "sicro:5219605", quantidade: 1 });
   });
 });
+
+describe("base de preços única", () => {
+  it("o modo fica guardado no estudo e só aceita 'unica'", async () => {
+    const { validarGeometria } = await import("../src/servicos/estudos-planta");
+    const base = { versao: 1, terreno: { largura: 10, profundidade: 10 }, elementos: [], manuais: [] };
+    expect(validarGeometria({ ...base, bases: { modo: "unica" } }).bases?.modo).toBe("unica");
+    expect(validarGeometria({ ...base, bases: { modo: "qualquer" } }).bases?.modo).toBeUndefined();
+  });
+});

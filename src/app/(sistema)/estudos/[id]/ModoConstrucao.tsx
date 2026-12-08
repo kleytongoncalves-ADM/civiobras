@@ -572,8 +572,9 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
   };
 
   /** Outra competência para uma fonte: guarda no estudo e recalcula os preços das referências dela. */
-  const trocarBase = async (fonte: "sinapi" | "sicro" | "sco", tabelaId: string) => {
-    const escolhidas = { ...(projeto.bases ?? {}), [fonte]: tabelaId };
+  const trocarModoDaBase = (modo: "todas" | "unica") => trocarBases({ ...(projeto.bases ?? {}), modo: modo === "unica" ? "unica" : undefined });
+  const trocarBase = (fonte: "sinapi" | "sicro" | "sco", tabelaId: string) => trocarBases({ ...(projeto.bases ?? {}), [fonte]: tabelaId });
+  const trocarBases = async (escolhidas: NonNullable<Geometria["bases"]>) => {
     registrarProjeto({ ...projeto, bases: escolhidas });
     const refs = [...new Set(quantitativos({ ...projeto, bases: escolhidas }).lancamentos.map((l) => l.codigo).filter((c): c is string => !!c))];
     const r = await acaoPrecosDasRefs(estudo.id, refs, escolhidas);
@@ -2859,7 +2860,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
             {painel === "catalogo" && (
               <CatalogoBases key={troca ? `troca:${troca.rotulo}:${troca.codigoAtual ?? ""}` : "catalogo"}
                 estudoId={estudo.id} tipoEstudo={estudo.tipo} bdi={bdi} somenteLeitura={somenteLeitura}
-                bases={basesEmUso} escolhidas={projeto.bases ?? {}} aoEscolherBase={trocarBase}
+                bases={basesEmUso} escolhidas={projeto.bases ?? {}} aoEscolherBase={trocarBase} aoMudarModo={trocarModoDaBase}
                 elemento={selecionado && elementoPainel && !automatico ? { id: elementoPainel.id, nome: elementoPainel.nome ?? itemPainel?.nome ?? "Elemento", medir: (m) => { const r = medir(projeto, elementoPainel, m); return r.aviso ? null : r.q; } } : null}
                 troca={troca} aoCancelarTroca={() => { setTroca(null); setPainel("elemento"); }}
                 existentes={(selecionado && elementoPainel ? lancamentosDoPainel : (comparada ?? atual).lancamentos.filter((l) => l.item === "manual"))

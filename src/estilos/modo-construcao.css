@@ -1117,3 +1117,7 @@ html.mc-aberto, html.mc-aberto body { overflow: hidden; overscroll-behavior: non
 .mc.mc-v2 .mc-abas button { padding: 8px 8px; font-size: 12.5px; flex: none; }
 .mc-total-barra span { white-space: nowrap; }
 @media screen and (max-width: 1280px) { .mc-total-barra { padding: 12px; } .mc-total-barra b { font-size: 16px; } }
+
+/* Bases de preço: todas (completa o que faltar) ou uma só */
+.mc-cat-bases-topo { align-items: center; gap: 8px; }
+.mc-cat-bases-topo select { text-transform: none; letter-spacing: 0; font-size: 13px; font-weight: 600; color: var(--texto); padding: 5px 8px; border: 1px solid var(--borda); border-radius: 8px; background: var(--superficie, #fff); max-width: 62%; }

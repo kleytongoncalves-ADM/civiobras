@@ -22,6 +22,7 @@ export type Troca = { rotulo: string; unidade: string; codigoAtual: string | nul
 type Props = {
   estudoId: string; tipoEstudo: string; bdi: string; somenteLeitura: boolean;
   bases: BaseUsada[]; escolhidas: BasesDoEstudo; aoEscolherBase: (fonte: "sinapi" | "sicro" | "sco", tabelaId: string) => void;
+  aoMudarModo: (modo: "todas" | "unica") => void;
   /** Elemento selecionado: o item pode entrar ligado a uma medida dele. */
   elemento: DestinoElemento | null;
   /** Trocar a referência de um serviço já medido (filtra pela unidade do serviço). */
@@ -110,9 +111,16 @@ export function CatalogoBases(p: Props) {
       )}
 
       <div className="mc-cat-bases">
-        <div className="mc-cat-bases-topo"><span>Bases usadas</span></div>
+        <div className="mc-cat-bases-topo">
+          <label htmlFor="mc-modo-base">Bases de preço</label>
+          <select id="mc-modo-base" disabled={p.somenteLeitura} value={p.escolhidas.modo === "unica" ? "unica" : "todas"} onChange={(e) => p.aoMudarModo(e.target.value === "unica" ? "unica" : "todas")}>
+            <option value="todas">Todas as bases</option>
+            <option value="unica">Só {principal ? `${ROTULO_FONTE_REF[principal.fonte as FonteRef] ?? principal.fonte} ${comp(principal)}` : "a principal"}</option>
+          </select>
+        </div>
         <p className="mc-nota">
-          {p.bases.map((b) => `${ROTULO_FONTE_REF[b.fonte as FonteRef] ?? b.fonte} ${comp(b)}`).join(" · ")}. O sistema escolhe a base de cada item; sem preço na competência, usa a mais recente que tiver.
+          {p.escolhidas.modo === "unica" ? "Item sem preço nesta base fica pendente."
+            : <>{p.bases.map((b) => `${ROTULO_FONTE_REF[b.fonte as FonteRef] ?? b.fonte} ${comp(b)}`).join(" · ")}. Sem preço na competência, o sistema usa a mais recente que tiver.</>}
         </p>
       </div>
 
