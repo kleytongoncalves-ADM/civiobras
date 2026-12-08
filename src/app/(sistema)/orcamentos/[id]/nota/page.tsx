@@ -59,6 +59,9 @@ export default async function Nota({ params }: { params: Promise<{ id: string }>
             <BotaoEnviar className="botao botao-neutro" enviando="Criando…"><CopyPlus /> Nova versão</BotaoEnviar>
           </FormAcao>
         )}
+        {o.situacao === "aprovado" && o.obraId && pode(ator, "orcamento.editar") && (
+          <Link href={`/orcamentos/importar?orcamento=${id}`} className="botao botao-neutro"><FileSpreadsheet /> Revisar por planilha</Link>
+        )}
         {(o.situacao === "rascunho" || o.situacao === "aprovado") && podeAprovar && (
           <FormAcao acao={acaoCancelar.bind(null, id)} confirmar="Cancelar este orçamento?">
             <BotaoEnviar className="botao botao-texto" enviando="Cancelando…"><XCircle /> Cancelar orçamento</BotaoEnviar>

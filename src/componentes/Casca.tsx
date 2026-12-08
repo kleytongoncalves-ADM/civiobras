@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { Suspense, useState, useRef } from "react";
 import {
   BookOpen, Building2, Gauge, Landmark, Calculator, CalendarRange, ClipboardCheck, FileSignature, FolderOpen, HardHat, History,
-  LayoutDashboard, LogOut, Map as IconeMapa, Menu, MessagesSquare, Moon, PencilRuler, Plus, Ruler, Search, Send, Sun, Tags, Truck, Users, UsersRound, Wallet, X,
+  LayoutDashboard, LogOut, Map as IconeMapa, Menu, MessagesSquare, Moon, PencilRuler, Plus, Ruler, Search, Send, Sun, Tags, Truck, Users, UsersRound, Wallet, Wrench, X, Car,
   type LucideIcon,
 } from "lucide-react";
 import { acaoSair } from "@/app/login/acoes";
@@ -33,6 +33,8 @@ type Props = {
   podeVerSeguranca: boolean;
   podeVerSuprimentos: boolean;
   podeVerEquipes: boolean;
+  podeVerVeiculos: boolean;
+  podeVerOS: boolean;
   podeVerDocumentos: boolean;
   podeVerGerencial: boolean;
   podeVerImoveis?: boolean;
@@ -99,6 +101,8 @@ export function Casca(p: Props) {
       ...(p.podeVerDiario ? [{ rotulo: "Diário de obra", icone: BookOpen, href: "/diario" }] : []),
       ...(p.podeVerSuprimentos ? [{ rotulo: "Suprimentos", icone: Truck, href: "/suprimentos" }] : []),
       ...(p.podeVerEquipes ? [{ rotulo: "Equipes", icone: UsersRound, href: "/equipes" }] : []),
+      ...(p.podeVerOS ? [{ rotulo: "Ordens de serviço", icone: Wrench, href: "/ordens-servico" }] : []),
+      ...(p.podeVerVeiculos ? [{ rotulo: "Veículos", icone: Car, href: "/veiculos" }] : []),
     ] },
     { titulo: "Controlar", itens: [
       ...(p.podeVerQualidade ? [{ rotulo: "Qualidade", icone: ClipboardCheck, href: "/qualidade" }] : []),

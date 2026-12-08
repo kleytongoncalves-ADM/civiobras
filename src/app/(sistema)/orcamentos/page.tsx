@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "@/componentes/Ligacao";
-import { Plus } from "lucide-react";
+import { FileSpreadsheet, Plus } from "lucide-react";
 import { EtiquetaOrcamento } from "@/componentes/EtiquetaOrcamento";
 import { dataHora, mesAno, moeda } from "@/lib/formato";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
@@ -27,7 +27,12 @@ export default async function Orcamentos({ searchParams }: { searchParams: Promi
           <div className="sobretitulo">Orçar</div>
           <h1 className="titulo">Orçamentos</h1>
         </div>
-        {pode(ator, "orcamento.editar") && <Link href="/orcamentos/novo" className="botao botao-primario"><Plus /> Novo orçamento</Link>}
+        {pode(ator, "orcamento.editar") && (
+          <div className="barra-acoes">
+            <Link href="/orcamentos/importar" className="botao botao-neutro"><FileSpreadsheet /> Importar planilhas</Link>
+            <Link href="/orcamentos/novo" className="botao botao-primario"><Plus /> Novo orçamento</Link>
+          </div>
+        )}
       </div>
 
       <div className="chips" style={{ marginBottom: 16 }}>
