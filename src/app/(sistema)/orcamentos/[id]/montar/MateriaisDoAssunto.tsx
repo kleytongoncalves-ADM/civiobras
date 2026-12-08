@@ -4,6 +4,7 @@ import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
 import { Dica } from "@/componentes/Dica";
 import { mesAno, moeda, nomeLegivel, unidadeMedida } from "@/lib/formato";
 import type { FamiliaDeMaterial } from "@/servicos/assistente";
+import { etapaExistente, etapaSugerida } from "@/servicos/etapas-obra";
 import { ROTULO_FONTE } from "@/servicos/precos";
 import { acaoIncluirDoAssistente } from "../../acoes";
 
@@ -20,6 +21,7 @@ const semAcento = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLo
 
 /** Orçamento livre: escolhe o material dentro do assunto, primeiro pelo tipo, depois pelo tamanho. */
 export function MateriaisDoAssunto({ orcamentoId, assunto, familias, familia, tamanho, filtro, todas, etapas, etapaPadrao, noOrcamento, link, acaoGet }: Props) {
+  const nomeEtapa = etapaSugerida(assunto.id, assunto.nome) ?? assunto.nome;
   const escolhida = familia ? familias.find((f) => f.nome === familia) ?? null : null;
 
   if (!escolhida) {
@@ -88,10 +90,10 @@ export function MateriaisDoAssunto({ orcamentoId, assunto, familias, familia, ta
                 <input type="hidden" name="refId" value={i.id} />
                 <input type="hidden" name="tabelaId" value={i.tabelaId} />
                 <input type="hidden" name="assuntoId" value={assunto.id} />
-                <input type="hidden" name="novaEtapa" value={assunto.nome} />
+                <input type="hidden" name="novaEtapa" value={nomeEtapa} />
                 <select name="etapaId" className="entrada-texto" defaultValue={etapaPadrao} aria-label="Etapa" style={{ height: 36, fontSize: 13, maxWidth: 180 }}>
                   {etapas.map((e) => <option key={e.id} value={e.id}>{e.ordem}. {e.nome}</option>)}
-                  {!etapas.some((e) => e.nome.toLowerCase() === assunto.nome.toLowerCase()) && <option value="nova">Nova etapa: {assunto.nome}</option>}
+                  {!etapaExistente(etapas, nomeEtapa) && <option value="nova">Nova etapa: {nomeEtapa}</option>}
                 </select>
                 <input name="quantidade" className="entrada-texto num" inputMode="decimal" placeholder={`Qtd. (${unidadeMedida(i.unidade)})`} aria-label="Quantidade" required style={{ width: 110, height: 36 }} />
                 <BotaoEnviar className="botao botao-primario botao-pequeno" enviando="…" ariaLabel={`Incluir ${i.codigo}`}><Plus /> Incluir</BotaoEnviar>

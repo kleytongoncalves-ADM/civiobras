@@ -5,7 +5,7 @@ import { dataHora, mesAno, unidadeMedida } from "@/lib/formato";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
 import { pode } from "@/servicos/permissoes";
 import { coberturaDasBases, type Pendencia } from "@/servicos/catalogo-bases";
-import { ROTULO_CONFERENCIA, ROTULO_FONTE_CURTO, ROTULO_SITUACAO_MATRIZ, pct } from "./rotulos";
+import { ROTULO_FONTE_CURTO, ROTULO_SITUACAO_MATRIZ, pct } from "./rotulos";
 
 export const metadata: Metadata = { title: "Cobertura das bases" };
 
@@ -59,6 +59,7 @@ export default async function CoberturaBases() {
           <Link key={v} href={`/precos?ver=${v}`} className="aba">{r}</Link>
         ))}
         <Link href="/precos/cobertura" className="aba aba-ativa" aria-current="page">Cobertura</Link>
+        <Link href="/precos/classificacao" className="aba">Classificação</Link>
       </nav>
 
       <h2 className="cartao-titulo" style={{ margin: "18px 0 4px" }}>Por tabela</h2>
@@ -107,19 +108,7 @@ export default async function CoberturaBases() {
         {n(c.catalogo.length)} usos de código conferidos; {n(c.catalogo.length - problemas.length)} sem pendência.
       </p>
       {problemas.length > 0 && (
-        <div className="tabela-caixa" style={{ marginBottom: 20 }}>
-          <table className="tabela tabela-compacta">
-            <thead><tr><th>Item</th><th>Serviço</th><th>Referência</th><th>Situação</th><th>Detalhe</th></tr></thead>
-            <tbody>
-              {problemas.map((r) => (
-                <tr key={`${r.item}:${r.regra}:${r.ref}`}>
-                  <td>{r.item}</td><td>{r.regra}</td><td className="num">{r.ref}</td>
-                  <td><span className={`etiqueta ${ROTULO_CONFERENCIA[r.situacao][1]}`}>{ROTULO_CONFERENCIA[r.situacao][0]}</span></td><td>{r.detalhe}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <p style={{ marginBottom: 20 }}><Link href="/precos/classificacao?pendentes=1" className="link-item">Ver os {n(problemas.length)} com pendência, com classe, quantitativo e etapa</Link></p>
       )}
 
       <h2 className="cartao-titulo" style={{ margin: "18px 0 4px" }}>Listas individuais</h2>

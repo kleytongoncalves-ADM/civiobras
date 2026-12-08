@@ -771,3 +771,59 @@ export async function pagamentosRecentes(a: Ator, limite = 50) {
     }[];
   });
 }
+
+/** Linha da visão por etapa: o item do contrato vigente e o que já foi medido e aprovado. */
+export type ItemPorEtapa = {
+  id: string; numero: string; codigo: string | null; fonte: string; descricao: string; unidade: string;
+  contratado: string; ultimo: string; acumulado: string; saldo: string; valorContratado: string; valorAcumulado: string; pct: number;
+};
+export type EtapaMedida = { nome: string; valorContratado: string; valorUltimo: string; valorAcumulado: string; saldo: string; pct: number; itens: ItemPorEtapa[] };
+
+/**
+ * Medição por etapa do contrato: quantidade e valor contratados nos itens vigentes, a última medição aprovada,
+ * o acumulado aprovado e o saldo. Só medições aprovadas entram, então o histórico aprovado não muda com alterações
+ * posteriores no desenho, no orçamento ou no cronograma.
+ */
+export async function medicaoPorEtapa(a: Ator, contratoId: string): Promise<{ etapas: EtapaMedida[]; ultimaMedicao: number | null }> {
+  exigirVer(a);
+  return comContexto(ctx(a), async (c) => {
+    await contratoVisivel(c, a, contratoId);
+    const ultima = (await c.query(
+      "select id, numero from medicao where contrato_id = $1 and situacao = 'aprovada' order by numero desc limit 1", [contratoId])).rows[0] as { id: string; numero: number } | undefined;
+    const linhas = (await c.query(
+      `select i.id, i.etapa, i.numero, i.codigo, i.fonte::text as fonte, i.descricao, i.unidade,
+              quantidade_vigente_em(i.id, $2::date)::text as contratado, total_vigente(i.id)::text as "valorContratado",
+              coalesce((select sum(x.quantidade) from item_medido x join medicao y on y.id = x.medicao_id
+                         where x.item_servico_id = i.id and y.situacao = 'aprovada'), 0)::text as acumulado,
+              coalesce((select sum(x.valor) from item_medido x join medicao y on y.id = x.medicao_id
+                         where x.item_servico_id = i.id and y.situacao = 'aprovada'), 0)::text as "valorAcumulado",
+              coalesce((select x.quantidade from item_medido x where x.item_servico_id = i.id and x.medicao_id = $3), 0)::text as ultimo,
+              coalesce((select x.valor from item_medido x where x.item_servico_id = i.id and x.medicao_id = $3), 0)::text as "valorUltimo"
+         from item_servico i
+        where i.contrato_id = $1 and item_vigente_em(i.id, $2::date)
+        order by i.ordem`, [contratoId, hoje(), ultima?.id ?? null])).rows;
+    const etapas: EtapaMedida[] = [];
+    const acum = new Map<string, { contratado: Dec; ultimo: Dec; acumulado: Dec }>();
+    for (const l of linhas) {
+      let e = etapas.find((x) => x.nome === l.etapa);
+      if (!e) { e = { nome: l.etapa, valorContratado: "0", valorUltimo: "0", valorAcumulado: "0", saldo: "0", pct: 0, itens: [] }; etapas.push(e); acum.set(l.etapa, { contratado: ZERO, ultimo: ZERO, acumulado: ZERO }); }
+      const contratado = dec(l.contratado), acumulado = dec(l.acumulado);
+      e.itens.push({
+        id: l.id, numero: l.numero, codigo: l.codigo, fonte: l.fonte, descricao: l.descricao, unidade: l.unidade,
+        contratado: texto(contratado, 4), ultimo: texto(dec(l.ultimo), 4), acumulado: texto(acumulado, 4), saldo: texto(contratado - acumulado, 4),
+        valorContratado: texto(dec(l.valorContratado)), valorAcumulado: texto(dec(l.valorAcumulado)),
+        pct: contratado > ZERO ? paraNumero(div(acumulado * 100n, contratado)) : 0,
+      });
+      const s = acum.get(l.etapa)!;
+      s.contratado += dec(l.valorContratado); s.ultimo += dec(l.valorUltimo); s.acumulado += dec(l.valorAcumulado);
+    }
+    for (const e of etapas) {
+      const s = acum.get(e.nome)!;
+      Object.assign(e, {
+        valorContratado: texto(s.contratado), valorUltimo: texto(s.ultimo), valorAcumulado: texto(s.acumulado), saldo: texto(s.contratado - s.acumulado),
+        pct: s.contratado > ZERO ? paraNumero(div(s.acumulado * 100n, s.contratado)) : 0,
+      });
+    }
+    return { etapas, ultimaMedicao: ultima?.numero ?? null };
+  });
+}

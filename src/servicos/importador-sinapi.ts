@@ -21,7 +21,7 @@ export type CargaSinapi = {
   mes: string; // AAAA-MM-01
   arquivos: string[];
   insumos: Map<string, { descricao: string; unidade: string; tipo: TipoInsumo; grupo: string | null }>;
-  composicoes: Map<string, { descricao: string; unidade: string; grupo: string | null }>;
+  composicoes: Map<string, { descricao: string; unidade: string; grupo: string | null; estruturado?: string | null }>;
   precos: Record<Regime, Map<string, { preco: string; origem: string | null }>>;
   custos: Record<Regime, Map<string, string>>;
   analitico: { composicao: string; tipo: "insumo" | "composicao"; item: string; coeficiente: string }[];
@@ -36,6 +36,11 @@ export const normalizar = (v: Celula) =>
 const codigoLimpo = (v: Celula) => {
   const t = String(v ?? "").trim().replace(/\.0+$/, "");
   return /^\d+$/.test(t) ? String(Number(t)) : t.toUpperCase();
+};
+/** Código estruturado do manual da Caixa: lote (2 dígitos), classe (4 letras), grupo, número e sequencial. */
+export const lerCodigoEstruturado = (v: Celula): string | null => {
+  const t = String(v ?? "").trim().toUpperCase().replace(/\s+/g, "");
+  return /^\d{2}\.[A-Z]{4}\.[A-Z0-9]{2,6}\.\d{3}\/\d{2}$/.test(t) ? t : null;
 };
 const ehCodigo = (v: Celula) => /^\d{1,8}(\.0+)?$/.test(String(v ?? "").trim());
 
@@ -154,6 +159,7 @@ export function interpretarSinapi(planilhas: Planilha[], opcoes: { uf: string; m
     const cUnItem = coluna(cab, /^unidade (do )?item/);
     const cGrupo = coluna(cab, /^grupo/, /^descricao da classe/, /^classe/);
     const cClass = coluna(cab, /^classificacao/);
+    const cEstruturado = coluna(cab, /^codigo estruturado/, /^codigo sinapi estruturado/);
     const cOrigem = coluna(cab, /^origem de preco$/, /^origem/);
     let cPreco = colunaDaUf(p.linhas, cab, uf);
     const temUf = cPreco >= 0;
@@ -171,15 +177,16 @@ export function interpretarSinapi(planilhas: Planilha[], opcoes: { uf: string; m
       const descricao = String(l[cDesc] ?? "").trim();
       const unidade = String(l[cUn] ?? "").trim();
       const grupo = cGrupo >= 0 ? String(l[cGrupo] ?? "").trim() || null : null;
+      const estruturado = cEstruturado >= 0 ? lerCodigoEstruturado(l[cEstruturado]) : null;
 
       if (analitico) {
         const tipoItem = normalizar(cTipoItem >= 0 ? l[cTipoItem] : "");
         if (!ehCodigo(l[cCodItem]) || !tipoItem) {
           // Linha da própria composição (o formato novo abre cada composição com uma linha sem item).
-          if (descricao && !carga.composicoes.has(codigo)) carga.composicoes.set(codigo, { descricao, unidade, grupo });
+          if (descricao && !carga.composicoes.has(codigo)) carga.composicoes.set(codigo, { descricao, unidade, grupo, estruturado });
           continue;
         }
-        if (descricao && !carga.composicoes.has(codigo)) carga.composicoes.set(codigo, { descricao, unidade, grupo });
+        if (descricao && !carga.composicoes.has(codigo)) carga.composicoes.set(codigo, { descricao, unidade, grupo, estruturado });
         const item = codigoLimpo(l[cCodItem]);
         const coef = numero(l[cCoef]);
         if (!coef || dec(coef) <= 0n) continue;
@@ -205,7 +212,7 @@ export function interpretarSinapi(planilhas: Planilha[], opcoes: { uf: string; m
 
       if (!descricao) continue;
       if (ehComposicao) {
-        carga.composicoes.set(codigo, { descricao, unidade, grupo });
+        carga.composicoes.set(codigo, { descricao, unidade, grupo, estruturado: estruturado ?? carga.composicoes.get(codigo)?.estruturado ?? null });
         if (regime && cPreco >= 0) {
           const custo = numero(l[cPreco]);
           if (custo != null && dec(custo) > 0n) carga.custos[regime].set(codigo, texto(dec(custo)));
@@ -269,12 +276,17 @@ export async function gravarCargaSinapi(c: PoolClient, carga: CargaSinapi, fonte
   ));
   const composicoes = [...carga.composicoes.entries()];
   await emLotes(composicoes, 4000, (lote) => c.query(
-    `insert into composicao (orgao_id, fonte, codigo, descricao, unidade, grupo)
-     select null, $1, * from unnest($2::text[], $3::text[], $4::text[], $5::text[])
+    `insert into composicao (orgao_id, fonte, codigo, descricao, unidade, grupo, codigo_estruturado)
+     select null, $1, * from unnest($2::text[], $3::text[], $4::text[], $5::text[], $6::text[])
      on conflict (orgao_id, fonte, codigo) do update
-       set descricao = excluded.descricao, unidade = excluded.unidade, grupo = coalesce(excluded.grupo, composicao.grupo)`,
-    [fonte, lote.map(([k]) => k), lote.map(([, v]) => v.descricao), lote.map(([, v]) => v.unidade || "UN"), lote.map(([, v]) => v.grupo)],
+       set descricao = excluded.descricao, unidade = excluded.unidade, grupo = coalesce(excluded.grupo, composicao.grupo),
+           codigo_estruturado = coalesce(excluded.codigo_estruturado, composicao.codigo_estruturado)`,
+    [fonte, lote.map(([k]) => k), lote.map(([, v]) => v.descricao), lote.map(([, v]) => v.unidade || "UN"), lote.map(([, v]) => v.grupo),
+      lote.map(([, v]) => (fonte === "sinapi" ? v.estruturado ?? null : null))],
   ));
+
+  // Classe, classificação navegável e assunto das composições novas (a correspondência fica na migração 060).
+  if (fonte !== "demonstracao") await c.query("select classificar_oficial($1::fonte_preco)", [fonte]);
 
   const ids = async (tabela: "insumo" | "composicao") => {
     const r = await c.query(`select codigo, id from ${tabela} where orgao_id is null and fonte = $1`, [fonte]);

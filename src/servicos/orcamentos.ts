@@ -6,6 +6,7 @@ import {
   precoDasCotacoes, TIPOS_OBRA_BDI, type AvisoBdi, type Bdi, type TipoObraBdi,
 } from "./calculo";
 import { descricaoDosEncargos } from "./equipe-tecnica";
+import { etapaExistente } from "./etapas-obra";
 import { tipoObra } from "./planta/tipos-obra";
 import { obterObra, type Ator } from "./obras";
 import { exigir, pode, SemPermissao } from "./permissoes";
@@ -472,13 +473,17 @@ export async function salvarMedidasDaObra(a: Ator, orcamentoId: string, medidas:
   });
 }
 
-/** Etapa com o nome dado; cria no fim quando não existe (usado ao lançar pelo assunto). */
+/**
+ * Etapa com o nome dado ou equivalente (mesma etapa da lista com outro nome, como "Alvenaria e vedações" e
+ * "Paredes e vedações"); cria no fim quando não existe. Usado ao lançar pelo assunto e ao gerar pelo modo construção.
+ */
 export async function etapaPeloNome(a: Ator, orcamentoId: string, nome: string): Promise<string> {
   const n = nome.trim();
   if (!n) throw new ErroDeRegra("Informe o nome da etapa.");
   const existente = await comContexto(ctx(a), async (c) => {
     await emRascunho(c, a, orcamentoId);
-    return (await c.query("select id from orcamento_etapa where orcamento_id = $1 and lower(nome) = lower($2) order by ordem limit 1", [orcamentoId, n])).rows[0]?.id as string | undefined;
+    const etapas = (await c.query("select id, nome from orcamento_etapa where orcamento_id = $1 order by ordem", [orcamentoId])).rows as { id: string; nome: string }[];
+    return (etapas.find((e) => e.nome.toLowerCase() === n.toLowerCase()) ?? etapaExistente(etapas, n))?.id;
   });
   return existente ?? adicionarEtapa(a, orcamentoId, n);
 }

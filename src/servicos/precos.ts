@@ -2,6 +2,7 @@ import { comContexto, ErroDeRegra, type Contexto } from "../lib/db";
 import { ajustar, dec, mul, texto, type Regra } from "../lib/decimal";
 import type { Ator } from "./obras";
 import { exigir } from "./permissoes";
+import { equivalentes, termosDaBusca } from "../lib/sinonimos";
 
 /** Custo publicado da composição k na tabela t (zero conta como não publicado) e se a base o exige. */
 export const colunasPublicado = (k: string, t: string) =>
@@ -79,14 +80,22 @@ export type InsumoComPreco = {
   id: string; fonte: Fonte; codigo: string; descricao: string; unidade: string; tipo: TipoInsumo; preco: string | null;
 };
 
-const termos = (busca: string) => busca.trim().split(/\s+/).filter(Boolean).slice(0, 6);
-
+/**
+ * Condição de busca por código ou descrição. Cada termo vale também pelos nomes equivalentes do canteiro
+ * (reboco = massa única, meio-fio = guia...), e todos os termos precisam aparecer.
+ */
 export function filtroBusca(busca: string | undefined, coluna: string, params: unknown[]) {
-  const t = termos(busca ?? "");
+  const t = termosDaBusca(busca ?? "");
   if (!t.length) return "true";
   return t.map((x) => {
     params.push(`%${x}%`);
-    return `(unaccent_simples(${coluna}) ilike unaccent_simples($${params.length}) or codigo ilike $${params.length})`;
+    const codigo = params.length;
+    const desc = equivalentes(x).map((e) => {
+      if (e === x) return `unaccent_simples(${coluna}) ilike unaccent_simples($${codigo})`;
+      params.push(`%${e}%`);
+      return `unaccent_simples(${coluna}) ilike unaccent_simples($${params.length})`;
+    });
+    return `(${desc.join(" or ")} or codigo ilike $${codigo})`;
   }).join(" and ");
 }
 
@@ -114,7 +123,14 @@ export async function buscarInsumos(
 export type ComposicaoComCusto = {
   id: string; fonte: Fonte; codigo: string; descricao: string; unidade: string; grupo: string | null;
   aprovada: boolean; custo: string | null; material: string; maoDeObra: string; equipamento: string; semPreco: number;
+  /** Classe (sigla do manual SINAPI, comum às três bases) e de onde ela veio: do código estruturado do arquivo ou do grupo publicado. */
+  classe?: string | null; classeOrigem?: "arquivo" | "grupo" | null;
+  /** Em quantas composições da base ela entra como auxiliar (0 = só principal). */
+  usadaEm?: number;
 };
+
+/** Filtros da lista de composições da base de preços. */
+export type FiltroComposicoes = { classe?: string; grupo?: string; unidade?: string; papel?: "principal" | "auxiliar" | "" };
 
 /** Ajusta o custo calculado pelo banco na regra do orçamento. */
 export function custoAjustado(
@@ -132,18 +148,30 @@ export function custoAjustado(
   };
 }
 
+/** Grupo publicado de cada base: no SINAPI o nome do grupo; no SICRO o número (dois dígitos) e no SCO a família (duas letras). */
+const GRUPO_DA_BASE = "(case when k.fonte = 'sinapi' then k.grupo else left(k.codigo, 2) end)";
+
 /** Composições da fonte da tabela e as próprias do órgão, com o custo na tabela. */
 export async function buscarComposicoes(
-  a: Ator, f: { tabelaId: string; busca?: string; somentePropria?: boolean; limite?: number; regra?: Regra },
+  a: Ator, f: { tabelaId: string; busca?: string; somentePropria?: boolean; limite?: number; regra?: Regra } & FiltroComposicoes,
 ): Promise<ComposicaoComCusto[]> {
   if (!uuid(f.tabelaId)) return [];
   return comContexto(ctx(a), async (c) => {
     const params: unknown[] = [f.tabelaId];
     const cond = [filtroBusca(f.busca, "k.descricao", params)];
     cond.push(f.somentePropria ? "k.fonte = 'propria'" : "(k.fonte = t.fonte or k.fonte = 'propria')");
+    if (f.classe === "sem") cond.push("k.fonte <> 'propria' and k.classe is null");
+    else if (f.classe && /^[A-Z]{4}$/.test(f.classe)) { params.push(f.classe); cond.push(`k.classe = $${params.length}`); }
+    if (f.grupo) { params.push(f.grupo); cond.push(`${GRUPO_DA_BASE} = $${params.length}`); }
+    if (f.unidade) { params.push(f.unidade); cond.push(`upper(k.unidade) = upper($${params.length})`); }
+    const auxiliar = "exists (select 1 from composicao_item ci where ci.subcomposicao_id = k.id)";
+    if (f.papel === "auxiliar") cond.push(auxiliar);
+    if (f.papel === "principal") cond.push(`not ${auxiliar}`);
     const r = await c.query(
       // Primeiro escolhe as linhas da página; o custo (recursivo) é calculado só para elas.
-      `select k.id, k.fonte, k.codigo, k.descricao, k.unidade, k.grupo, k.aprovada, x.*, ${colunasPublicado("k", "k.tabela")}
+      `select k.id, k.fonte, k.codigo, k.descricao, k.unidade, k.grupo, k.aprovada, k.classe, k.classe_origem,
+              (select count(distinct ci.composicao_id)::int from composicao_item ci where ci.subcomposicao_id = k.id) as usada_em,
+              x.*, ${colunasPublicado("k", "k.tabela")}
          from (select k.*, t.id as tabela
                  from composicao k
                  join tabela_preco t on t.id = $1
@@ -155,8 +183,83 @@ export async function buscarComposicoes(
     );
     return r.rows.map((l) => ({
       id: l.id, fonte: l.fonte, codigo: l.codigo, descricao: l.descricao, unidade: l.unidade, grupo: l.grupo, aprovada: l.aprovada,
+      classe: l.classe, classeOrigem: l.classe_origem, usadaEm: l.usada_em,
       ...custoAjustado(l, f.regra ?? "arredondar"),
     }));
+  });
+}
+
+export type OpcoesDeFiltro = {
+  classes: { sigla: string; nome: string; composicoes: number }[];
+  grupos: { valor: string; nome: string; composicoes: number }[];
+  unidades: string[];
+  semClasse: number;
+};
+
+/** Classes, grupos e unidades que existem na fonte da tabela, para os filtros da lista. */
+export async function opcoesDeFiltro(a: Ator, tabelaId: string): Promise<OpcoesDeFiltro> {
+  if (!uuid(tabelaId)) return { classes: [], grupos: [], unidades: [], semClasse: 0 };
+  return comContexto(ctx(a), async (c) => {
+    const fonte = (await c.query("select fonte from tabela_preco where id = $1", [tabelaId])).rows[0]?.fonte as Fonte | undefined;
+    if (!fonte) return { classes: [], grupos: [], unidades: [], semClasse: 0 };
+    const [classes, grupos, unidades, sem] = await Promise.all([
+      c.query(`select s.sigla, s.nome, count(k.id)::int as composicoes from sinapi_classe s
+                 join composicao k on k.classe = s.sigla and k.orgao_id is null and k.fonte = $1
+                group by s.sigla, s.nome order by s.sigla`, [fonte]),
+      c.query(`select x.valor, case when $1 = 'sinapi' or g.nome is null then x.valor else x.valor || ' · ' || g.nome end as nome, x.composicoes
+                 from (select ${GRUPO_DA_BASE} as valor, count(*)::int as composicoes from composicao k
+                        where k.orgao_id is null and k.fonte = $1 and ${GRUPO_DA_BASE} is not null group by 1) x
+                 left join grupo_classe g on g.fonte = $1 and g.grupo = x.valor
+                order by x.valor`, [fonte]),
+      c.query(`select distinct upper(unidade) as u from composicao where orgao_id is null and fonte = $1 order by 1`, [fonte]),
+      c.query(`select count(*)::int as n from composicao where orgao_id is null and fonte = $1 and classe is null`, [fonte]),
+    ]);
+    return { classes: classes.rows, grupos: grupos.rows, unidades: unidades.rows.map((x) => x.u), semClasse: sem.rows[0].n };
+  });
+}
+
+/** Classificação completa de uma composição, do jeito que cada base publica. */
+export type ClassificacaoDaFonte = {
+  codigoEstruturado: string | null;
+  macrotema: { numero: number; nome: string; pelo: "codigo" | "grupo" } | null;
+  classe: { sigla: string; nome: string; origem: "arquivo" | "grupo" } | null;
+  /** Correspondência do grupo com a classe quando ela não está validada (casos para revisão). */
+  revisao: { situacao: string; candidatas: string[]; observacao: string | null } | null;
+  /** Caminho publicado: SINAPI grupo; SCO-Rio família > grupo > subgrupo; SICRO grupo de serviço do DNIT. */
+  caminho: string[];
+  assunto: string | null;
+  usadaEm: number;
+};
+
+export async function classificacaoDaComposicao(a: Ator, id: string): Promise<ClassificacaoDaFonte> {
+  if (!uuid(id)) throw new ErroDeRegra("Composição não encontrada.");
+  return comContexto(ctx(a), async (c) => {
+    const r = (await c.query(
+      `select k.fonte, k.codigo_estruturado, k.classe, k.classe_origem, s.nome as classe_nome, k.grupo,
+              g.situacao, g.candidatas, g.observacao, g.macrotema as macrotema_grupo, ag.nome as assunto,
+              (select count(distinct ci.composicao_id)::int from composicao_item ci where ci.subcomposicao_id = k.id) as usada_em,
+              (with recursive sobe as (
+                 select cl.id, cl.pai_id, cl.codigo, cl.nome, 0 as n from classificacao cl where cl.id = k.classificacao_id
+                 union all select p.id, p.pai_id, p.codigo, p.nome, sobe.n + 1 from classificacao p join sobe on p.id = sobe.pai_id where sobe.n < 5)
+               select coalesce(array_agg(case when codigo = nome or nome like 'Grupo ' || codigo || '%' then nome else codigo || ' ' || nome end order by n desc), '{}') from sobe) as caminho
+         from composicao k
+         left join sinapi_classe s on s.sigla = k.classe
+         left join grupo_classe g on g.fonte = k.fonte and g.grupo = ${GRUPO_DA_BASE}
+         left join assunto ag on ag.id = k.assunto_id
+        where k.id = $1`, [id])).rows[0];
+    if (!r) throw new ErroDeRegra("Composição não encontrada.");
+    const loteDoCodigo = r.codigo_estruturado ? Number(String(r.codigo_estruturado).slice(0, 2)) : null;
+    const numeroMacro = loteDoCodigo ?? r.macrotema_grupo ?? null;
+    const macro = numeroMacro ? (await c.query("select numero, nome from sinapi_macrotema where numero = $1", [numeroMacro])).rows[0] : null;
+    return {
+      codigoEstruturado: r.codigo_estruturado,
+      macrotema: macro ? { numero: macro.numero, nome: macro.nome, pelo: loteDoCodigo ? "codigo" : "grupo" } : null,
+      classe: r.classe ? { sigla: r.classe, nome: r.classe_nome, origem: r.classe_origem } : null,
+      revisao: r.situacao && !["correspondente", "validado"].includes(r.situacao) && !r.classe
+        ? { situacao: r.situacao, candidatas: r.candidatas ?? [], observacao: r.observacao } : null,
+      caminho: (r.caminho as string[]).length ? r.caminho : r.grupo ? [r.grupo] : [],
+      assunto: r.assunto, usadaEm: r.usada_em,
+    };
   });
 }
 

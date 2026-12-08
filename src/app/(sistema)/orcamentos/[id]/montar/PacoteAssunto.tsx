@@ -1,3 +1,4 @@
+import { etapaExistente } from "@/servicos/etapas-obra";
 import Link from "@/componentes/Ligacao";
 import { Calculator, CircleAlert, Plus } from "lucide-react";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
@@ -35,7 +36,7 @@ export async function PacoteAssunto({ ator, orcamentoId, pacote, assuntoId, assu
       if (e instanceof ErroDeRegra) erro = e.message; else throw e;
     }
   }
-  const etapaDoAssunto = etapas.find((e) => e.nome.toLowerCase() === assuntoNome.toLowerCase());
+  const etapaDoAssunto = etapaExistente(etapas, assuntoNome);
   const estimado = linhas.filter((l) => l.marcado && l.escolhida?.custo).reduce((s, l) => s + Number(l.quantidade) * Number(l.escolhida!.custo), 0);
 
   return (
