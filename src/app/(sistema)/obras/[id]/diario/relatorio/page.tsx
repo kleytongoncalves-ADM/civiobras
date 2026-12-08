@@ -9,6 +9,7 @@ import { ErroDeRegra } from "@/lib/db";
 import { dataCurta, dataHora, numero, unidadeMedida } from "@/lib/formato";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
 import { relatorioDiario, ROTULO_CLIMA, ROTULO_CONDICAO, ROTULO_MOTIVO, ROTULO_OCORRENCIA_DIARIO } from "@/servicos/campo";
+import { ehPadraoDoDiario } from "@/servicos/perfis-do-diario";
 import { SemPermissao } from "@/servicos/permissoes";
 
 export const metadata: Metadata = { title: "Relatório do diário de obra" };
@@ -35,10 +36,12 @@ export default async function RelatorioDiario({ params, searchParams }: { params
   const comFoto = r.diarios.flatMap((d) => d.fotos.map((f) => ({ ...f, data: d.data }))).slice(0, um ? 12 : 16);
   let secao = 0;
   const n = () => ++secao;
+  // Obra com perfis próprios para o visto: o visto pode não ser do fiscal.
+  const vistoDoFiscal = ehPadraoDoDiario(r.obra.diarioPerfis);
   const pontos: string[] = [];
   if (r.diasUteisSemDiario.length) pontos.push(`${r.diasUteisSemDiario.length} ${r.diasUteisSemDiario.length === 1 ? "dia útil" : "dias úteis"} sem diário no período.`);
   if (r.diarios.length - r.assinados) pontos.push(`${r.diarios.length - r.assinados} ${r.diarios.length - r.assinados === 1 ? "diário" : "diários"} em elaboração, sem assinatura.`);
-  if (r.assinados - r.vistados) pontos.push(`${r.assinados - r.vistados} ${r.assinados - r.vistados === 1 ? "diário assinado aguarda" : "diários assinados aguardam"} o visto do fiscal.`);
+  if (r.assinados - r.vistados) pontos.push(`${r.assinados - r.vistados} ${r.assinados - r.vistados === 1 ? "diário assinado aguarda" : "diários assinados aguardam"} o visto${vistoDoFiscal ? " do fiscal" : ""}.`);
   if (horas) pontos.push(`${numero(horas, 1)} h de paralisação, a maior parte por ${ROTULO_MOTIVO[r.paradas[0].motivo].toLowerCase()} (${numero(r.paradas[0].horas, 1)} h).`);
   if (r.diasChuva) pontos.push(`${r.diasChuva} ${r.diasChuva === 1 ? "dia" : "dias"} com chuva registrada.`);
 
@@ -110,7 +113,7 @@ export default async function RelatorioDiario({ params, searchParams }: { params
               {d.servicos.length > 0 && <p><b>Serviços:</b> {d.servicos.map((s) => `${s.descricao}${s.local ? ` (${s.local})` : ""}${s.quantidade != null ? `, ${numero(s.quantidade, 2)} ${unidadeMedida(s.unidade)} executados` : ""}${s.avancoPct != null ? `, ${numero(s.avancoPct, s.avancoPct % 1 ? 2 : 0)}% acumulado (${s.ajuste ? "ajuste" : "informado"})` : ""}`).join("; ")}.</p>}
               {d.ocorrencias.map((o) => <p key={o.id}><b>{ROTULO_OCORRENCIA_DIARIO[o.tipo]}{o.motivo ? ` · ${ROTULO_MOTIVO[o.motivo]}` : ""}{o.horas ? ` · ${numero(o.horas, 1)} h` : ""}:</b> {o.descricao}</p>)}
               {d.complementos.map((c) => <p key={c.id}><b>Complemento em {dataHora(c.em)} ({c.por}):</b> {c.texto}</p>)}
-              {d.vistoObservacao && <p><b>Observação do fiscal:</b> {d.vistoObservacao}</p>}
+              {d.vistoObservacao && <p><b>Observação do {vistoDoFiscal ? "fiscal" : "visto"}:</b> {d.vistoObservacao}</p>}
             </div>
           ))}
         </Secao>
@@ -142,7 +145,7 @@ export default async function RelatorioDiario({ params, searchParams }: { params
         {um && r.diarios[0] && (
           <footer className="rel-assinaturas">
             <div><span className="rel-linha-assinatura" /><b>{r.diarios[0].assinadoPor ?? "Responsável técnico"}</b><span>Responsável técnico{r.diarios[0].assinadoEm ? ` · ${dataHora(r.diarios[0].assinadoEm)}` : ""}</span></div>
-            <div><span className="rel-linha-assinatura" /><b>{r.diarios[0].vistoPor ?? "Fiscal do contrato"}</b><span>Fiscal{r.diarios[0].vistoEm ? ` · ${dataHora(r.diarios[0].vistoEm)}` : ""}</span></div>
+            <div><span className="rel-linha-assinatura" /><b>{r.diarios[0].vistoPor ?? (vistoDoFiscal ? "Fiscal do contrato" : "Responsável pelo visto")}</b><span>{vistoDoFiscal ? "Fiscal" : "Visto"}{r.diarios[0].vistoEm ? ` · ${dataHora(r.diarios[0].vistoEm)}` : ""}</span></div>
           </footer>
         )}
         <RodapeRelatorio texto={`CiviObras · ${u.orgaoNome} · ${r.obra.codigo} · diário de obra ${periodo} · gerado em ${dataHora(new Date())}`} />

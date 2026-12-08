@@ -38,7 +38,7 @@ export default async function Diarios() {
           <b className="num">{calendarioUnico ? <Link href={calendarioUnico} title="Ver no calendário da obra">{pend}</Link> : pend ? <a href="#obras" title="Ver por obra">{pend}</a> : pend}</b>
           <small>Do início de cada obra até ontem, sem fins de semana e feriados.</small>
         </div>
-        <div className="indicador surgir"><span>Aguardando visto do fiscal</span><b className="num">{visto}</b></div>
+        <div className="indicador surgir"><span>Aguardando visto</span><b className="num">{visto}</b></div>
       </div>
       {aVistar.length > 0 && (
         <section className="cartao surgir" id="sem-visto" style={{ marginBottom: 16 }}>

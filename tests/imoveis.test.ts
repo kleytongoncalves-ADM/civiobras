@@ -24,6 +24,7 @@ import {
   mudarSituacaoImovel, obterImovel, vincularOrcamentoAoImovel,
 } from "../src/servicos/imoveis";
 import { sedeDoOrgao } from "../src/servicos/deslocamento";
+import { buscaGeral } from "../src/servicos/busca-geral";
 import { listarContratos } from "../src/servicos/contratos";
 import { aprovarMedicao, atestarMedicao, criarMedicao, hoje, obterMedicao, registrarNotaFiscal, registrarPagamento, salvarBoletim } from "../src/servicos/medicoes";
 import { obterContrato } from "../src/servicos/contratos";
@@ -85,6 +86,15 @@ describe("cadastro e listagem de imóveis", () => {
     expect((await listarImoveis(fiscal)).length).toBeGreaterThan(0);
     await expect(criarImovel(fiscal, { nome: "X", tipo: "posto", municipio: "Y" })).rejects.toBeInstanceOf(SemPermissao);
     await expect(criarImovel(financeiro, { nome: "X", tipo: "posto", municipio: "Y" })).rejects.toBeInstanceOf(SemPermissao);
+  });
+
+  it("a busca geral acha o imóvel por nome, tipo e município, sem acento, só para quem consulta imóveis e no próprio órgão", async () => {
+    const r = await buscaGeral(fiscal, "inspetoria rio ostras");
+    expect(r.imoveis.map((i) => i.titulo)).toEqual(["Inspetoria Rio das Ostras"]);
+    expect(r.imoveis[0]).toMatchObject({ linha: "Inspetoria · Rio das Ostras / RJ", href: expect.stringMatching(/^\/imoveis\//) });
+    expect((await buscaGeral(direcao, "posto macae")).imoveis.map((i) => i.titulo)).toEqual(["Posto Macaé"]);
+    expect((await buscaGeral(contratada, "inspetoria rio ostras")).imoveis).toEqual([]);
+    expect((await buscaGeral(outro, "inspetoria rio ostras")).imoveis).toEqual([]);
   });
 });
 

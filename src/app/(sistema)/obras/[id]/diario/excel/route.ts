@@ -3,6 +3,7 @@ import { abaTabela, capa, FORMATO, novaPasta, responderPlanilha, type Linha } fr
 import { dataCurta, unidadeMedida } from "@/lib/formato";
 import { comoAtor, usuarioAtual } from "@/lib/sessao";
 import { avancoComODiario, relatorioDiario, ROTULO_CLIMA, ROTULO_CONDICAO, ROTULO_MOTIVO, ROTULO_OCORRENCIA_DIARIO } from "@/servicos/campo";
+import { ehPadraoDoDiario } from "@/servicos/perfis-do-diario";
 import { SemPermissao } from "@/servicos/permissoes";
 
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -24,7 +25,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   await capa(wb, doc, [
     ["Obra", `${r.obra.codigo} · ${r.obra.nome}`],
     ["Período", periodo],
-    ["Diários no período", `${r.diasComDiario} (${r.assinados} assinados, ${r.vistados} com visto do fiscal)`],
+    ["Diários no período", `${r.diasComDiario} (${r.assinados} assinados, ${r.vistados} com visto${ehPadraoDoDiario(r.obra.diarioPerfis) ? " do fiscal" : ""})`],
     ["Dias úteis sem diário", r.diasUteisSemDiario.length ? r.diasUteisSemDiario.map(dataCurta).join(", ") : "Nenhum"],
     ["Dias com chuva", String(r.diasChuva)],
   ], [

@@ -315,7 +315,7 @@ export default async function DiarioDoDia({ params }: { params: Promise<{ id: st
         )}
         {d.podeVisto && (
           <FormAcao acao={acaoVistoDiario.bind(null, id)} className="form-linha" style={{ marginTop: 12 }}>
-            <input name="observacao" className="entrada-texto" style={{ flex: 1, minWidth: 200 }} placeholder="Observação do fiscal (opcional)" aria-label="Observação do fiscal" />
+            <input name="observacao" className="entrada-texto" style={{ flex: 1, minWidth: 200 }} placeholder={`Observação do ${rotuloVisto === "Visto" ? "visto" : "fiscal"} (opcional)`} aria-label={`Observação do ${rotuloVisto === "Visto" ? "visto" : "fiscal"}`} />
             <BotaoEnviar enviando="Registrando…"><Stamp /> Dar visto</BotaoEnviar>
           </FormAcao>
         )}

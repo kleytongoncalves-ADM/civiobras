@@ -1,6 +1,6 @@
 import {
   ArrowLeftRight, BookOpen, CalendarCheck, CalendarDays, Camera, ChartGantt, ChartNoAxesColumn, ChevronLeft, ChevronRight, Circle, CircleAlert, CircleCheck,
-  FileText, Flag, Info, NotebookPen, Paperclip, Percent, Ruler, ShieldCheck, TriangleAlert,
+  FileText, Flag, Hash, Info, NotebookPen, Paperclip, Ruler, ShieldCheck, TriangleAlert,
 } from "lucide-react";
 import Link from "@/componentes/Ligacao";
 import { dataCurta, numero, unidadeMedida } from "@/lib/formato";
@@ -31,7 +31,7 @@ function Modo({ m }: { m: ModoDoAvanco }) {
 }
 
 /**
- * Acompanhamento semanal da obra, nos seis blocos: registrar, sugestão, como alimentar, análise,
+ * Acompanhamento semanal da obra, nos seis blocos: registrar, avanço calculado, como alimentar, análise,
  * cronograma × andamento real e resumo da semana. Os números vêm do cronograma lido na data de referência da semana.
  */
 export function AcompanhamentoSemanal({ d, obraId, caminho, parametros, todas, acao, podeVerDiario, podeVerMedicao, seletor }: {
@@ -120,7 +120,7 @@ export function AcompanhamentoSemanal({ d, obraId, caminho, parametros, todas, a
             <li><Ruler aria-hidden="true" />{podeVerMedicao ? <Link href={`/obras/${obraId}/medicoes`}>Medição física da atividade</Link> : <span>Medição física da atividade</span>}</li>
             <li><Camera aria-hidden="true" /><span>Fotos do serviço executado</span></li>
             <li><FileText aria-hidden="true" /><span>Boletim ou relatório de campo</span></li>
-            <li><Percent aria-hidden="true" /><a href="#acompanhar">Percentual acumulado da atividade</a></li>
+            <li><Hash aria-hidden="true" /><a href="#acompanhar">Quantidade executada da atividade</a></li>
             <li><TriangleAlert aria-hidden="true" />{podeVerDiario ? <Link href={`/obras/${obraId}/diario`}>Registro de impedimentos, retrabalho ou atraso</Link> : <span>Registro de impedimentos, retrabalho ou atraso</span>}</li>
             <li><ChartNoAxesColumn aria-hidden="true" /><a href="#andamento">Comparação com o cronograma planejado</a></li>
           </ul>

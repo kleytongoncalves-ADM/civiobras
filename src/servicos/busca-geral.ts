@@ -1,11 +1,12 @@
 import { comContexto, type Contexto } from "../lib/db";
 import { type Ator } from "./obras";
 import { pode } from "./permissoes";
+import { ROTULO_TIPO_IMOVEL, type TipoImovel } from "./imoveis";
 
 const ctx = (a: Ator): Contexto => ({ usuarioId: a.id, orgaoId: a.orgaoId });
 
 export type Achado = { id: string; titulo: string; linha: string; href: string };
-export type GrupoBusca = "obras" | "orcamentos" | "contratos" | "medicoes" | "documentos" | "cotacoes" | "empresas";
+export type GrupoBusca = "imoveis" | "obras" | "orcamentos" | "contratos" | "medicoes" | "documentos" | "cotacoes" | "empresas";
 /** Os achados de cada grupo e, em `mais`, os grupos que têm mais resultados do que os mostrados. */
 /** Os achados de cada grupo, em `mais` os grupos que têm mais resultados do que os mostrados e, em `direto`, o endereço
  * quando o termo pede um registro só ("medição 03 aprovada", "contrato 045/2026") e ele é o único achado do grupo. */
@@ -29,14 +30,14 @@ export function lerTermo(termo: string) {
 }
 
 /**
- * Busca geral do topo: um termo procura ao mesmo tempo em obras, orçamentos, contratos, medições, documentos, cotações e empresas,
+ * Busca geral do topo: um termo procura ao mesmo tempo em imóveis, obras, orçamentos, contratos, medições, documentos, cotações e empresas,
  * sem diferenciar acento e maiúscula. Cada palavra precisa aparecer no registro, em qualquer ordem: "medição 03 aprovada",
  * "ART execução OB-2026-006", "empenho 2026NE0101", "processo 2026/55", "fornecedor cimento". CNPJ vai com ou sem pontuação.
  * Cada grupo respeita o perfil (quem não vê contratos não recebe contratos) e as obras a que a pessoa tem acesso.
  */
 export async function buscaGeral(a: Ator, termo: string): Promise<ResultadoBusca> {
   const t = termo.trim();
-  const vazio: ResultadoBusca = { obras: [], orcamentos: [], contratos: [], medicoes: [], documentos: [], cotacoes: [], empresas: [], mais: [], direto: null };
+  const vazio: ResultadoBusca = { imoveis: [], obras: [], orcamentos: [], contratos: [], medicoes: [], documentos: [], cotacoes: [], empresas: [], mais: [], direto: null };
   if (t.length < 2) return vazio;
   const todas = pode(a, "obra.ver_todas");
   const lido = lerTermo(t);
@@ -53,7 +54,7 @@ export async function buscaGeral(a: Ator, termo: string): Promise<ResultadoBusca
     const situacaoMedicao = `case m.situacao when 'rascunho' then 'em elaboracao rascunho' when 'atestada' then 'atestada' when 'aprovada' then 'aprovada' else m.situacao::text end`;
     const paga = `case when m.situacao = 'aprovada' and coalesce((select sum(valor) from pagamento where medicao_id = m.id), 0) >= m.valor_liquido then 'paga' end`;
 
-    const [obras, orcamentos, contratos, cotacoes, empresas, medicoes, documentos] = await Promise.all([
+    const [obras, orcamentos, contratos, cotacoes, empresas, medicoes, documentos, imoveis] = await Promise.all([
       c.query(
         `select o.id, o.nome, o.codigo, o.municipio, o.uf from obra o
           where ${acesso("o.id")} and ${todasAsPalavras("'obra'", "o.codigo", "o.nome", "o.municipio", "o.uf", "o.endereco", "'processo'", "o.processo_administrativo",
@@ -97,10 +98,17 @@ export async function buscaGeral(a: Ator, termo: string): Promise<ResultadoBusca
             and ${todasAsPalavras("'documento'", "d.titulo", "d.numero", "d.tipo", "case when d.categoria::text = 'art_rrt' then 'art rrt' else d.categoria::text end",
               "d.profissional", "d.emissor", "d.conselho", "d.registro", "b.codigo", "b.nome")}
           order by d.criado_em desc limit ${LIMITE}`, args) : nada,
+      // Imóvel é do órgão inteiro: quem consulta imóveis vê todos, como na lista.
+      pode(a, "imovel.ver") ? c.query(
+        `select i.id, i.nome, i.tipo, i.municipio, i.uf, i.situacao from imovel i
+          where ${todasAsPalavras("'imovel'", "i.nome", "i.codigo", "i.tipo", "i.municipio", "i.uf", "i.endereco", "i.cep", "case when i.situacao = 'inativo' then 'inativo' end")}
+          order by i.situacao, i.nome limit ${LIMITE}`, [padroes]) : nada,
     ]);
     const sit = (s: unknown) => String(s ?? "").replace(/_/g, " ");
     const fmtCnpj = (v: string) => v.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, "$1.$2.$3/$4-$5");
     const r: ResultadoBusca = {
+      imoveis: imoveis.rows.map((r) => ({ id: r.id as string, titulo: r.nome as string,
+        linha: [ROTULO_TIPO_IMOVEL[r.tipo as TipoImovel], [r.municipio, r.uf].filter(Boolean).join(" / "), r.situacao === "inativo" ? "inativo" : null].filter(Boolean).join(" · "), href: `/imoveis/${r.id}` })),
       obras: obras.rows.map((r) => ({ id: r.id as string, titulo: r.nome as string, linha: [r.codigo, [r.municipio, r.uf].filter(Boolean).join(" / ")].filter(Boolean).join(" · "), href: `/obras/${r.id}` })),
       orcamentos: orcamentos.rows.map((r) => ({ id: r.id as string, titulo: r.nome as string, linha: `Orçamento ${String(r.numero).padStart(3, "0")} v${r.versao} · ${sit(r.situacao)} · ${r.obra}`, href: `/orcamentos/${r.id}` })),
       contratos: contratos.rows.map((r) => ({ id: r.id as string, titulo: `Contrato ${r.numero}`, linha: [r.empresa, r.obra, sit(r.situacao)].filter(Boolean).join(" · "), href: `/contratos/${r.id}` })),
@@ -112,7 +120,7 @@ export async function buscaGeral(a: Ator, termo: string): Promise<ResultadoBusca
         linha: [r.tipo, r.numero ? `nº ${r.numero}` : null, r.obra].filter(Boolean).join(" · "), href: `/documentos/${r.id}` })),
       mais: [], direto: null,
     };
-    for (const g of ["obras", "orcamentos", "contratos", "medicoes", "documentos", "cotacoes", "empresas"] as GrupoBusca[]) {
+    for (const g of ["imoveis", "obras", "orcamentos", "contratos", "medicoes", "documentos", "cotacoes", "empresas"] as GrupoBusca[]) {
       if (r[g].length > LIMITE_BUSCA) { r.mais.push(g); r[g] = r[g].slice(0, LIMITE_BUSCA); }
     }
     // Pedido de um registro só: abre direto quando ele é o único do grupo.

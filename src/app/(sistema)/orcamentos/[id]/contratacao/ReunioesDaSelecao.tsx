@@ -1,11 +1,12 @@
 import { CalendarClock, CalendarPlus } from "lucide-react";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
+import Link from "@/componentes/Ligacao";
 import { dataCurta } from "@/lib/formato";
 import { diaDaSemana, ROTULO_SITUACAO_REUNIAO, type ReuniaoComMensagem } from "@/servicos/reuniao-selecao";
 import { acaoCancelarReuniao, acaoConcluirReuniao, acaoMarcarReuniao } from "./acoes";
 import { AvisoDaReuniao } from "./AvisoDaReuniao";
 
-export type Selecionado = { propostaId: string; empresaId: string; empresaNome: string };
+export type Selecionado = { propostaId: string; empresaId: string; empresaNome: string; contratoId: string | null };
 
 const COR = { marcada: "et-azul", realizada: "et-verde", cancelada: "et-neutra" } as const;
 
@@ -55,6 +56,7 @@ export function ReunioesDaSelecao({ orcamentoId, contratacaoId, selecionados, re
                   <AvisoDaReuniao reuniaoId={r.id} assunto={r.mensagem.assunto} texto={r.mensagem.texto} email={r.empresaEmail} telefone={r.empresaTelefone} empresa={s.empresaNome} />
                 </>
               )}
+              {s.contratoId && <p className="ajuda" style={{ marginTop: 8 }}>Depois da reunião, registre a ata em <Link href={`/contratos/${s.contratoId}/formalizacao`} className="botao-texto">Formalização do contrato</Link>.</p>}
               {edita && (
                 <div className="reuniao-acoes">
                   <details className="detalhe-acao">

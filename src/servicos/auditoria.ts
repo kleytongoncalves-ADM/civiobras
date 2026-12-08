@@ -24,7 +24,8 @@ export async function listarAuditoria(a: Ator, filtros: { tabela?: string; regis
     const r = await c.query(
       `select a.id::text, a.quando, a.tabela, a.registro_id as "registroId", a.acao, a.campo,
               coalesce(ua.nome, a.valor_anterior) as "valorAnterior", coalesce(un.nome, a.valor_novo) as "valorNovo", u.nome as autor,
-              coalesce(o.codigo || ' · ' || o.nome, us.nome, ov.codigo || ' · ' || uv.nome) as registro
+              coalesce(o.codigo || ' · ' || o.nome, us.nome, ov.codigo || ' · ' || uv.nome, im.nome, od.codigo || ' · ' || od.nome,
+                       ovi.codigo || ' · Vistoria ' || lpad(vi.numero::text, 2, '0')) as registro
          from auditoria a
          left join usuario u on u.id = a.usuario_id
          left join usuario ua on ua.id::text = a.valor_anterior
@@ -34,6 +35,12 @@ export async function listarAuditoria(a: Ator, filtros: { tabela?: string; regis
          left join vinculo_obra v on a.tabela = 'vinculo_obra' and v.id = a.registro_id
          left join obra ov on ov.id = v.obra_id
          left join usuario uv on uv.id = v.usuario_id
+         left join imovel im on a.tabela = 'imovel' and im.id = a.registro_id
+         left join obra_diario_perfis dp on a.tabela = 'obra_diario_perfis' and dp.id = a.registro_id
+         left join obra od on od.id = dp.obra_id
+         left join vistoria_ponto vp on a.tabela = 'vistoria_ponto' and vp.id = a.registro_id
+         left join vistoria vi on vi.id = case when a.tabela = 'vistoria' then a.registro_id else vp.vistoria_id end
+         left join obra ovi on ovi.id = vi.obra_id
         where ${cond.join(" and ")} order by a.quando desc, a.id desc limit ${Number(limite)}`,
       params,
     );

@@ -164,7 +164,7 @@ export function Casca(p: Props) {
           </button>
           <Form action="/busca" className="busca" role="search">
             <Search />
-            <input name="q" type="search" placeholder="Buscar obra, contrato, orçamento, empresa…" aria-label="Buscar no sistema" />
+            <input name="q" type="search" placeholder={p.podeVerImoveis ? "Buscar obra, imóvel, contrato, orçamento…" : "Buscar obra, contrato, orçamento, empresa…"} aria-label="Buscar no sistema" />
           </Form>
           <span className="espaco" style={{ flex: 1 }} />
           <button className="redondo" onClick={alternarTema} aria-label="Alternar entre tema claro e escuro" title="Tema claro ou escuro">

@@ -620,7 +620,7 @@ export async function vistarDiario(a: Ator, id: string, observacao: string | nul
     const d = await lerDiario(c, a, id);
     exigirNoDiario(a, d.obra, "visto");
     if (d.situacao !== "assinado") throw new ErroDeRegra("O visto é dado no diário assinado.");
-    if (d.vistoEm) throw new ErroDeRegra("O visto do fiscal já foi dado.");
+    if (d.vistoEm) throw new ErroDeRegra("O visto já foi dado.");
     if (d.assinadoPorMim) throw new ErroDeRegra("O visto é de outra pessoa, não de quem assinou o diário.");
     await c.query("update diario set visto_em = now(), visto_observacao = $2 where id = $1", [id, limpo(observacao)]);
   });

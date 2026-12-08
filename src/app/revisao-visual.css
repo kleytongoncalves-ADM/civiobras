@@ -2530,7 +2530,7 @@ main.painel:focus { outline: none; }
 .as-obrigatoria { color: #c9650a !important; font-weight: 600; }
 .as-nota-pct { display: flex; gap: 7px; align-items: flex-start; margin: 0; padding: 8px 10px; border-radius: 10px; background: rgba(11, 125, 138, 0.09); font-size: 12px; line-height: 1.35; color: var(--texto); min-height: 44px; }
 .as-nota-pct svg { width: 14px; height: 14px; flex: none; margin-top: 2px; color: var(--destaque); }
-.as-usar { font: inherit; font-weight: 650; padding: 0; border: 0; cursor: pointer; }
+.as-usar { display: block; font: inherit; font-weight: 650; padding: 0; margin-top: 2px; border: 0; cursor: pointer; text-align: left; }
 .as-rotulo { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 650; }
 .as-rotulo svg { width: 14px; height: 14px; }
 .as-arquivos { list-style: none; margin: 4px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
@@ -2759,7 +2759,10 @@ main.painel:focus { outline: none; }
 :root[data-tema="escuro"] .diario-perfis-titulo b { color: #e8f3f5; }
 @media (max-width: 520px) {
   .diario-perfis > summary { flex-wrap: wrap; }
+  .diario-perfis > summary::before { display: none; }
+  .diario-perfis-titulo { flex: 1 1 calc(100% - 40px); }
   .diario-perfis > summary .etiqueta { order: 3; margin-left: 28px; }
+  .diario-perfis > summary::after { order: 4; margin-left: auto; }
   .diario-perfis-tabela .diario-perfis-marca { width: 86px; }
 }
 @media print { .diario-perfis { display: none; } }

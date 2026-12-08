@@ -77,7 +77,6 @@ export default async function FichaImovel({ params }: { params: Promise<{ id: st
         <section className="cartao" style={{ marginTop: 16 }}>
           <div className="cartao-cabecalho">
             <h2 className="cartao-titulo"><Wallet aria-hidden="true" /> Resumo financeiro</h2>
-            <Link href={`/imoveis/${i.id}/relatorio`} className="botao botao-texto botao-pequeno"><FileText /> Relatório completo</Link>
           </div>
           <div className="indicadores" style={{ marginTop: 10, gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))" }}>
             <div className="indicador" title="Valor atual dos contratos assinados nas obras do imóvel, com aditivos e reajustes"><span>Contratado</span><b className="num">{moeda(t.contratado)}</b><small>{(() => { const q = fin.obras.reduce((s, o) => s + o.contratos, 0); return `${q} ${q === 1 ? "contrato" : "contratos"}`; })()}</small></div>
@@ -93,10 +92,9 @@ export default async function FichaImovel({ params }: { params: Promise<{ id: st
       <section className="cartao" style={{ marginTop: 16 }}>
         <div className="cartao-cabecalho">
           <h2 className="cartao-titulo"><Building2 aria-hidden="true" /> Obras</h2>
-          {criaObra && <Link href={`/obras/nova?imovel=${i.id}`} className="botao botao-texto botao-pequeno"><Plus /> Nova obra no imóvel</Link>}
         </div>
         {obras.length === 0 ? (
-          <p className="cartao-sub">Nenhuma obra neste imóvel{criaObra ? ". Cadastre uma obra aqui ou vincule uma obra livre abaixo." : "."}</p>
+          <p className="cartao-sub">Nenhuma obra neste imóvel{criaObra ? ". Use Nova obra no imóvel, no topo, ou vincule uma obra livre abaixo." : "."}</p>
         ) : (
           <div className="tabela-caixa">
             <table className="tabela">
@@ -128,7 +126,6 @@ export default async function FichaImovel({ params }: { params: Promise<{ id: st
         <section className="cartao" style={{ marginTop: 16 }}>
           <div className="cartao-cabecalho">
             <h2 className="cartao-titulo"><Calculator aria-hidden="true" /> Orçamentos</h2>
-            {criaOrc && <Link href={`/orcamentos/novo?imovel=${i.id}`} className="botao botao-texto botao-pequeno"><Plus /> Novo orçamento no imóvel</Link>}
           </div>
           {orcamentos.length === 0 ? (
             <p className="cartao-sub">Nenhum orçamento neste imóvel{criaOrc ? ". Crie um orçamento para estimar um serviço antes de existir uma obra." : "."}</p>

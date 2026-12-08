@@ -93,8 +93,8 @@ export default async function Contratacao({ params }: { params: Promise<{ id: st
   const podeLancar = edita && (!umaSo || k.propostas.length === 0);
   // Reunião com quem foi selecionado: só depois do resultado autorizado.
   const selecionados: Selecionado[] = k.situacao !== "autorizada" ? []
-    : porLote ? k.vencedoras.map((v) => ({ propostaId: v.propostaId, empresaId: v.empresaId, empresaNome: v.empresaNome }))
-      : k.vencedora ? [{ propostaId: k.vencedora.id, empresaId: k.vencedora.empresaId, empresaNome: k.vencedora.empresaNome }] : [];
+    : porLote ? k.vencedoras.map((v) => ({ propostaId: v.propostaId, empresaId: v.empresaId, empresaNome: v.empresaNome, contratoId: v.contratoId }))
+      : k.vencedora ? [{ propostaId: k.vencedora.id, empresaId: k.vencedora.empresaId, empresaNome: k.vencedora.empresaNome, contratoId: k.contratoId }] : [];
   const [reunioes, emailAutomatico] = selecionados.length
     ? await Promise.all([reunioesDaContratacao(ator, k.id), avisoDeReuniaoAutomatico(ator)]) : [[], false];
 
@@ -298,7 +298,7 @@ export default async function Contratacao({ params }: { params: Promise<{ id: st
               ))}
             </tbody>
           </table></div>
-          <p className="ajuda" style={{ marginTop: 10 }}>Reunião de formalização (opcional): cadastre o contrato, que fica em rascunho, e registre pauta, participantes, ata e pendências na página Formalização do contrato, antes da assinatura.</p>
+          <p className="ajuda" style={{ marginTop: 10 }}>A reunião é marcada logo abaixo. A ata, com participantes e pendências, é registrada na página Formalização do contrato, depois de cadastrar o contrato, que fica em rascunho até a assinatura.</p>
         </section>
       )}
 
@@ -314,11 +314,11 @@ export default async function Contratacao({ params }: { params: Promise<{ id: st
           </dl>
           <div className="rodape-form" style={{ marginTop: 14 }}>
             {k.contratoId ? <><Link href={`/contratos/${k.contratoId}`} className="botao botao-neutro"><FileSignature /> Abrir contrato {k.contratoNumero}</Link>
-              <Link href={`/contratos/${k.contratoId}/formalizacao`} className="botao botao-texto">Formalização e reunião</Link></>
+              <Link href={`/contratos/${k.contratoId}/formalizacao`} className="botao botao-texto">Formalização e ata</Link></>
               : pode(ator, "contrato.editar") ? <Link href={`/contratos/novo?orcamento=${id}`} className="botao botao-primario"><FileSignature /> Cadastrar contrato</Link>
                 : <span className="fraco">O contrato é cadastrado pela direção, gestor de contrato ou administrativo.</span>}
           </div>
-          <p className="ajuda" style={{ marginTop: 10 }}>Reunião de formalização (opcional): cadastre o contrato, que fica em rascunho, e registre pauta, participantes, ata e pendências na página Formalização do contrato, antes da assinatura.</p>
+          <p className="ajuda" style={{ marginTop: 10 }}>A reunião é marcada logo abaixo. A ata, com participantes e pendências, é registrada na página Formalização do contrato, depois de cadastrar o contrato, que fica em rascunho até a assinatura.</p>
         </section>
       )}
 
