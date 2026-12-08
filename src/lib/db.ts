@@ -77,6 +77,8 @@ function traduzir(erro: unknown): unknown {
     if (e.constraint === "usuario_email_unico") return new ErroDeRegra("Já existe um usuário com este e-mail.");
     if (e.constraint === "orgao_cnpj_key") return new ErroDeRegra("Já existe uma empresa com este CNPJ.");
     if (e.constraint === "vinculo_ativo_unico") return new ErroDeRegra("Esta pessoa já tem este papel na obra.");
+    if (e.constraint === "veiculo_placa_unica") return new ErroDeRegra("Já existe um veículo com esta placa.");
+    if (e.constraint === "veiculo_lotacao_vigente") return new ErroDeRegra("O veículo já tem lotação vigente. Encerre-a antes.");
     return new ErroDeRegra("Registro duplicado.");
   }
   if (e?.code === "23503") return new ErroDeRegra("Este registro está ligado a outros dados e não pode ser alterado ou excluído assim.");

@@ -32,6 +32,8 @@ export type Cabecalho = {
   tabelaId: string; fonte: Fonte; uf: string; mes: string; regime: Regime; arredondamento: Regra;
   tipoConstrucao: string | null;
   situacao: SituacaoOrcamento; tipoObraBdi: TipoObraBdi; bdiObra: Bdi; bdiFornecimento: Bdi;
+  /** BDI informado na planilha importada: vale no lugar do cálculo pelas parcelas. */
+  bdiImportado: BdiImportado | null;
   encargosHorista: string | null; encargosMensalista: string | null;
   responsavelTecnico: string | null; registroProfissional: string | null; art: string | null;
   periodos: number; unidadePeriodo: "semana" | "mes"; inicio: string | null;
@@ -89,7 +91,7 @@ const COLUNAS = `o.id, o.obra_id as "obraId",
   o.imovel_id as "imovelDireto", coalesce(b.nome, 'Orçamento livre sem obra vinculada') as "obraNome", coalesce(b.codigo, 'LIVRE') as "obraCodigo", coalesce(b.situacao::text, '') as "obraSituacao",
   o.numero, o.versao, o.versao_anterior_id as "versaoAnteriorId", o.nome, o.tabela_id as "tabelaId", o.fonte, o.uf,
   to_char(o.mes, 'YYYY-MM') as mes, o.regime, o.arredondamento, o.situacao, o.tipo_construcao as "tipoConstrucao", o.tipo_obra_bdi as "tipoObraBdi",
-  o.bdi_obra as "bdiObra", o.bdi_fornecimento as "bdiFornecimento",
+  o.bdi_obra as "bdiObra", o.bdi_fornecimento as "bdiFornecimento", o.bdi_importado as "bdiImportado",
   o.encargos_horista::text as "encargosHorista", o.encargos_mensalista::text as "encargosMensalista",
   o.responsavel_tecnico as "responsavelTecnico", o.registro_profissional as "registroProfissional", o.art,
   o.periodos, o.unidade_periodo as "unidadePeriodo", to_char(o.inicio, 'YYYY-MM-DD') as inicio,
@@ -115,6 +117,18 @@ function visivel(a: Ator, n: number) {
 
 function exigirVer(a: Ator) {
   if (!pode(a, "orcamento.ver")) throw new SemPermissao();
+}
+
+/** BDI vindo de planilha importada: percentuais e de onde saíram (arquivo, aba e célula). */
+export type BdiImportado = { obra: string; fornecimento?: string | null; origem: string };
+
+/** BDI em % usado nas contas: o da planilha importada, quando houver; senão o cálculo pelas parcelas. */
+export function bdiEfetivo(o: { bdiObra: Bdi; bdiFornecimento: Bdi; bdiImportado?: BdiImportado | null }): { obra: Dec; fornecimento: Dec } {
+  if (o.bdiImportado) {
+    const obra = dec(o.bdiImportado.obra);
+    return { obra, fornecimento: o.bdiImportado.fornecimento ? dec(o.bdiImportado.fornecimento) : obra };
+  }
+  return { obra: calcularBdi(o.bdiObra), fornecimento: calcularBdi(o.bdiFornecimento) };
 }
 
 export const rotuloOrcamento = (o: { numero: number; versao: number }) => `${String(o.numero).padStart(3, "0")} v${o.versao}`;
@@ -145,7 +159,7 @@ async function totaisRapidos(c: PoolClient, lista: Cabecalho[]) {
   const porId = new Map(lista.map((o) => [o.id, o]));
   for (const l of r.rows) {
     const o = porId.get(l.id)!;
-    const bdi = { obra: calcularBdi(o.bdiObra), fornecimento: calcularBdi(o.bdiFornecimento) };
+    const bdi = bdiEfetivo(o);
     const i = calcularItem({ quantidade: dec(l.quantidade), custoUnitario: l.custo_unitario == null ? null : dec(l.custo_unitario), material: ZERO, maoDeObra: ZERO, equipamento: ZERO, tipoBdi: l.tipo_bdi }, bdi, o.arredondamento);
     mapa.set(l.id, (mapa.get(l.id) ?? ZERO) + i.total);
   }
@@ -183,7 +197,12 @@ export async function criarOrcamento(a: Ator, d: NovoOrcamento): Promise<string>
   if (imovelId && !uuid(imovelId)) throw new ErroDeRegra("Imóvel não encontrado.");
   const tipoBdi: TipoObraBdi = d.tipoObraBdi && TIPOS_OBRA_BDI.includes(d.tipoObraBdi) ? d.tipoObraBdi
     : tipo ? tipo.bdi : obra?.tipo === "pavimentacao" ? "rodovias" : obra?.tipo === "saneamento" ? "saneamento" : "edificacoes";
-  return comContexto(ctx(a), async (c) => {
+  return comContexto(ctx(a), (c) => inserirOrcamento(c, a, d, imovelId, tipoBdi, tipo?.id ?? null));
+}
+
+/** Grava o cabeçalho do orçamento (dentro da transação de quem chama). */
+async function inserirOrcamento(c: PoolClient, a: Ator, d: NovoOrcamento, imovelId: string | null, tipoBdi: TipoObraBdi, tipoConstrucao: string | null): Promise<string> {
+  {
     const t = (await c.query("select fonte, uf, mes, regime, situacao, extract(year from mes)::int as ano from tabela_preco where id = $1", [d.tabelaId])).rows[0];
     if (!t) throw new ErroDeRegra("Base de preços não encontrada.");
     if (t.situacao !== "liberada") throw new ErroDeRegra("Esta base de preços ainda está em conferência.");
@@ -204,10 +223,88 @@ export async function criarOrcamento(a: Ator, d: NovoOrcamento): Promise<string>
        values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22) returning id`,
       [a.orgaoId, d.obraId, numero, d.nome.trim(), d.tabelaId, t.fonte, t.uf, t.mes, t.regime, regra, tipoBdi,
         JSON.stringify(bdiPadrao(tipoBdi, des, t.ano)), JSON.stringify(bdiPadrao("fornecimento", des, t.ano)),
-        rt.nome ?? null, rt.registro_profissional ?? null, rt.art_numero?.trim() || null, enc?.horista ?? null, enc?.mensalista ?? null, a.id, d.modo ?? null, tipo?.id ?? null, imovelId],
+        rt.nome ?? null, rt.registro_profissional ?? null, rt.art_numero?.trim() || null, enc?.horista ?? null, enc?.mensalista ?? null, a.id, d.modo ?? null, tipoConstrucao, imovelId],
     );
     return r.rows[0].id as string;
+  }
+}
+
+export type LinhaBasica = { descricao: string; unidade: string; quantidade: string; preco: string; referencia: string };
+
+/** Fonte do item pela referência digitada (SINAPI 103689, SICRO, SCO, cotação ou outra). */
+export function fonteDaReferencia(ref: string): Fonte {
+  const n = ref.toLowerCase();
+  if (/sinapi/.test(n)) return "sinapi";
+  if (/sicro/.test(n)) return "sicro";
+  if (/\bsco\b/.test(n)) return "sco";
+  if (/cota[cç][aã]o|or[cç]amento de fornecedor|proposta/.test(n)) return "cotacao";
+  return "propria";
+}
+
+/**
+ * Orçamento básico numa tela: objeto e, por linha, unidade, quantidade, preço e referência do preço.
+ * Tudo numa transação. Com "preço já com BDI", o orçamento fica com BDI 0 e a origem dita, para não aplicar o BDI duas vezes.
+ */
+export async function criarOrcamentoBasico(
+  a: Ator, d: { obraId?: string | null; imovelId?: string | null; objeto: string; precoComBdi: boolean; linhas: LinhaBasica[] },
+): Promise<string> {
+  exigir(a, "orcamento.editar");
+  const objeto = d.objeto.trim();
+  if (!objeto) throw new ErroDeRegra("Informe o objeto do orçamento.");
+  const linhas = d.linhas.filter((l) => [l.descricao, l.quantidade, l.preco, l.referencia].some((v) => v.trim()));
+  if (!linhas.length) throw new ErroDeRegra("Informe ao menos um serviço.");
+  if (linhas.length > 200) throw new ErroDeRegra("Até 200 linhas no orçamento básico. Para mais, importe a planilha.");
+  const prontas = linhas.map((l, n) => {
+    const onde = `Linha ${n + 1}: `;
+    if (!l.descricao.trim()) throw new ErroDeRegra(`${onde}informe a descrição.`);
+    if (!l.unidade.trim()) throw new ErroDeRegra(`${onde}informe a unidade.`);
+    if (!l.referencia.trim()) throw new ErroDeRegra(`${onde}informe de onde veio o preço.`);
+    let q: string;
+    try { q = quantidade(l.quantidade); } catch { throw new ErroDeRegra(`${onde}quantidade inválida.`); }
+    const pn = numeroBr(l.preco);
+    if (pn == null || pn <= 0) throw new ErroDeRegra(`${onde}preço inválido.`);
+    const p = pn.toFixed(2);
+    return { ...l, descricao: l.descricao.trim().toUpperCase().slice(0, 1000), unidade: l.unidade.trim().toUpperCase().slice(0, 20), q, p, referencia: l.referencia.trim().slice(0, 300) };
   });
+  const obra = d.obraId ? await obterObra(a, d.obraId) : null;
+  const imovelId = obra ? null : d.imovelId || null;
+  if (imovelId && !uuid(imovelId)) throw new ErroDeRegra("Imóvel não encontrado.");
+  const tipoBdi: TipoObraBdi = obra?.tipo === "pavimentacao" ? "rodovias" : obra?.tipo === "saneamento" ? "saneamento" : "edificacoes";
+  return comContexto(ctx(a), async (c) => {
+    // A base mais recente do SINAPI serve de referência de data e regime (encargos), sem alterar os preços digitados.
+    const t = (await c.query(
+      `select id from tabela_preco where situacao = 'liberada' and fonte in ('sinapi', 'sicro', 'sco')
+        order by (fonte = 'sinapi') desc, mes desc, (regime = 'nao_desonerado') desc limit 1`)).rows[0];
+    if (!t) throw new ErroDeRegra("Nenhuma base de preços liberada para servir de referência.");
+    if (imovelId) {
+      const im = (await c.query("select situacao from imovel where id = $1", [imovelId])).rows[0];
+      if (!im) throw new ErroDeRegra("Imóvel não encontrado.");
+      if (im.situacao !== "ativo") throw new ErroDeRegra("Este imóvel está inativo. Reative-o antes de criar orçamentos nele.");
+    }
+    const id = await inserirOrcamento(c, a, { obraId: obra?.id ?? null, imovelId, nome: objeto.slice(0, 200), tabelaId: t.id, modo: "livre" }, imovelId, tipoBdi, null);
+    if (d.precoComBdi) {
+      await c.query("update orcamento set bdi_importado = $2 where id = $1",
+        [id, JSON.stringify({ obra: "0.00", fornecimento: "0.00", origem: "Preços informados já com BDI no orçamento básico" })]);
+    }
+    const o = await cabecalho(c, a, id);
+    const etapa = (await c.query("insert into orcamento_etapa (orgao_id, orcamento_id, ordem, nome) values ($1,$2,1,'SERVIÇOS') returning id", [a.orgaoId, id])).rows[0].id as string;
+    for (const l of prontas) {
+      const fonte = fonteDaReferencia(l.referencia);
+      await inserirItem(c, a, o, etapa, {
+        modo: "servico", fonte, codigo: (l.referencia.match(/\b\d{4,6}\b/)?.[0] ?? null), descricao: l.descricao, unidade: l.unidade, quantidade: l.q,
+        memoria: `Referência do preço: ${l.referencia}`, justificativa: l.referencia, tabelaId: null,
+      }, [{ codigo: (l.referencia.match(/\b\d{4,6}\b/)?.[0] ?? "BAS"), descricao: l.descricao, unidade: l.unidade, tipo: "servico", coeficiente: "1.0000000", preco: l.p, fonte, ordem: 0 }]);
+    }
+    return id;
+  });
+}
+
+/** Número digitado no padrão brasileiro (1.234,56) ou com ponto decimal. */
+function numeroBr(v: string): number | null {
+  const t = v.trim().replace(/\s|R\$/g, "");
+  if (!t) return null;
+  const n = /,/.test(t) ? Number(t.replace(/\./g, "").replace(",", ".")) : Number(t);
+  return Number.isFinite(n) ? n : null;
 }
 
 async function proximoNumero(c: PoolClient, orgaoId: string, obraId: string | null): Promise<number> {
@@ -894,9 +991,9 @@ export async function compararRegimes(a: Ator, orcamentoId: string) {
       const sal = linhas.find((l) => l.codigo === "SAL")?.preco;
       return sal == null ? linhas : linhas.map((l) => (l.codigo === "ENC" ? { ...l, preco: texto(arred(mul(dec(sal), div(dec(encOutro), dec(100))), 4), 4) } : l));
     };
-    const bdiAtual = { obra: calcularBdi(o.bdiObra), fornecimento: calcularBdi(o.bdiFornecimento) };
+    const bdiAtual = bdiEfetivo(o);
     const cprb = outra.regime === "desonerado" ? cprbDoAno(outra.ano) : "0.00";
-    const bdiOutro = { obra: calcularBdi({ ...o.bdiObra, cprb }), fornecimento: calcularBdi({ ...o.bdiFornecimento, cprb }) };
+    const bdiOutro = o.bdiImportado ? bdiAtual : { obra: calcularBdi({ ...o.bdiObra, cprb }), fornecimento: calcularBdi({ ...o.bdiFornecimento, cprb }) };
     let atual = ZERO, outro = ZERO, semPrecoOutro = 0;
     for (const i of itens) {
       const q = dec(i.quantidade);
@@ -975,7 +1072,7 @@ async function montar(c: PoolClient, o: Cabecalho): Promise<OrcamentoCompleto> {
       `select c.id, c.item_id, c.fornecedor, c.cnpj, to_char(c.data, 'YYYY-MM-DD') as data, c.valor::text as valor, to_char(c.validade, 'YYYY-MM-DD') as validade
          from cotacao c join orcamento_item i on i.id = c.item_id where i.orcamento_id = $1 order by c.data, c.fornecedor`, [o.id]);
   const cronoR = await c.query("select etapa_id, periodo, percentual::text from orcamento_cronograma where orcamento_id = $1", [o.id]);
-  const bdi = { obra: calcularBdi(o.bdiObra), fornecimento: calcularBdi(o.bdiFornecimento) };
+  const bdi = bdiEfetivo(o);
   const cotacoes = new Map<string, Cotacao[]>();
   for (const l of cotR.rows) cotacoes.set(l.item_id, [...(cotacoes.get(l.item_id) ?? []), l]);
   const geral = zeroTotais();
@@ -1155,10 +1252,10 @@ export async function novaVersao(a: Ator, id: string): Promise<string> {
     const novo = (await c.query(
       `insert into orcamento (orgao_id, obra_id, numero, versao, versao_anterior_id, nome, tabela_id, fonte, uf, mes, regime, arredondamento,
                               tipo_obra_bdi, bdi_obra, bdi_fornecimento, encargos_horista, encargos_mensalista, responsavel_tecnico,
-                              registro_profissional, art, periodos, unidade_periodo, inicio, tabelas_extras, modo_montagem, medidas, tipo_construcao, imovel_id)
+                              registro_profissional, art, periodos, unidade_periodo, inicio, tabelas_extras, modo_montagem, medidas, tipo_construcao, imovel_id, bdi_importado)
        select orgao_id, obra_id, numero, $2, id, nome, tabela_id, fonte, uf, mes, regime, arredondamento, tipo_obra_bdi, bdi_obra, bdi_fornecimento,
               encargos_horista, encargos_mensalista, responsavel_tecnico, registro_profissional, art, periodos, unidade_periodo, inicio,
-              tabelas_extras, modo_montagem, medidas, tipo_construcao, imovel_id
+              tabelas_extras, modo_montagem, medidas, tipo_construcao, imovel_id, bdi_importado
          from orcamento where id = $1 returning id`, [id, versao])).rows[0].id as string;
     const etapas = (await c.query("select id, ordem, nome from orcamento_etapa where orcamento_id = $1", [id])).rows;
     for (const e of etapas) {
@@ -1171,9 +1268,9 @@ export async function novaVersao(a: Ator, id: string): Promise<string> {
         const ni = (await c.query(
           `insert into orcamento_item (orgao_id, orcamento_id, etapa_id, ordem, modo, fonte, codigo, descricao, unidade, quantidade, custo_unitario,
                                        custo_material, custo_mao_obra, custo_equipamento, tipo_bdi, memoria, criterio_cotacao, justificativa, composicao_id, insumo_id,
-                                       tabela_id, assunto_id, classificacao)
+                                       tabela_id, assunto_id, classificacao, origem_planilha)
            select orgao_id, $2, $3, ordem, modo, fonte, codigo, descricao, unidade, quantidade, custo_unitario, custo_material, custo_mao_obra,
-                  custo_equipamento, tipo_bdi, memoria, criterio_cotacao, justificativa, composicao_id, insumo_id, tabela_id, assunto_id, classificacao
+                  custo_equipamento, tipo_bdi, memoria, criterio_cotacao, justificativa, composicao_id, insumo_id, tabela_id, assunto_id, classificacao, origem_planilha
              from orcamento_item where id = $1 returning id`, [i.id, novo, ne])).rows[0].id;
         await c.query(
           `insert into orcamento_item_insumo (orgao_id, item_id, codigo, descricao, unidade, tipo, coeficiente, preco,

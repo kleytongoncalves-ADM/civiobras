@@ -186,10 +186,11 @@ export async function painelSuprimentos(a: Ator, obraId: string, completo = fals
       `select x.id, to_char(x.data, 'YYYY-MM-DD') as data, x.tipo, m.descricao as material, m.unidade, x.quantidade::float8 as quantidade,
               x.custo_unitario::float8 as "custoUnitario", (x.quantidade * x.custo_unitario)::float8 as valor,
               case when i.id is not null then i.numero || ' ' || left(i.descricao, 60) end as item,
-              coalesce(od.codigo, oo.codigo) as destino, x.observacao, u.nome as por
+              coalesce(od.codigo, id_.nome, oo.codigo, io.nome) as destino, x.observacao, u.nome as por
          from movimento_estoque x join material m on m.id = x.material_id
          left join item_servico i on i.id = x.item_servico_id left join obra od on od.id = x.obra_destino_id
-         left join movimento_estoque px on px.id = x.par_id left join obra oo on oo.id = px.obra_id
+         left join imovel id_ on id_.id = x.imovel_destino_id
+         left join movimento_estoque px on px.id = x.par_id left join obra oo on oo.id = px.obra_id left join imovel io on io.id = px.imovel_id
          left join usuario u on u.id = x.criado_por
         where x.obra_id = $1 order by x.data desc, x.criado_em desc${completo ? "" : " limit 80"}`, [obraId])).rows;
     const perdas = await perdasDaObra(c, obraId);
@@ -199,6 +200,10 @@ export async function painelSuprimentos(a: Ator, obraId: string, completo = fals
     const destinos = (await c.query(
       `select o.id, o.codigo, o.nome from obra o where o.id <> $1 and o.situacao in ('em_execucao', 'paralisada') and ${v.sql} order by o.codigo`,
       [obraId, ...v.params])).rows;
+    // Imóveis ativos também recebem material da obra (sobra que volta para o almoxarifado do local).
+    for (const i of (await c.query("select id, nome as codigo, municipio as nome from imovel where situacao = 'ativo' order by nome")).rows) {
+      destinos.push({ id: `imovel:${i.id}`, codigo: i.codigo, nome: `Imóvel · ${i.nome}` });
+    }
     return {
       obra, temOrcamento, estoque, requisicoes, pedidos, movimentos, perdas, itens, materiais, destinos, semCatalogo,
       valorEstoque: estoque.reduce((s, l) => s + l.valor, 0),
@@ -589,17 +594,19 @@ export async function registrarMovimento(a: Ator, obraId: string, d: DadosMovime
   if (!dataValida(d.data)) throw new ErroDeRegra("Informe a data."); if (d.data > hoje()) throw new ErroDeRegra("A data não pode ser futura.");
   const q = quantidade(d.quantidade);
   if (tipo === "saida" && !uuid(d.itemServicoId)) throw new ErroDeRegra("Informe o item de serviço que recebe o material.");
-  if (tipo === "transferencia_saida" && !uuid(d.obraDestinoId)) throw new ErroDeRegra("Escolha a obra de destino.");
+  const imovelDestino = d.obraDestinoId?.startsWith("imovel:") ? d.obraDestinoId.slice(7) : null;
+  const obraDestino = imovelDestino ? null : d.obraDestinoId ?? null;
+  if (tipo === "transferencia_saida" && !uuid(obraDestino) && !uuid(imovelDestino)) throw new ErroDeRegra("Escolha o destino.");
   if (tipo !== "saida" && !limpo(d.observacao)) throw new ErroDeRegra("Informe a justificativa.");
   const custo = tipo === "ajuste_entrada" && d.custoUnitario ? quantidade(d.custoUnitario, "Custo unitário", true) : "0";
   return comContexto(ctxCampo(a), async (c) => {
     await obraNoAcesso(c, a, obraId);
-    if (tipo === "transferencia_saida") await obraNoAcesso(c, a, d.obraDestinoId!);
+    if (tipo === "transferencia_saida" && obraDestino) await obraNoAcesso(c, a, obraDestino);
     return (await c.query(
-      `insert into movimento_estoque (orgao_id, obra_id, material_id, data, tipo, quantidade, custo_unitario, item_servico_id, obra_destino_id, observacao)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) returning id`,
+      `insert into movimento_estoque (orgao_id, obra_id, material_id, data, tipo, quantidade, custo_unitario, item_servico_id, obra_destino_id, imovel_destino_id, observacao)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) returning id`,
       [a.orgaoId, obraId, d.materialId, d.data, tipo, q, custo, tipo === "saida" ? d.itemServicoId : null,
-        tipo === "transferencia_saida" ? d.obraDestinoId : null, limpo(d.observacao)])).rows[0].id;
+        tipo === "transferencia_saida" ? obraDestino : null, tipo === "transferencia_saida" ? imovelDestino : null, limpo(d.observacao)])).rows[0].id;
   });
 }
 

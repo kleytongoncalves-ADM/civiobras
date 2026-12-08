@@ -58,7 +58,11 @@ export type Acao =
   | "cotacao.apurar"
   | "cotacao.homologar"
   | "imovel.ver"
-  | "imovel.gerenciar";
+  | "imovel.gerenciar"
+  | "veiculo.ver"
+  | "veiculo.gerenciar"
+  | "os.ver"
+  | "os.gerenciar";
 
 export type Quem = { perfil: Perfil; administrador: boolean };
 
@@ -120,6 +124,10 @@ const MATRIZ: Record<Exclude<Acao, "usuario.gerenciar">, Perfil[]> = {
   "cotacao.homologar": ["direcao", "gestor_contrato"],
   "imovel.ver": ["direcao", "gestor_contrato", "engenheiro", "fiscal", "administrativo", "financeiro", "campo"],
   "imovel.gerenciar": ["direcao", "engenheiro", "administrativo"],
+  "veiculo.ver": ["direcao", "gestor_contrato", "engenheiro", "fiscal", "administrativo", "financeiro", "campo"],
+  "veiculo.gerenciar": ["direcao", "administrativo"],
+  "os.ver": ["direcao", "gestor_contrato", "engenheiro", "fiscal", "administrativo", "financeiro", "campo"],
+  "os.gerenciar": ["direcao", "gestor_contrato", "engenheiro", "administrativo"],
 };
 
 /** O administrador do sistema pode tudo. Os demais seguem a matriz por perfil. */
@@ -157,7 +165,7 @@ export function exigir(quem: Quem, acao: Acao) {
 /** Diz se o perfil consegue abrir o destino de um atalho. Atalhos para páginas fechadas ao perfil não devem aparecer. */
 export function podeAbrir(quem: Quem, href: string): boolean {
   const h = href.split(/[?#]/)[0];
-  if (h.startsWith("/orcamentos/novo") || h.endsWith("/montar")) return pode(quem, "orcamento.editar");
+  if (h.startsWith("/orcamentos/novo") || h.startsWith("/orcamentos/importar") || h.endsWith("/montar")) return pode(quem, "orcamento.editar");
   if (h.includes("/cotacoes/nova")) return pode(quem, "cotacao.solicitar");
   if (h.startsWith("/cotacoes/")) return pode(quem, "cotacao.ver");
   if (h.startsWith("/orcamentos/")) return pode(quem, "orcamento.ver");
@@ -171,5 +179,7 @@ export function podeAbrir(quem: Quem, href: string): boolean {
   if (/^\/obras\/[^/]+\/editar$/.test(h)) return pode(quem, "obra.editar");
   if (h === "/imoveis/novo" || /^\/imoveis\/[^/]+\/editar$/.test(h)) return pode(quem, "imovel.gerenciar");
   if (h.startsWith("/imoveis")) return pode(quem, "imovel.ver");
+  if (h.startsWith("/veiculos")) return pode(quem, "veiculo.ver");
+  if (h.startsWith("/ordens-servico")) return pode(quem, "os.ver");
   return true;
 }
