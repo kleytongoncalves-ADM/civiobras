@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { RefreshCw } from "lucide-react";
+import { Lock, RefreshCw } from "lucide-react";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
 import { mesAno, moeda, percentual } from "@/lib/formato";
 import { compararRegimes, predefinidos, responsavelTecnicoDaObra } from "@/servicos/orcamentos";
@@ -11,6 +11,7 @@ import { FUNCOES_MENSAIS, mesesDoPrazo, type ChaveFuncao } from "@/servicos/equi
 import { encargosDeMensalista, equipeNoOrcamento, precosDaEquipe } from "@/servicos/equipe-tecnica-orcamento";
 import { imoveisParaEscolher, ROTULO_TIPO_IMOVEL } from "@/servicos/imoveis";
 import { pode } from "@/servicos/permissoes";
+import { importacaoDoOrcamento } from "@/servicos/importacao-orcamento";
 import { carregarOrcamento } from "../carregar";
 import { EquipeMensal, type FuncaoMensal } from "./EquipeMensal";
 import { FormDados } from "./FormDados";
@@ -39,6 +40,7 @@ export default async function Dados({ params }: { params: Promise<{ id: string }
   })) as Partial<Record<ChaveFuncao, FuncaoMensal>>;
   const temEquipeMensal = FUNCOES_MENSAIS.some((f) => equipe[f.chave]);
   const encargosBase = predefinidos(o.tipoObraBdi, o).encargos;
+  const importacao = o.bdiImportado ? await importacaoDoOrcamento(ator, id) : null;
 
   return (
     <div className="grade">
@@ -69,6 +71,13 @@ export default async function Dados({ params }: { params: Promise<{ id: string }
           <BotaoEnviar enviando="Salvando…">Salvar imóvel</BotaoEnviar>
         </FormAcao> : <Link href="/imoveis" className="botao botao-neutro" style={{ marginTop: 12 }}>Ver imóveis</Link>}
       </section>}
+      {o.bdiImportado && (
+        <section className="cartao">
+          <h2 className="cartao-titulo"><Lock aria-hidden="true" /> BDI travado: {percentual(o.bdiImportado.obra)}{o.bdiImportado.fornecimento && o.bdiImportado.fornecimento !== o.bdiImportado.obra ? ` · fornecimento ${percentual(o.bdiImportado.fornecimento)}` : ""}</h2>
+          <p className="cartao-sub">Origem: {o.bdiImportado.origem}. É este BDI que vale nos totais; as parcelas abaixo ficam só como referência do Acórdão TCU 2.622/2013.</p>
+          {importacao && <p className="cartao-sub" style={{ marginTop: 6 }}><Link href={`/orcamentos/importar/${importacao.id}`}>Ver a conferência da planilha importada</Link></p>}
+        </section>
+      )}
       <FormDados
         acao={acaoDadosGerais.bind(null, id)}
         editavel={editavel}

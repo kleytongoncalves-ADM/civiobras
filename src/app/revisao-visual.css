@@ -3057,3 +3057,6 @@ body > .lp-painel { position: fixed; top: 0; right: 0; bottom: 0; width: min(420
 .pendencias li svg { flex: none; width: 16px; height: 16px; color: var(--laranja-escuro); }
 .pendencias li a { margin-left: auto; white-space: nowrap; }
 @media (max-width: 600px) { .pendencias li { flex-wrap: wrap; } .pendencias li a { margin-left: 24px; } }
+/* Orçamento básico: campos dentro da tabela */
+.tabela-basico td { padding: 4px 6px; vertical-align: middle; }
+.tabela-basico .entrada-texto { width: 100%; min-width: 0; }

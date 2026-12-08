@@ -37,6 +37,7 @@ export default async function NovoOrcamento({ searchParams }: { searchParams: Pr
   const abertas = abertasDe(obras);
   const fontes = ORDEM_FONTES.filter((f) => tabelas.some((t) => t.fonte === f));
   // A base mais recente do SINAPI vem marcada; é a referência mais usada em obra pública.
+  const consulta = noImovel ? `?imovel=${noImovel.id}` : daObra ? `?obra=${daObra.id}` : "";
   const sugerida = tabelas.filter((t) => t.fonte === "sinapi").sort((a, b) => b.mes.localeCompare(a.mes))[0] ?? tabelas[0];
 
   return (
@@ -52,6 +53,9 @@ export default async function NovoOrcamento({ searchParams }: { searchParams: Pr
           <p className="subtitulo">{noImovel ? `Estime um serviço em ${noImovel.nome} antes de existir uma obra. Depois você pode vincular a uma obra.` : "Crie o orçamento de forma simples, com a origem de cada preço guardada."}</p>
         </div>
       </div>
+      <p className="dica" style={{ margin: "4px 0 0" }}>
+        Poucos itens com preço já pesquisado? <Link href={`/orcamentos/basico${consulta}`}>Orçamento básico</Link>. Já tem a planilha pronta? <Link href={`/orcamentos/importar${consulta}`}>Importar planilhas</Link>.
+      </p>
       {tabelas.length === 0 ? (
         <div className="cartao vazio"><b>Nenhuma base de preços liberada</b><Link href="/precos" className="botao botao-texto">Ver base de preços</Link></div>
       ) : (
