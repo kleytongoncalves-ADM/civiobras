@@ -13,6 +13,7 @@ import { buscarComposicoes } from "../src/servicos/precos";
 import {
   adicionarItemRequisicao, avaliacaoFornecedores, cancelarPedido, criarRequisicao, decidirRequisicao, definirMinimo, emitirPedido, enviarRequisicao,
   importarDoOrcamento, obterPedido, obterRequisicao, painelSuprimentos, registrarCotacao, registrarMovimento, registrarRecebimento,
+  fichaFornecedor, listaDeCompras, painelModuloSuprimentos, requisicaoDaListaDeCompras,
 } from "../src/servicos/suprimentos";
 import { hoje } from "../src/servicos/campo";
 import { dadosObra, novoOrgao, novoUsuario } from "./apoio";
@@ -260,5 +261,65 @@ describe("equipes e recursos", () => {
     const m = await painelModuloEquipes(direcao);
     expect(m.documentosVencidos).toBeGreaterThanOrEqual(1);
     await expect(consulta("update apontamento set horas_normais = 1 where obra_id = $1", [obraId])).rejects.toThrow();
+  });
+});
+
+describe("suprimentos em abas", () => {
+  it("lista de compras do orçamento vira requisição; ações do módulo e ficha do fornecedor", async () => {
+    const { obraId } = await obraEmExecucao();
+    await importarDoOrcamento(campo, obraId);
+    let lista = listaDeCompras((await painelSuprimentos(campo, obraId)).estoque);
+    expect(lista.length).toBeGreaterThanOrEqual(2);
+    // a: pedido inteiro; b: pedido parcial de 1 unidade, então precisa de mais de 1 a requisitar.
+    const b = lista.find((l) => l.falta > 2)!;
+    const a = lista.find((l) => l !== b)!;
+    expect(b).toBeDefined();
+    expect(a.falta).toBeCloseTo(a.previsto, 4);
+
+    await expect(requisicaoDaListaDeCompras(fiscal, obraId, { necessidade: "2099-12-01", itens: [{ materialId: a.materialId, quantidade: "1" }] })).rejects.toThrow(SemPermissao);
+    await expect(requisicaoDaListaDeCompras(campo, obraId, { necessidade: "2099-12-01", itens: [] })).rejects.toThrow(/ao menos um/);
+    await expect(requisicaoDaListaDeCompras(campo, obraId, { necessidade: "2000-01-01", itens: [{ materialId: a.materialId, quantidade: "1" }] })).rejects.toThrow(/data/);
+    const req = await requisicaoDaListaDeCompras(campo, obraId, {
+      necessidade: "2099-12-01", observacao: "Primeira etapa",
+      itens: [{ materialId: a.materialId, quantidade: String(a.falta).replace(".", ",") }, { materialId: b.materialId, quantidade: "1" }],
+    });
+    const r = await obterRequisicao(campo, req);
+    expect(r.situacao).toBe("rascunho");
+    expect(r.itens).toHaveLength(2);
+
+    // O rascunho já conta como pedido: o material todo requisitado sai da lista, o outro fica com o que falta.
+    lista = listaDeCompras((await painelSuprimentos(campo, obraId)).estoque);
+    expect(lista.find((l) => l.materialId === a.materialId)).toBeUndefined();
+    expect(lista.find((l) => l.materialId === b.materialId)!.falta).toBeCloseTo(b.previsto - 1, 4);
+
+    // Ações do módulo: rascunho, depois aguardando, depois aprovada sem pedido.
+    let mod = await painelModuloSuprimentos(direcao);
+    expect(mod.rascunhos.some((x) => x.id === req)).toBe(true);
+    await enviarRequisicao(campo, req);
+    mod = await painelModuloSuprimentos(direcao);
+    expect(mod.rascunhos.some((x) => x.id === req)).toBe(false);
+    expect(mod.aguardando.some((x) => x.id === req)).toBe(true);
+    await decidirRequisicao(eng, req, true);
+    mod = await painelModuloSuprimentos(adm);
+    expect(mod.paraComprar.some((x) => x.id === req)).toBe(true);
+    expect(mod.podeComprar).toBe(true);
+    expect((await painelModuloSuprimentos(campo)).podeComprar).toBe(false);
+
+    const forn = await salvarEmpresa(direcao, { razaoSocial: "Fornecedor da Ficha", cnpj: cnpj(), tipo: "fornecedor", responsavel: "Ana", email: "ana@exemplo.com" });
+    expect((await fichaFornecedor(gestor, forn))!.pedidos).toHaveLength(0);
+    const itens = (await obterRequisicao(adm, req)).itens;
+    const cot = await registrarCotacao(adm, req, { empresaId: forn, prazoEntrega: 2, precos: Object.fromEntries(itens.map((i) => [i.id, "5"])) });
+    const ped = await emitirPedido(adm, cot, { itens: itens.map((i) => i.id), prazoEntrega: "2099-12-01" });
+    expect((await painelModuloSuprimentos(adm)).paraComprar.some((x) => x.id === req)).toBe(false);
+    const pc = await obterPedido(campo, ped);
+    await registrarRecebimento(campo, ped, { data: HOJE, notaFiscal: "777", notaQualidade: 5, notaAtendimento: 4,
+      itens: pc.itens.map((i) => ({ pedidoItemId: i.id, quantidade: String(i.quantidade) })) });
+    const ficha = (await fichaFornecedor(gestor, forn))!;
+    expect(ficha.responsavel).toBe("Ana");
+    expect(ficha.pedidos.map((x) => x.id)).toEqual([ped]);
+    expect(ficha.avaliacoes).toHaveLength(1);
+    expect(ficha.avaliacoes[0]).toMatchObject({ notaFiscal: "777", noPrazo: true, notaQualidade: 5, notaAtendimento: 4 });
+    expect(await fichaFornecedor(outro, forn)).toBeNull();
+    expect(await fichaFornecedor(gestor, "nao-e-uuid")).toBeNull();
   });
 });
