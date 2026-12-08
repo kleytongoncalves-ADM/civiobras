@@ -32,6 +32,8 @@ export type Cabecalho = {
   tabelaId: string; fonte: Fonte; uf: string; mes: string; regime: Regime; arredondamento: Regra;
   tipoConstrucao: string | null;
   situacao: SituacaoOrcamento; tipoObraBdi: TipoObraBdi; bdiObra: Bdi; bdiFornecimento: Bdi;
+  /** BDI informado na planilha importada: vale no lugar do cálculo pelas parcelas. */
+  bdiImportado: BdiImportado | null;
   encargosHorista: string | null; encargosMensalista: string | null;
   responsavelTecnico: string | null; registroProfissional: string | null; art: string | null;
   periodos: number; unidadePeriodo: "semana" | "mes"; inicio: string | null;
@@ -89,7 +91,7 @@ const COLUNAS = `o.id, o.obra_id as "obraId",
   o.imovel_id as "imovelDireto", coalesce(b.nome, 'Orçamento livre sem obra vinculada') as "obraNome", coalesce(b.codigo, 'LIVRE') as "obraCodigo", coalesce(b.situacao::text, '') as "obraSituacao",
   o.numero, o.versao, o.versao_anterior_id as "versaoAnteriorId", o.nome, o.tabela_id as "tabelaId", o.fonte, o.uf,
   to_char(o.mes, 'YYYY-MM') as mes, o.regime, o.arredondamento, o.situacao, o.tipo_construcao as "tipoConstrucao", o.tipo_obra_bdi as "tipoObraBdi",
-  o.bdi_obra as "bdiObra", o.bdi_fornecimento as "bdiFornecimento",
+  o.bdi_obra as "bdiObra", o.bdi_fornecimento as "bdiFornecimento", o.bdi_importado as "bdiImportado",
   o.encargos_horista::text as "encargosHorista", o.encargos_mensalista::text as "encargosMensalista",
   o.responsavel_tecnico as "responsavelTecnico", o.registro_profissional as "registroProfissional", o.art,
   o.periodos, o.unidade_periodo as "unidadePeriodo", to_char(o.inicio, 'YYYY-MM-DD') as inicio,
@@ -115,6 +117,18 @@ function visivel(a: Ator, n: number) {
 
 function exigirVer(a: Ator) {
   if (!pode(a, "orcamento.ver")) throw new SemPermissao();
+}
+
+/** BDI vindo de planilha importada: percentuais e de onde saíram (arquivo, aba e célula). */
+export type BdiImportado = { obra: string; fornecimento?: string | null; origem: string };
+
+/** BDI em % usado nas contas: o da planilha importada, quando houver; senão o cálculo pelas parcelas. */
+export function bdiEfetivo(o: { bdiObra: Bdi; bdiFornecimento: Bdi; bdiImportado?: BdiImportado | null }): { obra: Dec; fornecimento: Dec } {
+  if (o.bdiImportado) {
+    const obra = dec(o.bdiImportado.obra);
+    return { obra, fornecimento: o.bdiImportado.fornecimento ? dec(o.bdiImportado.fornecimento) : obra };
+  }
+  return { obra: calcularBdi(o.bdiObra), fornecimento: calcularBdi(o.bdiFornecimento) };
 }
 
 export const rotuloOrcamento = (o: { numero: number; versao: number }) => `${String(o.numero).padStart(3, "0")} v${o.versao}`;
@@ -145,7 +159,7 @@ async function totaisRapidos(c: PoolClient, lista: Cabecalho[]) {
   const porId = new Map(lista.map((o) => [o.id, o]));
   for (const l of r.rows) {
     const o = porId.get(l.id)!;
-    const bdi = { obra: calcularBdi(o.bdiObra), fornecimento: calcularBdi(o.bdiFornecimento) };
+    const bdi = bdiEfetivo(o);
     const i = calcularItem({ quantidade: dec(l.quantidade), custoUnitario: l.custo_unitario == null ? null : dec(l.custo_unitario), material: ZERO, maoDeObra: ZERO, equipamento: ZERO, tipoBdi: l.tipo_bdi }, bdi, o.arredondamento);
     mapa.set(l.id, (mapa.get(l.id) ?? ZERO) + i.total);
   }
@@ -860,7 +874,7 @@ export async function trocarBase(a: Ator, orcamentoId: string, tabelaId: string)
     const p = predefinidos(o.tipoObraBdi, { fonte: t.fonte, uf: t.uf, mes: `${t.ano}-01`, regime: t.regime });
     await c.query(
       `update orcamento set tabela_id = $2, uf = $3, mes = $4, regime = $5, bdi_obra = $6, bdi_fornecimento = $7,
-              encargos_horista = $8, encargos_mensalista = $9
+              encargos_horista = $8, encargos_mensalista = $9, bdi_importado = null
         where id = $1`,
       [orcamentoId, tabelaId, t.uf, t.mes, t.regime, JSON.stringify(p.bdiObra), JSON.stringify(p.bdiFornecimento),
         p.encargos?.horista ?? null, p.encargos?.mensalista ?? null]);
@@ -894,9 +908,9 @@ export async function compararRegimes(a: Ator, orcamentoId: string) {
       const sal = linhas.find((l) => l.codigo === "SAL")?.preco;
       return sal == null ? linhas : linhas.map((l) => (l.codigo === "ENC" ? { ...l, preco: texto(arred(mul(dec(sal), div(dec(encOutro), dec(100))), 4), 4) } : l));
     };
-    const bdiAtual = { obra: calcularBdi(o.bdiObra), fornecimento: calcularBdi(o.bdiFornecimento) };
+    const bdiAtual = bdiEfetivo(o);
     const cprb = outra.regime === "desonerado" ? cprbDoAno(outra.ano) : "0.00";
-    const bdiOutro = { obra: calcularBdi({ ...o.bdiObra, cprb }), fornecimento: calcularBdi({ ...o.bdiFornecimento, cprb }) };
+    const bdiOutro = o.bdiImportado ? bdiAtual : { obra: calcularBdi({ ...o.bdiObra, cprb }), fornecimento: calcularBdi({ ...o.bdiFornecimento, cprb }) };
     let atual = ZERO, outro = ZERO, semPrecoOutro = 0;
     for (const i of itens) {
       const q = dec(i.quantidade);
@@ -975,7 +989,7 @@ async function montar(c: PoolClient, o: Cabecalho): Promise<OrcamentoCompleto> {
       `select c.id, c.item_id, c.fornecedor, c.cnpj, to_char(c.data, 'YYYY-MM-DD') as data, c.valor::text as valor, to_char(c.validade, 'YYYY-MM-DD') as validade
          from cotacao c join orcamento_item i on i.id = c.item_id where i.orcamento_id = $1 order by c.data, c.fornecedor`, [o.id]);
   const cronoR = await c.query("select etapa_id, periodo, percentual::text from orcamento_cronograma where orcamento_id = $1", [o.id]);
-  const bdi = { obra: calcularBdi(o.bdiObra), fornecimento: calcularBdi(o.bdiFornecimento) };
+  const bdi = bdiEfetivo(o);
   const cotacoes = new Map<string, Cotacao[]>();
   for (const l of cotR.rows) cotacoes.set(l.item_id, [...(cotacoes.get(l.item_id) ?? []), l]);
   const geral = zeroTotais();
@@ -1155,10 +1169,10 @@ export async function novaVersao(a: Ator, id: string): Promise<string> {
     const novo = (await c.query(
       `insert into orcamento (orgao_id, obra_id, numero, versao, versao_anterior_id, nome, tabela_id, fonte, uf, mes, regime, arredondamento,
                               tipo_obra_bdi, bdi_obra, bdi_fornecimento, encargos_horista, encargos_mensalista, responsavel_tecnico,
-                              registro_profissional, art, periodos, unidade_periodo, inicio, tabelas_extras, modo_montagem, medidas, tipo_construcao, imovel_id)
+                              registro_profissional, art, periodos, unidade_periodo, inicio, tabelas_extras, modo_montagem, medidas, tipo_construcao, imovel_id, bdi_importado)
        select orgao_id, obra_id, numero, $2, id, nome, tabela_id, fonte, uf, mes, regime, arredondamento, tipo_obra_bdi, bdi_obra, bdi_fornecimento,
               encargos_horista, encargos_mensalista, responsavel_tecnico, registro_profissional, art, periodos, unidade_periodo, inicio,
-              tabelas_extras, modo_montagem, medidas, tipo_construcao, imovel_id
+              tabelas_extras, modo_montagem, medidas, tipo_construcao, imovel_id, bdi_importado
          from orcamento where id = $1 returning id`, [id, versao])).rows[0].id as string;
     const etapas = (await c.query("select id, ordem, nome from orcamento_etapa where orcamento_id = $1", [id])).rows;
     for (const e of etapas) {
@@ -1171,9 +1185,9 @@ export async function novaVersao(a: Ator, id: string): Promise<string> {
         const ni = (await c.query(
           `insert into orcamento_item (orgao_id, orcamento_id, etapa_id, ordem, modo, fonte, codigo, descricao, unidade, quantidade, custo_unitario,
                                        custo_material, custo_mao_obra, custo_equipamento, tipo_bdi, memoria, criterio_cotacao, justificativa, composicao_id, insumo_id,
-                                       tabela_id, assunto_id, classificacao)
+                                       tabela_id, assunto_id, classificacao, origem_planilha)
            select orgao_id, $2, $3, ordem, modo, fonte, codigo, descricao, unidade, quantidade, custo_unitario, custo_material, custo_mao_obra,
-                  custo_equipamento, tipo_bdi, memoria, criterio_cotacao, justificativa, composicao_id, insumo_id, tabela_id, assunto_id, classificacao
+                  custo_equipamento, tipo_bdi, memoria, criterio_cotacao, justificativa, composicao_id, insumo_id, tabela_id, assunto_id, classificacao, origem_planilha
              from orcamento_item where id = $1 returning id`, [i.id, novo, ne])).rows[0].id;
         await c.query(
           `insert into orcamento_item_insumo (orgao_id, item_id, codigo, descricao, unidade, tipo, coeficiente, preco,

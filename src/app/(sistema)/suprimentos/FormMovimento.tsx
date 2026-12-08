@@ -10,7 +10,7 @@ export type MaterialMovimento = { id: string; rotulo: string; saldo: number; uni
 const TIPOS: { valor: string; rotulo: string; ajuda: string; botao: string }[] = [
   { valor: "saida", rotulo: "Saída para serviço", ajuda: "Baixa do material aplicado em um serviço da planilha.", botao: "Registrar saída" },
   { valor: "perda", rotulo: "Perda", ajuda: "Baixa por quebra, sobra inutilizada ou furto.", botao: "Registrar perda" },
-  { valor: "transferencia_saida", rotulo: "Transferência", ajuda: "Envio para outra obra, que recebe o material com o mesmo custo.", botao: "Registrar transferência" },
+  { valor: "transferencia_saida", rotulo: "Transferência", ajuda: "Envio para outra obra ou imóvel, que recebe o material com o mesmo custo.", botao: "Registrar transferência" },
   { valor: "ajuste_entrada", rotulo: "Ajuste de entrada", ajuda: "Contagem física maior que o saldo do sistema.", botao: "Registrar ajuste" },
   { valor: "ajuste_saida", rotulo: "Ajuste de saída", ajuda: "Contagem física menor que o saldo do sistema.", botao: "Registrar ajuste" },
 ];
@@ -58,9 +58,9 @@ export function FormMovimento({ obraId, materiais, itens, destinos, hoje, avisar
           </select><small className="ajuda">Compara o consumo real com o previsto na composição.</small></div>
       )}
       {tipo === "transferencia_saida" && (
-        <div className="campo"><label htmlFor="mv-o">Obra de destino</label>
+        <div className="campo"><label htmlFor="mv-o">Destino</label>
           <select id="mv-o" name="obraDestinoId" className="entrada-texto" required defaultValue="">
-            <option value="" disabled>{destinos.length ? "Selecione a obra" : "Nenhuma outra obra em execução"}</option>
+            <option value="" disabled>{destinos.length ? "Selecione a obra ou o imóvel" : "Nenhum destino disponível"}</option>
             {destinos.map((o) => <option key={o.id} value={o.id}>{o.rotulo}</option>)}
           </select></div>
       )}

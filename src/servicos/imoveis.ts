@@ -93,7 +93,7 @@ function exigirVer(a: Ator) {
 }
 
 /** Obras que a pessoa enxerga: direção vê todas; os demais, só as obras a que estão vinculados. */
-function obraVisivel(a: Ator, alias: string, n: number) {
+export function obraVisivel(a: Ator, alias: string, n: number) {
   if (pode(a, "obra.ver_todas")) return { sql: "true", params: [] as unknown[] };
   return {
     sql: `exists (select 1 from vinculo_obra v where v.obra_id = ${alias}.id and v.usuario_id = $${n} and (v.fim is null or v.fim >= hoje_local()))`,
@@ -102,7 +102,7 @@ function obraVisivel(a: Ator, alias: string, n: number) {
 }
 
 /** Orçamentos que a pessoa enxerga (mesma regra da página Orçamentos). */
-function orcamentoVisivel(a: Ator, n: number) {
+export function orcamentoVisivel(a: Ator, n: number) {
   if (!pode(a, "orcamento.ver")) return { sql: "false", params: [] as unknown[] };
   if (pode(a, "obra.ver_todas")) return { sql: "true", params: [] as unknown[] };
   return {
