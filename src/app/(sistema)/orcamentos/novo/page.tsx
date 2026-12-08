@@ -9,6 +9,8 @@ import { listarObras } from "@/servicos/obras";
 import { imoveisParaEscolher, ROTULO_TIPO_IMOVEL } from "@/servicos/imoveis";
 import { pode } from "@/servicos/permissoes";
 import { listarTabelas, ROTULO_FONTE, ROTULO_REGIME, type Fonte } from "@/servicos/precos";
+import { tipoObra } from "@/servicos/planta/tipos-obra";
+import { temRoteiro, trechosDoLink } from "@/servicos/planta/roteiro-tipo";
 import { CampoObra, PassosOrcamento } from "./PassosOrcamento";
 import { acaoCriarOrcamento } from "../acoes";
 
@@ -24,8 +26,12 @@ const DO_CADASTRO: Record<string, string> = { edificacao: "casa", reforma: "refo
 const ORDEM_FONTES: Fonte[] = ["sinapi", "sicro", "sco"];
 
 /** Novo orçamento: obra, nome, base de preços principal e regras do BDI. */
-export default async function NovoOrcamento({ searchParams }: { searchParams: Promise<{ obra?: string; imovel?: string }> }) {
-  const { obra, imovel } = await searchParams;
+export default async function NovoOrcamento({ searchParams }: { searchParams: Promise<{ obra?: string; imovel?: string; tipo?: string; local?: string; t?: string | string[] }> }) {
+  const { obra, imovel, tipo, local, t } = await searchParams;
+  // Vindo do mapa ("Orçar sem o mapa"): mesmo tipo de obra, endereço no nome e ruas marcadas como trechos.
+  const pedido = tipoObra(tipo);
+  const trechosMapa = pedido && temRoteiro(pedido.id) ? trechosDoLink(t) : [];
+  const nomeSugerido = pedido && local?.trim() ? `${pedido.nome} · ${local.trim().slice(0, 120)}` : "Orçamento básico";
   const ator = comoAtor(await exigirUsuario());
   if (!pode(ator, "orcamento.editar")) {
     return <div className="cartao vazio"><b>Seu perfil não elabora orçamentos</b>Quem pode: direção e engenheiro responsável.</div>;
@@ -77,7 +83,7 @@ export default async function NovoOrcamento({ searchParams }: { searchParams: Pr
             )}
             <div className="campo c6">
               <label htmlFor="nome">Nome do orçamento</label>
-              <input id="nome" name="nome" className="entrada-texto" required defaultValue="Orçamento básico" />
+              <input id="nome" name="nome" className="entrada-texto" required defaultValue={nomeSugerido} />
               <small className="ajuda">Exemplo: Orçamento básico, Projeto executivo, Reforma da cobertura.</small>
             </div>
             <div className="campo c12">
@@ -109,7 +115,15 @@ export default async function NovoOrcamento({ searchParams }: { searchParams: Pr
             </div>
           </div>
           <h3 className="cartao-titulo" style={{ marginTop: 20 }}>Como montar o orçamento</h3>
-          <PassosOrcamento tipoInicial={daObra ? DO_CADASTRO[daObra.tipo] ?? "casa" : "casa"} cancelar={noImovel ? `/imoveis/${noImovel.id}` : "/orcamentos"} />
+          {trechosMapa.length > 0 && (
+            <details className="trechos-do-mapa">
+              <input type="hidden" name="trechosMapa" value={JSON.stringify(trechosMapa)} />
+              <summary><b>{trechosMapa.length} {trechosMapa.length === 1 ? "trecho trazido" : "trechos trazidos"} do mapa</b> · {trechosMapa.reduce((s, x) => s + x.comprimento, 0).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} m</summary>
+              <ul>{trechosMapa.map((x) => <li key={x.nome}>{x.nome}: {x.comprimento.toLocaleString("pt-BR", { maximumFractionDigits: 2 })} m{x.largura ? ` × ${x.largura.toLocaleString("pt-BR", { maximumFractionDigits: 2 })} m` : ""}</li>)}</ul>
+              <small className="ajuda">As larguras do mapa podem ser estimadas pela classe da via. Confira as medidas na próxima tela.</small>
+            </details>
+          )}
+          <PassosOrcamento tipoInicial={pedido?.id ?? (daObra ? DO_CADASTRO[daObra.tipo] ?? "casa" : "casa")} cancelar={noImovel ? `/imoveis/${noImovel.id}` : "/orcamentos"} />
           <p className="aviso-fonte"><Info /> Cada item guarda a origem do preço (por exemplo, SINAPI 103328 de 10/2026). Dá para trocar a forma de montar depois.</p>
         </FormAcao>
       )}

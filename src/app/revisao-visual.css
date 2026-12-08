@@ -3063,3 +3063,53 @@ body > .lp-painel { position: fixed; top: 0; right: 0; bottom: 0; width: min(420
 /* Título de cartão com ícone: ícone na mesma linha */
 .cartao-titulo:has(> svg) { display: flex; align-items: center; gap: 8px; }
 .cartao-titulo > svg { flex: none; width: 18px; height: 18px; color: var(--destaque); }
+
+/* ------------------------------------------------------------------ orçamento por trechos (vias e estruturas especiais) */
+.roteiro-topo .sobretitulo { margin: 0 0 2px; font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--destaque); font-weight: 700; }
+.trechos-caixa > summary { display: flex; align-items: center; gap: 12px; cursor: pointer; list-style: none; }
+.trechos-caixa > summary::-webkit-details-marker { display: none; }
+.trechos-caixa > summary > span:last-child { display: grid; gap: 2px; }
+.trechos-caixa > summary small { color: var(--texto-suave); font-size: 12.5px; }
+.trechos-caixa[open] > summary { margin-bottom: 10px; }
+.trechos-caixa td, .calc-trechos td { padding: 6px 8px; }
+.trechos-caixa .entrada-texto, .calc-trechos .entrada-texto { min-width: 0; width: 100%; }
+.roteiro-coluna .roteiro-lista { max-height: none; gap: 10px; }
+.roteiro-coluna .roteiro-lista ul { max-height: none; }
+.roteiro-assunto { display: block; font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--texto-suave); margin: 4px 10px 2px; }
+.roteiro-outros > summary { cursor: pointer; font-size: 13px; font-weight: 650; padding: 8px 10px; border-radius: 10px; }
+.roteiro-outros > summary:hover { background: var(--chip); }
+.roteiro-coluna p > a.botao-texto { display: inline; padding: 0; }
+.calc-trecho { display: grid; gap: 14px; }
+.calc-opcoes { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px 14px; border: 1px solid var(--linha); border-radius: 12px; padding: 12px 14px; margin: 0; }
+.calc-trechos { border: 1px solid var(--linha); border-radius: 12px; padding: 10px 12px; margin: 0; display: grid; gap: 6px; }
+.calc-opcoes legend, .calc-trechos legend { font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--texto-suave); padding: 0 6px; }
+.calc-fora td { opacity: 0.55; }
+.calc-resultado td { vertical-align: top; }
+.calc-memoria { display: block; margin-top: 4px; font-size: 12px; color: var(--texto-suave); line-height: 1.4; }
+.calc-aviso { display: block; margin-top: 4px; font-size: 12px; color: var(--alerta, #b45309); }
+.calc-qtd { width: 110px; display: inline-block; text-align: right; }
+.calc-un { margin-left: 6px; font-size: 12px; color: var(--texto-suave); }
+.calc-voltar { display: block; margin-top: 2px; font-size: 11.5px; }
+.calc-param { margin: 0; }
+.roteiro-incluido { border-top: 1px solid var(--linha); padding: 12px 0 4px; }
+.roteiro-incluido > header { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.roteiro-incluido > header > b { font-size: 14.5px; }
+.roteiro-incluido > header > small { color: var(--texto-suave); flex: 1; min-width: 160px; }
+.roteiro-incluido.servico-recem { background: rgba(25, 182, 194, 0.06); border-radius: 12px; padding-inline: 10px; }
+.roteiro-pendente td { background: rgba(220, 38, 38, 0.05); }
+@media (max-width: 760px) {
+  .calc-resultado table, .calc-trechos table, .trechos-caixa table { font-size: 12.5px; }
+  .calc-qtd { width: 84px; }
+}
+.roteiro-pagina { display: grid; gap: 16px; }
+.roteiro-pagina .servicos-colunas { grid-template-columns: minmax(220px, 280px) minmax(0, 1fr); }
+.calc-oficial { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 2px; font-size: 11.5px; color: var(--texto-suave); text-transform: none; }
+@media (max-width: 900px) { .roteiro-pagina .servicos-colunas { grid-template-columns: minmax(0, 1fr); } }
+
+/* Caminho manual a partir do mapa */
+.nv-sem-mapa{margin:8px 0 0;font-size:.86rem;color:var(--texto-suave,#5b6b73)}
+.nv-sem-mapa a{font-weight:600}
+.nv-sem-mapa.destaque{padding:10px 12px;border-radius:8px;background:#fff7ed;border:1px solid #fed7aa;color:#7c2d12}
+.trechos-do-mapa{margin:16px 0 0;padding:12px 14px;border:1px solid var(--borda,#dbe3e6);border-radius:8px;background:#f8fafb}
+.trechos-do-mapa ul{margin:6px 0;padding-left:18px}
+.trechos-do-mapa summary{cursor:pointer}

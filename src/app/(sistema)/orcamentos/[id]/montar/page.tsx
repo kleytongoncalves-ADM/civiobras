@@ -21,10 +21,12 @@ import { FichaServico } from "./FichaServico";
 import { FichaNaTela } from "./FichaNaTela";
 import { PacoteAssunto } from "./PacoteAssunto";
 import { MateriaisDoAssunto } from "./MateriaisDoAssunto";
+import { RoteiroPorTrecho } from "./RoteiroPorTrecho";
+import { temRoteiro } from "@/servicos/planta/roteiro-tipo";
 
 export const metadata: Metadata = { title: "Montar orçamento" };
 
-type Busca = { calc?: string; escolher?: string; obra?: string; assunto?: string; grupo?: string; busca?: string; servico?: string; tabela?: string; ver?: string; tipo?: string; medidas?: string; familia?: string; tamanho?: string; filtro?: string; todas?: string; aba?: string; incluido?: string };
+type Busca = { calc?: string; escolher?: string; obra?: string; assunto?: string; grupo?: string; busca?: string; servico?: string; tabela?: string; ver?: string; tipo?: string; medidas?: string; familia?: string; tamanho?: string; filtro?: string; todas?: string; aba?: string; incluido?: string; item?: string; editar?: string; todos?: string; trechos?: string };
 
 export default async function Montar({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Busca> }) {
   const { id } = await params;
@@ -147,6 +149,16 @@ export default async function Montar({ params, searchParams }: { params: Promise
 
   // Serviços. Sem forma escolhida, começa por assunto.
   const porAssunto = o.modoMontagem !== "livre";
+  // Vias públicas e estruturas especiais: serviços do tipo com a conta por trecho (o mapa fica opcional).
+  const comTrechos = porAssunto && temRoteiro(o.tipoConstrucao);
+  if (comTrechos && !q.todos && !q.assunto && !q.busca && !q.servico) {
+    return (
+      // Sem o resumo lateral: o total já está no cabeçalho e na lista do que entrou, e a conta precisa da largura.
+      <div className="roteiro-pagina">
+        <RoteiroPorTrecho ator={ator} o={o} q={q} base={base} />
+      </div>
+    );
+  }
   // Os cartões grandes ajudam na primeira escolha; depois do primeiro serviço vira uma barra discreta.
   const temItens = o.etapas.some((e) => e.itens.length > 0);
   const assuntos = await listarAssuntos(ator, tabelaIds);
@@ -248,6 +260,9 @@ export default async function Montar({ params, searchParams }: { params: Promise
         </section>
         )}
 
+        {comTrechos && (
+          <p className="aviso aviso-info nao-imprimir"><Link href={base} className="botao-texto">Voltar aos serviços por trecho</Link> Os itens escolhidos aqui entram com a quantidade informada na ficha.</p>
+        )}
         <section className="cartao servicos-quadro" id="servicos">
           <div className="passo-cabecalho">
             <span className="passo-icone"><Package /></span>

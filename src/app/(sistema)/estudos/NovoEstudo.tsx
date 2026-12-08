@@ -106,7 +106,7 @@ export function NovoEstudo({ tabelas, estudos, obra, tipoInicial }: Props) {
             ))}
           </div>
 
-          {inicio === "mapa" && <MapaRua key={t.id} aoImportar={setReferencia} importada={referencia} />}
+          {inicio === "mapa" && <MapaRua key={t.id} aoImportar={setReferencia} importada={referencia} tipo={t.id} obraId={obra?.id} />}
           {inicio === "mapa" && referencia && (
             <p className="nv-resumo-rua"><Check aria-hidden="true" /> {quantidadeDeTrechos} trecho{quantidadeDeTrechos === 1 ? "" : "s"} selecionado{quantidadeDeTrechos === 1 ? "" : "s"}. A área será usada como base da planta.</p>
           )}

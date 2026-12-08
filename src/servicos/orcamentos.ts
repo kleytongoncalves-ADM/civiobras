@@ -1112,6 +1112,13 @@ async function montar(c: PoolClient, o: Cabecalho): Promise<OrcamentoCompleto> {
   const nItens = itensR.rows.length;
   if (nItens === 0) pendencias.push("Nenhum item lançado.");
   if (semPreco) pendencias.push(semPreco === 1 ? "1 item sem preço." : `${semPreco} itens sem preço.`);
+  // Orçamento por trechos: composição sem preço publicado e item alterado à mão diferente da conta.
+  const rot = (await c.query(
+    `select coalesce((select sum(jsonb_array_length(coalesce(s->'pendentes', '[]'::jsonb))) from jsonb_array_elements(coalesce(roteiro->'servicos', '[]'::jsonb)) s), 0)::int as pendentes,
+            coalesce(jsonb_array_length(roteiro->'conflitos'), 0)::int as conflitos
+       from orcamento where id = $1`, [o.id])).rows[0] ?? { pendentes: 0, conflitos: 0 };
+  if (rot.pendentes) pendencias.push(rot.pendentes === 1 ? "1 serviço por trecho sem preço confirmado na base." : `${rot.pendentes} serviços por trecho sem preço confirmado na base.`);
+  if (rot.conflitos) pendencias.push(rot.conflitos === 1 ? "1 item alterado na planilha diferente da conta por trecho." : `${rot.conflitos} itens alterados na planilha diferentes da conta por trecho.`);
   if (poucasCotacoes) pendencias.push(poucasCotacoes === 1 ? "1 item com menos de três cotações." : `${poucasCotacoes} itens com menos de três cotações.`);
   const crono = calcularCronograma(etapas.map((e) => ({ id: e.id, total: dec(e.totais.total), percentuais: Object.fromEntries(Object.entries(e.percentuais).map(([k, v]) => [Number(k), dec(v)])) })), o.periodos, o.arredondamento);
   const abertas = etapas.filter((e, i) => e.itens.length && !crono.linhas[i].fechada);

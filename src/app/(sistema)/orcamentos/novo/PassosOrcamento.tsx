@@ -9,6 +9,7 @@ import { BotaoEnviar } from "@/componentes/FormAcao";
 import { Dica } from "@/componentes/Dica";
 import { CATEGORIAS_OBRA, tipoObra, tiposDaCategoria } from "@/servicos/planta/tipos-obra";
 import { FOTO_TIPO_OBRA, fotoDaCategoria } from "@/servicos/planta/imagens-catalogo";
+import { temRoteiro } from "@/servicos/planta/roteiro-tipo";
 
 type ObraOpcao = { id: string; rotulo: string };
 
@@ -44,6 +45,16 @@ const FORMAS: { id: Forma; nome: string; texto: string; icone: typeof Layers }[]
   { id: "planta", nome: "Desenhar a planta", texto: "Abre o modo construção com esta categoria e tipo. O custo aparece enquanto você desenha e vira orçamento quando pedir.", icone: PencilRuler },
 ];
 
+/**
+ * Vias públicas e estruturas especiais: o orçamento começa pelos serviços do tipo, com a conta por trecho.
+ * O mapa continua disponível, como caminho opcional para gerar o modelo de referência.
+ */
+const FORMAS_POR_TRECHO: Record<Forma, { nome: string; texto: (tipo: string) => string }> = {
+  assunto: { nome: "Serviços e trechos", texto: (t) => `Escolha os serviços de ${t.toLowerCase()} e informe as medidas de cada trecho. A quantidade sai na unidade de cada composição.` },
+  livre: { nome: "Itens avulsos", texto: () => "Procure serviço ou material pelo nome ou código, nas bases SINAPI, SICRO e SCO-Rio." },
+  planta: { nome: "Modelo pelo mapa (opcional)", texto: () => "Abre o modo construção para importar a rua e desenhar o modelo de referência. Recortar a área no mapa não gera orçamento." },
+};
+
 /** Categoria → Tipo de obra → Forma de começar, na mesma lógica do modo construção. */
 export function PassosOrcamento({ tipoInicial, cancelar }: { tipoInicial: string; cancelar: string }) {
   const router = useRouter();
@@ -52,6 +63,8 @@ export function PassosOrcamento({ tipoInicial, cancelar }: { tipoInicial: string
   const [tipo, setTipo] = useState(inicial.id);
   const [forma, setForma] = useState<Forma>("assunto");
   const tipos = useMemo(() => tiposDaCategoria(categoria), [categoria]);
+  const porTrecho = temRoteiro(tipo);
+  const nomeTipo = tipos.find((x) => x.id === tipo)?.nome ?? "";
 
   const escolherCategoria = (c: string) => { if (c === categoria) return; setCategoria(c); setTipo(tiposDaCategoria(c)[0]?.id ?? ""); };
   const abrirPlanta = () => {
@@ -96,7 +109,7 @@ export function PassosOrcamento({ tipoInicial, cancelar }: { tipoInicial: string
             {FORMAS.map((f) => (
               <label key={f.id} className={`nv-inicio ${f.id === forma ? "ativo" : ""}`}>
                 <input type="radio" name={f.id === "planta" ? "formaPlanta" : "modo"} value={f.id} checked={f.id === forma} onChange={() => setForma(f.id)} />
-                <span><b><f.icone aria-hidden="true" className="orc-forma-icone" /> {f.nome}</b><small>{f.texto}</small></span>
+                <span><b><f.icone aria-hidden="true" className="orc-forma-icone" /> {porTrecho ? FORMAS_POR_TRECHO[f.id].nome : f.nome}</b><small>{porTrecho ? FORMAS_POR_TRECHO[f.id].texto(nomeTipo) : f.texto}</small></span>
               </label>
             ))}
           </div>
@@ -106,7 +119,7 @@ export function PassosOrcamento({ tipoInicial, cancelar }: { tipoInicial: string
         <Link href={cancelar} className="botao botao-neutro">Cancelar</Link>
         {forma === "planta"
           ? <button type="button" className="botao botao-primario" onClick={abrirPlanta}>Abrir o modo construção <ArrowRight /></button>
-          : <BotaoEnviar enviando="Criando…">{forma === "assunto" ? "Criar e escolher os assuntos" : "Criar e escolher os itens"} <ArrowRight /></BotaoEnviar>}
+          : <BotaoEnviar enviando="Criando…">{forma === "assunto" ? (porTrecho ? "Criar e escolher os serviços" : "Criar e escolher os assuntos") : "Criar e escolher os itens"} <ArrowRight /></BotaoEnviar>}
       </div>
     </div>
   );
