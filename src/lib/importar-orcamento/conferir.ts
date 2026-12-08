@@ -128,7 +128,7 @@ export function conferir(leitura: Leitura, ajustes: Ajustes = {}, padrao: Regra 
     if (excluidos.has(indice)) return { ...base, situacao: "excluido" as const, custoAdotado: null, usa: "sintetica" as const, totalCalculado: "0.00", diferencaTotalLinha: null };
     const cands = candidatas(item, leitura);
     const escolha = ajustes.escolhas?.[String(indice)];
-    let comp: number | null = typeof escolha === "number" && cands.includes(escolha) ? escolha : cands.length === 1 ? cands[0] : null;
+    const comp: number | null = typeof escolha === "number" && cands.includes(escolha) ? escolha : cands.length === 1 ? cands[0] : null;
     let situacao: SituacaoItem;
     let custoAnalitico: Dec | null = null;
     if (item.quantidade == null || item.quantidade <= 0 || item.custoUnitario == null) situacao = "incompleto";

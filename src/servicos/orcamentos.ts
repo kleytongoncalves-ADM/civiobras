@@ -259,11 +259,11 @@ export async function criarOrcamentoBasico(
     if (!l.descricao.trim()) throw new ErroDeRegra(`${onde}informe a descrição.`);
     if (!l.unidade.trim()) throw new ErroDeRegra(`${onde}informe a unidade.`);
     if (!l.referencia.trim()) throw new ErroDeRegra(`${onde}informe de onde veio o preço.`);
-    let q: string, p: string;
+    let q: string;
     try { q = quantidade(l.quantidade); } catch { throw new ErroDeRegra(`${onde}quantidade inválida.`); }
     const pn = numeroBr(l.preco);
     if (pn == null || pn <= 0) throw new ErroDeRegra(`${onde}preço inválido.`);
-    p = pn.toFixed(2);
+    const p = pn.toFixed(2);
     return { ...l, descricao: l.descricao.trim().toUpperCase().slice(0, 1000), unidade: l.unidade.trim().toUpperCase().slice(0, 20), q, p, referencia: l.referencia.trim().slice(0, 300) };
   });
   const obra = d.obraId ? await obterObra(a, d.obraId) : null;

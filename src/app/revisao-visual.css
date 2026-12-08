@@ -3060,3 +3060,6 @@ body > .lp-painel { position: fixed; top: 0; right: 0; bottom: 0; width: min(420
 /* Orçamento básico: campos dentro da tabela */
 .tabela-basico td { padding: 4px 6px; vertical-align: middle; }
 .tabela-basico .entrada-texto { width: 100%; min-width: 0; }
+/* Título de cartão com ícone: ícone na mesma linha */
+.cartao-titulo:has(> svg) { display: flex; align-items: center; gap: 8px; }
+.cartao-titulo > svg { flex: none; width: 18px; height: 18px; color: var(--destaque); }

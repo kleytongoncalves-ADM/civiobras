@@ -56,7 +56,7 @@ export async function AbaGeral({ ator, dados }: { ator: Ator; dados: ConteudoImo
         {verOrcamentos && <Link href={`${base}?aba=orcamentos`} className="indicador"><span>Orçamentos</span><b className="num">{orcamentos.length}</b><small>{orcamentos.filter((o) => o.situacao === "rascunho").length} em elaboração</small></Link>}
         {ordens && <Link href={`${base}?aba=os`} className="indicador"><span>Ordens de serviço</span><b className="num">{osAbertas.length}</b><small>em aberto</small></Link>}
         {veiculos && <Link href={`${base}?aba=veiculos`} className="indicador"><span>Veículos</span><b className="num">{veiculos.length}</b><small>lotados aqui</small></Link>}
-        {estoque && <Link href={`${base}?aba=estoque`} className="indicador"><span>Estoque próprio</span><b className="num">{moeda(estoque.valor)}</b><small>{estoque.proprio.filter((l) => l.saldo > 0).length} materiais</small></Link>}
+        {estoque && <Link href={`${base}?aba=estoque`} className="indicador"><span>Estoque próprio</span><b className="num">{moeda(estoque.valor)}</b><small>{(() => { const q = estoque.proprio.filter((l) => l.saldo > 0).length; return `${q} ${q === 1 ? "material" : "materiais"}`; })()}</small></Link>}
       </div>
 
       <section className="cartao">
