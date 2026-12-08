@@ -317,11 +317,11 @@ const SINONIMOS_GERAIS: Record<string, string> = {
   "conj-calcada": "calcada completa passeio meio-fio", "conj-drenagem": "rede de drenagem boca de lobo pv",
 };
 
-/** Imagem de cada item: foto da obra ou miniatura do modelo 3D da biblioteca (o mesmo usado na cena). */
+/** Foto de cada item do catálogo viário e urbano: mostra o material ou o serviço de verdade, não a miniatura do modelo 3D. */
 export const IMAGEM_ITEM: Record<string, string> = {
-  pista: "/biblioteca-3d/miniaturas/PAV-ASF-003.png", recapeamento: "/fotos/obra/p/asfalto.webp", fresagem: "/biblioteca-3d/miniaturas/PAV-ASF-004.png",
-  tapaBuraco: "/biblioteca-3d/miniaturas/PAV-ASF-002.png", selagemTrinca: "/biblioteca-3d/miniaturas/PAV-ASF-001.png", reparoBorda: "/biblioteca-3d/miniaturas/PAV-BAS-001.png",
-  bocaDeLobo: "/biblioteca-3d/miniaturas/HID-DRN-005.png", pocoVisita: "/biblioteca-3d/miniaturas/HID-DRN-006.png", lixeira: "/biblioteca-3d/miniaturas/PAV-MOB-002.png", poste: "/biblioteca-3d/miniaturas/ELE-IPU-004.png",
-  arvore: "/biblioteca-3d/miniaturas/PAV-PAI-004.png", placa: "/biblioteca-3d/miniaturas/PAV-SIN-001.png", pisoTatil: "/biblioteca-3d/miniaturas/PAV-CAL-005.png",
-  "conj-calcada": "/biblioteca-3d/miniaturas/PAV-CAL-002.png", "conj-drenagem": "/biblioteca-3d/miniaturas/HID-DRN-001.png",
+  pista: "/fotos/obra/p/pista-asfalto.webp", recapeamento: "/fotos/obra/p/asfalto.webp", fresagem: "/fotos/obra/p/fresagem.webp",
+  tapaBuraco: "/fotos/obra/p/tapa-buraco.webp", selagemTrinca: "/fotos/obra/p/selagem-trinca.webp", reparoBorda: "/fotos/obra/p/reparo-borda.webp",
+  bocaDeLobo: "/fotos/obra/p/boca-de-lobo.webp", pocoVisita: "/fotos/obra/p/poco-visita.webp", lixeira: "/fotos/obra/p/lixeira.webp", poste: "/fotos/obra/p/poste.webp",
+  arvore: "/fotos/obra/p/arvore.webp", placa: "/fotos/obra/p/placa.webp", pisoTatil: "/fotos/obra/p/piso-tatil.webp",
+  "conj-calcada": "/fotos/obra/p/calcada.webp", "conj-drenagem": "/fotos/obra/p/rede-drenagem.webp",
 };
