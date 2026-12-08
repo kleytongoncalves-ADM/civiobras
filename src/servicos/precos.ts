@@ -123,7 +123,7 @@ export async function buscarInsumos(
 export type ComposicaoComCusto = {
   id: string; fonte: Fonte; codigo: string; descricao: string; unidade: string; grupo: string | null;
   aprovada: boolean; custo: string | null; material: string; maoDeObra: string; equipamento: string; semPreco: number;
-  /** Classe oficial do SINAPI (sigla) e de onde ela veio: do código estruturado do arquivo ou do grupo publicado. */
+  /** Classe (sigla do manual SINAPI, comum às três bases) e de onde ela veio: do código estruturado do arquivo ou do grupo publicado. */
   classe?: string | null; classeOrigem?: "arquivo" | "grupo" | null;
   /** Em quantas composições da base ela entra como auxiliar (0 = só principal). */
   usadaEm?: number;
@@ -148,6 +148,9 @@ export function custoAjustado(
   };
 }
 
+/** Grupo publicado de cada base: no SINAPI o nome do grupo; no SICRO o número (dois dígitos) e no SCO a família (duas letras). */
+const GRUPO_DA_BASE = "(case when k.fonte = 'sinapi' then k.grupo else left(k.codigo, 2) end)";
+
 /** Composições da fonte da tabela e as próprias do órgão, com o custo na tabela. */
 export async function buscarComposicoes(
   a: Ator, f: { tabelaId: string; busca?: string; somentePropria?: boolean; limite?: number; regra?: Regra } & FiltroComposicoes,
@@ -157,9 +160,9 @@ export async function buscarComposicoes(
     const params: unknown[] = [f.tabelaId];
     const cond = [filtroBusca(f.busca, "k.descricao", params)];
     cond.push(f.somentePropria ? "k.fonte = 'propria'" : "(k.fonte = t.fonte or k.fonte = 'propria')");
-    if (f.classe === "sem") cond.push("k.fonte = 'sinapi' and k.classe is null");
+    if (f.classe === "sem") cond.push("k.fonte <> 'propria' and k.classe is null");
     else if (f.classe && /^[A-Z]{4}$/.test(f.classe)) { params.push(f.classe); cond.push(`k.classe = $${params.length}`); }
-    if (f.grupo) { params.push(f.grupo); cond.push(`k.grupo = $${params.length}`); }
+    if (f.grupo) { params.push(f.grupo); cond.push(`${GRUPO_DA_BASE} = $${params.length}`); }
     if (f.unidade) { params.push(f.unidade); cond.push(`upper(k.unidade) = upper($${params.length})`); }
     const auxiliar = "exists (select 1 from composicao_item ci where ci.subcomposicao_id = k.id)";
     if (f.papel === "auxiliar") cond.push(auxiliar);
@@ -188,7 +191,7 @@ export async function buscarComposicoes(
 
 export type OpcoesDeFiltro = {
   classes: { sigla: string; nome: string; composicoes: number }[];
-  grupos: { nome: string; composicoes: number }[];
+  grupos: { valor: string; nome: string; composicoes: number }[];
   unidades: string[];
   semClasse: number;
 };
@@ -203,10 +206,13 @@ export async function opcoesDeFiltro(a: Ator, tabelaId: string): Promise<OpcoesD
       c.query(`select s.sigla, s.nome, count(k.id)::int as composicoes from sinapi_classe s
                  join composicao k on k.classe = s.sigla and k.orgao_id is null and k.fonte = $1
                 group by s.sigla, s.nome order by s.sigla`, [fonte]),
-      c.query(`select grupo as nome, count(*)::int as composicoes from composicao
-                where orgao_id is null and fonte = $1 and grupo is not null group by grupo order by grupo`, [fonte]),
+      c.query(`select x.valor, case when $1 = 'sinapi' or g.nome is null then x.valor else x.valor || ' · ' || g.nome end as nome, x.composicoes
+                 from (select ${GRUPO_DA_BASE} as valor, count(*)::int as composicoes from composicao k
+                        where k.orgao_id is null and k.fonte = $1 and ${GRUPO_DA_BASE} is not null group by 1) x
+                 left join grupo_classe g on g.fonte = $1 and g.grupo = x.valor
+                order by x.valor`, [fonte]),
       c.query(`select distinct upper(unidade) as u from composicao where orgao_id is null and fonte = $1 order by 1`, [fonte]),
-      c.query(`select count(*)::int as n from composicao where orgao_id is null and fonte = $1 and $1 = 'sinapi' and classe is null`, [fonte]),
+      c.query(`select count(*)::int as n from composicao where orgao_id is null and fonte = $1 and classe is null`, [fonte]),
     ]);
     return { classes: classes.rows, grupos: grupos.rows, unidades: unidades.rows.map((x) => x.u), semClasse: sem.rows[0].n };
   });
@@ -219,7 +225,7 @@ export type ClassificacaoDaFonte = {
   classe: { sigla: string; nome: string; origem: "arquivo" | "grupo" } | null;
   /** Correspondência do grupo com a classe quando ela não está validada (casos para revisão). */
   revisao: { situacao: string; candidatas: string[]; observacao: string | null } | null;
-  /** Caminho publicado: SINAPI grupo; SCO-Rio categoria > clã > família; SICRO grupo numérico. */
+  /** Caminho publicado: SINAPI grupo; SCO-Rio família > grupo > subgrupo; SICRO grupo de serviço do DNIT. */
   caminho: string[];
   assunto: string | null;
   usadaEm: number;
@@ -235,10 +241,10 @@ export async function classificacaoDaComposicao(a: Ator, id: string): Promise<Cl
               (with recursive sobe as (
                  select cl.id, cl.pai_id, cl.codigo, cl.nome, 0 as n from classificacao cl where cl.id = k.classificacao_id
                  union all select p.id, p.pai_id, p.codigo, p.nome, sobe.n + 1 from classificacao p join sobe on p.id = sobe.pai_id where sobe.n < 5)
-               select coalesce(array_agg(case when codigo = nome or nome = 'Grupo ' || codigo then nome else codigo || ' ' || nome end order by n desc), '{}') from sobe) as caminho
+               select coalesce(array_agg(case when codigo = nome or nome like 'Grupo ' || codigo || '%' then nome else codigo || ' ' || nome end order by n desc), '{}') from sobe) as caminho
          from composicao k
          left join sinapi_classe s on s.sigla = k.classe
-         left join sinapi_grupo_classe g on k.fonte = 'sinapi' and g.grupo = k.grupo
+         left join grupo_classe g on g.fonte = k.fonte and g.grupo = ${GRUPO_DA_BASE}
          left join assunto ag on ag.id = k.assunto_id
         where k.id = $1`, [id])).rows[0];
     if (!r) throw new ErroDeRegra("Composição não encontrada.");
@@ -249,7 +255,7 @@ export async function classificacaoDaComposicao(a: Ator, id: string): Promise<Cl
       codigoEstruturado: r.codigo_estruturado,
       macrotema: macro ? { numero: macro.numero, nome: macro.nome, pelo: loteDoCodigo ? "codigo" : "grupo" } : null,
       classe: r.classe ? { sigla: r.classe, nome: r.classe_nome, origem: r.classe_origem } : null,
-      revisao: r.fonte === "sinapi" && r.situacao && !["correspondente", "validado"].includes(r.situacao) && !r.classe
+      revisao: r.situacao && !["correspondente", "validado"].includes(r.situacao) && !r.classe
         ? { situacao: r.situacao, candidatas: r.candidatas ?? [], observacao: r.observacao } : null,
       caminho: (r.caminho as string[]).length ? r.caminho : r.grupo ? [r.grupo] : [],
       assunto: r.assunto, usadaEm: r.usada_em,

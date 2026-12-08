@@ -6,7 +6,7 @@ import { calcularCpm } from "../src/servicos/cpm";
 import { assinarContrato, criarContrato, obterContrato, salvarEmpresa } from "../src/servicos/contratos";
 import { etapaCanonica, etapaExistente, etapaSugerida, mesmaEtapa, sugerirSequencia, ETAPAS_DA_OBRA, ETAPA_DO_ASSUNTO } from "../src/servicos/etapas-obra";
 import { lerCodigoEstruturado } from "../src/servicos/importador-sinapi";
-import { coberturaDasClasses, linhasDoCatalogo, validarGrupoSinapi } from "../src/servicos/matriz-classificacao";
+import { coberturaDasClasses, linhasDoCatalogo, validarGrupo } from "../src/servicos/matriz-classificacao";
 import { aprovarMedicao, atestarMedicao, criarMedicao, medicaoPorEtapa, salvarBoletim } from "../src/servicos/medicoes";
 import { criarObra, vincular, type Ator } from "../src/servicos/obras";
 import {
@@ -119,7 +119,7 @@ async function semearSinapi(linhas: { codigo: string; grupo: string; estruturado
         `insert into composicao (orgao_id, fonte, codigo, descricao, unidade, grupo, codigo_estruturado)
          values (null, 'sinapi', $1, $2, 'M2', $3, $4) on conflict do nothing`, [l.codigo, `SERVIÇO DE TESTE ${l.codigo}`, l.grupo, l.estruturado ?? null]);
     }
-    await c.query("select classificar_sinapi()");
+    await c.query("select classificar_oficial('sinapi')");
     await c.query("commit");
   } finally { c.release(); }
   const r = await pool().query("select codigo, classe, classe_origem, assunto_id from composicao where fonte = 'sinapi' and codigo = any($1)", [linhas.map((l) => l.codigo)]);
@@ -151,19 +151,58 @@ describe("classe oficial na base de preços", () => {
   it("a validação pela plataforma registra quem validou e reclassifica o grupo; desfazer volta para revisão", async () => {
     const dono = (await pool().query(
       "insert into dono_plataforma (nome, email, senha_hash) values ('Dono Teste', $1, 'x') returning id, nome", [`dono${Date.now()}@teste.br`])).rows[0];
-    await validarGrupoSinapi(dono, "Forros", "REVE");
+    await validarGrupo(dono, "sinapi", "Forros", "REVE");
     let r = (await pool().query("select classe, classe_origem from composicao where fonte = 'sinapi' and codigo = '9900602'")).rows[0];
     expect(r).toEqual({ classe: "REVE", classe_origem: "grupo" });
     const g = (await coberturaDasClasses(eng)).revisar.find((x) => x.grupo === "Forros")!;
     expect(g).toMatchObject({ situacao: "validado", classe: "REVE", validadoPor: "Dono Teste" });
-    await expect(validarGrupoSinapi(dono, "Forros", "XXXX")).rejects.toThrow(/classes oficiais/);
-    await expect(validarGrupoSinapi(dono, "Alvenaria de Vedação", "PARE")).rejects.toThrow(/não encontrado/);
-    await validarGrupoSinapi(dono, "Forros", null);
+    await expect(validarGrupo(dono, "sinapi", "Forros", "XXXX")).rejects.toThrow(/classes oficiais/);
+    await expect(validarGrupo(dono, "sinapi", "Alvenaria de Vedação", "PARE")).rejects.toThrow(/não encontrado/);
+    await validarGrupo(dono, "sinapi", "Forros", null);
     r = (await pool().query("select classe from composicao where fonte = 'sinapi' and codigo = '9900602'")).rows[0];
     expect(r.classe).toBeNull();
     // O código estruturado continua mandando.
     r = (await pool().query("select classe from composicao where fonte = 'sinapi' and codigo = '9900603'")).rows[0];
     expect(r.classe).toBe("REVE");
+  });
+
+  it("classifica SICRO pelo grupo de serviço do DNIT e SCO-Rio pela família, com validação nas duas bases", async () => {
+    const c = await pool().connect();
+    try {
+      await c.query("begin");
+      await c.query("select set_config('app.carga_precos', 'sim', true)");
+      for (const [fonte, codigo] of [["sicro", "4099901"], ["sicro", "5299901"], ["sicro", "2699901"], ["sco", "BP 99.05.0001"], ["sco", "RV 99.05.0001"]])
+        await c.query(`insert into composicao (orgao_id, fonte, codigo, descricao, unidade) values (null, $1, $2, $3, 'm²') on conflict do nothing`,
+          [fonte, codigo, `Serviço de teste ${codigo}`]);
+      await c.query("select classificar_oficial('sicro')");
+      await c.query("select classificar_oficial('sco')");
+      await c.query("commit");
+    } finally { c.release(); }
+    const cl = async (fonte: string, codigo: string) =>
+      (await pool().query("select id, classe, classe_origem from composicao where orgao_id is null and fonte = $1 and codigo = $2", [fonte, codigo])).rows[0];
+    expect(await cl("sicro", "4099901")).toMatchObject({ classe: "PAVI", classe_origem: "grupo" });
+    expect((await cl("sicro", "5299901")).classe).toBeNull();
+    expect((await cl("sicro", "2699901")).classe).toBeNull();
+    expect(await cl("sco", "BP 99.05.0001")).toMatchObject({ classe: "PAVI", classe_origem: "grupo" });
+    expect((await cl("sco", "RV 99.05.0001")).classe).toBeNull();
+
+    const pav = await classificacaoDaComposicao(eng, (await cl("sicro", "4099901")).id);
+    expect(pav).toMatchObject({ classe: { sigla: "PAVI" }, macrotema: null, caminho: ["Grupo 40 · Serviços de Pavimentação"] });
+    const sinal = await classificacaoDaComposicao(eng, (await cl("sicro", "5299901")).id);
+    expect(sinal.revisao).toMatchObject({ situacao: "a_revisar", candidatas: ["URBA", "PAVI"] });
+
+    const cob = await coberturaDasClasses(eng);
+    expect(cob.fontes.map((f) => f.fonte)).toEqual(["sinapi", "sicro", "sco"]);
+    expect(cob.revisar.find((g) => g.fonte === "sicro" && g.grupo === "26")).toMatchObject({ situacao: "sem_classe", nome: "Serviços de Aparelho de Mudança de Via" });
+
+    const dono = (await pool().query(
+      "insert into dono_plataforma (nome, email, senha_hash) values ('Dona SCO', $1, 'x') returning id, nome", [`dono-sco${Date.now()}@teste.br`])).rows[0];
+    await validarGrupo(dono, "sco", "RV", "REVE");
+    expect(await cl("sco", "RV 99.05.0001")).toMatchObject({ classe: "REVE", classe_origem: "grupo" });
+    await expect(validarGrupo(dono, "sicro", "26", "SEDI")).rejects.toThrow(/não encontrado/);
+    await expect(validarGrupo(dono, "orse", "RV", "REVE")).rejects.toThrow(/Base/);
+    await validarGrupo(dono, "sco", "RV", null);
+    expect((await cl("sco", "RV 99.05.0001")).classe).toBeNull();
   });
 
   it("filtra por grupo, unidade e papel, e procura pelo nome usual", async () => {

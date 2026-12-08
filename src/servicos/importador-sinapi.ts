@@ -286,7 +286,7 @@ export async function gravarCargaSinapi(c: PoolClient, carga: CargaSinapi, fonte
   ));
 
   // Classe, classificação navegável e assunto das composições novas (a correspondência fica na migração 060).
-  if (fonte === "sinapi") await c.query("select classificar_sinapi()");
+  if (fonte !== "demonstracao") await c.query("select classificar_oficial($1::fonte_preco)", [fonte]);
 
   const ids = async (tabela: "insumo" | "composicao") => {
     const r = await c.query(`select codigo, id from ${tabela} where orgao_id is null and fonte = $1`, [fonte]);

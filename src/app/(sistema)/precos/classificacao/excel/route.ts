@@ -17,7 +17,7 @@ export async function GET() {
   const doc = { orgao: u.orgaoNome, titulo: "Classificação dos serviços", subtitulo: "Classe oficial, grupo do catálogo, quantitativo e etapa", geradoEm: new Date(), geradoPor: u.nome };
   const wb = novaPasta(doc);
   await capa(wb, doc, [
-    ["Composições SINAPI com classe", `${(cl.total - cl.semClasse).toLocaleString("pt-BR")} de ${cl.total.toLocaleString("pt-BR")}`],
+    ...cl.fontes.map((f): [string, string] => [`Composições ${ROTULO_FONTE[f.fonte]} com classe`, `${f.comClasse.toLocaleString("pt-BR")} de ${f.total.toLocaleString("pt-BR")}`]),
     ["Grupos a revisar", String(cl.revisar.filter((g) => g.situacao === "a_revisar").length)],
     ["Serviços do catálogo conferidos", `${m.linhas.filter((l) => l.cobertura === "ok").length} de ${m.linhas.length}`],
   ]);
@@ -34,17 +34,18 @@ export async function GET() {
       l.classeOrigem ?? "", l.grupoOrigem ?? "", l.assunto ?? "", l.medida, unidadeMedida(l.unidadeRegra), l.etapa, ROTULO_CONFERENCIA[l.cobertura][0], l.evidencia,
     ] })),
   });
-  await abaTabela(wb, doc, "Classes SINAPI", {
-    titulo: "As 29 classes do manual da Caixa e a cobertura na carga atual",
+  await abaTabela(wb, doc, "Classes", {
+    titulo: "As 29 classes do manual da Caixa e a cobertura nas três bases",
     colunas: [{ titulo: "Classe", largura: 9, alinhar: "center" }, { titulo: "Nome oficial", largura: 50 }, { titulo: "Grupos", largura: 9, formato: "#,##0" },
-      { titulo: "Composições", largura: 12, formato: "#,##0" }, { titulo: "Candidata a revisar", largura: 14, formato: "#,##0" }],
-    linhas: cl.classes.map((c): Linha => ({ valores: [c.sigla, c.nome, c.grupos, c.composicoes, c.aRevisar] })),
+      { titulo: "SINAPI", largura: 11, formato: "#,##0" }, { titulo: "SICRO", largura: 11, formato: "#,##0" }, { titulo: "SCO-Rio", largura: 11, formato: "#,##0" },
+      { titulo: "Candidata a revisar", largura: 14, formato: "#,##0" }],
+    linhas: cl.classes.map((c): Linha => ({ valores: [c.sigla, c.nome, c.grupos, c.composicoes.sinapi, c.composicoes.sicro, c.composicoes.sco, c.aRevisar] })),
   });
   await abaTabela(wb, doc, "Grupos a revisar", {
-    titulo: "Grupos publicados sem classe única", paisagem: true,
-    colunas: [{ titulo: "Grupo publicado", largura: 50 }, { titulo: "Classes possíveis", largura: 18 }, { titulo: "Composições", largura: 12, formato: "#,##0" },
+    titulo: "Grupos publicados sem classe única (SINAPI, SICRO e SCO-Rio)", paisagem: true,
+    colunas: [{ titulo: "Base", largura: 10 }, { titulo: "Grupo publicado", largura: 50 }, { titulo: "Classes possíveis", largura: 18 }, { titulo: "Composições", largura: 12, formato: "#,##0" },
       { titulo: "Situação", largura: 12 }, { titulo: "Validado por", largura: 20 }, { titulo: "Observação", largura: 50 }],
-    linhas: cl.revisar.map((g): Linha => ({ valores: [g.grupo, g.situacao === "validado" ? g.classe ?? "" : g.candidatas.join(", "), g.composicoes, SITUACAO[g.situacao] ?? g.situacao, g.validadoPor ?? "", g.observacao ?? ""] })),
+    linhas: cl.revisar.map((g): Linha => ({ valores: [ROTULO_FONTE[g.fonte], g.fonte === "sinapi" ? g.grupo : `${g.grupo} · ${g.nome}`, g.situacao === "validado" ? g.classe ?? "" : g.candidatas.join(", "), g.composicoes, SITUACAO[g.situacao] ?? g.situacao, g.validadoPor ?? "", g.observacao ?? ""] })),
   });
   return responderPlanilha(wb, "classificacao-dos-servicos.xlsx");
 }

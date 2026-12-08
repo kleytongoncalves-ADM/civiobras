@@ -252,5 +252,7 @@ export async function gravarClassificacoesSco(c: Consulta, lista: Classificacao[
       where k.fonte = 'sco' and k.orgao_id is null`,
   );
   const r = await c.query("select classificar_assuntos('sco') as n");
+  // Classe comum pela família (a correspondência fica na migração 060).
+  await c.query("select classificar_oficial('sco')");
   return Number(r.rows[0].n);
 }

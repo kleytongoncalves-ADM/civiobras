@@ -29,7 +29,6 @@ export default async function Classificacao({ searchParams }: { searchParams: Pr
   const pendentes = q.pendentes === "1";
   const linhas = m.linhas.filter((l) => (!tipo || l.tiposObra.includes(tipo.nome)) && (!pendentes || l.cobertura !== "ok"));
   const conferidas = m.linhas.filter((l) => l.cobertura === "ok").length;
-  const classesComServico = cl.classes.filter((c) => c.composicoes > 0).length;
   const revisar = cl.revisar.filter((g) => g.situacao === "a_revisar");
 
   return (
@@ -38,7 +37,7 @@ export default async function Classificacao({ searchParams }: { searchParams: Pr
         <div>
           <div className="sobretitulo">Base de preços</div>
           <h1 className="titulo">Classificação dos serviços</h1>
-          <p className="subtitulo">Classe oficial de cada serviço, grupo no catálogo, regra de quantitativo e etapa sugerida.</p>
+          <p className="subtitulo">SINAPI, SICRO e SCO-Rio com a hierarquia de cada base e uma classe comum, grupo no catálogo, regra de quantitativo e etapa sugerida.</p>
         </div>
         <a href="/precos/classificacao/excel" className="botao"><Download /> Exportar Excel</a>
       </div>
@@ -52,8 +51,9 @@ export default async function Classificacao({ searchParams }: { searchParams: Pr
       </nav>
 
       <div className="indicadores" style={{ marginBottom: 18 }}>
-        <div className="indicador"><span>SINAPI com classe</span><b className="num">{pct(cl.total - cl.semClasse, cl.total)}</b><small>{n(cl.total - cl.semClasse)} de {n(cl.total)} composições</small></div>
-        <div className="indicador"><span>Classes com serviço</span><b className="num">{classesComServico} de {cl.classes.length}</b><small>na carga atual</small></div>
+        {cl.fontes.map((f) => (
+          <div key={f.fonte} className="indicador"><span>{ROTULO_FONTE[f.fonte]} com classe</span><b className="num">{pct(f.comClasse, f.total)}</b><small>{n(f.comClasse)} de {n(f.total)} composições</small></div>
+        ))}
         <div className="indicador"><span>Grupos a revisar</span><b className="num">{revisar.length}</b><small>{n(revisar.reduce((s, g) => s + g.composicoes, 0))} composições sem classe</small></div>
         <div className="indicador"><span>Serviços do catálogo</span><b className="num">{pct(conferidas, m.linhas.length)}</b><small>{n(conferidas)} de {n(m.linhas.length)} conferidos com preço e unidade</small></div>
       </div>
@@ -94,18 +94,18 @@ export default async function Classificacao({ searchParams }: { searchParams: Pr
         </div>
       )}
 
-      <h2 className="cartao-titulo" style={{ margin: "4px 0" }}>Classes oficiais do SINAPI</h2>
-      <p className="subtitulo" style={{ marginBottom: 8 }}>Rótulos do manual de metodologias da Caixa. Sem código estruturado no arquivo mensal, a classe vem do grupo publicado.</p>
+      <h2 className="cartao-titulo" style={{ margin: "4px 0" }}>Classes</h2>
+      <p className="subtitulo" style={{ marginBottom: 8 }}>As 29 classes do manual de metodologias da Caixa, usadas como classificação comum das três bases. No SICRO a classe vem do grupo de serviço do DNIT; no SCO-Rio, da família.</p>
       <div className="tabela-caixa" style={{ marginBottom: 22 }}>
         <table className="tabela tabela-compacta">
-          <thead><tr><th>Classe</th><th>Nome oficial</th><th className="dir">Grupos</th><th className="dir">Composições</th><th className="dir">Candidata em grupos a revisar</th></tr></thead>
+          <thead><tr><th>Classe</th><th>Nome oficial</th><th className="dir">Grupos</th><th className="dir">SINAPI</th><th className="dir">SICRO</th><th className="dir">SCO-Rio</th><th className="dir">Candidata em grupos a revisar</th></tr></thead>
           <tbody>
             {cl.classes.map((c) => (
               <tr key={c.sigla}>
                 <td className="num forte"><Link href={`/precos?ver=composicoes&classe=${c.sigla}`} className="link-item">{c.sigla}</Link></td>
                 <td>{c.nome}</td>
                 <td className="dir num">{c.grupos || "—"}</td>
-                <td className="dir num">{c.composicoes ? n(c.composicoes) : <span className="fraco">Nenhuma na carga atual</span>}</td>
+                {(["sinapi", "sicro", "sco"] as const).map((f) => <td key={f} className="dir num">{c.composicoes[f] ? n(c.composicoes[f]) : <span className="fraco">—</span>}</td>)}
                 <td className="dir num">{c.aRevisar || "—"}</td>
               </tr>
             ))}
@@ -114,14 +114,15 @@ export default async function Classificacao({ searchParams }: { searchParams: Pr
       </div>
 
       <h2 className="cartao-titulo" style={{ margin: "4px 0" }}>Grupos sem classe definida</h2>
-      <p className="subtitulo" style={{ marginBottom: 8 }}>O nome do grupo cabe em mais de uma classe. As composições ficam sem classe, com preço e grupo preservados, até a validação na área da plataforma.</p>
+      <p className="subtitulo" style={{ marginBottom: 8 }}>O grupo cabe em mais de uma classe ou não tem equivalente. As composições ficam sem classe, com preço e grupo preservados, até a validação na área da plataforma.</p>
       <div className="tabela-caixa">
         <table className="tabela tabela-compacta">
-          <thead><tr><th>Grupo publicado</th><th>Classes possíveis</th><th className="dir">Composições</th><th>Situação</th><th>Observação</th></tr></thead>
+          <thead><tr><th>Base</th><th>Grupo publicado</th><th>Classes possíveis</th><th className="dir">Composições</th><th>Situação</th><th>Observação</th></tr></thead>
           <tbody>
             {cl.revisar.map((g) => (
-              <tr key={g.grupo}>
-                <td><Link href={`/precos?ver=composicoes&grupo=${encodeURIComponent(g.grupo)}`} className="link-item">{g.grupo}</Link></td>
+              <tr key={`${g.fonte}|${g.grupo}`}>
+                <td>{ROTULO_FONTE[g.fonte]}</td>
+                <td>{g.fonte === "sinapi" ? <Link href={`/precos?ver=composicoes&grupo=${encodeURIComponent(g.grupo)}`} className="link-item">{g.grupo}</Link> : `${g.grupo} · ${g.nome}`}</td>
                 <td className="num">{g.situacao === "validado" ? g.classe : g.candidatas.join(", ") || "—"}</td>
                 <td className="dir num">{n(g.composicoes)}</td>
                 <td><span className={`etiqueta ${ROTULO_REVISAO[g.situacao]?.[1] ?? ""}`}>{ROTULO_REVISAO[g.situacao]?.[0] ?? g.situacao}</span>

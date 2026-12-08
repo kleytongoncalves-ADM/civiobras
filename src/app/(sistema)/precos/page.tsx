@@ -33,6 +33,7 @@ export default async function Precos({ searchParams }: { searchParams: Promise<B
     ? await buscarComposicoes(ator, { tabelaId: tabela.id, busca: q.busca, limite: 60, classe: q.classe, grupo: q.grupo, unidade: q.unidade, papel })
     : [];
   const nomeClasse = new Map((filtros?.classes ?? []).map((c) => [c.sigla, c.nome]));
+  const nomeGrupo = new Map((filtros?.grupos ?? []).map((g) => [g.valor, g.nome]));
   const insumos = ver === "insumos" && tabela ? await buscarInsumos(ator, { tabelaId: tabela.id, busca: q.busca, tipo: (q.tipo || "") as TipoInsumo | "", limite: 100 }) : [];
   const proprias = ver === "proprias" ? await listarComposicoesProprias(ator) : [];
 
@@ -81,7 +82,7 @@ export default async function Precos({ searchParams }: { searchParams: Promise<B
               {filtros.grupos.length > 0 && (
                 <select name="grupo" className="entrada-texto" defaultValue={q.grupo ?? ""} aria-label="Grupo" style={{ width: 220 }}>
                   <option value="">Todos os grupos</option>
-                  {filtros.grupos.map((g) => <option key={g.nome} value={g.nome}>{g.nome}</option>)}
+                  {filtros.grupos.map((g) => <option key={g.valor} value={g.valor}>{g.nome}</option>)}
                 </select>
               )}
               <select name="unidade" className="entrada-texto" defaultValue={q.unidade ?? ""} aria-label="Unidade" style={{ width: 120 }}>
@@ -125,7 +126,7 @@ export default async function Precos({ searchParams }: { searchParams: Promise<B
                     </td>
                     <td className="fraco">
                       {k.classe && <span className="etiqueta et-azul etiqueta-mini" title={nomeClasse.get(k.classe) ?? k.classe}>{k.classe}</span>}{k.classe && " "}
-                      {k.grupo ?? (k.classe ? "" : "—")}
+                      {(k.fonte === "sinapi" || k.fonte === "propria" ? k.grupo : nomeGrupo.get(k.codigo.slice(0, 2)) ?? k.grupo) ?? (k.classe ? "" : "—")}
                     </td>
                     <td>{unidadeMedida(k.unidade)}</td>
                     <td className="dir num">{moeda(k.material)}</td>

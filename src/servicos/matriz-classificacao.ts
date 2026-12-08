@@ -28,8 +28,21 @@ export type LinhaMatriz = {
   cobertura: Cobertura; evidencia: string;
 };
 
-export type CoberturaClasse = { sigla: string; nome: string; grupos: number; composicoes: number; aRevisar: number };
-export type GrupoARevisar = { grupo: string; situacao: string; candidatas: string[]; composicoes: number; observacao: string | null; classe: string | null; validadoPor: string | null; validadoEm: Date | null };
+export type FonteOficial = "sinapi" | "sicro" | "sco";
+export const FONTES_OFICIAIS: FonteOficial[] = ["sinapi", "sicro", "sco"];
+export type PorFonte = Record<FonteOficial, number>;
+export type CoberturaClasse = { sigla: string; nome: string; grupos: number; composicoes: PorFonte; aRevisar: number };
+export type GrupoARevisar = {
+  fonte: FonteOficial; grupo: string; nome: string; situacao: string; candidatas: string[]; composicoes: number;
+  observacao: string | null; classe: string | null; validadoPor: string | null; validadoEm: Date | null;
+};
+export type TotaisDaFonte = { fonte: FonteOficial; total: number; comClasse: number };
+
+/** Composições de um grupo da tabela de correspondência: SINAPI pelo nome do grupo; SICRO e SCO pelo início do código. */
+const COMPOSICOES_DO_GRUPO = `(select count(*)::int from composicao k where k.orgao_id is null and k.fonte = g.fonte
+   and case g.fonte when 'sinapi' then k.grupo = g.grupo else left(k.codigo, 2) = g.grupo end)`;
+const CAMPOS_DO_GRUPO = `g.fonte::text as fonte, g.grupo, coalesce(g.nome, g.grupo) as nome, g.situacao, g.candidatas, g.observacao, g.classe,
+  g.validado_por_nome as "validadoPor", g.validado_em as "validadoEm", ${COMPOSICOES_DO_GRUPO} as composicoes`;
 
 /** Códigos de cada regra (fixo, por opção ou por faixa), com a condição que escolhe cada um. */
 function codigosDaRegra(r: Regra): { codigo: string; condicao: string | null }[] {
@@ -71,7 +84,7 @@ export async function matrizDoCatalogo(a: Ator): Promise<{ linhas: LinhaMatriz[]
     const r = await c.query(
       `with pedidos as (select split_part(x, '|', 1) as fonte, split_part(x, '|', 2) as codigo from unnest($1::text[]) x)
        select p.fonte, p.codigo, coalesce(k.descricao, i.descricao) as descricao, coalesce(k.unidade, i.unidade) as unidade, k.classe, ag.nome as assunto,
-              case when cl.codigo = cl.nome or cl.nome = 'Grupo ' || cl.codigo then cl.nome else concat_ws(' ', cl.codigo, cl.nome) end as classificacao
+              case when cl.codigo = cl.nome or cl.nome like 'Grupo ' || cl.codigo || '%' then cl.nome else concat_ws(' ', cl.codigo, cl.nome) end as classificacao
          from pedidos p
          left join composicao k on k.orgao_id is null and k.fonte::text = p.fonte and k.codigo = p.codigo
          left join classificacao cl on cl.id = k.classificacao_id
@@ -84,7 +97,7 @@ export async function matrizDoCatalogo(a: Ator): Promise<{ linhas: LinhaMatriz[]
       const conf = conferencia.get(`${l.itemNome}|${l.servico}|${l.ref}`);
       return {
         ...l, descricaoBase: x?.descricao ?? null, unidadeBase: x?.unidade ?? null,
-        classeOrigem: l.fonte === "sinapi" ? x?.classe ?? null : null,
+        classeOrigem: x?.classe ?? null,
         grupoOrigem: x?.classificacao ?? null, assunto: x?.assunto ?? null,
         cobertura: conf?.situacao ?? (x?.descricao ? "ok" : "nao_encontrada"),
         evidencia: conf?.detalhe ?? (x?.descricao ?? "Código ausente na base carregada"),
@@ -94,24 +107,26 @@ export async function matrizDoCatalogo(a: Ator): Promise<{ linhas: LinhaMatriz[]
   });
 }
 
-/** Cobertura das 29 classes do SINAPI e grupos a revisar, pela carga pública. */
-export async function coberturaDasClasses(a: Ator): Promise<{ classes: CoberturaClasse[]; revisar: GrupoARevisar[]; semClasse: number; total: number }> {
+/** Cobertura das 29 classes nas três bases e grupos sem classe definida, pela carga pública. */
+export async function coberturaDasClasses(a: Ator): Promise<{ classes: CoberturaClasse[]; revisar: GrupoARevisar[]; fontes: TotaisDaFonte[] }> {
   exigir(a, "orcamento.ver");
   return comContexto(ctx(a), async (c) => {
     const classes = (await c.query(
       `select s.sigla, s.nome,
-              (select count(*)::int from sinapi_grupo_classe g where g.classe = s.sigla) as grupos,
-              (select count(*)::int from composicao k where k.orgao_id is null and k.fonte = 'sinapi' and k.classe = s.sigla) as composicoes,
-              (select count(*)::int from sinapi_grupo_classe g where g.situacao = 'a_revisar' and s.sigla = any(g.candidatas)) as "aRevisar"
+              (select count(*)::int from grupo_classe g where g.classe = s.sigla) as grupos,
+              json_build_object(
+                'sinapi', (select count(*)::int from composicao k where k.orgao_id is null and k.fonte = 'sinapi' and k.classe = s.sigla),
+                'sicro', (select count(*)::int from composicao k where k.orgao_id is null and k.fonte = 'sicro' and k.classe = s.sigla),
+                'sco', (select count(*)::int from composicao k where k.orgao_id is null and k.fonte = 'sco' and k.classe = s.sigla)) as composicoes,
+              (select count(*)::int from grupo_classe g where g.situacao = 'a_revisar' and s.sigla = any(g.candidatas)) as "aRevisar"
          from sinapi_classe s order by s.sigla`)).rows;
     const revisar = (await c.query(
-      `select g.grupo, g.situacao, g.candidatas, g.observacao, g.classe, g.validado_por_nome as "validadoPor", g.validado_em as "validadoEm",
-              (select count(*)::int from composicao k where k.orgao_id is null and k.fonte = 'sinapi' and k.grupo = g.grupo) as composicoes
-         from sinapi_grupo_classe g
-        where g.situacao in ('a_revisar', 'validado', 'sem_classe') order by g.situacao = 'validado', g.grupo`)).rows;
-    const n = (await c.query(
-      `select count(*)::int as total, count(*) filter (where classe is null)::int as sem from composicao where orgao_id is null and fonte = 'sinapi'`)).rows[0];
-    return { classes, revisar, semClasse: n.sem, total: n.total };
+      `select ${CAMPOS_DO_GRUPO} from grupo_classe g
+        where g.situacao in ('a_revisar', 'validado', 'sem_classe') order by g.situacao = 'validado', g.fonte, g.grupo`)).rows;
+    const fontes = (await c.query(
+      `select fonte::text as fonte, count(*)::int as total, count(classe)::int as "comClasse" from composicao
+        where orgao_id is null and fonte in ('sinapi', 'sicro', 'sco') group by fonte`)).rows as TotaisDaFonte[];
+    return { classes, revisar, fontes: FONTES_OFICIAIS.map((f) => fontes.find((x) => x.fonte === f) ?? { fonte: f, total: 0, comClasse: 0 }) };
   });
 }
 
@@ -124,17 +139,16 @@ export async function gruposParaValidar(): Promise<GrupoParaValidar[]> {
   const db = pool();
   const classes = (await db.query("select sigla, nome from sinapi_classe order by sigla")).rows as { sigla: string; nome: string }[];
   const r = await db.query(
-    `select g.grupo, g.situacao, g.candidatas, g.observacao, g.classe, g.validado_por_nome as "validadoPor", g.validado_em as "validadoEm",
-            (select count(*)::int from composicao k where k.orgao_id is null and k.fonte = 'sinapi' and k.grupo = g.grupo) as composicoes
-       from sinapi_grupo_classe g where g.situacao in ('a_revisar', 'validado') order by g.situacao = 'validado', g.grupo`);
+    `select ${CAMPOS_DO_GRUPO} from grupo_classe g where g.situacao in ('a_revisar', 'validado') order by g.situacao = 'validado', g.fonte, g.grupo`);
   return r.rows.map((g) => ({ ...g, classes }));
 }
 
 /**
  * Confirma a classe de um grupo publicado (ou volta o grupo para revisão, com classe vazia) e reclassifica
- * as composições do grupo. Registra quem validou e quando. Preço, grupo e código não mudam.
+ * as composições da base. Registra quem validou e quando. Preço, grupo e código não mudam.
  */
-export async function validarGrupoSinapi(dono: { id: string; nome: string }, grupo: string, classe: string | null): Promise<number> {
+export async function validarGrupo(dono: { id: string; nome: string }, fonte: string, grupo: string, classe: string | null): Promise<number> {
+  if (!FONTES_OFICIAIS.includes(fonte as FonteOficial)) throw new ErroDeRegra("Base de preços inválida.");
   if (classe != null && !/^[A-Z]{4}$/.test(classe)) throw new ErroDeRegra("Escolha uma das classes oficiais.");
   const c = await pool().connect();
   try {
@@ -145,14 +159,14 @@ export async function validarGrupoSinapi(dono: { id: string; nome: string }, gru
       if (!ok) throw new ErroDeRegra("Escolha uma das classes oficiais.");
     }
     const r = await c.query(
-      `update sinapi_grupo_classe
-          set classe = $2, situacao = case when $2::text is null then 'a_revisar' else 'validado' end,
-              validado_por = case when $2::text is null then null else $3::uuid end,
-              validado_por_nome = case when $2::text is null then null else $4 end,
-              validado_em = case when $2::text is null then null else now() end
-        where grupo = $1 and situacao in ('a_revisar', 'validado')`, [grupo, classe, dono.id, dono.nome]);
+      `update grupo_classe
+          set classe = $3, situacao = case when $3::text is null then 'a_revisar' else 'validado' end,
+              validado_por = case when $3::text is null then null else $4::uuid end,
+              validado_por_nome = case when $3::text is null then null else $5 end,
+              validado_em = case when $3::text is null then null else now() end
+        where fonte = $1::fonte_preco and grupo = $2 and situacao in ('a_revisar', 'validado')`, [fonte, grupo, classe, dono.id, dono.nome]);
     if (!r.rowCount) throw new ErroDeRegra("Grupo não encontrado entre os que esperam validação.");
-    const n = (await c.query("select classificar_sinapi() as n")).rows[0].n as number;
+    const n = (await c.query("select classificar_oficial($1::fonte_preco) as n", [fonte])).rows[0].n as number;
     await c.query("commit");
     return n;
   } catch (e) {
