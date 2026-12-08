@@ -57,7 +57,7 @@ import { numeroDigitado } from "@/lib/decimal";
 import {
   FRENTE_PRINCIPAL, TIPOS_OBRA, buscarNoTipo, classificacaoDe, frentesDe, gruposDoTipo, itensDoTipo, liberado, tipoObra, CATEGORIAS_OBRA,
 } from "@/servicos/planta/tipos-obra";
-import { FOTO_FERRAMENTA } from "@/servicos/planta/imagens-catalogo";
+import { FOTO_FERRAMENTA, FOTO_VARIANTE, fotoDoItem } from "@/servicos/planta/imagens-catalogo";
 import { comprimentoLinha, deslocarLinha, faixasDaVia, pistaDaVia, posicaoNaLinha, simplificarLinha, trechoDaLinha } from "@/servicos/planta/rua-mapa";
 
 /** Serviços desenhados ao longo da faixa da rua importada: o traço segue a faixa e pega a largura dela. */
@@ -102,12 +102,6 @@ const novoId = () => `e${Date.now().toString(36)}${(contador++).toString(36)}`;
 const fmtQ = (q: number, u: string) => `${n2(q)} ${unidadeMedida(u)}`;
 const sinal = (v: number) => (v > 0.004 ? `+ ${moeda(v)}` : v < -0.004 ? `− ${moeda(-v)}` : moeda(0));
 
-/** Foto de cada material escolhido no cartão da parede (Material: bloco cerâmico com a imagem). */
-const FOTO_MATERIAL: Record<string, string> = {
-  "parede:bloco": "tijolo-ceramico", "parede:drywall": "drywall",
-  "muro:ceramico": "tijolo-ceramico", "muro:tijolo": "tijolo-macico", "muro:concreto": "bloco-concreto",
-};
-
 /** Lista de escolha com a foto de cada opção (o select nativo não mostra imagem). */
 function SeletorComFoto({ valor, opcoes, aoMudar }: { valor: string; opcoes: { valor: string; nome: string; foto?: string }[]; aoMudar: (v: string) => void }) {
   const [aberto, setAberto] = useState(false);
@@ -121,7 +115,7 @@ function SeletorComFoto({ valor, opcoes, aoMudar }: { valor: string; opcoes: { v
     return () => { document.removeEventListener("pointerdown", fora); document.removeEventListener("keydown", esc); };
   }, [aberto]);
   const atual = opcoes.find((o) => o.valor === valor) ?? opcoes[0];
-  const foto = (f?: string) => f ? <span className="mc-seletor-foto" style={{ backgroundImage: `url(/fotos/obra/p/${f}.webp)` }} /> : <span className="mc-seletor-foto" />;
+  const foto = (f?: string) => f ? <span className="mc-seletor-foto" style={{ backgroundImage: `url(${f})` }} /> : <span className="mc-seletor-foto" />;
   return (
     <div className="mc-seletor" ref={ref}>
       <button type="button" className="mc-seletor-atual" aria-haspopup="listbox" aria-expanded={aberto} onClick={() => setAberto((v) => !v)}>
@@ -2314,7 +2308,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
                         alterarElemento(el.id, (x) => ({ ...x, pontos: [a1, [a1[0] + (b1[0] - a1[0]) * f, a1[1] + (b1[1] - a1[1]) * f]] }), `Comprimento: ${n2(v)} m`);
                       }} /><em>m</em></label>}
                       <label><span>Altura</span><CampoNumero key={`h${el.id}${pr.altura}`} valor={Number(pr.altura ?? 2.8)} min={0.2} max={12} aoMudar={(v) => mudar("altura", v, `Altura: ${n2(v)} m`)} /><em>m</em></label>
-                      {material && <div className="mc-cartao-campo"><span>Material</span><SeletorComFoto valor={String(pr.material ?? material.padrao)} opcoes={material.opcoes!.map((o) => ({ ...o, foto: FOTO_MATERIAL[`${el.item}:${o.valor}`] }))}
+                      {material && <div className="mc-cartao-campo"><span>Material</span><SeletorComFoto valor={String(pr.material ?? material.padrao)} opcoes={material.opcoes!.map((o) => ({ ...o, foto: FOTO_VARIANTE[`${el.item}:material:${o.valor}`] }))}
                         aoMudar={(v) => mudar("material", v, `Material: ${material.opcoes!.find((o) => o.valor === v)?.nome}`)} /></div>}
                       {(el.item === "parede" || el.item === "muro") && <div className="mc-cartao-acoes">
                         {(["A", "B"] as const).map((f) => {
@@ -2660,7 +2654,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
                 ) : (
                   <>
                     <div className={`mc-item-cabeca ${selecionado ? "" : "novo"}`}>
-                      {FOTO_FERRAMENTA[itemPainel.id] ? <span className="mc-item-foto" style={{ backgroundImage: `url(${FOTO_FERRAMENTA[itemPainel.id]})` }} /> : <span className="mc-amostra grande" style={{ background: itemPainel.cor }} />}
+                      {fotoDoItem(itemPainel.id, elementoPainel?.props) ? <span className="mc-item-foto" style={{ backgroundImage: `url(${fotoDoItem(itemPainel.id, elementoPainel?.props)})` }} /> : <span className="mc-amostra grande" style={{ background: itemPainel.cor }} />}
                       <div>
                         <b>{selecionado ? (elementoPainel?.nome ?? itemPainel.nome) : `Novo: ${itemPainel.nome.toLocaleLowerCase("pt-BR")}`}</b>
                         <small>{selecionado || itemFerramenta ? `${piso.nome} · ${itemPainel.grupo}` : "Ainda será posicionado na planta"}</small>
