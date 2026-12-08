@@ -133,16 +133,12 @@ export function NovoEstudo({ tabelas, estudos, obra, tipoInicial }: Props) {
                 <input id="profundidade" name="profundidade" className="entrada-texto" inputMode="decimal" required defaultValue={medidas.dp} key={`p-${inicio}`} />
               </div>
             </>)}
-            <div className="campo c4">
-              <label htmlFor="tabelaId">Base de preços</label>
-              <select id="tabelaId" name="tabelaId" className="entrada-texto" required defaultValue={tabelas[0]?.id}>
-                {tabelas.map((x) => <option key={x.id} value={x.id}>{x.rotulo}</option>)}
-              </select>
-            </div>
           </div>
         </li>}
       </ol>
       {t && <input type="hidden" name="tipo" value={t.familia} />}
+      {/* A base é escolhida pelo sistema: a mais recente, completada pelas outras fontes e competências quando falta preço. */}
+      {tabelas[0] && <input type="hidden" name="tabelaId" value={tabelas[0].id} />}
       {inicio === "salva" && <><input type="hidden" name="largura" value="20" /><input type="hidden" name="profundidade" value="20" /></>}
       {inicio === "mapa" && <><input type="hidden" name="largura" value="20" /><input type="hidden" name="profundidade" value="20" /></>}
       {referencia && <input type="hidden" name="referencia" value={JSON.stringify(referencia)} />}

@@ -14,7 +14,7 @@ import { CONTEXTOS, CONTEXTO_DO_ESTUDO, contextoPorId, etapaDaDisciplina } from 
 import { ROTULO_CLASSE, ROTULO_ESCOPO, ROTULO_FONTE_REF, ROTULO_NATUREZA, ROTULO_USO, classeDaUnidade, mesmaUnidade, type FonteRef } from "@/servicos/planta/referencias";
 import { MEDIDAS_POR_CLASSE, ROTULO_MEDIDA, n2, type BasesDoEstudo, type ItemManual, type Preco } from "@/servicos/planta/quantitativos";
 import type { Medida } from "@/servicos/planta/catalogo";
-import { acaoBasesDisponiveis, acaoBuscarCatalogo, acaoConferirDuplicidade, acaoConsultarPreco, acaoFichaReferencia, type FiltroTela } from "../acoes";
+import { acaoBuscarCatalogo, acaoConferirDuplicidade, acaoConsultarPreco, acaoFichaReferencia, type FiltroTela } from "../acoes";
 
 export type DestinoElemento = { id: string; nome: string; medir: (m: Medida) => number | null };
 export type Troca = { rotulo: string; unidade: string; codigoAtual: string | null; aoUsar: (p: Preco) => void };
@@ -56,8 +56,6 @@ export function CatalogoBases(p: Props) {
   const [comparar, setComparar] = useState<Registro[]>([]);
   const [vendoComparacao, setVendoComparacao] = useState(false);
   const [ficha, setFicha] = useState<{ f: Ficha; comBdi: number | null } | null>(null);
-  const [disponiveis, setDisponiveis] = useState<BaseUsada[] | null>(null);
-  const [verBases, setVerBases] = useState(false);
   const pedido = useRef(0);
   const ctx = contextoPorId(contexto);
   const disc = ctx?.disciplinas.find((d) => d.id === disciplina) ?? null;
@@ -90,11 +88,6 @@ export function CatalogoBases(p: Props) {
     if ("ficha" in r && r.ficha) setFicha({ f: r.ficha, comBdi: r.comBdi ?? null });
   }
 
-  async function abrirBases() {
-    setVerBases((v) => !v);
-    if (!disponiveis) { const r = await acaoBasesDisponiveis(p.estudoId); if ("disponiveis" in r && r.disponiveis) setDisponiveis(r.disponiveis); }
-  }
-
   // Opções que variam entre os resultados do mesmo diâmetro: pedem confirmação técnica antes de escolher.
   const variacao = useMemo(() => {
     if (!res || res.registros.length < 2) return [];
@@ -117,25 +110,10 @@ export function CatalogoBases(p: Props) {
       )}
 
       <div className="mc-cat-bases">
-        <div className="mc-cat-bases-topo">
-          <span>Bases em uso</span>
-          <button type="button" className="mc-cat-link" onClick={abrirBases}>{verBases ? "Fechar" : "Trocar competência"}</button>
-        </div>
-        <ul>
-          {p.bases.map((b) => (
-            <li key={b.tabelaId}>
-              <b>{ROTULO_FONTE_REF[b.fonte as FonteRef] ?? b.fonte}</b> {b.localidade} · {comp(b)} · {regime(b.regime)}{b.principal ? " · principal" : ""}
-              {b.regimeDiferente && <small> (só há tabela {regime(b.regime)} desta fonte)</small>}
-              {verBases && !b.principal && disponiveis && (
-                <select aria-label={`Competência ${b.fonte}`} disabled={p.somenteLeitura} value={b.tabelaId}
-                  onChange={(e) => p.aoEscolherBase(b.fonte as "sinapi" | "sicro" | "sco", e.target.value)}>
-                  {disponiveis.filter((d) => d.fonte === b.fonte).map((d) => <option key={d.tabelaId} value={d.tabelaId}>{comp(d)} · {regime(d.regime)}</option>)}
-                </select>
-              )}
-            </li>
-          ))}
-        </ul>
-        {p.bases.length < 3 && <small className="mc-nota">Fontes sem tabela liberada na UF da base principal não aparecem.</small>}
+        <div className="mc-cat-bases-topo"><span>Bases usadas</span></div>
+        <p className="mc-nota">
+          {p.bases.map((b) => `${ROTULO_FONTE_REF[b.fonte as FonteRef] ?? b.fonte} ${comp(b)}`).join(" · ")}. O sistema escolhe a base de cada item; sem preço na competência, usa a mais recente que tiver.
+        </p>
       </div>
 
       {!p.troca && (

@@ -9,7 +9,7 @@ import { ehLouca, encostarNaParede } from "@/servicos/planta/loucas";
 import {
   ArrowLeft, Box, Building2, Check, Columns2, Copy, Hand, Layers, LayoutGrid, Magnet, Maximize2, Minimize2, MousePointer2, Palette, PanelRight, Printer, Redo2, RotateCw, Search, SquareDashed, Trash2, TriangleAlert, Undo2, X, ZoomIn, ZoomOut,
   Map as IconeTerreno, Focus,
-  Plus, Calculator, ChevronDown, ChevronLeft, ChevronRight, FileUp, FileSearch,
+  Plus, ChevronDown, FileUp, FileSearch, Ruler, ChevronUp,
 } from "lucide-react";
 import { ImportarDxf } from "./ImportarDxf";
 import { ImportarPlanta, type ResultadoAplicacao } from "./ImportarPlanta";
@@ -79,7 +79,7 @@ type Props = {
 
 type ModoLinha = "reta" | "arco" | "composto";
 type ModoArea = "retangulo" | "contorno" | "preencher" | "comodo";
-type Ferramenta = { tipo: "selecionar" } | { tipo: "mao" } | { tipo: "item"; item: string };
+type Ferramenta = { tipo: "selecionar" } | { tipo: "mao" } | { tipo: "medir" } | { tipo: "item"; item: string };
 type Snap = { p: Ponto; tipo: "ponta" | "meio" | "grade" | "angulo" | "livre" | "parede" | "alinhamento"; guia?: GuiaDeAlinhamento; nota?: string };
 type Gesto =
   | { tipo: "traco"; pontos: Ponto[]; flechas: number[]; fase: "arrasto" | "clique" | "curvatura"; tela: [number, number]; fechar: boolean }
@@ -197,6 +197,10 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
   }, [menuAndar]);
   const [historico, setHistorico] = useState<{ antes: Geometria[]; depois: Geometria[] }>({ antes: [], depois: [] });
   const [ferramenta, setFerramenta] = useState<Ferramenta>({ tipo: "selecionar" });
+  /** Componente escolhido no catálogo e ainda não posicionado: o painel mostra as propriedades dele. */
+  const [escolhido, setEscolhido] = useState<string | null>(null);
+  const [medicao, setMedicao] = useState<{ a: Ponto; b: Ponto | null } | null>(null);
+  const [catalogoRecolhido, setCatalogoRecolhido] = useState(false);
   const [modoLinha, setModoLinha] = useState<ModoLinha>("reta");
   const [modoArea, setModoArea] = useState<ModoArea>("retangulo");
   const [arcoProximo, setArcoProximo] = useState(false);
@@ -248,26 +252,6 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
   const precos = useMemo(() => ({ ...precosIniciais, ...precosExtras }), [precosIniciais, precosExtras]);
   const [busca, setBusca] = useState("");
   const [categoriaAtiva, setCategoriaAtiva] = useState<string | null>(null);
-  const [buscando, setBuscando] = useState(false);
-  const trilhoRef = useRef<HTMLDivElement>(null);
-  const [bordasTrilho, setBordasTrilho] = useState({ ini: true, fim: true });
-  // Setas do trilho do catálogo: aparecem só quando há mais cartões para aquele lado.
-  const medirTrilho = useCallback(() => {
-    const t = trilhoRef.current;
-    if (!t) return;
-    const ini = t.scrollLeft < 4, fim = t.scrollLeft + t.clientWidth > t.scrollWidth - 4;
-    setBordasTrilho((b) => (b.ini === ini && b.fim === fim ? b : { ini, fim }));
-  }, []);
-  const observadorTrilho = useRef<ResizeObserver | null>(null);
-  const prenderTrilho = useCallback((t: HTMLDivElement | null) => {
-    observadorTrilho.current?.disconnect();
-    trilhoRef.current = t;
-    if (!t) return;
-    observadorTrilho.current = new ResizeObserver(medirTrilho);
-    observadorTrilho.current.observe(t);
-    medirTrilho();
-  }, [medirTrilho]);
-  useEffect(() => { const q = requestAnimationFrame(medirTrilho); return () => cancelAnimationFrame(q); }, [categoriaAtiva, buscando, busca, medirTrilho]);
   const [vista, setVista] = useState<Vista>({ x: 40, y: 40, k: 20 });
   const [modoVista, setModoVista] = useState<"planta" | "dividida" | "3d" | "cortes">("planta");
   const vePlanta = modoVista !== "3d" && modoVista !== "cortes";
@@ -1128,6 +1112,11 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
     if (ev.button !== 0) return;
     if (pendente) return;
     const mundo = paraMundo(ev.clientX, ev.clientY);
+    if (ferramenta.tipo === "medir") {
+      const q = cursor?.p ?? mundo;
+      setMedicao((m) => (!m || m.b ? { a: q, b: null } : { ...m, b: q }));
+      return;
+    }
     if (editandoLote && vePlanta && !somenteLeitura) {
       const tol = 12 * fd / vista.k, n = contornoLote.length;
       const i = contornoLote.findIndex((q) => distancia(q, mundo) < tol);
@@ -1608,7 +1597,30 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
     setPendente({ geo: nova, descricao, ids: [id] });
   };
 
+  // ------------------------------------------------------------------ depois de posicionar
+  // O elemento entra uma vez no pavimento aberto; a ferramenta encerra e as propriedades dele abrem para ajuste.
+  const idsAntes = useRef<{ piso: string; ids: Set<string> }>({ piso: piso.id, ids: new Set(geo.elementos.map((e) => e.id)) });
+  useEffect(() => {
+    const ids = new Set(geo.elementos.map((e) => e.id));
+    const antes = idsAntes.current;
+    idsAntes.current = { piso: piso.id, ids };
+    if (antes.piso !== piso.id || ferramenta.tipo !== "item") return;
+    const novos = geo.elementos.filter((e) => !antes.ids.has(e.id));
+    if (!novos.length) return;
+    const el = novos.find((e) => e.item === ferramenta.item) ?? novos[novos.length - 1];
+    const nome = itemDoCatalogo(el.item)?.nome ?? "Elemento";
+    setFerramenta({ tipo: "selecionar" }); setGesto(null); setEntrada("");
+    setSelecionado(el.id); setDestaque([el.id]); setPainel("elemento"); setEscolhido(null); setCartaoFechado(null);
+    setAvisoDesenho(`${nome} colocado em ${piso.nome}. Ajuste as propriedades no painel.`);
+    if (window.matchMedia?.("(max-width: 960px)").matches) setGaveta("painel");
+  }, [geo.elementos]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // ------------------------------------------------------------------ teclado
+  /** Sai do posicionamento sem criar nada: o desenho, as quantidades e o total ficam como estavam. */
+  function cancelarColocacao() {
+    setGesto(null); setEntrada(""); setAvisoDesenho(""); setMedicao(null);
+    setFerramenta({ tipo: "selecionar" });
+  }
   useEffect(() => {
     const tecla = (ev: KeyboardEvent) => {
       const alvo = ev.target as HTMLElement;
@@ -1619,7 +1631,9 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
         else if (pendente) { setPendente(null); setEntrada(""); }
         else if (varios.length) setVarios([]);
         else if (gesto) { setGesto(null); setEntrada(""); }
-        else if (ferramenta.tipo !== "selecionar") setFerramenta({ tipo: "selecionar" });
+        else if (ferramenta.tipo === "medir" && medicao) setMedicao(null);
+        else if (ferramenta.tipo !== "selecionar") cancelarColocacao();
+        else if (escolhido) setEscolhido(null);
         else { setSelecionado(null); setDestaque([]); }
         ev.preventDefault();
         return;
@@ -1726,7 +1740,8 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
   // ------------------------------------------------------------------ painel do elemento
   const elementoPainel = selecionado ? geoVista.elementos.find((e) => e.id === selecionado) : previa?.el;
   const automatico = !!elementoPainel && elementoPainel.id.startsWith("auto:");
-  const itemPainel = elementoPainel ? itemDoCatalogo(elementoPainel.item) : itemFerramenta;
+  const itemEscolhido = !itemFerramenta && escolhido ? itemDoCatalogo(escolhido) : undefined;
+  const itemPainel = elementoPainel ? itemDoCatalogo(elementoPainel.item) : itemFerramenta ?? itemEscolhido;
   const pendentesConfirmar = elementoPainel ? [...pendentesDe(elementoPainel)] : [];
   // Elementos do mesmo arquivo e do mesmo tipo que ainda têm algum desses campos a confirmar.
   const prefixoPainel = elementoPainel ? origemDoElemento(elementoPainel.id)?.prefixo : undefined;
@@ -1736,6 +1751,18 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
   const lancamentosDoPainel = elementoPainel ? (comparada ?? atual).lancamentos.filter((l) => l.elementoId === elementoPainel.id) : [];
   const valorDoPainel = r2(lancamentosDoPainel.reduce((s, l) => s + r2(l.quantidade) * ((l.codigo && precos[l.codigo]?.unitario) || 0), 0));
   const principal = previa ? medidaPrincipal(previa.geo, previa.el) : null;
+
+  /** Orientação da faixa de posicionamento, conforme o jeito de desenhar o componente. */
+  const textoDaColocacao = (() => {
+    const d = itemFerramenta?.desenho;
+    if (gesto?.tipo === "retangulo") return "Clique no canto oposto";
+    if (gesto?.tipo === "traco") return d === "linha" && modoLinha === "reta" ? "Clique no fim ou digite o comprimento" : "Clique o próximo ponto · Enter termina";
+    if (d === "area") return modoArea === "preencher" ? (itemFerramenta?.id === "telhado" ? "Clique na planta para cobrir a edificação" : "Clique dentro de um ambiente fechado") : modoArea === "contorno" ? "Clique os cantos e feche no primeiro ponto" : "Clique no primeiro canto";
+    if (d === "linha" || d === "percurso") return "Clique no início";
+    if (d === "encaixe") return "Clique numa parede para encaixar";
+    if (d === "face") return "Clique na face da parede";
+    return "Clique para posicionar";
+  })();
 
   const textoDica = (() => {
     if (avisoDesenho) return avisoDesenho;
@@ -1794,6 +1821,11 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
   // Catálogo do tipo de obra: categorias em cartões; ao abrir uma, os itens dela no mesmo trilho.
   const categorias = gruposDoTipo(frente.tipo).map((c) => ({ ...c, ferramentas: c.itens.flatMap((id) => CATALOGO.filter((i) => i.id === id)) }));
   const categoria = categoriaAtiva ? categorias.find((c) => c.nome === categoriaAtiva) ?? null : null;
+  // Catálogo de baixo: sempre há um grupo aberto (o escolhido, ou o do componente em uso, ou o primeiro).
+  const categoriaVista = categoria ?? categorias.find((c) => c.itens.includes(itemFerramenta?.id ?? escolhido ?? "")) ?? categorias[0] ?? null;
+  const itemCatalogoAtual = itemFerramenta ?? (escolhido ? itemDoCatalogo(escolhido) : undefined);
+  /** Propriedade de escolha mais usada do componente, para trocar sem abrir o painel (espessura, material...). */
+  const opcaoRapida = itemCatalogoAtual?.props.find((q) => q.tipo === "opcao" && /espessura/i.test(q.chave)) ?? itemCatalogoAtual?.props.find((q) => q.tipo === "opcao");
   const termo = normalizarBusca(busca);
   // Busca só no catálogo da frente ativa; se o item é de outro tipo de obra, diz onde ele está.
   const resultadoBusca = termo ? buscarNoTipo(frente.tipo, busca) : [];
@@ -1806,7 +1838,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
     if (!t || frentes.some((f) => f.tipo === tipo)) { const f = frentes.find((x) => x.tipo === tipo); if (f) setFrenteId(f.id); return; }
     const id = novoId();
     registrarProjeto({ ...projeto, frentes: [...(projeto.frentes ?? []), { id, tipo, nome: t.nome }] });
-    setFrenteId(id); setCategoriaAtiva(null); setBuscando(false); setBusca(""); setMenuFrente(null);
+    setFrenteId(id); setCategoriaAtiva(null); setBusca(""); setMenuFrente(null);
   };
   const removerFrente = (id: string) => {
     if (projeto.elementos.some((e) => e.frenteId === id)) return;
@@ -1820,38 +1852,36 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
     setCategoriaAtiva(null);
   };
   const foraDoCatalogo = projeto.elementos.filter((e) => !e.frenteId && !itensDoTipo(classificacao.tipo).has(e.item) && !itemDoCatalogo(e.item)?.automatico).length;
+  /** Catálogo: escolher mostra o componente no painel; posicionar é um passo explícito. */
+  const escolherNoCatalogo = (i: ItemCatalogo) => {
+    if (ferramenta.tipo === "item") cancelarColocacao();
+    setEscolhido(i.id); setSelecionado(null); setDestaque([]); setPainel("elemento");
+  };
   const escolherItem = (i: ItemCatalogo) => {
     setFerramenta({ tipo: "item", item: i.id }); setSituacao(situacaoPadrao(i.id));
     if (i.conjunto) setModoArea("retangulo");
     if (i.id === "telhado" && geo.elementos.some((e) => e.item === "parede" && cortada(e))) setModoArea("preencher");
-    setGesto(null); setSelecionado(null); setPainel("elemento"); setEntrada(""); setGaveta(null); setModoVista("planta");
+    setGesto(null); setSelecionado(null); setPainel("elemento"); setEntrada(""); setGaveta(null); setEscolhido(i.id);
+    if (modoVista === "3d" || modoVista === "cortes") setModoVista("planta");
   };
-  const cartaoItem = (i: ItemCatalogo) => (
-    <button key={i.id} type="button" disabled={somenteLeitura}
-      className={`mc-cartao-cat ${ferramenta.tipo === "item" && ferramenta.item === i.id ? "ativo" : ""}`}
-      onClick={() => escolherItem(i)}>
-      {FOTO_FERRAMENTA[i.id] ? <span className="mc-cartao-foto" style={{ backgroundImage: `url(${FOTO_FERRAMENTA[i.id]})` }} />
-        : <span className="mc-cartao-foto sem"><Box aria-hidden="true" /></span>}
-      <span className="mc-cartao-nome">{i.nome}</span>
-    </button>
-  );
   const reforma = usaConvencaoDeReforma(estudo.tipo, geo);
   // Drenagem e urbanização são obras no chão: sem andares nem cortes de edificação (a não ser que o estudo já tenha andares).
   const comAndares = tipoAtual.andares || pavimentos.length > 1;
   const precisaGerar = estudo.orcamentoId && estudo.geradoNaRevisao != null && revisao !== estudo.geradoNaRevisao;
 
   const ui = (
-    <div className={`mc ${gaveta ? `gaveta-${gaveta}` : ""} ${!elementoPainel && !itemFerramenta && !pendente && painel === "elemento" ? "painel-compacto" : ""} ${painel === "catalogo" ? "painel-catalogo" : ""}`}>
+    <div className={`mc mc-v2 ${catalogoRecolhido ? "catalogo-recolhido" : ""} ${ferramenta.tipo === "item" ? "posicionando" : ""} ${gaveta ? `gaveta-${gaveta}` : ""} ${!elementoPainel && !itemFerramenta && !pendente && painel === "elemento" ? "painel-compacto" : ""} ${painel === "catalogo" ? "painel-catalogo" : ""}`}>
       <header className="mc-topo">
         <Link href="/estudos" className="mc-voltar" aria-label="Voltar aos estudos"><ArrowLeft /></Link>
         <strong className="mc-marca">CiviObras</strong>
+        <span className="mc-topo-divisor" aria-hidden="true" />
         <div className="mc-titulo">
           <b>{estudo.nome}</b>
-          <span>{tipoAtual.nome} · {base} · BDI {n2(Number(bdi))}%{estudo.obra ? ` · ${estudo.obra.codigo}` : " · sem obra"}</span>
+          <span>{tipoAtual.nome} · BDI {n2(Number(bdi))}%{estudo.obra ? ` · ${estudo.obra.codigo}` : " · sem obra"}</span>
         </div>
         <div className="mc-topo-acoes">
           <span className={`mc-salvo ${salvo !== "salvo" && salvo !== "salvando" && salvo !== "pendente" ? "erro" : ""}`} role="status">
-            {salvo === "salvo" ? "Salvo" : salvo === "salvando" ? "Salvando…" : salvo}
+            {salvo === "salvo" ? "Salvo" : salvo === "salvando" || salvo === "pendente" ? "Salvando…" : salvo}
           </span>
           {!["salvo", "salvando", "pendente"].includes(salvo) && <button type="button" onClick={() => void descarregar()}>Tentar salvar</button>}
           <button type="button" className="mc-icone" onClick={desfazer} disabled={!historico.antes.length} title="Desfazer (Ctrl+Z)"><Undo2 /></button>
@@ -1859,7 +1889,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
           <button type="button" className="mc-icone so-largo" onClick={async () => { if (await descarregar()) requestAnimationFrame(() => window.print()); }} title="Imprimir a planta (prancha com carimbo)"><Printer /></button>
           <button type="button" className="mc-icone so-largo" onClick={alternarTelaCheia} title={telaCheia ? "Sair da tela cheia" : "Tela cheia"}>{telaCheia ? <Minimize2 /> : <Maximize2 />}</button>
           {podeEditar && <button type="button" className="botao botao-neutro mc-botao" onClick={() => setImportarDxf(true)} title="Anexar a planta do AutoCAD (DXF); os andares são identificados pelo desenho" aria-label="Anexar planta do AutoCAD"><FileUp aria-hidden="true" /><span className="so-largo">Anexar planta</span></button>}
-          {podeEditar && <button type="button" className="botao botao-primario mc-botao" onClick={abrirGeracao}><span className="so-largo">Conferir e gerar orçamento</span><span className="so-estreito">Gerar</span></button>}
+          {podeEditar && <button type="button" className="botao botao-primario mc-botao mc-conferir" onClick={abrirGeracao}><span className="so-largo">Conferir orçamento</span><span className="so-estreito">Orçamento</span></button>}
         </div>
       </header>
 
@@ -1878,10 +1908,6 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
       )}
 
       <div className="mc-pavimentos" aria-label="Pavimentos do projeto">
-        {comAndares && <span className="mc-andar-setas">
-          <button type="button" className="mc-icone pequeno" disabled={!!pendente || !!gesto || indicePiso >= pavimentos.length - 1} onClick={() => trocarPavimento(pavimentos[indicePiso + 1].id)} title="Subir um pavimento (Page Up)" aria-label="Subir um pavimento">▲</button>
-          <button type="button" className="mc-icone pequeno" disabled={!!pendente || !!gesto || indicePiso <= 0} onClick={() => trocarPavimento(pavimentos[indicePiso - 1].id)} title="Descer um pavimento (Page Down)" aria-label="Descer um pavimento">▼</button>
-        </span>}
           <div className="mc-vistas" role="tablist" aria-label="Vista">
             <button type="button" role="tab" aria-selected={modoVista === "planta"} className={modoVista === "planta" ? "ativo" : ""} onClick={() => setModoVista("planta")}><SquareDashed /> Planta</button>
             <button type="button" role="tab" aria-selected={modoVista === "dividida"} className={`so-largo ${modoVista === "dividida" ? "ativo" : ""}`} onClick={() => setModoVista("dividida")} title="Editar na planta e ver o 3D ao mesmo tempo"><Columns2 /> Planta + 3D</button>
@@ -1907,13 +1933,16 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
                 </div>}
               </span>}
             </div>
-        {comAndares && <div className="mc-andares" role="tablist" aria-label="Pavimento">
-          {[...pavimentos].reverse().map((p) => (
-            <button key={p.id} type="button" role="tab" aria-selected={p.id === piso.id} className={p.id === piso.id ? "ativo" : ""} disabled={!!pendente || !!gesto}
-              onClick={() => trocarPavimento(p.id)} title={`${p.nome} · cota ${n2(p.cota)} m`}>{p.nome}<small>{n2(p.cota)} m</small></button>
-          ))}
+        {comAndares && <div className="mc-andares">
+          <label className="mc-andar-sel">
+            <span className="so-leitor">Pavimento</span>
+            <select value={piso.id} disabled={!!pendente || !!gesto} onChange={(e) => trocarPavimento(e.target.value)} aria-label="Pavimento" title="Page Up e Page Down trocam de pavimento">
+              {[...pavimentos].reverse().map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}
+            </select>
+            <ChevronDown aria-hidden="true" />
+          </label>
           {!somenteLeitura && <span className="mc-novo-andar">
-            <button type="button" className="botao botao-primario botao-pequeno" disabled={!!pendente || !!gesto || pavimentos.length >= 50} aria-expanded={!!menuAndar} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenuAndar((v) => v ? null : { x: Math.min(r.left, window.innerWidth - 316), y: r.bottom + 6 }); }}><Plus /> Andar acima</button>
+            <button type="button" className="mc-andar-mais" disabled={!!pendente || !!gesto || pavimentos.length >= 50} aria-expanded={!!menuAndar} title="Criar andar acima" aria-label="Criar andar acima" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenuAndar((v) => v ? null : { x: Math.min(r.left, window.innerWidth - 316), y: r.bottom + 6 }); }}><Plus /></button>
             {menuAndar && <div className="mc-menu-andar" role="menu" style={{ left: menuAndar.x, top: menuAndar.y }}>
               <button type="button" role="menuitem" disabled={!projeto.elementos.some((e) => e.item === "parede" && pavimentoDo(e) === pavimentos[pavimentos.length - 1].id)} onClick={() => { setMenuAndar(null); criarPavimento("paredes"); }}>
                 <b>Com as mesmas paredes</b><small>Repete as paredes do andar de baixo. Depois é só apagar ou mover o que muda. A laje entre os dois sai sozinha.</small></button>
@@ -1930,76 +1959,32 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
             </div>}
           </span>}
         </div>}
-        {inferior && vePlanta && <label><input type="checkbox" checked={mostrarInferior} onChange={(e) => setMostrarInferior(e.target.checked)} />
-          Ver paredes de {inferior.nome}</label>}
-        {!somenteLeitura && comAndares && <>
-          <label>Nome <CampoTexto key={piso.id + piso.nome} valor={piso.nome} disabled={!!pendente || !!gesto}
-            aoMudar={(nome) => { if (nome.trim() && nome.trim() !== piso.nome) editarPavimento({ nome: nome.trim().slice(0, 60) }); }} /></label>
-          <label>Cota (m) <CampoNumero key={piso.id + piso.cota} valor={piso.cota} min={-1000} max={1000} disabled={!!pendente || !!gesto}
-            aoMudar={(cota) => { if (cota !== piso.cota) editarPavimento({ cota }); }} /></label>
-          <label title="Do piso deste andar ao piso do andar de cima. Mudar sobe ou desce os andares acima.">Altura (m) <CampoNumero key={piso.id + alturaPisoAPiso(piso)} valor={alturaPisoAPiso(piso)} min={2} max={20} disabled={!!pendente || !!gesto}
-            aoMudar={(altura) => { if (Math.abs(altura - alturaPisoAPiso(piso)) > 1e-6) editarPavimento({ altura }); }} /></label>
-        </>}
       </div>
 
       <div className="mc-corpo">
-        <aside className="mc-catalogo mc-doca-catalogo" aria-label="Catálogo">
-          <div className="mc-gaveta-cabeca"><b>Catálogo</b><button type="button" className="mc-icone pequeno" onClick={() => setGaveta(null)} aria-label="Fechar"><X /></button></div>
-          <div className="mc-ferramentas" role="toolbar" aria-label="Ferramentas">
-            <button type="button" className={ferramenta.tipo === "selecionar" ? "ativo" : ""} onClick={() => { setFerramenta({ tipo: "selecionar" }); setGesto(null); }} title="Selecionar (Esc)" aria-label="Selecionar"><MousePointer2 /><span>Selecionar</span></button>
-            <button type="button" className={ferramenta.tipo === "mao" ? "ativo" : ""} onClick={() => { setFerramenta({ tipo: "mao" }); setGesto(null); }} title="Mover a vista" aria-label="Mover a vista"><Hand /><span>Mover vista</span></button>
-            <button type="button" onClick={desfazer} disabled={!historico.antes.length} title="Desfazer (Ctrl+Z)" aria-label="Desfazer"><Undo2 /><span>Desfazer</span></button>
-            <button type="button" className={buscando ? "ativo" : ""} onClick={() => { setBuscando((v) => !v); setBusca(""); }} title="Buscar no catálogo" aria-label="Buscar no catálogo" aria-pressed={buscando}><Search /><span>Buscar</span></button>
-          </div>
-          <button type="button" className={`mc-maquete ${!categoria && !buscando ? "ativo" : ""}`} onClick={() => { setCategoriaAtiva(null); setBuscando(false); setBusca(""); }} title="Todas as categorias" aria-label="Todas as categorias">
-            <svg viewBox="0 0 120 92" aria-hidden="true">
-              {/* Casa térrea em isométrica: lote, oitão com porta, água de telha cerâmica. */}
-              <g strokeLinejoin="round" strokeWidth={0.8}>
-                <path d="M63.1 25.0 112.2 53.4 56.9 85.3 7.8 57.0Z" fill="#c9d3b0" stroke="#a9b48e" />
-                <path d="M7.8 57.0 56.9 85.3 56.9 89.0 7.8 60.7Z" fill="#8d7a5f" />
-                <path d="M112.2 53.4 56.9 85.3 56.9 89.0 112.2 57.1Z" fill="#a48f70" />
-                <path d="M39.0 62.5 46.2 66.7 35.5 72.8 28.3 68.7Z" fill="#e4ded2" />
-                <path d="M27.4 55.9 57.8 73.4 57.8 49.8 42.6 25.0 27.4 32.3Z" fill="#fbf7f0" stroke="#cbbfa9" />
-                <path d="M93.4 52.8 57.8 73.4 57.8 49.8 93.4 29.2Z" fill="#e9e0d1" stroke="#cbbfa9" />
-                <path d="M39.5 62.9 45.7 66.5 45.7 49.0 39.5 45.4Z" fill="#9a6a3c" />
-                <path d="M44.4 57.0 45.0 57.3 45.0 56.6 44.4 56.2Z" fill="#e9c46a" />
-                <path d="M31.0 47.7 36.8 51.0 36.8 44.4 31.0 41.0Z" fill="#7fa0ae" stroke="#ffffff" />
-                <path d="M48.4 57.7 54.2 61.1 54.2 54.4 48.4 51.0Z" fill="#7fa0ae" stroke="#ffffff" />
-                <path d="M87.2 46.2 77.4 51.8 77.4 45.1 87.2 39.5Z" fill="#6f8f9e" stroke="#ffffff" />
-                <path d="M72.0 54.9 64.0 59.5 64.0 52.8 72.0 48.2Z" fill="#6f8f9e" stroke="#ffffff" />
-                <path d="M80.8 3.0 40.1 26.5 57.8 55.3 98.4 31.8Z" fill="#b5553a" stroke="#8e3f2a" />
-                <path d="M98.4 31.8 57.8 55.3 57.8 56.8 98.4 33.3Z" fill="#7d3523" />
-                <path d="M40.1 26.5 57.8 55.3 57.8 56.8 40.1 28.0Z" fill="#93412b" />
-                <path d="M48.0 22.0 40.1 26.5 22.4 34.9 30.3 30.3Z" fill="#8e3f2a" />
-                <path d="M40.1 26.5 22.4 34.9 22.4 36.4 40.1 28.0Z" fill="#a24a31" />
-              </g>
-            </svg>
-          </button>
-          <div className="mc-trilho">
-            {!bordasTrilho.ini && <button type="button" className="mc-seta esq" onClick={() => trilhoRef.current?.scrollBy({ left: -trilhoRef.current.clientWidth * 0.8, behavior: "smooth" })} aria-label="Ver anteriores"><ChevronLeft /></button>}
-            <div className="mc-cartoes" ref={prenderTrilho} onScroll={medirTrilho}>
-              {buscando ? <>
-                <label className="mc-busca"><Search /><input autoFocus value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar no catálogo" aria-label="Buscar no catálogo" /></label>
-                {termo && !resultadoBusca.length && <span className="mc-vazio-trilho">Nada em {frente.nome}.{buscaEmOutros.length > 0 && !somenteLeitura && <> Está em {buscaEmOutros.map((t, k) => <span key={t.id}>{k ? ", " : " "}<button type="button" className="botao-linha mc-link" onClick={() => adicionarFrente(t.id)}>{t.nome}</button></span>)}.</>}</span>}
-              </> : categoria && (
-                <button type="button" className="mc-cartao-voltar" onClick={() => setCategoriaAtiva(null)} aria-label="Voltar às categorias"><ChevronLeft /><span>{categoria.nome}</span></button>
-              )}
-              {buscando ? resultadoBusca.map((i) => cartaoItem(i)) : categoria ? categoria.ferramentas.map((i) => cartaoItem(i)) : categorias.map((c) => (
-                <button key={c.nome} type="button" disabled={somenteLeitura && c.ferramentas.length === 1}
-                  className={`mc-cartao-cat ${ferramenta.tipo === "item" && c.itens.includes(ferramenta.item) ? "ativo" : ""}`}
-                  // Categoria de um item só (Paredes, Telhados...) já escolhe o item: sem um clique a mais.
-                  onClick={() => { if (c.ferramentas.length === 1) { escolherItem(c.ferramentas[0]); return; } setCategoriaAtiva(c.nome); trilhoRef.current?.scrollTo({ left: 0 }); }}>
-                  <span className="mc-cartao-foto" style={{ backgroundImage: `url(/fotos/obra/p/${c.foto}.webp)` }} />
-                  <span className="mc-cartao-nome">{c.nome}</span>
-                </button>
-              ))}
-            </div>
-            {!bordasTrilho.fim && <button type="button" className="mc-seta dir" onClick={() => trilhoRef.current?.scrollBy({ left: trilhoRef.current.clientWidth * 0.8, behavior: "smooth" })} aria-label="Ver mais"><ChevronRight /></button>}
-          </div>
-          <button type="button" className="mc-ver-custo" onClick={() => {setPainel("orcamento"); setGaveta("painel");}}><Calculator /> Ver orçamento</button>
-        </aside>
-
         <section className={`mc-palco ${modoVista === "dividida" ? "dividida" : ""}`}>
+          {vePlanta && (
+            <nav className="mc-trilho-ferramentas" aria-label="Ferramentas da planta">
+              <button type="button" className={ferramenta.tipo === "selecionar" ? "ativo" : ""} onClick={() => { cancelarColocacao(); }} title="Selecionar (Esc)" aria-label="Selecionar"><MousePointer2 /></button>
+              <button type="button" className={ferramenta.tipo === "mao" ? "ativo" : ""} onClick={() => { setGesto(null); setMedicao(null); setFerramenta({ tipo: "mao" }); }} title="Mover a vista" aria-label="Mover a vista"><Hand /></button>
+              <button type="button" className={ferramenta.tipo === "medir" ? "ativo" : ""} onClick={() => { setGesto(null); setMedicao(null); setFerramenta({ tipo: "medir" }); }} title="Medir distância" aria-label="Medir distância"><Ruler /></button>
+              <button type="button" onClick={ajustarVista} title="Enquadrar a obra (0)" aria-label="Enquadrar a obra"><ZoomIn /></button>
+            </nav>
+          )}
+          {vePlanta && itemFerramenta && !somenteLeitura && (
+            <div className="mc-faixa-colocacao" role="status">
+              <SquareDashed aria-hidden="true" />
+              <span><b>{textoDaColocacao}</b> · Esc para cancelar</span>
+              <button type="button" className="mc-faixa-cancelar" onClick={cancelarColocacao}><X aria-hidden="true" /> Cancelar</button>
+            </div>
+          )}
+          {vePlanta && ferramenta.tipo === "medir" && (
+            <div className="mc-faixa-colocacao medir" role="status">
+              <Ruler aria-hidden="true" />
+              <span><b>{medicao?.b ? `Distância: ${n2(distancia(medicao.a, medicao.b))} m` : medicao ? "Clique no ponto final" : "Clique no ponto inicial"}</b> · Esc para sair</span>
+              <button type="button" className="mc-faixa-cancelar" onClick={cancelarColocacao}><X aria-hidden="true" /> Fechar</button>
+            </div>
+          )}
           {vePlanta && itemFerramenta && (itemFerramenta.desenho === "linha" || itemFerramenta.desenho === "area" || itemFerramenta.desenho === "percurso") && (
             <div className="mc-modos" role="toolbar" aria-label="Forma de desenhar">
               {itemFerramenta.desenho === "linha" && (["reta", "arco", "composto"] as ModoLinha[]).map((m) => (
@@ -2113,6 +2098,31 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
               )}
               <PlantaTecnica geo={geoVista} u={1 / k} camadas={camadas} reforma={reforma} humanizada={colorida} sobre={sobre} selecionado={selecionado} destacados={destacados}
                 previas={new Set(["previa", ...(pendente?.ids ?? []), ...(gesto?.tipo === "alca" ? [gesto.id] : [])])} />
+              {previa && itemFerramenta && (previa.el.pontos?.length ?? 0) > 1 && (() => {
+                // Prévia temporária: contorno tracejado e a medida que já dá para calcular. Nada entra no projeto até confirmar.
+                const pts = previa.el.pontos!;
+                const fechadoPrevia = itemFerramenta.desenho === "area" || !!previa.el.fechado;
+                const d = `M ${pts.map((q) => q.join(" ")).join(" L ")}${fechadoPrevia ? " Z" : ""}`;
+                const cx = pts.reduce((t, q) => t + q[0], 0) / pts.length, cy = pts.reduce((t, q) => t + q[1], 0) / pts.length;
+                const m = principal && principal.valor > 0 ? fmtQ(principal.valor, principal.unidade) : null;
+                return (
+                  <g className="mc-contorno-previa" pointerEvents="none" aria-hidden="true">
+                    <path d={d} strokeWidth={2 / k} strokeDasharray={`${7 / k} ${5 / k}`} />
+                    {m && <text x={cx} y={cy} fontSize={13 / k} strokeWidth={3 / k} textAnchor="middle" dominantBaseline="middle">{m}</text>}
+                  </g>
+                );
+              })()}
+              {ferramenta.tipo === "medir" && medicao && (() => {
+                const fim = medicao.b ?? cursor?.p ?? medicao.a;
+                const mx = (medicao.a[0] + fim[0]) / 2, my = (medicao.a[1] + fim[1]) / 2;
+                return (
+                  <g className="mc-medicao" pointerEvents="none" aria-hidden="true">
+                    <line x1={medicao.a[0]} y1={medicao.a[1]} x2={fim[0]} y2={fim[1]} strokeWidth={2 / k} strokeDasharray={`${6 / k} ${4 / k}`} />
+                    <circle cx={medicao.a[0]} cy={medicao.a[1]} r={4 / k} /><circle cx={fim[0]} cy={fim[1]} r={4 / k} />
+                    <text x={mx} y={my - 8 / k} fontSize={13 / k} strokeWidth={3 / k} textAnchor="middle">{n2(distancia(medicao.a, fim))} m</text>
+                  </g>
+                );
+              })()}
               {projeto.referencia && verReferencia && piso.id === TERREO.id && (
                 <g className="mc-sinalizacao" pointerEvents="none" aria-hidden="true">
                   {ruasDesenho.filter(({ r }) => r.selecionada).map(({ r, eixo, n, larguraFaixa }) => {
@@ -2238,7 +2248,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
           </svg>
           {modoVista === "dividida" && (
             <div className="mc-3d-lado">
-              <Vista3D geo={geoVista} andares={andares} cotaAtual={piso.cota} soleira={config.estrutura.soleira} vistaAndares={vistaAndares} aoMudarVistaAndares={setVistaAndares} selecionado={selecionado} destacados={destaque} reforma={reforma} compacto sobreposto={cartaoDeCusto}
+              <Vista3D geo={geoVista} andares={andares} cotaAtual={piso.cota} soleira={config.estrutura.soleira} vistaAndares={vistaAndares} aoMudarVistaAndares={setVistaAndares} selecionado={selecionado} destacados={destaque} reforma={reforma} compacto
                 aoSelecionar={(id) => { setSelecionado(id); setCartaoFechado(null); setDestaque([]); if (id) setPainel("elemento"); }} />
             </div>
           )}
@@ -2483,16 +2493,6 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
         <aside className="mc-painel" aria-label="Medidas e custos">
           <div className="mc-gaveta-cabeca"><b>Medidas e custos</b><button type="button" className="mc-icone pequeno" onClick={() => setGaveta(null)} aria-label="Fechar"><X /></button></div>
           <div className="mc-painel-rolagem" tabIndex={0} role="region" aria-label="Conteúdo de medidas e custos">
-            <div className="mc-totais">
-              <div><small>Custo desta ação</small><b className={custoAcao > 0 ? "mais" : custoAcao < 0 ? "menos" : ""}>{geoComparada ? sinal(custoAcao) : moeda(0)}</b></div>
-              <div><small>{semComposicao.length ? "Subtotal dos itens com preço" : "Total da planta"}</small><b>{comPreco || !semComposicao.length ? moeda(totalConfirmado) : "—"}</b></div>
-              {semComposicao.length ? (
-                <button type="button" className="mc-total-pendente" onClick={() => setPainel("avisos")} title="Ver os serviços que ainda não têm composição">
-                  <small>Pendentes de composição</small><b>{semComposicao.length} {semComposicao.length === 1 ? "serviço" : "serviços"}</b>
-                </button>
-              ) : <div><small>Total previsto</small><b>{moeda(totalPrevisto)}</b></div>}
-            </div>
-  
             {pendente && (
               <div className="mc-pendente">
                 <b>{pendente.descricao}</b>
@@ -2514,8 +2514,8 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
             )}
   
             <div className="mc-abas" role="tablist">
-              <button type="button" role="tab" aria-selected={painel === "elemento"} className={painel === "elemento" ? "ativo" : ""} onClick={() => setPainel("elemento")}>Elemento</button>
-              <button type="button" role="tab" aria-selected={painel === "catalogo"} className={painel === "catalogo" ? "ativo" : ""} onClick={() => { setTroca(null); setPainel("catalogo"); }}>Catálogo</button>
+              <button type="button" role="tab" aria-selected={painel === "elemento"} className={painel === "elemento" ? "ativo" : ""} onClick={() => setPainel("elemento")}>Propriedades</button>
+              <button type="button" role="tab" aria-selected={painel === "catalogo"} className={painel === "catalogo" ? "ativo" : ""} onClick={() => { setTroca(null); setPainel("catalogo"); }} title="Buscar qualquer serviço ou insumo nas bases SINAPI, SICRO e SCO">Mais itens</button>
               <button type="button" role="tab" aria-selected={painel === "orcamento"} className={painel === "orcamento" ? "ativo" : ""} onClick={() => setPainel("orcamento")}>Orçamento</button>
               <button type="button" role="tab" aria-selected={painel === "avisos"} className={painel === "avisos" ? "ativo" : ""} onClick={() => setPainel("avisos")}>
                 Pendências{atual.avisos.length + semComposicao.length > 0 && <span className="mc-contagem">{atual.avisos.length + semComposicao.length}</span>}
@@ -2526,7 +2526,26 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
               <div className="mc-secao">
                 {!itemPainel ? (
                   <>
-                    <p className="mc-vazio">Escolha um item no catálogo para construir, ou clique num elemento da planta.</p>
+                    <div className="mc-item-cabeca projeto">
+                      <span className="mc-item-icone"><Building2 aria-hidden="true" /></span>
+                      <div><b>Nada selecionado</b><small>Clique num elemento da planta ou escolha um componente no catálogo.</small></div>
+                    </div>
+                    {comAndares && (
+                      <details className="mc-config-obra" open>
+                        <summary>Pavimento · {piso.nome}</summary>
+                        <div className="mc-props">
+                          {!somenteLeitura && <>
+                            <label><span>Nome</span><CampoTexto key={piso.id + piso.nome} valor={piso.nome} disabled={!!pendente || !!gesto}
+                              aoMudar={(nome) => { if (nome.trim() && nome.trim() !== piso.nome) editarPavimento({ nome: nome.trim().slice(0, 60) }); }} /></label>
+                            <label><span>Cota</span><span className="mc-com-unidade"><CampoNumero key={piso.id + piso.cota} valor={piso.cota} min={-1000} max={1000} disabled={!!pendente || !!gesto}
+                              aoMudar={(cota) => { if (cota !== piso.cota) editarPavimento({ cota }); }} /><em>m</em></span></label>
+                            <label title="Do piso deste andar ao piso do andar de cima. Mudar sobe ou desce os andares acima."><span>Altura piso a piso</span><span className="mc-com-unidade"><CampoNumero key={piso.id + alturaPisoAPiso(piso)} valor={alturaPisoAPiso(piso)} min={2} max={20} disabled={!!pendente || !!gesto}
+                              aoMudar={(altura) => { if (Math.abs(altura - alturaPisoAPiso(piso)) > 1e-6) editarPavimento({ altura }); }} /><em>m</em></span></label>
+                          </>}
+                          {inferior && vePlanta && <label className="mc-check"><input type="checkbox" checked={mostrarInferior} onChange={(e) => setMostrarInferior(e.target.checked)} /> Ver paredes de {inferior.nome}</label>}
+                        </div>
+                      </details>
+                    )}
                     {piso.id === TERREO.id && !projeto.referencia && (
                       <details className="mc-config-obra mc-lote" open={editandoLote}>
                         <summary>Terreno · {n2(areaDoLote)} m²</summary>
@@ -2639,9 +2658,12 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
                   </>
                 ) : (
                   <>
-                    <div className="mc-item-cabeca">
-                      <span className="mc-amostra grande" style={{ background: itemPainel.cor }} />
-                      <div><b>{elementoPainel?.nome ?? itemPainel.nome}</b><small>{itemPainel.grupo}</small></div>
+                    <div className={`mc-item-cabeca ${selecionado ? "" : "novo"}`}>
+                      {FOTO_FERRAMENTA[itemPainel.id] ? <span className="mc-item-foto" style={{ backgroundImage: `url(${FOTO_FERRAMENTA[itemPainel.id]})` }} /> : <span className="mc-amostra grande" style={{ background: itemPainel.cor }} />}
+                      <div>
+                        <b>{selecionado ? (elementoPainel?.nome ?? itemPainel.nome) : `Novo: ${itemPainel.nome.toLocaleLowerCase("pt-BR")}`}</b>
+                        <small>{selecionado || itemFerramenta ? `${piso.nome} · ${itemPainel.grupo}` : "Ainda será posicionado na planta"}</small>
+                      </div>
                       {selecionado && !somenteLeitura && !automatico && (
                         <span className="mc-item-acoes">
                           {itemPainel.desenho === "ponto" && <button type="button" className="mc-icone pequeno" onClick={() => girar(selecionado)} title="Girar 90° (R) · 15° (Shift+R)"><RotateCw /></button>}
@@ -2651,6 +2673,14 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
                       )}
                     </div>
   
+                    {selecionado && elementoPainel && (() => {
+                      const m = medidaPrincipal(geo, elementoPainel);
+                      if (!(m.valor > 0)) return null;
+                      return <p className="mc-item-medida">{itemPainel.desenho === "area" ? "Área calculada pelo contorno" : itemPainel.desenho === "linha" || itemPainel.desenho === "percurso" ? "Medida pelo traçado" : "Quantidade"}: <b>{fmtQ(m.valor, m.unidade)}</b></p>;
+                    })()}
+                    {!selecionado && !itemFerramenta && (
+                      <button type="button" className="botao botao-primario mc-painel-posicionar" disabled={somenteLeitura} onClick={() => escolherItem(itemPainel)}>Posicionar na planta</button>
+                    )}
                     {selecionado && elementoPainel && !automatico && origemDoElemento(elementoPainel.id) && (
                       <button type="button" className="mc-origem-pdf botao botao-neutro botao-pequeno" onClick={() => void verOrigemNaPlanta(elementoPainel.id)}><FileSearch aria-hidden="true" /> Ver na planta anexada</button>
                     )}
@@ -2675,7 +2705,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
                         const ret = itemPainel.desenho === "area" && pts.length === 4 && pts.every((q) => (Math.abs(q[0] - x0) < 1e-6 || Math.abs(q[0] - x1) < 1e-6) && (Math.abs(q[1] - y0) < 1e-6 || Math.abs(q[1] - y1) < 1e-6));
                         if (reta) {
                           const L = distancia(pts[0], pts[1]);
-                          return <label><span>Comprimento (m)</span>
+                          return <label><span>Comprimento</span>
                             <CampoNumero key={`L-${selecionado}-${L}`} disabled={somenteLeitura} valor={Math.round(L * 1000) / 1000} min={0.05} max={500}
                               aoMudar={(v) => { const n = Number(v); if (!(n > 0) || Math.abs(n - L) < 1e-6) return; const [a, b] = pts; const f = n / L;
                                 alterarElemento(selecionado, (x) => ({ ...x, pontos: [a, [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]] }), "Comprimento"); }} />
@@ -2684,8 +2714,8 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
                         if (ret) {
                           const muda = (lx: number, ly: number, rotulo: string) => alterarElemento(selecionado, (x) => ({ ...x, pontos: x.pontos!.map((q) => [Math.abs(q[0] - x0) < 1e-6 ? x0 : x0 + lx, Math.abs(q[1] - y0) < 1e-6 ? y0 : y0 + ly] as Ponto) }), rotulo);
                           return <>
-                            <label><span>Largura (m)</span><CampoNumero key={`W-${selecionado}-${x1 - x0}`} disabled={somenteLeitura} valor={Math.round((x1 - x0) * 1000) / 1000} min={0.1} max={500} aoMudar={(v) => { const n = Number(v); if (n > 0) muda(n, y1 - y0, "Largura"); }} /></label>
-                            <label><span>Profundidade (m)</span><CampoNumero key={`D-${selecionado}-${y1 - y0}`} disabled={somenteLeitura} valor={Math.round((y1 - y0) * 1000) / 1000} min={0.1} max={500} aoMudar={(v) => { const n = Number(v); if (n > 0) muda(x1 - x0, n, "Profundidade"); }} /></label>
+                            <label><span>Largura</span><span className="mc-com-unidade"><CampoNumero key={`W-${selecionado}-${x1 - x0}`} disabled={somenteLeitura} valor={Math.round((x1 - x0) * 1000) / 1000} min={0.1} max={500} aoMudar={(v) => { const n = Number(v); if (n > 0) muda(n, y1 - y0, "Largura"); }} /><em>m</em></span></label>
+                            <label><span>Comprimento</span><span className="mc-com-unidade"><CampoNumero key={`D-${selecionado}-${y1 - y0}`} disabled={somenteLeitura} valor={Math.round((y1 - y0) * 1000) / 1000} min={0.1} max={500} aoMudar={(v) => { const n = Number(v); if (n > 0) muda(x1 - x0, n, "Comprimento"); }} /><em>m</em></span></label>
                           </>;
                         }
                         return null;
@@ -2722,7 +2752,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
                         };
                         return (
                           <label key={p.chave} className={pendentesConfirmar.includes(p.chave) ? "mc-campo-a-confirmar" : undefined}>
-                            <span>{p.nome}{p.unidade ? ` (${p.unidade})` : ""}</span>
+                            <span>{p.nome}</span>
                             {p.tipo === "cor" ? (
                               <span className="mc-cor-tinta">
                                 <input type="color" aria-label="Selecionar cor da tinta" disabled={somenteLeitura} value={corDaPintura(valor)}
@@ -2735,7 +2765,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
                                 {p.opcoes!.map((o) => <option key={o.valor} value={o.valor}>{o.nome}</option>)}
                               </select>
                             ) : (
-                              <CampoNumero key={`${selecionado ?? itemPainel.id}-${p.chave}-${String(valor)}`} disabled={somenteLeitura} valor={Number(valor)} min={p.min} max={p.max} aoMudar={mudar} />
+                              <span className="mc-com-unidade"><CampoNumero key={`${selecionado ?? itemPainel.id}-${p.chave}-${String(valor)}`} disabled={somenteLeitura} valor={Number(valor)} min={p.min} max={p.max} aoMudar={mudar} />{p.unidade && <em>{unidadeMedida(p.unidade)}</em>}</span>
                             )}
                           </label>
                         );
@@ -2978,8 +3008,69 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
               </div>
             )}
           </div>
+          <div className="mc-total-rodape">
+            {geoComparada && custoAcao !== 0 && ferramenta.tipo !== "item" && <small className={`mc-total-acao ${custoAcao > 0 ? "mais" : "menos"}`}>Esta ação: {sinal(custoAcao)}</small>}
+            {semComposicao.length > 0 && (
+              <button type="button" className="mc-total-pend" onClick={() => setPainel("avisos")} title="Ver os serviços que ainda não têm composição">
+                {semComposicao.length} {semComposicao.length === 1 ? "serviço pendente" : "serviços pendentes"} de composição
+              </button>
+            )}
+            <div className="mc-total-barra">
+              <span><Layers aria-hidden="true" /> {semComposicao.length ? "Subtotal com preço" : "Total previsto"}</span>
+              <b>{moeda(semComposicao.length ? totalConfirmado : totalPrevisto)}</b>
+            </div>
+          </div>
         </aside>
       </div>
+
+      <section className="mc-catalogo-baixo" aria-label="Catálogo">
+        <div className="mc-cb-topo">
+          <b className="mc-cb-titulo"><Layers aria-hidden="true" /> Catálogo</b>
+          <label className="mc-cb-busca"><Search aria-hidden="true" />
+            <input value={busca} onChange={(e) => { setBusca(e.target.value); if (catalogoRecolhido) setCatalogoRecolhido(false); }} placeholder="Buscar material ou componente" aria-label="Buscar material ou componente" />
+          </label>
+          <div className="mc-cb-abas" role="tablist" aria-label="Grupos do catálogo">
+            {categorias.map((c) => (
+              <button key={c.nome} type="button" role="tab" aria-selected={!termo && categoriaVista?.nome === c.nome} className={!termo && categoriaVista?.nome === c.nome ? "ativo" : ""}
+                onClick={() => { setBusca(""); setCategoriaAtiva(c.nome); setCatalogoRecolhido(false); }}>{c.nome}</button>
+            ))}
+          </div>
+          <button type="button" className="mc-cb-recolher" onClick={() => setCatalogoRecolhido((v) => !v)} aria-expanded={!catalogoRecolhido}>
+            {catalogoRecolhido ? <ChevronUp aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}<span>{catalogoRecolhido ? "Abrir" : "Recolher"}</span>
+          </button>
+        </div>
+        {!catalogoRecolhido && (
+          <div className="mc-cb-corpo">
+            <div className="mc-cb-cartoes">
+              {termo && !resultadoBusca.length && <span className="mc-vazio-trilho">Nada em {frente.nome}.{buscaEmOutros.length > 0 && !somenteLeitura && <> Está em {buscaEmOutros.map((t, k) => <span key={t.id}>{k ? ", " : " "}<button type="button" className="botao-linha mc-link" onClick={() => adicionarFrente(t.id)}>{t.nome}</button></span>)}.</>}</span>}
+              {(termo ? resultadoBusca : categoriaVista?.ferramentas ?? []).map((i) => (
+                <button key={i.id} type="button" disabled={somenteLeitura}
+                  className={`mc-cb-cartao ${(itemFerramenta?.id ?? escolhido) === i.id && !selecionado ? "ativo" : ""}`}
+                  onClick={() => escolherNoCatalogo(i)} onDoubleClick={() => escolherItem(i)} title={`${i.nome}: clique para ver as propriedades`}>
+                  {FOTO_FERRAMENTA[i.id] ? <span className="mc-cb-foto" style={{ backgroundImage: `url(${FOTO_FERRAMENTA[i.id]})` }} />
+                    : <span className="mc-cb-foto sem"><Box aria-hidden="true" /></span>}
+                  <span className="mc-cb-nome">{i.nome}</span>
+                </button>
+              ))}
+            </div>
+            {itemCatalogoAtual && !somenteLeitura && (
+              <div className="mc-cb-acao">
+                {opcaoRapida && (
+                  <label className="mc-cb-opcao"><span className="so-leitor">{opcaoRapida.nome}</span>
+                    <select value={String(propsDaFerramenta(itemCatalogoAtual)[opcaoRapida.chave])} aria-label={opcaoRapida.nome}
+                      onChange={(e) => setPropsFerramenta((x) => ({ ...x, [itemCatalogoAtual.id]: { ...(x[itemCatalogoAtual.id] ?? {}), [opcaoRapida.chave]: e.target.value } }))}>
+                      {opcaoRapida.opcoes!.map((o) => <option key={o.valor} value={o.valor}>{o.nome}</option>)}
+                    </select>
+                  </label>
+                )}
+                {itemFerramenta
+                  ? <button type="button" className="botao botao-neutro mc-cb-posicionar" onClick={cancelarColocacao}><X aria-hidden="true" /> Cancelar</button>
+                  : <button type="button" className="botao botao-primario mc-cb-posicionar" onClick={() => escolherItem(itemCatalogoAtual)}>Posicionar na planta</button>}
+              </div>
+            )}
+          </div>
+        )}
+      </section>
 
       <nav className="mc-barra" aria-label="Ferramentas">
         <button type="button" className={gaveta === "catalogo" ? "ativo" : ""} onClick={() => setGaveta((g) => (g === "catalogo" ? null : "catalogo"))}><LayoutGrid /><span>{itemFerramenta ? itemFerramenta.nome.split(" ")[0] : "Catálogo"}</span></button>

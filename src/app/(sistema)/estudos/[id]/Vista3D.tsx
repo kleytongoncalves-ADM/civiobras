@@ -7,6 +7,7 @@
  */
 import { deslocarLinha, faixaEmVolta, faixasDaVia, pistaDaVia, simplificarLinha, trechosTracejados } from "@/servicos/planta/rua-mapa";
 import { useEffect, useRef, useState } from "react";
+import { Box, SlidersHorizontal } from "lucide-react";
 import * as THREE from "three";
 import { GLTFLoader, type GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
@@ -82,6 +83,7 @@ function modeloDe(el: Elemento) {
     return { codigo, largura: 0, altura: 0 };
   }
   if (el.item === "bocaDeLobo") return { codigo: BOCA_DE_LOBO[`${material || "premoldado"}:${p.tipo === "dupla" ? "dupla" : "simples"}`] ?? "HID-DRN-005", largura: 0, altura: 0 };
+  if (el.item === "pvEsgoto") return { codigo: "HID-DRN-006", largura: 0, altura: 0 };
   if (el.item === "pocoVisita") return { codigo: Number(p.diametro ?? 1.2) > 1.3 ? "HID-DRN-029" : "HID-DRN-006", largura: 0, altura: 0 };
   return MODELOS[`${el.item}:${material}`] ?? MODELOS[el.item];
 }
@@ -98,7 +100,7 @@ const CAIXA_BLOCO: Record<string, string> = { "0.4": "HID-DRN-015", "0.6": "HID-
 /** Tubo de concreto ponta e bolsa da biblioteca para cada diâmetro nominal (mm). */
 const TUBO_CONCRETO: Record<number, string> = { 300: "HID-DRN-019", 400: "HID-DRN-001", 500: "HID-DRN-020", 600: "HID-DRN-002", 700: "HID-DRN-021", 800: "HID-DRN-022", 900: "HID-DRN-023", 1000: "HID-DRN-003" };
 /** Peças enterradas: a tampa fica no nível do chão e a cava mostra as paredes. */
-const ENTERRADOS = new Set(["caixa", "bocaDeLobo", "pocoVisita"]);
+const ENTERRADOS = new Set(["caixa", "bocaDeLobo", "pocoVisita", "pvEsgoto"]);
 /** Peças da biblioteca para itens de ponto que não dependem de material. */
 const PECAS_NO_CHAO: Record<string, string> = { bocaDeLobo: "HID-DRN-005", pocoVisita: "HID-DRN-006", lixeira: "PAV-MOB-007", arvore: "PAV-PAI-004", placa: "PAV-SIN-001" };
 
@@ -1676,6 +1678,43 @@ function platibanda3D(el: Elemento) {
   return g;
 }
 
+/** Espessura que o piso ocupa (contrapiso + placa). */
+const espessuraDoPiso = (el: Elemento) => (propsDe(el).contrapiso !== "nao" ? 0.03 : 0) + 0.01;
+const caixaDe = (el: Elemento) => {
+  const xs = (el.pontos ?? []).map((q) => q[0]), ys = (el.pontos ?? []).map((q) => q[1]);
+  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+};
+const sobrepoe = (a: number[], b: number[]) => Math.min(a[2], b[2]) - Math.max(a[0], b[0]) > 0.05 && Math.min(a[3], b[3]) - Math.max(a[1], b[1]) > 0.05;
+
+/**
+ * Pisos que ocupam o mesmo lugar (piso existente e o novo por cima, ou dois desenhados no mesmo cômodo):
+ * o existente fica embaixo e cada um assenta sobre o anterior, com deslocamento de profundidade crescente.
+ * `topo` diz se nenhum outro piso cobre este (só ele recebe os móveis de referência).
+ */
+type CamadaPiso = { base: number; nivel: number; topo: boolean; esp: number };
+export function empilharPisos(els: Elemento[]): Map<string, CamadaPiso> {
+  const ordem = (e: Elemento) => (e.situacao === "existente" ? 0 : e.situacao === "remover" ? 1 : 2);
+  const pisos = els.map((e, i) => ({ e, i })).filter(({ e }) => e.item === "piso" && (e.pontos?.length ?? 0) > 2)
+    .sort((a, b) => ordem(a.e) - ordem(b.e) || a.i - b.i).map(({ e }) => ({ e, caixa: caixaDe(e) }));
+  const out = new Map<string, CamadaPiso>();
+  pisos.forEach((p, k) => {
+    const abaixo = pisos.slice(0, k).filter((q) => sobrepoe(p.caixa, q.caixa)).map((q) => out.get(q.e.id)!);
+    const base = abaixo.reduce((m, q) => Math.max(m, q.base + q.esp), 0);
+    const nivel = abaixo.reduce((m, q) => Math.max(m, q.nivel + 1), 0);
+    out.set(p.e.id, { base, nivel, topo: true, esp: espessuraDoPiso(p.e) });
+    for (const q of pisos.slice(0, k)) if (sobrepoe(p.caixa, q.caixa) && p.e.situacao !== "remover") out.get(q.e.id)!.topo = false;
+  });
+  return out;
+}
+
+/** Material de piso empilhado: cópia com deslocamento de profundidade pelo nível (nível 0 fica como está). */
+function emCamada(mat: THREE.Material, nivel: number) {
+  if (!nivel) return mat;
+  const m = mat.clone();
+  m.polygonOffset = true; m.polygonOffsetFactor = -nivel; m.polygonOffsetUnits = -nivel * 4;
+  return m;
+}
+
 /** Camadas do chão vistas de longe (rua de centenas de metros): desloca na profundidade para não piscarem. */
 function acimaDoChao(m: THREE.Mesh, nivel: number) {
   const mat = m.material as THREE.Material;
@@ -1771,8 +1810,8 @@ function montar(geo: Geometria, reforma: boolean, cortar: boolean, aoCarregar: (
 }
 
 /** Itens do terreno: ficam no chão quando a edificação sobe pela soleira. */
-const NO_TERRENO = new Set(["muro", "cerca", "guia", "portao", "calcada", "canteiro", "escavacao", "aterro", "base", "tubo", "caixa", "rampa", "piscina", "deck", "pista",
-  "bocaDeLobo", "pocoVisita", "lixeira", "arvore", "placa", "pisoTatil", "recapeamento", "fresagem", "tapaBuraco", "selagemTrinca", "reparoBorda"]);
+const NO_TERRENO = new Set(["muro", "cerca", "guia", "portao", "calcada", "canteiro", "escavacao", "aterro", "base", "tubo", "redeAgua", "redeEsgoto", "caixa", "rampa", "piscina", "deck", "pista",
+  "bocaDeLobo", "pocoVisita", "pvEsgoto", "lixeira", "arvore", "placa", "pisoTatil", "faixaPintada", "tacha", "recapeamento", "fresagem", "tapaBuraco", "selagemTrinca", "reparoBorda"]);
 
 function montarElementos(geo: Geometria, reforma: boolean, cortar: boolean, aoCarregar: () => void, soleira = 0, terreo = true) {
   const raiz = new THREE.Group();
@@ -1800,6 +1839,7 @@ function montarElementos(geo: Geometria, reforma: boolean, cortar: boolean, aoCa
   }
   const ligadas = pontasLigadas(geo);
   const els = geo.elementos;
+  const camadasDePiso = empilharPisos(els);
   for (const el of els) {
     const item = itemDoCatalogo(el.item);
     if (!item) continue;
@@ -1811,12 +1851,15 @@ function montarElementos(geo: Geometria, reforma: boolean, cortar: boolean, aoCa
     else if (el.item === "muro" && p.material === "gabiao" && el.pontos?.length) gabiaoAoLongo(trechosDe(el), alturaDe(el), espessuraDe(el), g, el.id, aoCarregar);
     else if ((el.item === "parede" || el.item === "muro") && el.pontos?.length) g.add(parede(geo, el, ligadas.get(el.id) ?? [false, false], reforma, cortar));
     else if (el.item === "piso" && el.pontos?.length) {
-      // Contrapiso (3 cm) quando escolhido e a placa por cima, na medida real da peça.
+      // Contrapiso (3 cm) quando escolhido e a placa por cima, na medida real da peça. Piso novo sobre o existente
+      // assenta por cima dele (sem duas superfícies no mesmo plano, que piscam ao mover a câmera).
+      const camada = camadasDePiso.get(el.id) ?? { base: 0, nivel: 0, topo: true };
       const contra = p.contrapiso !== "nao";
-      if (contra) { const c = placa(el, 0, 0.03, superficie("mat-cimentado", { cor: 0xd8d4cc })); if (c) g.add(c); }
+      if (contra) { const c = placa(el, camada.base, 0.03, emCamada(superficie("mat-cimentado", { cor: 0xd8d4cc }), camada.nivel)); if (c) g.add(c); }
       const nome = p.acabamento === "porcelanato" ? "porcelanato-60" : "piso-ceramico-45";
-      const m = placa(el, contra ? 0.03 : 0, 0.01, superficie(nome, el.situacao === "remover" ? { cor: 0xe8c96a } : {})); if (m) g.add(m);
-      if (el.situacao !== "remover") g.add(moveisDeReferencia(el, String(p.uso ?? "ambiente"), contra ? 0.04 : 0.01));
+      const m = placa(el, camada.base + (contra ? 0.03 : 0), 0.01, emCamada(superficie(nome, el.situacao === "remover" ? { cor: 0xe8c96a } : {}), camada.nivel)); if (m) g.add(m);
+      // Um jogo de móveis por ambiente: só o piso de cima recebe (antes cada piso sobreposto trazia o seu).
+      if (el.situacao !== "remover" && camada.topo) g.add(moveisDeReferencia(el, String(p.uso ?? "ambiente"), camada.base + (contra ? 0.04 : 0.01)));
     } else if (el.item === "piscina" && el.pontos?.length) {
       const profundidade = Number(p.profundidade ?? 1.4);
       const espessura = Number(p.espessura ?? 0.2);
@@ -1840,6 +1883,14 @@ function montarElementos(geo: Geometria, reforma: boolean, cortar: boolean, aoCa
       }
     } else if (el.item === "deck" && el.pontos?.length) {
       g.add(deckEmTabuas(el, p.material === "wpc" ? 0xc4bab0 : 0xffffff));
+    } else if (el.item === "faixaPintada" && el.pontos?.length) {
+      // Película de tinta sobre o pavimento (0,6 a 1,5 mm), branca; a faixa de pedestre em listras de 40 cm é desenhada como a área pintada.
+      const m = placa(el, 0.052, 0.002, new THREE.MeshStandardMaterial({ color: 0xf4f4f0, roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 })); if (m) g.add(m);
+    } else if (el.item === "tacha" && el.pontos?.[0]) {
+      // Tacha de plástico injetado 10 × 10 × 2 cm com faces refletivas amarelas.
+      const [x, y] = el.pontos[0];
+      const m = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.02, 0.1), new THREE.MeshStandardMaterial({ color: 0xf0c000, roughness: 0.3, metalness: 0.1 }));
+      m.position.set(x, 0.062, y); m.rotation.y = -((el.rotacao ?? 0) * Math.PI) / 180; m.castShadow = true; m.userData.id = el.id; g.add(m);
     } else if (el.item === "pisoTatil" && el.pontos?.length) {
       // Placas de concreto podotátil amarelas, 2 cm acima do passeio.
       const m = placa(el, 0.06, 0.025, superficie("intertravado", { cor: 0xf0b400, rug: 0.8 })); if (m) g.add(m);
@@ -1950,6 +2001,20 @@ function montarElementos(geo: Geometria, reforma: boolean, cortar: boolean, aoCa
         }
         g.add(instanciasDaPeca(pc, matrizes, el.id)); aoCarregar();
       }).catch(() => {});
+    } else if ((el.item === "redeAgua" || el.item === "redeEsgoto") && el.pontos?.length) {
+      // Rede de PVC: tubo contínuo no diâmetro escolhido, azul (água, NBR 5647) ou ocre (esgoto), no fundo da vala aberta.
+      const pts = amostrarPercurso(trechosDe(el));
+      const d = Number(p.diametro ?? 100) / 1000;
+      const prof = Math.max(0.2, Number(p.profundidade ?? 1));
+      const terra = superficie("mat-terra-vegetal", { relevo: 1.2 });
+      g.add(cava(contornoDaFaixa(pts, Number(p.largura ?? 0.6)), prof, terra, terra, el.id));
+      if (pts.length >= 2) {
+        const curva = new THREE.CurvePath<THREE.Vector3>();
+        for (let i = 1; i < pts.length; i++) curva.add(new THREE.LineCurve3(P(pts[i - 1], -prof + d / 2), P(pts[i], -prof + d / 2)));
+        const tubo = new THREE.Mesh(new THREE.TubeGeometry(curva, Math.max(4, (pts.length - 1) * 2), d / 2, 18, false),
+          new THREE.MeshStandardMaterial({ color: el.item === "redeAgua" ? "#2f6fb5" : "#c47a35", roughness: 0.45 }));
+        tubo.castShadow = true; tubo.userData.id = el.id; g.add(tubo);
+      }
     } else if (item.desenho === "face") {
       const host = els.find((x) => x.id === el.hospedeiro);
       if (host) {
@@ -2170,6 +2235,8 @@ export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar, c
   const setVistaAndares = (v: VistaAndares) => { setVistaPropria(v); aoMudarVistaAndares?.(v); };
   const [moveis, setMoveis] = useState(false);
   const [verEstrutura, setVerEstrutura] = useState(false);
+  const [opcoes3d, setOpcoes3d] = useState(false);
+  const [camera3d, setCamera3d] = useState("perspectiva");
   const visRef = useRef<Visibilidade>({ semTelhado: false, andares: "inferior", verEstrutura: false, moveis: false });
   const temTelhado = geo.elementos.some((e) => e.item === "telhado");
   const temEstrutura = geo.elementos.some((e) => e.item === "pilar" || e.item === "viga" || e.item === "baldrame");
@@ -2487,10 +2554,8 @@ export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar, c
   return (
     <div className="mc-3d" ref={caixaRef}>
       <div ref={etiquetaRef} className="mc-3d-etiqueta" aria-hidden={!textoEtiqueta} style={{ visibility: "hidden", display: textoEtiqueta ? undefined : "none" }}>{textoEtiqueta}</div>
-      <div className="mc-3d-acoes" role="toolbar" aria-label="Vista 3D">
-        <button type="button" onClick={perspectiva}>Perspectiva</button>
-        <button type="button" onClick={vistaDeCima}>De cima</button>
-        {temTelhado && <button type="button" className={semTelhado ? "ativo" : ""} onClick={() => setSemTelhado((v) => !v)} title="Esconde o telhado para ver o interior">Sem telhado</button>}
+      {opcoes3d && <div className="mc-3d-acoes mc-3d-opcoes" role="group" aria-label="Opções da vista 3D">
+        {temTelhado && <button type="button" aria-pressed={semTelhado} className={semTelhado ? "ativo" : ""} onClick={() => setSemTelhado((v) => !v)} title="Esconde o telhado para ver o interior">Sem telhado</button>}
         {(temAcima || temAbaixo) && <span className="mc-3d-andares" role="group" aria-label="Andares visíveis">
           {([["andar", "Só este andar"], ["inferior", "Com o andar de baixo"], ["edificio", "Edifício completo"]] as const).filter(([v]) => v !== "inferior" || temAbaixo).map(([v, rotulo]) => (
             <button key={v} type="button" aria-pressed={vistaAndares === v} className={vistaAndares === v ? "ativo" : ""} onClick={() => setVistaAndares(v)}>{rotulo}</button>))}
@@ -2499,20 +2564,27 @@ export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar, c
         {reforma && <button type="button" aria-pressed={apresentacao} className={apresentacao ? "ativo" : ""} onClick={() => setApresentacao((v) => !v)}>Vista final da reforma</button>}
         {temMoveis && <button type="button" aria-pressed={moveis} className={moveis ? "ativo" : ""} onClick={() => setMoveis((v) => !v)} title="Cama, sofá, bancada e box nas medidas reais, só para dar escala. Não entram no orçamento.">Móveis de referência</button>}
         <button type="button" aria-pressed={luzInterior} className={luzInterior ? "ativo" : ""} onClick={() => setLuzInterior((v) => !v)}>Luz de interior</button>
-        <button type="button" className={cortar ? "ativo" : ""} onClick={() => setCortar((v) => !v)} title="Mostra as paredes cortadas na altura da planta (1,50 m)">Paredes baixas</button>
-      </div>
-      <div className={`mc-3d-vistas${compacto ? " compacto" : ""}`} role="group" aria-label="Vistas e giro">
-        <div className="mc-3d-vistas-lados">
-          {(["frente", "fundos", "esquerda", "direita"] as const).map((v) => (
-            <button key={v} type="button" aria-pressed={!girando && angulo === ANGULO_DA_VISTA[v]} className={!girando && angulo === ANGULO_DA_VISTA[v] ? "ativo" : ""} onClick={() => irParaVista(v)}>{ROTULO_DA_VISTA[v]}</button>
-          ))}
-        </div>
+        <button type="button" aria-pressed={cortar} className={cortar ? "ativo" : ""} onClick={() => setCortar((v) => !v)} title="Mostra as paredes cortadas na altura da planta (1,50 m)">Paredes baixas</button>
         <label className="mc-3d-giro">
           <span>Giro <output className="num">{angulo}°</output></span>
           <input type="range" min={0} max={360} step={5} value={angulo} aria-label="Girar a vista em volta da obra, em graus"
             onChange={(e) => { pararGiro(); girarPara(Number(e.target.value)); }} />
         </label>
-        <button type="button" className={`mc-3d-volta${girando ? " ativo" : ""}`} aria-pressed={girando} onClick={darVolta}>{girando ? "Parar" : "Girar 360°"}</button>
+      </div>}
+      <div className="mc-3d-camera" role="group" aria-label="Câmera 3D">
+        <span className="mc-3d-camera-rotulo"><Box aria-hidden="true" /> Câmera 3D</span>
+        <select aria-label="Posição da câmera" value={girando ? "girar" : camera3d} onChange={(e) => {
+          const v = e.target.value; setCamera3d(v);
+          if (v === "perspectiva") { pararGiro(); perspectiva(); }
+          else if (v === "cima") { pararGiro(); vistaDeCima(); }
+          else if (v === "girar") darVolta();
+          else { pararGiro(); irParaVista(v as "frente" | "fundos" | "esquerda" | "direita"); }
+        }}>
+          <option value="perspectiva">Perspectiva</option><option value="cima">De cima</option>
+          {(["frente", "fundos", "esquerda", "direita"] as const).map((v) => <option key={v} value={v}>{ROTULO_DA_VISTA[v]}</option>)}
+          <option value="girar">Girar 360°</option>
+        </select>
+        <button type="button" className={opcoes3d ? "ativo" : ""} aria-expanded={opcoes3d} onClick={() => setOpcoes3d((v) => !v)} title="Telhado, andares, estrutura, móveis, luz e giro"><SlidersHorizontal aria-hidden="true" /><span className="so-leitor">Opções da vista</span></button>
       </div>
       {!compacto && <p className="mc-3d-dica">Botão esquerdo move a vista, direito gira, rodinha aproxima. Clique numa peça para ver o serviço, a quantidade e o custo.</p>}
       {sobreposto}

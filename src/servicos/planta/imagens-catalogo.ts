@@ -37,5 +37,7 @@ export const FOTO_FERRAMENTA: Readonly<Record<string, string>> = {
   "conj-sala": fotoNova("sala"), "conj-quarto": fotoNova("quarto"), "conj-cozinha": foto("bancada"),
   "conj-banheiro": foto("loucas"), "conj-servico": fotoNova("lavanderia"), "conj-garagem": fotoNova("garagem"),
   "conj-varanda": fotoNova("varanda"), "conj-piscina": foto("piscina"),
+  redeAgua: foto("tubo-pvc"), redeEsgoto: modelo("HID-ESG-005"), pvEsgoto: modelo("HID-DRN-006"),
+  faixaPintada: foto("sinalizacao"), tacha: modelo("PAV-SIN-002"),
   ...IMAGEM_ITEM,
 };

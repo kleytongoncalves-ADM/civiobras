@@ -144,7 +144,7 @@ export function PlantaTecnica({ geo, u, camadas, reforma, selecionado, destacado
       {pisos.map((e) => <Area key={e.id} el={e} u={u} prefixo={prefixo} reforma={reforma} opacidade={opac(e)} humanizada={humanizada} />)}
 
       {/* 2. Redes enterradas (tracejado de elemento oculto) */}
-      {els.filter((e) => e.item === "tubo").map((e) => {
+      {els.filter((e) => e.item === "tubo" || e.item === "redeAgua" || e.item === "redeEsgoto").map((e) => {
         const pts = amostrarPercurso(trechosDe(e));
         const d = Number(propsDe(e).diametro ?? 400) / 1000;
         const vala = Number(propsDe(e).largura ?? 1);
@@ -672,7 +672,8 @@ function Peca({ el, u, opacidade }: { el: Elemento; u: number; opacidade?: numbe
         return <><rect x={-w / 2} y={-0.45} width={w} height={0.9} fill="var(--mc-papel)" stroke={t} strokeWidth={v} /><rect x={-w / 2 + 0.15} y={-0.3} width={w - 0.3} height={0.6} fill="none" stroke={t} strokeWidth={f} />
           {String(el.props?.grelha) === "sim" && <path d={Array.from({ length: Math.round((w - 0.3) / 0.08) }, (_, i) => `M ${r3(-w / 2 + 0.19 + i * 0.08)} -0.25 L ${r3(-w / 2 + 0.19 + i * 0.08)} 0.25`).join(" ")} stroke={t} strokeWidth={f} />}</>;
       })()}
-      {el.item === "pocoVisita" && (() => { const r = Number(el.props?.diametro ?? 1.2) / 2; return <><circle r={r + 0.1} fill="var(--mc-papel)" stroke={t} strokeWidth={v} /><circle r={r} fill="none" stroke={t} strokeWidth={f} /><circle r={0.3} fill="none" stroke={t} strokeWidth={v} /></>; })()}
+      {el.item === "tacha" && <rect x={-0.05} y={-0.05} width={0.1} height={0.1} fill="#e8b400" stroke={t} strokeWidth={f} />}
+      {(el.item === "pocoVisita" || el.item === "pvEsgoto") && (() => { const r = el.item === "pvEsgoto" ? (el.props?.tipo === "tijolo12" ? 0.6 : el.props?.tipo === "tijolo08" ? 0.4 : 0.5) : Number(el.props?.diametro ?? 1.2) / 2; return <><circle r={r + 0.1} fill="var(--mc-papel)" stroke={t} strokeWidth={v} /><circle r={r} fill="none" stroke={t} strokeWidth={f} /><circle r={0.3} fill="none" stroke={t} strokeWidth={v} /></>; })()}
       {el.item === "lixeira" && <><circle cx={-0.22} r={0.2} fill="var(--mc-papel)" stroke={t} strokeWidth={v} /><circle cx={0.22} r={0.2} fill="var(--mc-papel)" stroke={t} strokeWidth={v} /><circle r={0.03} fill={t} /></>}
       {el.item === "arvore" && <><circle r={1.2} fill="none" stroke={t} strokeWidth={f} strokeDasharray={`${0.15} ${0.08}`} /><circle r={0.12} fill="var(--mc-papel)" stroke={t} strokeWidth={v} /><path d="M -0.4 0 L 0.4 0 M 0 -0.4 L 0 0.4" stroke={t} strokeWidth={f} /></>}
       {el.item === "placa" && <><path d="M -0.3 0 L 0.3 0" stroke={t} strokeWidth={v} /><circle r={0.04} fill={t} /></>}
@@ -682,7 +683,7 @@ function Peca({ el, u, opacidade }: { el: Elemento; u: number; opacidade?: numbe
         const lados = String(el.props?.tipo) === "duplo" ? [1, -1] : [1];
         return <><circle r={0.12} fill="var(--mc-papel)" stroke={t} strokeWidth={v} />{lados.map((s) => <g key={s}><path d={`M ${0.12 * s} 0 L ${a * s} 0`} stroke={t} strokeWidth={v} /><rect x={s > 0 ? a : -a - 0.75} y={-0.14} width={0.75} height={0.28} fill="var(--mc-papel)" stroke={t} strokeWidth={f} /></g>)}</>;
       })()}
-      {!["caixa", "bacia", "lavatorio", "bocaDeLobo", "pocoVisita", "lixeira", "arvore", "placa", "poste"].includes(el.item) && <rect x={-0.3} y={-0.3} width={0.6} height={0.6} fill="var(--mc-papel)" stroke={t} strokeWidth={v} />}
+      {!["caixa", "bacia", "lavatorio", "bocaDeLobo", "pocoVisita", "pvEsgoto", "tacha", "lixeira", "arvore", "placa", "poste"].includes(el.item) && <rect x={-0.3} y={-0.3} width={0.6} height={0.6} fill="var(--mc-papel)" stroke={t} strokeWidth={v} />}
     </g>
   );
 }
@@ -834,7 +835,7 @@ function Halo({ geo, el, u, destaque, sobre }: { geo: Geometria; el: Elemento; u
   const d = itemDoCatalogo(el.item)?.desenho;
   if (d === "linha" || d === "percurso") {
     const pts = amostrarPercurso(trechosDe(el));
-    const esp = d === "percurso" ? (propsDe(el).largura != null && el.item !== "tubo" ? Number(propsDe(el).largura) : Number(propsDe(el).diametro ?? 400) / 1000) : espessuraDe(el);
+    const esp = d === "percurso" ? (propsDe(el).largura != null && !["tubo", "redeAgua", "redeEsgoto"].includes(el.item) ? Number(propsDe(el).largura) : Number(propsDe(el).diametro ?? 400) / 1000) : espessuraDe(el);
     return <path d={caminho(pts, el.fechado)} fill="none" stroke={cor} strokeWidth={esp + 10 * u} strokeLinejoin="round" strokeLinecap="round" pointerEvents="none" />;
   }
   if (d === "area") return <path d={caminho(amostrarPercurso(trechosDe(el)), true)} fill={cor} fillOpacity={0.5} stroke={cor} strokeWidth={4 * u} pointerEvents="none" />;
