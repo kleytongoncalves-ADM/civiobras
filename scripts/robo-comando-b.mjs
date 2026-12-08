@@ -31,6 +31,14 @@ async function pagina(usuario = DIRECAO, celular = false) {
   return p;
 }
 let falhas = 0;
+/** Foto de um bloco da página. A barra fixa do topo e o atalho "Ir para o conteúdo" somem durante a foto, para não ficarem por cima do bloco. */
+const fotoDoBloco = async (p, seletor, arquivo) => {
+  const estilo = await p.addStyleTag({ content: ".topo, .pular-conteudo { visibility: hidden !important; }" });
+  await p.locator(seletor).scrollIntoViewIfNeeded();
+  await p.locator(seletor).screenshot({ path: `${PASTA}${arquivo}.png` });
+  await estilo.evaluate((e) => e.remove());
+  console.log(`     ${arquivo}.png`);
+};
 const conferir = (texto, ok) => { if (!ok) falhas += 1; console.log(`${ok ? "ok  " : "ERRO"} ${texto}`); };
 const abrir = async (p, caminho) => { await p.goto(`${BASE}${caminho}`, { waitUntil: "networkidle" }); await p.waitForTimeout(500); };
 /** Foto da página inteira. A janela cresce até a altura da página, para o topo fixo não se repetir no meio da foto. */
@@ -528,9 +536,7 @@ if (partes.has("b7")) {
     } else conferir("B7, cronograma no celular: cabe em 375 px", await semRolagemLateral(c));
     await foto(c, `b7-cronograma-${celular ? "celular" : "desktop"}`);
     // O quadro das atividades sozinho: a página inteira passa do tamanho que a foto aguenta sem falhas.
-    await c.locator("#andamento").scrollIntoViewIfNeeded();
-    await c.locator("#andamento").screenshot({ path: `${PASTA}depois-b7-andamento-${celular ? "celular" : "desktop"}.png` });
-    console.log(`     depois-b7-andamento-${celular ? "celular" : "desktop"}.png`);
+    await fotoDoBloco(c, "#andamento", `depois-b7-andamento-${celular ? "celular" : "desktop"}`);
     // Registro da semana: a atividade com item pede a quantidade.
     await escolherAtividade(c, ATIVIDADE, "select#as-atividade");
     if (!celular) {
@@ -538,9 +544,7 @@ if (partes.has("b7")) {
       await c.fill("input#as-quantidade", "20,00");
       conferir("B7, registro da semana: o quadro ao lado é o do avanço calculado", await c.locator("[data-avanco=calculado]").count() === 1);
     } else await c.fill("input#as-quantidade", "20,00");
-    await c.locator("#acompanhar").scrollIntoViewIfNeeded();
-    await c.locator("#acompanhar").screenshot({ path: `${PASTA}depois-b7-registro-semanal-${celular ? "celular" : "desktop"}.png` });
-    console.log(`     depois-b7-registro-semanal-${celular ? "celular" : "desktop"}.png`);
+    await fotoDoBloco(c, "#acompanhar", `depois-b7-registro-semanal-${celular ? "celular" : "desktop"}`);
     await c.context().close();
   }
   // Relatório do diário: a quantidade aparece no texto do dia.
@@ -638,11 +642,9 @@ if (partes.has("antes78")) {
     await fotoAntes(p, `b7-diario-quantidade-${sufixo}`);
     await abrir(p, `/obras/${OBRA}/cronograma?todas=1`);
     await fotoAntes(p, `b7-cronograma-${sufixo}`);
-    await p.locator("#andamento").scrollIntoViewIfNeeded();
-    await p.locator("#andamento").screenshot({ path: `${PASTA}antes-b7-andamento-${sufixo}.png` });
+    await fotoDoBloco(p, "#andamento", `antes-b7-andamento-${sufixo}`);
     await escolherAtividade(p, ATIVIDADE, "select#as-atividade");
-    await p.locator("#acompanhar").scrollIntoViewIfNeeded();
-    await p.locator("#acompanhar").screenshot({ path: `${PASTA}antes-b7-registro-semanal-${sufixo}.png` });
+    await fotoDoBloco(p, "#acompanhar", `antes-b7-registro-semanal-${sufixo}`);
     await abrir(p, `/obras/${OBRA}/diario`);
     await fotoAntes(p, `b8-aba-diario-${sufixo}`);
     await p.context().close();
