@@ -70,7 +70,7 @@ describe("do fim da execução ao encerramento do contrato", () => {
 
   it("o termo de encerramento espera o pagamento e o recolhimento dos tributos", async () => {
     expect((await situacaoDoEncerramento(direcao, contratoId)).impedimentos).toEqual([
-      { texto: "Há medição aprovada com saldo a pagar.", href: `/pagamentos?contrato=${contratoId}#a-pagar` },
+      { texto: "Há medição aprovada com saldo a pagar.", href: `/contratos/${contratoId}?aba=pagamentos` },
       { texto: "Há tributo retido sem recolhimento registrado.", href: `/pagamentos?contrato=${contratoId}#retencoes` },
     ]);
     expect(await chaves(direcao)).not.toContain("contrato:encerrar");

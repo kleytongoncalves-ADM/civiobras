@@ -52,8 +52,8 @@ export function CicloObra({ obraId, c, quem }: { obraId: string; c: CicloDaObra;
     !vigente
       ? { nome: "Medições", estado: "bloqueado", linha: "Precisa de contrato vigente" }
       : m.total === 0
-        ? { nome: "Medições", estado: "livre", linha: c.contratos.length > 1 ? `Dos ${c.contratos.length} contratos da obra` : `Do contrato ${k!.numero}`, acao: { rotulo: "Lançar medição", href: `/obras/${obraId}/medicoes` } }
-        : { nome: "Medições", estado: "andamento", linha: `${m.aprovadas} de ${m.total} aprovadas · ${moeda(m.medido)} medidos`, acao: m.ultima && (m.ultima.situacao === "rascunho" || m.ultima.situacao === "atestada") ? { rotulo: `Continuar medição ${String(m.ultima.numero).padStart(2, "0")}`, href: `/medicoes/${m.ultima.id}` } : { rotulo: "Nova medição", href: `/obras/${obraId}/medicoes` } },
+        ? { nome: "Medições", estado: "livre", linha: c.contratos.length > 1 ? `Dos ${c.contratos.length} contratos da obra` : `Do contrato ${k!.numero}`, acao: { rotulo: "Registrar serviços executados", href: `/obras/${obraId}/medicoes#nova-medicao` } }
+        : { nome: "Medições", estado: "andamento", linha: `${m.aprovadas} de ${m.total} aprovadas · ${moeda(m.medido)} medidos`, acao: m.ultima && (m.ultima.situacao === "rascunho" || m.ultima.situacao === "atestada") ? { rotulo: `Continuar medição ${String(m.ultima.numero).padStart(2, "0")}`, href: `/medicoes/${m.ultima.id}` } : { rotulo: "Registrar serviços executados", href: `/obras/${obraId}/medicoes#nova-medicao` } },
     m.aprovadas === 0
       ? { nome: "Pagamentos", estado: "bloqueado", linha: "Depois de uma medição aprovada" }
       : { nome: "Pagamentos", estado: c.pagamentos.total ? "andamento" : "livre", linha: c.pagamentos.total ? `${moeda(c.pagamentos.pago)} pagos em ${c.pagamentos.total} ${c.pagamentos.total === 1 ? "pagamento" : "pagamentos"}` : "Medição aprovada aguardando pagamento", acao: { rotulo: "Abrir", href: "/pagamentos" } },

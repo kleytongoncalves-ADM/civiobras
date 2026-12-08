@@ -14,6 +14,7 @@ export function PreencherSugestoes({ total, memoria }: { total: number; memoria:
         const m = form.querySelector<HTMLInputElement>(`input[name="${i.name.replace(/^q_/, "m_")}"]`);
         if (m && !m.value.trim()) m.value = memoria;
       });
+      form?.dispatchEvent(new Event("boletim:preenchido"));
     }}>
       <Wand2 /> Preencher com o avanço físico ({total} {total === 1 ? "item" : "itens"})
     </button>

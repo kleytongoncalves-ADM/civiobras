@@ -308,13 +308,13 @@ export async function levantarTarefas(c: PoolClient, obraId: string): Promise<Ta
       const comp = m.fim ? mesAno(m.fim.slice(0, 7) + "-01") : null;
       if (m.situacao === "rascunho") {
         t.push({ chave: `medicao:${m.id}:elaborar`, area: "medicao", registroId: m.id, registro: reg,
-          titulo: m.devolucao ? `Corrigir ${minuscula(reg)} devolvida` : `Continuar ${minuscula(reg)}`,
+          titulo: m.devolucao ? `Corrigir ${minuscula(reg)} devolvida` : `Registrar serviços executados na ${minuscula(reg)}`,
           situacao: m.devolucao ? `devolvida: ${m.devolucao}` : "em elaboração", href: `/medicoes/${m.id}#boletim`, acao: "medicao.elaborar",
           responsavelId: k.fiscalId, responsavel: doFiscal,
           aguardando: m.devolucao ? `${reg} devolvida para correção pelo ${doFiscal}` : `${reg} em elaboração pelo ${doFiscal}`,
           competencia: comp, prazo: null, ordem: m.devolucao ? 12 : 30 });
       } else if (m.situacao === "atestada") {
-        t.push({ chave: `medicao:${m.id}:aprovar`, area: "medicao", registroId: m.id, registro: reg, titulo: `Aprovar ${minuscula(reg)}`,
+        t.push({ chave: `medicao:${m.id}:aprovar`, area: "medicao", registroId: m.id, registro: reg, titulo: `Conferir e aprovar ${minuscula(reg)}`,
           situacao: "atestada pelo fiscal", href: `/medicoes/${m.id}#tramitacao`, acao: "medicao.aprovar", responsavelId: k.gestorId, responsavel: doGestor,
           aguardando: `${reg} atestada, aguardando aprovação do ${doGestor}`, competencia: comp, prazo: null, ordem: 15 });
       } else if (m.situacao === "aprovada" && k.regime !== "direta" && Number(m.liquido ?? 0) - Number(m.pago) > 0.004) {
@@ -347,8 +347,8 @@ export async function levantarTarefas(c: PoolClient, obraId: string): Promise<Ta
       const hojeIso = (await c.query("select to_char(hoje_local(), 'YYYY-MM-DD') as d")).rows[0].d as string;
       if (!ult || ult.fim < hojeIso) {
         const n = (meds.filter((m) => !m.ajuste).at(-1)?.numero ?? 0) + 1;
-        t.push({ chave: `medicao:${k.id}:abrir`, area: "medicao", registroId: k.id, registro: `Medição ${dois(n)}`, titulo: `Abrir medição ${dois(n)}`,
-          situacao: ult ? `período seguinte a ${ult.fim.slice(8, 10)}/${ult.fim.slice(5, 7)}` : "primeira medição do contrato", href: `/obras/${obraId}/medicoes#nova-medicao`,
+        t.push({ chave: `medicao:${k.id}:abrir`, area: "medicao", registroId: k.id, registro: `Medição ${dois(n)}`, titulo: "Registrar serviços executados",
+          situacao: ult ? `período seguinte a ${ult.fim.slice(8, 10)}/${ult.fim.slice(5, 7)}` : "primeira medição do contrato", href: `/contratos/${k.id}?aba=medicoes#nova-medicao`,
           acao: "medicao.elaborar", responsavelId: k.fiscalId, responsavel: doFiscal, aguardando: `Medição ${dois(n)} ainda não aberta pelo ${doFiscal}`,
           competencia: null, prazo: null, ordem: 45 });
       }

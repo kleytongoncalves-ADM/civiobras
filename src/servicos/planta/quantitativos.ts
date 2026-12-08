@@ -15,6 +15,14 @@ import {
   arcoDoTrecho, faixasLivres, type Ponto, type Trecho,
 } from "./geometria";
 
+/** Gabião de muro de contenção: caixa de no mínimo 0,50 m de largura (menor módulo comercial). */
+export const ESPESSURA_MINIMA_GABIAO = 0.5;
+/** Espessura usada no orçamento e no desenho: respeita o mínimo construtivo do material. */
+export function espessuraReal(item: string | undefined, p: Record<string, number | string>): number {
+  const e = num(p.espessura, 0.15);
+  return item === "muro" && p.material === "gabiao" ? Math.max(ESPESSURA_MINIMA_GABIAO, e) : e;
+}
+
 export type Elemento = {
   id: string;
   item: string;
@@ -468,7 +476,7 @@ export function medir(geo: Geometria, el: Elemento, medida: Medida): Resultado {
   }
 
   if (item?.desenho === "linha") {
-    const L = comprimento(ts), h = num(p.altura, 2.8), e = num(p.espessura, 0.15);
+    const L = comprimento(ts), h = num(p.altura, 2.8), e = espessuraReal(el.item, p);
     const sob = sobreposicao(geo, el);
     const Lc = Math.max(0, L - sob.comprimento);
     const curvo = comprimentoCurvo(ts) > 0 ? " (desenvolvido no eixo)" : "";
@@ -558,7 +566,7 @@ export function medir(geo: Geometria, el: Elemento, medida: Medida): Resultado {
     if (!host) return { q: 0, memoria: "Sem parede", aviso: "Acabamento sem parede: clique numa face de parede" };
     const hp = propsDe(host);
     const hts = trechosDe(host);
-    const L = comprimento(hts), H = num(hp.altura, 2.8), e = num(hp.espessura, 0.15);
+    const L = comprimento(hts), H = num(hp.altura, 2.8), e = espessuraReal(host.item, hp);
     const face = el.face ?? "A";
     const fLen = hts.reduce((s, t) => s + comprimentoFace(t, e, face), 0);
     const [i0, i1] = el.intervalo ?? [0, L];

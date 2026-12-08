@@ -24,6 +24,8 @@ import { SemPermissao } from "@/servicos/permissoes";
 import { aplicarSequenciaUsual, salvarDependenciasDasEtapas, salvarPremissasDePrazo, type PremissaPrazo } from "@/servicos/prazo-estimado";
 import type { TipoInsumo } from "@/servicos/precos";
 import type { Regra } from "@/lib/decimal";
+import { lerTrechos, salvarTrechos } from "@/servicos/roteiro-orcamento";
+import { temRoteiro } from "@/servicos/planta/roteiro-tipo";
 
 export type Estado = { erro?: string; ok?: string; dados?: unknown };
 
@@ -58,8 +60,14 @@ export async function acaoCriarOrcamento(_: Estado, f: FormData): Promise<Estado
   } catch (e) {
     return falha(e);
   }
+  // Trechos vindos do mapa: o orçamento já existe; se as medidas não passarem, ele abre sem elas e a pessoa digita.
+  const doMapa = t(f, "trechosMapa");
+  let abrirTrechos = false;
+  if (doMapa && temRoteiro(t(f, "tipoConstrucao"))) {
+    try { await salvarTrechos(a, id, lerTrechos(JSON.parse(doMapa))); } catch { abrirTrechos = true; }
+  }
   revalidatePath("/orcamentos");
-  redirect(`/orcamentos/${id}/montar`);
+  redirect(`/orcamentos/${id}/montar${abrirTrechos ? "?trechos=1" : ""}`);
 }
 
 export async function acaoVincularOrcamento(id: string, _: Estado, f: FormData): Promise<Estado> {

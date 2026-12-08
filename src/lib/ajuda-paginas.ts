@@ -13,16 +13,16 @@ export const AJUDA: Record<AreaAjuda, { resumo: string; passos: PassoAjuda[] }> 
     ],
   },
   medicoes: {
-    resumo: "Registra o que a contratada executou no período e gera o valor a pagar.",
+    resumo: "Na medição, você registra quanto de cada serviço foi executado no período para conferência e aprovação.",
     passos: [
-      { titulo: "Abra a medição", texto: "Escolha o contrato e o período. O sistema traz os itens com o saldo de cada um." },
-      { titulo: "Lance as quantidades", texto: "Informe o executado no período. Não passa do saldo contratado do item." },
-      { titulo: "Ateste e aprove", texto: "O fiscal atesta e o gestor aprova, cada um com o seu login. Glosas e retenções saem do valor bruto." },
-      { titulo: "Siga para o pagamento", texto: "A medição aprovada aparece em Pagamentos com o valor líquido." },
+      { titulo: "Registre os serviços executados", texto: "No contrato, use Registrar serviços executados. O período já vem sugerido e os itens trazem o saldo de cada um." },
+      { titulo: "Lance as quantidades e as fotos", texto: "Informe o executado no período, a memória de cálculo e, se quiser, a foto de cada item. A linha avisa quando passa do saldo." },
+      { titulo: "Confira e aprove", texto: "O fiscal atesta e o gestor aprova, cada um com o seu login. Glosas e retenções saem do valor bruto." },
+      { titulo: "Registre o pagamento", texto: "Com a medição aprovada, o financeiro registra a nota fiscal e o pagamento feito pelo setor financeiro." },
     ],
   },
   pagamentos: {
-    resumo: "Acompanha o que já foi pago das medições aprovadas.",
+    resumo: "Registra e acompanha os pagamentos das medições aprovadas. O pagamento em si é feito pelo setor financeiro, fora do CiviObras.",
     passos: [
       { titulo: "Medição aprovada", texto: "Só entra aqui a medição aprovada, já com glosa e retenção descontadas." },
       { titulo: "Registre o pagamento", texto: "Data, valor, empenho, liquidação e ordem bancária. Pode haver mais de um pagamento por medição." },

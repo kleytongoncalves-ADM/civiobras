@@ -78,10 +78,16 @@ function furada(w: number, d: number, h: number, y0: number, furo: [number, numb
   return m;
 }
 
-function peca(nome: string, w: number, d: number, montar: (m: ReturnType<typeof montador>, k: ReturnType<typeof mats>) => void) {
+/**
+ * Peça montada aqui na hora (aparece de imediato) e, quando houver, o modelo do Blender que a substitui
+ * (public/biblioteca-3d/modelos/MOB-REF-*.glb, gerado por ferramentas/blender/moveis_v1.py).
+ * O modelo tem a origem no centro da base e a frente para +z; largura de fábrica em modeloLargura (estica só em x).
+ */
+function peca(nome: string, w: number, d: number, montar: (m: ReturnType<typeof montador>, k: ReturnType<typeof mats>) => void, modelo?: string, modeloLargura?: number) {
   const g = new THREE.Group();
   g.name = nome;
   g.userData.pegada = [w, d];
+  if (modelo) { g.userData.modelo = modelo; g.userData.modeloLargura = modeloLargura ?? w; }
   montar(montador(g), mats());
   return g;
 }
@@ -94,11 +100,11 @@ function pes(m: ReturnType<typeof montador>, w: number, d: number, h: number, la
 // ------------------------------------------------------------------ quarto
 
 /** Cama de casal padrão (colchão 1,38 × 1,88 m) com cabeceira; a cabeceira fica no lado z = 0. */
-export const camaCasal = () => cama("Cama de casal", 1.38);
+export const camaCasal = () => cama("Cama de casal", 1.38, "MOB-REF-001");
 /** Cama de solteiro (colchão 0,88 × 1,88 m). */
-export const camaSolteiro = () => cama("Cama de solteiro", 0.88);
+export const camaSolteiro = () => cama("Cama de solteiro", 0.88, "MOB-REF-002");
 
-function cama(nome: string, colchao: number) {
+function cama(nome: string, colchao: number, modelo: string) {
   const w = colchao + 0.06, d = 1.88 + 0.08;
   return peca(nome, w, d, (m, k) => {
     m.caixa(0, 0, 0, w, 1.0, 0.05, k.madeiraEscura);                 // cabeceira
@@ -108,7 +114,7 @@ function cama(nome: string, colchao: number) {
     m.redonda(0.025, 0.5, 0.55, colchao + 0.01, 0.07, d - 0.6, 0.03, k.edredom); // edredom dobrado nos pés
     const n = colchao > 1 ? 2 : 1, larg = colchao > 1 ? 0.6 : 0.65;
     for (let i = 0; i < n; i++) m.redonda(0.03 + (colchao - n * larg) / (n + 1) * (i + 1) + larg * i, 0.56, 0.1, larg, 0.12, 0.38, 0.05, k.lencol);
-  });
+  }, modelo);
 }
 
 /** Criado-mudo 45 × 40 × 55 cm com gaveta. */
@@ -118,7 +124,7 @@ export const criadoMudo = () => peca("Criado-mudo", 0.45, 0.4, (m, k) => {
   m.caixa(0.02, 0.33, 0.38, 0.41, 0.19, 0.018, k.madeira);   // frente da gaveta
   m.caixa(0.02, 0.09, 0.38, 0.41, 0.22, 0.018, k.madeira);   // porta
   m.caixa(0.17, 0.43, 0.398, 0.11, 0.012, 0.012, k.cromado); // puxador
-});
+}, "MOB-REF-003");
 
 /** Guarda-roupa de portas de abrir, 2,10 m de altura e 55 cm de profundidade. */
 export function guardaRoupa(largura: number) {
@@ -134,7 +140,7 @@ export function guardaRoupa(largura: number) {
       const lado = i % 2 === 0 ? x + lp - 0.05 : x + 0.035;
       m.caixa(lado, 0.95, d - 0.002, 0.015, 0.3, 0.012, k.cromado);
     }
-  });
+  }, ...(w <= 1.4 ? ["MOB-REF-004", 1.2] : w <= 1.8 ? ["MOB-REF-005", 1.6] : ["MOB-REF-006", 2.0]) as [string, number]);
 }
 
 // ------------------------------------------------------------------ sala
@@ -151,13 +157,13 @@ export const sofa3 = () => peca("Sofá de 3 lugares", 2, 0.9, (m, k) => {
     m.redonda(x, 0.35, 0.21, 0.535, 0.12, 0.66, 0.05, k.almofada);  // assento
     m.redonda(x, 0.46, 0.18, 0.535, 0.4, 0.15, 0.06, k.almofada);   // almofada do encosto
   }
-});
+}, "MOB-REF-007");
 
 /** Mesa de centro 80 × 50 × 40 cm. */
 export const mesaCentro = () => peca("Mesa de centro", 0.8, 0.5, (m, k) => {
   pes(m, 0.8, 0.5, 0.37, 0.04, 0.03, k.madeiraEscura);
   m.caixa(0, 0.37, 0, 0.8, 0.03, 0.5, k.madeira);
-});
+}, "MOB-REF-008");
 
 /** Rack 1,60 × 0,40 m com TV de 50". */
 export const rackComTv = () => peca("Rack com TV", 1.6, 0.4, (m, k) => {
@@ -168,7 +174,7 @@ export const rackComTv = () => peca("Rack com TV", 1.6, 0.4, (m, k) => {
   m.caixa(0.78, 0.512, 0.19, 0.04, 0.08, 0.03, k.preto);
   m.caixa(0.24, 0.585, 0.18, 1.12, 0.65, 0.04, k.preto);  // TV 50"
   m.caixa(0.255, 0.6, 0.221, 1.09, 0.62, 0.002, k.tela);  // tela
-});
+}, "MOB-REF-009");
 
 /** Mesa de jantar 1,20 × 0,80 m com 4 cadeiras (a pegada já inclui as cadeiras afastadas). */
 export const mesaJantar = () => peca("Mesa com 4 cadeiras", 1.2, 1.6, (m, k) => {
@@ -179,7 +185,7 @@ export const mesaJantar = () => peca("Mesa com 4 cadeiras", 1.2, 1.6, (m, k) => 
     cadeira(m, k, x, z0 - 0.3, false);
     cadeira(m, k, x, z0 + 0.8 - 0.15, true);
   }
-});
+}, "MOB-REF-010");
 
 function cadeira(m: ReturnType<typeof montador>, k: ReturnType<typeof mats>, x: number, z: number, deFrente: boolean) {
   for (const dx of [0.02, 0.4]) for (const dz of [0.02, 0.4]) m.caixa(x + dx, 0, z + dz, 0.03, 0.45, 0.03, k.madeiraEscura);
@@ -222,7 +228,7 @@ export function bancadaComCuba(largura: number) {
     m.cilindro(cx, alt, cz - 0.04, 0.018, 0.04, k.cromado);
     m.cilindro(cx, alt + 0.04, cz - 0.04, 0.011, 0.25, k.cromado);
     m.deitado(cx, alt + 0.28, cz + 0.04, 0.011, 0.16, k.cromado, "z");
-  });
+  }, ...(w <= 1.35 ? ["MOB-REF-011", 1.2] : w <= 1.65 ? ["MOB-REF-012", 1.5] : ["MOB-REF-013", 1.8]) as [string, number]);
 }
 
 /** Fogão de piso 4 bocas (≈ 51 × 60 × 85 cm). */
@@ -239,7 +245,7 @@ export const fogao4Bocas = () => peca("Fogão 4 bocas", 0.51, 0.6, (m, k) => {
   m.caixa(0.07, 0.2, 0.597, 0.37, 0.28, 0.002, k.vidroFume);            // visor
   m.caixa(0.07, 0.56, 0.599, 0.37, 0.014, 0.02, k.cromado);             // puxador
   for (let i = 0; i < 4; i++) m.deitado(0.1 + i * 0.105, 0.72, 0.6, 0.017, 0.03, k.preto, "z"); // botões
-});
+}, "MOB-REF-014");
 
 /** Geladeira duplex 70 × 70 × 180 cm. */
 export const geladeira = () => peca("Geladeira", 0.7, 0.7, (m, k) => {
@@ -249,7 +255,7 @@ export const geladeira = () => peca("Geladeira", 0.7, 0.7, (m, k) => {
   m.caixa(0.004, 0.034, 0.64, 0.692, 1.258, 0.05, k.inox);             // porta do refrigerador
   m.caixa(0.06, 1.35, 0.69, 0.02, 0.3, 0.025, k.cromado);
   m.caixa(0.06, 0.9, 0.69, 0.02, 0.35, 0.025, k.cromado);
-});
+}, "MOB-REF-015");
 
 /** Tanque de louça com coluna (≈ 60 × 55 cm, borda a 85 cm). */
 export const tanque = () => peca("Tanque", 0.6, 0.55, (m, k) => {
@@ -258,7 +264,7 @@ export const tanque = () => peca("Tanque", 0.6, 0.55, (m, k) => {
   m.adicionar(furada(0.6, 0.55, 0.1, 0.745, [0.06, 0.1, 0.48, 0.38], k.louca)); // bordas
   m.cilindro(0.3, 0.85, 0.04, 0.015, 0.2, k.cromado);
   m.deitado(0.3, 1.03, 0.1, 0.01, 0.13, k.cromado, "z");
-});
+}, "MOB-REF-016");
 
 /** Máquina de lavar de abertura frontal 60 × 65 × 85 cm. */
 export const maquinaDeLavar = () => peca("Máquina de lavar", 0.6, 0.65, (m, k) => {
@@ -270,7 +276,7 @@ export const maquinaDeLavar = () => peca("Máquina de lavar", 0.6, 0.65, (m, k) 
   const visor = new THREE.Mesh(new THREE.CircleGeometry(0.16, 32), k.vidroFume);
   visor.position.set(0.3, 0.38, 0.642);
   m.adicionar(visor).castShadow = false;
-});
+}, "MOB-REF-017");
 
 // ------------------------------------------------------------------ banheiro
 
@@ -284,7 +290,7 @@ export function boxDeVidro(largura: number, profundidade: number) {
     m.caixa(0.01, 1.95, d - 0.016, w - 0.01, 0.025, 0.016, k.cromado);   // trilho
     m.cilindro(w - 0.08, 1.8, 0.08, 0.06, 0.012, k.cromado);              // chuveiro
     m.cilindro(w - 0.08, 1.812, 0.08, 0.01, 0.3, k.cromado, 8);
-  });
+  }, Math.abs(w - 0.9) < 0.05 && Math.abs(d - 0.9) < 0.05 ? "MOB-REF-018" : undefined);
 }
 
 // ------------------------------------------------------------------ garagem
@@ -303,4 +309,4 @@ export const carro = () => peca("Carro de passeio", 1.75, 4.2, (m, k) => {
     m.deitado(x, 0.31, z, 0.31, 0.2, k.borracha);
     m.deitado(x + (x < w / 2 ? -0.102 : 0.102), 0.31, z, 0.19, 0.006, k.inox);
   }
-});
+}, "MOB-REF-019");

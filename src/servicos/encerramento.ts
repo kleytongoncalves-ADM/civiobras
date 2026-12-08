@@ -78,7 +78,7 @@ export async function encerramentoNaTransacao(c: PoolClient, contratoId: string)
     const i = s.impedimentos;
     if (k.obraSituacao !== "recebida_definitivamente") i.push({ texto: "A obra ainda não tem recebimento definitivo.", href: `/obras/${k.obraId}#encerramento` });
     if (s.medicoesEmAndamento.length) i.push({ texto: `Há medição em andamento (${s.medicoesEmAndamento.map((m) => String(m.numero).padStart(2, "0")).join(", ")}).`, href: `/medicoes/${s.medicoesEmAndamento[0].id}` });
-    if (s.aPagar.medicoes) i.push({ texto: "Há medição aprovada com saldo a pagar.", href: `/pagamentos?contrato=${k.id}#a-pagar` });
+    if (s.aPagar.medicoes) i.push({ texto: "Há medição aprovada com saldo a pagar.", href: `/contratos/${k.id}?aba=pagamentos` });
     if (s.tributos.n) i.push({ texto: "Há tributo retido sem recolhimento registrado.", href: `/pagamentos?contrato=${k.id}#retencoes` });
   }
   return s;

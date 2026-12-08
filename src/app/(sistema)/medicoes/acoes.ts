@@ -6,8 +6,10 @@ import { ErroDeRegra } from "@/lib/db";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
 import {
   adicionarGlosa, adicionarRetencao, aprovarMedicao, atestarMedicao, cancelarMedicao, criarMedicao, devolverMedicao, registrarNotaFiscal,
-  registrarPagamento, removerGlosa, removerRetencao, salvarBoletim, type TipoRetencao,
+  obterMedicao, registrarPagamento, removerGlosa, removerRetencao, salvarBoletim, type TipoRetencao,
 } from "@/servicos/medicoes";
+import { moeda } from "@/lib/formato";
+import { lerValorBr, texto } from "@/lib/decimal";
 import { excluirFotoDaMedicao } from "@/servicos/campo";
 import { SemPermissao } from "@/servicos/permissoes";
 
@@ -60,12 +62,12 @@ export async function acaoBoletim(id: string, _: Estado, f: FormData): Promise<E
 
 export async function acaoAtestar(id: string, _: Estado, f: FormData): Promise<Estado> {
   const a = await ator();
-  return executar(id, () => atestarMedicao(a, id, t(f, "observacao")));
+  return executar(id, () => atestarMedicao(a, id, t(f, "observacao")), "Medição atestada. Agora ela segue para a aprovação do gestor.");
 }
 
 export async function acaoAprovar(id: string, _: Estado, f: FormData): Promise<Estado> {
   const a = await ator();
-  return executar(id, () => aprovarMedicao(a, id, t(f, "observacao")));
+  return executar(id, () => aprovarMedicao(a, id, t(f, "observacao")), "Medição aprovada.");
 }
 
 export async function acaoDevolver(id: string, _: Estado, f: FormData): Promise<Estado> {
@@ -107,9 +109,18 @@ export async function acaoNotaFiscal(id: string, _: Estado, f: FormData): Promis
 
 export async function acaoPagamento(id: string, _: Estado, f: FormData): Promise<Estado> {
   const a = await ator();
-  return executar(id, () => registrarPagamento(a, id, {
+  const r = await executar(id, () => registrarPagamento(a, id, {
     data: t(f, "data"), valor: t(f, "valor"), empenho: t(f, "empenho"), liquidacao: t(f, "liquidacao"), ordemBancaria: t(f, "ordemBancaria"),
   }), "Pagamento registrado.");
+  if (r.erro) return r;
+  // Resultado com o saldo atualizado, para a pessoa ver o efeito do registro.
+  const m = await obterMedicao(a, id).catch(() => null);
+  if (m) {
+    revalidatePath(`/contratos/${m.contratoId}`);
+    const v = lerValorBr(t(f, "valor"));
+    return { ok: `Pagamento${v != null ? ` de ${moeda(texto(v))}` : ""} registrado. ${Number(m.aPagar) > 0 ? `Falta pagar ${moeda(m.aPagar)}.` : "Medição quitada."}` };
+  }
+  return r;
 }
 
 export async function acaoExcluirFotoDaMedicao(id: string, fotoId: string): Promise<Estado> {

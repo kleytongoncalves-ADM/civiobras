@@ -29,6 +29,8 @@ export type TipoObra = {
   id: string;
   nome: string;
   categoria: string;
+  /** Outras categorias em que o tipo também aparece (ex.: muro de contenção em Estruturas especiais). */
+  tambemEm?: string[];
   resumo: string;
   /** Família antiga do estudo (coluna `tipo`): BDI, convenção de reforma e compatibilidade. */
   familia: TipoEstudo;
@@ -57,7 +59,7 @@ export const CATEGORIAS_OBRA: CategoriaObra[] = [
   { id: "urbanizacao", nome: "Urbanização e áreas externas", resumo: "Praças, parques, estacionamentos e lazer.", foto: "paisagismo" },
   { id: "saneamento", nome: "Saneamento e drenagem", resumo: "Água, esgoto, drenagem de lote e reservatórios.", foto: "tubo-pvc" },
   { id: "terraplenagem", nome: "Terraplenagem e contenções", resumo: "Preparo do terreno, corte, aterro e muros de contenção.", foto: "escavacao" },
-  { id: "especiais", nome: "Estruturas especiais", resumo: "Pontes, passarelas e travessias.", foto: "ponte" },
+  { id: "especiais", nome: "Estruturas especiais", resumo: "Pontes, passarelas, travessias e contenções.", foto: "ponte" },
 ];
 
 const G = (nome: string, foto: string, itens: string[]): CategoriaCatalogo => ({ nome, foto, itens });
@@ -211,7 +213,7 @@ export const TIPOS_OBRA: TipoObra[] = [
   T({ id: "preparo-terreno", nome: "Preparo do terreno, corte e aterro", categoria: "terraplenagem", resumo: "Escavação, aterro compactado e base.",
     familia: "urbanizacao", cadastro: "outro", bdi: "edificacoes", inicios: ["terreno", "area", "salva", "pdf"], andares: false, contexto: "urbanizacao",
     grupos: [TERRENO, G("Fechamento", "cerca", ["cerca", "muro"])] }),
-  T({ id: "contencao", nome: "Muro de contenção", categoria: "terraplenagem", resumo: "Gabião, blocos segmentais, alvenaria estrutural e drenagem.",
+  T({ id: "contencao", nome: "Muro de contenção", categoria: "terraplenagem", tambemEm: ["especiais"], resumo: "Gabião, blocos segmentais, alvenaria estrutural e drenagem.",
     familia: "urbanizacao", cadastro: "outro", bdi: "edificacoes", inicios: ["terreno", "area", "salva", "pdf"], andares: false, contexto: "urbanizacao",
     grupos: [G("Muros", "bloco-concreto", ["muro"]), G("Drenagem", "drenagem", ["tubo", "caixa"]), TERRENO] }),
   T({ id: "taludes", nome: "Taludes e erosão", categoria: "terraplenagem", resumo: "Corte, aterro, proteção vegetal, drenagem superficial e contenção.", familia: "urbanizacao", cadastro: "outro", bdi: "edificacoes", inicios: ["terreno", "area", "salva", "pdf"], andares: false, contexto: "urbanizacao",
@@ -229,7 +231,7 @@ export const TIPOS_OBRA: TipoObra[] = [
 export const tipoObra = (id: string | undefined | null) => TIPOS_OBRA.find((t) => t.id === id);
 /** Tipo com catálogo próprio liberado (abre no modo construção). */
 export const liberado = (t: TipoObra) => t.grupos.length > 0 && t.inicios.length > 0;
-export const tiposDaCategoria = (c: string) => TIPOS_OBRA.filter((t) => t.categoria === c);
+export const tiposDaCategoria = (c: string) => TIPOS_OBRA.filter((t) => t.categoria === c || t.tambemEm?.includes(c));
 export const categoriaObra = (id: string) => CATEGORIAS_OBRA.find((c) => c.id === id);
 
 /** Grupos do catálogo do tipo, só com itens existentes e desenháveis. */
@@ -317,11 +319,11 @@ const SINONIMOS_GERAIS: Record<string, string> = {
   "conj-calcada": "calcada completa passeio meio-fio", "conj-drenagem": "rede de drenagem boca de lobo pv",
 };
 
-/** Imagem de cada item: foto da obra ou miniatura do modelo 3D da biblioteca (o mesmo usado na cena). */
+/** Foto de cada item do catálogo viário e urbano: mostra o material ou o serviço de verdade, não a miniatura do modelo 3D. */
 export const IMAGEM_ITEM: Record<string, string> = {
-  pista: "/biblioteca-3d/miniaturas/PAV-ASF-003.png", recapeamento: "/fotos/obra/p/asfalto.webp", fresagem: "/biblioteca-3d/miniaturas/PAV-ASF-004.png",
-  tapaBuraco: "/biblioteca-3d/miniaturas/PAV-ASF-002.png", selagemTrinca: "/biblioteca-3d/miniaturas/PAV-ASF-001.png", reparoBorda: "/biblioteca-3d/miniaturas/PAV-BAS-001.png",
-  bocaDeLobo: "/biblioteca-3d/miniaturas/HID-DRN-005.png", pocoVisita: "/biblioteca-3d/miniaturas/HID-DRN-006.png", lixeira: "/biblioteca-3d/miniaturas/PAV-MOB-002.png", poste: "/biblioteca-3d/miniaturas/ELE-IPU-004.png",
-  arvore: "/biblioteca-3d/miniaturas/PAV-PAI-004.png", placa: "/biblioteca-3d/miniaturas/PAV-SIN-001.png", pisoTatil: "/biblioteca-3d/miniaturas/PAV-CAL-005.png",
-  "conj-calcada": "/biblioteca-3d/miniaturas/PAV-CAL-002.png", "conj-drenagem": "/biblioteca-3d/miniaturas/HID-DRN-001.png",
+  pista: "/fotos/obra/p/pista-asfalto.webp", recapeamento: "/fotos/obra/p/asfalto.webp", fresagem: "/fotos/obra/p/fresagem.webp",
+  tapaBuraco: "/fotos/obra/p/tapa-buraco.webp", selagemTrinca: "/fotos/obra/p/selagem-trinca.webp", reparoBorda: "/fotos/obra/p/reparo-borda.webp",
+  bocaDeLobo: "/fotos/obra/p/boca-de-lobo.webp", pocoVisita: "/fotos/obra/p/poco-visita.webp", lixeira: "/fotos/obra/p/lixeira.webp", poste: "/fotos/obra/p/poste.webp",
+  arvore: "/fotos/obra/p/arvore.webp", placa: "/fotos/obra/p/placa.webp", pisoTatil: "/fotos/obra/p/piso-tatil.webp",
+  "conj-calcada": "/fotos/obra/p/calcada.webp", "conj-drenagem": "/fotos/obra/p/rede-drenagem.webp",
 };

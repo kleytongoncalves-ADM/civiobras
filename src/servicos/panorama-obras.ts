@@ -163,7 +163,7 @@ export function faseDaObra(obraId: string, d: DadosFase, hojeIso = new Date().to
       detalhe = `Contrato ${k!.numero}${k!.empresa ? ` · ${k!.empresa}` : ""} · nenhuma medição`;
       proximo = d.linhaBase === false ? { rotulo: "Aprovar linha de base", href: `/obras/${obraId}/cronograma` }
         : d.situacaoObra !== "em_execucao" ? { rotulo: "Iniciar execução", href: `/obras/${obraId}#situacao` }
-        : { rotulo: "Lançar medição", href: `/obras/${obraId}/medicoes` };
+        : { rotulo: "Registrar serviços executados", href: `/obras/${obraId}/medicoes#nova-medicao` };
       break;
     case "execucao":
     case "paralisada":
@@ -172,11 +172,11 @@ export function faseDaObra(obraId: string, d: DadosFase, hojeIso = new Date().to
         const ma = d.medicaoAberta;
         const nn = ma ? String(ma.numero).padStart(2, "0") : "";
         proximo = fase === "paralisada" ? { rotulo: "Ver medições", href: `/obras/${obraId}/medicoes` }
-          : ma?.situacao === "atestada" ? { rotulo: `Aprovar medição ${nn}`, href: `/medicoes/${ma.id}` }
+          : ma?.situacao === "atestada" ? { rotulo: `Conferir medição ${nn}`, href: `/medicoes/${ma.id}` }
           : ma ? { rotulo: `Continuar medição ${nn}`, href: `/medicoes/${ma.id}` }
           : d.aPagar ? { rotulo: "Registrar pagamento", href: `/pagamentos?obra=${obraId}` }
           : k && pct != null && pct >= 99.95 ? { rotulo: "Registrar conclusão da obra", href: `/obras/${obraId}#encerramento` }
-          : { rotulo: k ? "Lançar medição" : "Ver medições", href: `/obras/${obraId}/medicoes` };
+          : { rotulo: k ? "Registrar serviços executados" : "Ver medições", href: k ? `/obras/${obraId}/medicoes#nova-medicao` : `/obras/${obraId}/medicoes` };
       }
       break;
     case "concluida":

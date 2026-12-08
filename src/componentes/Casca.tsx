@@ -28,6 +28,7 @@ type Props = {
   podeVerContratos: boolean;
   podeVerCronograma: boolean;
   podeVerMedicoes: boolean;
+  podeVerPagamentos?: boolean;
   podeVerDiario: boolean;
   podeVerQualidade: boolean;
   podeVerSeguranca: boolean;
@@ -92,10 +93,8 @@ export function Casca(p: Props) {
     { titulo: "Contratar e medir", itens: [
       ...(p.podeVerContratos ? [{ rotulo: "Contratos", icone: FileSignature, href: "/contratos" }] : []),
       ...(p.podeVerCronograma ? [{ rotulo: "Cronograma", icone: CalendarRange, href: "/cronograma" }] : []),
-      ...(p.podeVerMedicoes ? [
-        { rotulo: "Medições", icone: Ruler, href: "/medicoes" },
-        { rotulo: "Pagamentos", icone: Wallet, href: "/pagamentos" },
-      ] : []),
+      ...(p.podeVerMedicoes ? [{ rotulo: "Medições", icone: Ruler, href: "/medicoes" }] : []),
+      ...(p.podeVerPagamentos ? [{ rotulo: "Pagamentos", icone: Wallet, href: "/pagamentos" }] : []),
     ] },
     { titulo: "Executar", itens: [
       ...(p.podeVerDiario ? [{ rotulo: "Diário de obra", icone: BookOpen, href: "/diario" }] : []),

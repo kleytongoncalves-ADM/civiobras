@@ -12,7 +12,7 @@
  */
 import { itemDoCatalogo } from "./catalogo";
 import { amostrar, amostrarPercurso, arcoDoTrecho, comprimento, comprimentoTrecho, dentro, distancia, maisProximo, pontoNaPosicao, type Ponto, type Trecho } from "./geometria";
-import { n2, propsDe, trechosDe, vaosDe, type Elemento, type Geometria } from "./quantitativos";
+import { espessuraReal, n2, propsDe, trechosDe, vaosDe, type Elemento, type Geometria } from "./quantitativos";
 
 export const ALTURA_DO_CORTE = 1.5;
 
@@ -21,7 +21,7 @@ const num = (v: number | string | undefined, padrao = 0) => {
   return Number.isFinite(x) ? x : padrao;
 };
 
-export const espessuraDe = (el: Elemento) => (el.item === "cerca" ? 0.05 : el.item === "guia" ? 0.15 : num(propsDe(el).espessura, 0.15));
+export const espessuraDe = (el: Elemento) => (el.item === "cerca" ? 0.05 : el.item === "guia" ? 0.15 : espessuraReal(el.item, propsDe(el)));
 export const alturaDe = (el: Elemento) => num(propsDe(el).altura, el.item === "muro" ? 2 : 2.8);
 
 /** Parede ou muro que o plano de corte atravessa (desenhado cortado, com hachura). */

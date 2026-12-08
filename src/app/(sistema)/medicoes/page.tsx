@@ -39,11 +39,11 @@ const tituloMedicao = (m: ResumoMedicao | MedicaoCompleta) => `${rotuloMedicao(m
 function acaoDaLinha(a: Ator, m: ResumoMedicao): { rotulo: string; href: string; primaria: boolean } {
   const ver = { rotulo: "Ver medição", href: `/medicoes/${m.id}`, primaria: false };
   if (m.situacao === "rascunho") {
-    if (pode(a, "medicao.elaborar")) return { rotulo: "Continuar medição", href: `/medicoes/${m.id}#boletim`, primaria: true };
+    if (pode(a, "medicao.elaborar")) return { rotulo: "Continuar registro", href: `/medicoes/${m.id}#boletim`, primaria: true };
     if (pode(a, "medicao.atestar")) return { rotulo: "Atestar medição", href: `/medicoes/${m.id}#tramitacao`, primaria: true };
     return ver;
   }
-  if (m.situacao === "atestada") return pode(a, "medicao.aprovar") ? { rotulo: "Aprovar medição", href: `/medicoes/${m.id}#tramitacao`, primaria: true } : ver;
+  if (m.situacao === "atestada") return pode(a, "medicao.aprovar") ? { rotulo: "Conferir medição", href: `/medicoes/${m.id}#tramitacao`, primaria: true } : ver;
   if (m.situacao === "aprovada" && m.regime !== "direta") {
     return { rotulo: "Ver pagamentos", href: `/pagamentos?medicao=${m.id}`, primaria: false };
   }
