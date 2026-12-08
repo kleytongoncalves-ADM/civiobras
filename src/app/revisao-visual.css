@@ -3206,3 +3206,10 @@ a.sf-valor:hover { border-color: var(--destaque); }
 .trechos-do-mapa{margin:16px 0 0;padding:12px 14px;border:1px solid var(--borda,#dbe3e6);border-radius:8px;background:#f8fafb}
 .trechos-do-mapa ul{margin:6px 0;padding-left:18px}
 .trechos-do-mapa summary{cursor:pointer}
+
+/* Revisão de alinhamento (08/12): botão ao lado de campo fica com a mesma altura do campo. */
+.form-minimo .entrada-texto { height: 36px; }
+.form-minimo .botao-pequeno { height: 36px; min-height: 36px; }
+:is(form, div):has(> .entrada-texto) > .botao:not(.botao-pequeno):not(.botao-texto) { height: 44px; min-height: 44px; }
+:is(form, div):has(> .entrada-texto) > .botao-pequeno { align-self: center; }
+.rel-tabela th { white-space: normal; }

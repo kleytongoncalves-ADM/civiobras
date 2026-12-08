@@ -28,7 +28,7 @@ export function FormBasico({ imovelId, obraId, voltar, bdiPadrao }: Props) {
   const total = linhas.reduce((s, l) => s + Math.round(numeroBr(l.quantidade) * numeroBr(l.preco) * 100) / 100, 0);
 
   return (
-    <form action={acao} style={{ display: "grid", gap: 16, maxWidth: 1200 }}>
+    <form action={acao} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 16, maxWidth: 1200 }}>
       <Avisos erro={estado.erro} />
       {imovelId && <input type="hidden" name="imovelId" value={imovelId} />}
       {obraId && <input type="hidden" name="obraId" value={obraId} />}
