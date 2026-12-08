@@ -750,11 +750,12 @@ export async function fichaFornecedor(a: Ator, id: string): Promise<FichaFornece
 // ---------------------------------------------------------------------------
 export type LinhaListaCompras = { materialId: string; codigo: string | null; descricao: string; unidade: string; previsto: number; requisitado: number; emRascunho: number; falta: number };
 
-/** Materiais do orçamento aprovado com quantidade ainda não requisitada (rascunhos contam como já pedidos). */
+/** Materiais do orçamento aprovado com quantidade ainda não requisitada (rascunhos contam como já pedidos).
+ *  A falta é truncada em 4 casas (precisão do banco): arredondar para cima passaria do previsto e exigiria justificativa. */
 export function listaDeCompras(estoque: LinhaEstoque[]): LinhaListaCompras[] {
   return estoque
     .map((l) => ({ materialId: l.materialId, codigo: l.codigo, descricao: l.descricao, unidade: l.unidade, previsto: l.previsto, requisitado: l.requisitado,
-      emRascunho: l.emRascunho, falta: Math.round((l.previsto - l.requisitado - l.emRascunho) * 10000) / 10000 }))
+      emRascunho: l.emRascunho, falta: Math.floor((l.previsto - l.requisitado - l.emRascunho) * 10000 + 1e-6) / 10000 }))
     .filter((l) => l.previsto > 0 && l.falta > 0);
 }
 
