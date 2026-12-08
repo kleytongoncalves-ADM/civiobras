@@ -647,7 +647,7 @@ async function previstoDoContrato(a: Ator, contratoId: string, de: string, ate: 
 
 export type ResumoMedicao = {
   id: string; numero: number; ajuste: boolean; periodoInicio: string; periodoFim: string; situacao: SituacaoMedicao;
-  contratoId: string; contratoNumero: string; regime: Regime; obraId: string; obraCodigo: string; obraNome: string; empresaNome: string | null;
+  contratoId: string; contratoNumero: string; regime: Regime; obraId: string; obraCodigo: string; obraNome: string; empresaId: string | null; empresaNome: string | null;
   bruto: string; reajuste: string; glosa: string; retencao: string; liquido: string; pago: string; situacaoPagamento: SituacaoPagamento | null;
   criadoEm: Date; atestadaEm: Date | null; aprovadaEm: Date | null; diasEmAndamento: number;
 };
@@ -664,7 +664,7 @@ export async function listarMedicoes(a: Ator, f: { contratoId?: string; obraId?:
     const r = await c.query(
       `select m.id, m.numero, m.ajuste, to_char(m.periodo_inicio, 'YYYY-MM-DD') as "periodoInicio", to_char(m.periodo_fim, 'YYYY-MM-DD') as "periodoFim",
               m.situacao, k.id as "contratoId", k.numero as "contratoNumero", k.regime, k.obra_id as "obraId", b.codigo as "obraCodigo", b.nome as "obraNome",
-              e.razao_social as "empresaNome", m.criado_em as "criadoEm", m.atestada_em as "atestadaEm", m.aprovada_em as "aprovadaEm",
+              k.empresa_id as "empresaId", e.razao_social as "empresaNome", m.criado_em as "criadoEm", m.atestada_em as "atestadaEm", m.aprovada_em as "aprovadaEm",
               coalesce(m.valor_bruto, (select sum(valor) from item_medido where medicao_id = m.id), 0)::text as bruto,
               case when m.situacao = 'aprovada' then m.valor_reajuste
                    else round(coalesce((select sum(valor) from item_medido where medicao_id = m.id), 0) * (fator_revisao(m.contrato_id, m.periodo_inicio) - 1), 2) end::text as reajuste,
