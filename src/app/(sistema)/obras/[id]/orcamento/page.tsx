@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "@/componentes/Ligacao";
-import { Calculator, PencilRuler, Plus } from "lucide-react";
+import { Calculator, FileSpreadsheet, PencilRuler, Plus } from "lucide-react";
 import { EtiquetaOrcamento } from "@/componentes/EtiquetaOrcamento";
 import { dataHora, mesAno, moeda } from "@/lib/formato";
 import { listarEstudos } from "@/servicos/estudos-planta";
@@ -30,6 +30,7 @@ export default async function OrcamentoDaObra({ params }: { params: Promise<{ id
           <div className="barra-acoes">
             {vigente && <span className="cartao-sub">Em vigor: <Link href={`/orcamentos/${vigente.id}/nota`} className="forte">{rotuloOrcamento(vigente)} · {moeda(vigente.total)}</Link></span>}
             {(planta || pode(ator, "orcamento.editar")) && <Link href={linkPlanta} className="botao botao-neutro" style={{ marginLeft: "auto" }}><PencilRuler /> {planta ? "Continuar planta" : "Modo construção"}</Link>}
+            {pode(ator, "orcamento.editar") && <Link href={`/orcamentos/importar?obra=${id}`} className="botao botao-neutro"><FileSpreadsheet /> Importar planilhas</Link>}
             {pode(ator, "orcamento.editar") && <Link href={`/orcamentos/novo?obra=${id}`} className="botao botao-primario"><Plus /> Novo orçamento</Link>}
           </div>
           {lista.length === 0 ? (
