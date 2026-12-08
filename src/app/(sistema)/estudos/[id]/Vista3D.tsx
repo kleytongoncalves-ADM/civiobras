@@ -87,9 +87,11 @@ function modeloDe(el: Elemento): Modelo | undefined {
     return { codigo, largura: 0, altura: 0 };
   }
   if (el.item === "bocaDeLobo") return { codigo: BOCA_DE_LOBO[`${material || "premoldado"}:${p.tipo === "dupla" ? "dupla" : "simples"}`] ?? "HID-DRN-005", largura: 0, altura: 0 };
-  if (el.item === "pvEsgoto") return { codigo: "HID-DRN-006", largura: 0, altura: 0 };
+  // Poço de visita de esgoto: anéis pré-moldados Ø 1,00 m (98410) ou tijolo maciço Ø 0,80 m (97980) e Ø 1,20 m (97988).
+  if (el.item === "pvEsgoto") return { codigo: ({ premoldado: "HID-DRN-030", tijolo08: "HID-DRN-031", tijolo12: "HID-DRN-032" } as Record<string, string>)[String(p.tipo ?? "premoldado")] ?? "HID-DRN-030", largura: 0, altura: 0 };
   if (el.item === "reservatorio") return reservatorioDe(String(p.modelo ?? "pe1000"));
-  if (el.item === "bomba") return { codigo: "HID-BOM-001", largura: 0, altura: 0 };
+  // Motobomba de 1 cv da biblioteca, no porte da potência escolhida (de ~0,38 m a 0,5 cv até ~0,76 m a 10 cv).
+  if (el.item === "bomba") return { codigo: "HID-BOM-001", largura: 0, altura: 0, escala: Math.pow(Math.max(0.5, Number(p.potencia ?? 1) || 1), 0.25) };
   if (el.item === "pocoVisita") return { codigo: Number(p.diametro ?? 1.2) > 1.3 ? "HID-DRN-029" : "HID-DRN-006", largura: 0, altura: 0 };
   return MODELOS[`${el.item}:${material}`] ?? MODELOS[el.item];
 }
@@ -372,6 +374,7 @@ function carregar(codigo: string): Promise<GLTF> {
 const SUPERFICIES: Record<string, [number, number]> = {
   "tijolo-meia-vez": [1.26, 0.6], "tijolo-uma-vez": [1.26, 0.6],
   "bloco-ceramico-9": [1.2, 1.2], "bloco-ceramico-14": [1.2, 1.2], "bloco-concreto": [1.2, 1.2], drywall: [2.4, 1.2],
+  "bloco-ceramico-estrutural": [1.2, 1.2], "bloco-segmental": [1.8, 1.2],
   "azulejo-20x20": [1.212, 1.212], "azulejo-25x35": [1.008, 1.056], "azulejo-33x45": [0.996, 0.904], "azulejo-60x60": [1.204, 1.204],
   "piso-ceramico-45": [1.362, 1.362], "porcelanato-60": [1.204, 1.204], "calcada-concreto": [3.012, 3.012], intertravado: [0.9, 0.888],
   "mat-argamassa": [0.5, 0.5], "mat-reboco": [0.5, 0.5], "mat-concreto": [1, 1], "mat-granito": [0.6, 0.6], "mat-grama": [1.2, 1.2], "mat-terra-vegetal": [0.8, 0.8],
@@ -432,7 +435,12 @@ function alvenariaDe(el: Elemento) {
   const esp = espessuraDe(el);
   if (el.item === "parede") return p.material === "drywall" ? "drywall" : "bloco-ceramico-9";
   if (p.material === "tijolo") return esp >= 0.19 ? "tijolo-uma-vez" : "tijolo-meia-vez";
-  if (p.material === "concreto" || p.material === "premoldado") return "bloco-concreto";
+  // Bloco de concreto de vedação e estrutural: mesma face de 39 × 19 cm.
+  if (p.material === "concreto" || p.material === "estrutural") return "bloco-concreto";
+  // Bloco segmental pré-moldado (SICRO): face rachada de 45 × 20 cm, assentado a seco.
+  if (p.material === "premoldado") return "bloco-segmental";
+  // Bloco cerâmico estrutural 14 × 19 × 29: face lisa, sem as ranhuras do bloco de vedação.
+  if (p.material === "estruturalCeramico") return "bloco-ceramico-estrutural";
   return esp >= 0.14 ? "bloco-ceramico-14" : "bloco-ceramico-9";
 }
 /** Faces com chapisco e massa [face A, face B]. Drywall não leva massa única. */
@@ -720,7 +728,29 @@ function deckEmTabuas(el: Elemento, cor: number) {
 }
 
 /** Móveis de referência por uso do cômodo: só para dar escala, não entram no orçamento. */
-function moveisDeReferencia(el: Elemento, uso: string, base: number) {
+/**
+ * Troca a peça montada no código pelo modelo do Blender (MOB-REF-*), na mesma pegada: origem do modelo no centro
+ * da base, frente para +z. Peças de largura variável (guarda-roupa, bancada) esticam só em x, até 15%;
+ * passando disso fica a peça montada no código, que acompanha qualquer largura.
+ */
+function modeloDoMovel(p: THREE.Group, aoCarregar?: () => void) {
+  const codigo = p.userData.modelo as string | undefined;
+  if (!codigo) return;
+  const [w, d] = p.userData.pegada as [number, number];
+  const sx = w / (p.userData.modeloLargura as number);
+  if (sx < 0.85 || sx > 1.15) return;
+  carregar(codigo).then((gltf) => {
+    const o = gltf.scene.clone(true);
+    o.traverse((n) => { const m = n as THREE.Mesh; if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
+    o.position.set(w / 2, 0, d / 2);
+    o.scale.x = sx;
+    for (const c of [...p.children]) p.remove(c);
+    p.add(o);
+    aoCarregar?.();
+  }).catch(() => {});
+}
+
+function moveisDeReferencia(el: Elemento, uso: string, base: number, aoCarregar?: () => void) {
   const g = new THREE.Group();
   g.userData.movel = true;
   g.visible = false;
@@ -735,6 +765,7 @@ function moveisDeReferencia(el: Elemento, uso: string, base: number) {
     const [w, d] = p.userData.pegada as [number, number];
     if (virada) { p.rotation.y = Math.PI; p.position.set(x + w, base, y + d); } else p.position.set(x, base, y);
     g.add(p);
+    modeloDoMovel(p, aoCarregar);
   };
   const largura = (p: THREE.Group) => (p.userData.pegada as [number, number])[0];
   if (uso === "quarto" && L >= 2 && Pf >= 2.2) {
@@ -768,7 +799,7 @@ function moveisDeReferencia(el: Elemento, uso: string, base: number) {
   } else if (uso === "garagem" && Math.min(L, Pf) >= 2.2 && Math.max(L, Pf) >= 4.5) {
     const c = M3.carro();
     if (Pf >= L) por(c, x0 + L / 2 - 0.875, y0 + Pf / 2 - 2.1);
-    else { c.rotation.y = Math.PI / 2; c.position.set(x0 + L / 2 - 2.1, base, y0 + Pf / 2 + 0.875); g.add(c); }
+    else { c.rotation.y = Math.PI / 2; c.position.set(x0 + L / 2 - 2.1, base, y0 + Pf / 2 + 0.875); g.add(c); modeloDoMovel(c, aoCarregar); }
   }
   return g;
 }
@@ -2034,7 +2065,7 @@ function montarElementos(geo: Geometria, reforma: boolean, cortar: boolean, aoCa
       const nome = p.acabamento === "porcelanato" ? "porcelanato-60" : "piso-ceramico-45";
       const m = placa(el, camada.base + (contra ? 0.03 : 0), 0.01, emCamada(superficie(nome, el.situacao === "remover" ? { cor: 0xe8c96a } : {}), camada.nivel)); if (m) g.add(m);
       // Um jogo de móveis por ambiente: só o piso de cima recebe (antes cada piso sobreposto trazia o seu).
-      if (el.situacao !== "remover" && camada.topo) g.add(moveisDeReferencia(el, String(p.uso ?? "ambiente"), camada.base + (contra ? 0.04 : 0.01)));
+      if (el.situacao !== "remover" && camada.topo) g.add(moveisDeReferencia(el, String(p.uso ?? "ambiente"), camada.base + (contra ? 0.04 : 0.01), aoCarregar));
     } else if (el.item === "piscina" && el.pontos?.length) {
       const profundidade = Number(p.profundidade ?? 1.4);
       const espessura = Number(p.espessura ?? 0.2);
@@ -2066,6 +2097,13 @@ function montarElementos(geo: Geometria, reforma: boolean, cortar: boolean, aoCa
       const [x, y] = el.pontos[0];
       const m = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.02, 0.1), new THREE.MeshStandardMaterial({ color: 0xf0c000, roughness: 0.3, metalness: 0.1 }));
       m.position.set(x, 0.062, y); m.rotation.y = -((el.rotacao ?? 0) * Math.PI) / 180; m.castShadow = true; m.userData.id = el.id; g.add(m);
+      // Peça do Blender: lentes refletivas nas duas faces (bidirecional) ou só na que olha o tráfego; pino cravado no asfalto.
+      carregar(p.tipo === "mono" ? "PAV-SIN-006" : "PAV-SIN-005").then((gltf) => {
+        const o = gltf.scene.clone(true);
+        o.position.set(x, 0.052, y); o.rotation.y = m.rotation.y;
+        o.traverse((n) => { n.userData = { ...n.userData, id: el.id }; if ((n as THREE.Mesh).isMesh) n.castShadow = true; });
+        g.remove(m); g.add(o); aoCarregar();
+      }).catch(() => {});
     } else if (el.item === "pisoTatil" && el.pontos?.length) {
       // Placas de concreto podotátil amarelas, 2 cm acima do passeio.
       const m = placa(el, 0.06, 0.025, superficie("intertravado", { cor: 0xf0b400, rug: 0.8 })); if (m) g.add(m);
@@ -2098,7 +2136,7 @@ function montarElementos(geo: Geometria, reforma: boolean, cortar: boolean, aoCa
       const inter = p.material === "intertravado";
       const m = placa(el, 0, inter ? 0.08 : 0.06, superficie(inter ? "intertravado" : "calcada-concreto")); if (m) g.add(m);
       // Piso lançado pelo conjunto Garagem: carro de passeio de referência.
-      if (/garagem/i.test(el.nome ?? "")) g.add(moveisDeReferencia(el, "garagem", inter ? 0.08 : 0.06));
+      if (/garagem/i.test(el.nome ?? "")) g.add(moveisDeReferencia(el, "garagem", inter ? 0.08 : 0.06, aoCarregar));
     } else if (el.item === "pista" && el.pontos?.length) {
       // Pista asfáltica: revestimento rente ao chão e, abaixo dele, base e sub-base com as espessuras do orçamento.
       const er = Number(p.espRevestimento ?? 0.05), eb = p.base === "nenhuma" ? 0 : Number(p.espBase ?? 0.15), es = p.subbase === "nenhuma" ? 0 : Number(p.espSubbase ?? 0.2);
