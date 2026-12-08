@@ -7,6 +7,7 @@ import { BotaoGaveta } from "@/componentes/BotaoGaveta";
 import { ListaComPainel } from "@/componentes/lista-painel/ListaComPainel";
 import { Selecionavel } from "@/componentes/lista-painel/Selecionavel";
 import { PainelDado, PainelTopo } from "@/componentes/lista-painel/Painel";
+import { BuscaNaLista } from "@/componentes/lista-painel/BuscaNaLista";
 import {
   AlertTriangle, ArrowRight, Box, CalendarDays, Check, ClipboardList, Download, FileSpreadsheet, FileText, Hash, Layers, ListChecks, PackagePlus,
   PaintRoller, Pencil, Plus, Search, Send, ShoppingCart, Truck, UserRound,
@@ -22,7 +23,7 @@ import {
 import { acaoImportarMateriais, acaoMinimo, acaoNovaRequisicao, acaoRequisicaoDaLista, acaoTramiteRequisicao } from "../../../suprimentos/acoes";
 import { FormMovimento } from "../../../suprimentos/FormMovimento";
 import { EtiquetaPedido, EtiquetaRequisicao } from "../../../suprimentos/Componentes";
-import { comFiltros } from "../../../suprimentos/url";
+import { endereco as comFiltros } from "@/componentes/lista-painel/url";
 import { CabecalhoObra } from "../CabecalhoObra";
 import { carregarObra } from "../carregar";
 
@@ -123,7 +124,7 @@ async function AbaRequisicoes({ p, id, q, url }: { p: PainelSuprimentos; id: str
         )}
         <Form action="" scroll={false} className="sup-filtros">
           {q.aba && <input type="hidden" name="aba" value={q.aba} />}
-          <div className="entrada-busca"><Search aria-hidden="true" /><input name="busca" defaultValue={q.busca ?? ""} className="entrada-texto" placeholder="Número ou responsável" aria-label="Buscar requisição" /></div>
+          <div className="lp-busca"><Search aria-hidden="true" /><input name="busca" defaultValue={q.busca ?? ""} className="entrada-texto" placeholder="Número ou responsável" aria-label="Buscar requisição" /></div>
           <select name="situacao" defaultValue={q.situacao ?? ""} className="entrada-texto" aria-label="Situação">
             <option value="">Todas as situações</option>
             {(Object.keys(ROTULO_REQUISICAO) as SituacaoRequisicao[]).map((s) => <option key={s} value={s}>{ROTULO_REQUISICAO[s]}</option>)}
@@ -137,7 +138,7 @@ async function AbaRequisicoes({ p, id, q, url }: { p: PainelSuprimentos; id: str
           {!p.requisicoes.length && <span>A requisição pede o material ao almoxarifado ou à compra, com a data em que precisa estar na obra.</span>}</div>
       ) : (
         <div className="tabela-caixa">
-          <table className="tabela tabela-compacta tabela-selecao">
+          <table className="tabela tabela-compacta lp-tabela">
             <thead><tr><th>Requisição</th><th>Responsável</th><th className="dir">Itens</th><th>Situação</th><th>Necessário em</th></tr></thead>
             <tbody>{reqs.map((r) => (
               <Selecionavel key={r.id} como="tr" href={url({ sel: r.id })} selecionado={q.sel === r.id} className={r.atrasada ? "linha-vencida" : undefined}>
@@ -162,14 +163,14 @@ async function PainelRequisicao({ sel, obraId }: { sel: string; obraId: string }
   const tramite = acaoTramiteRequisicao.bind(null, r.id, r.obraId);
   return (
     <>
-      <PainelTopo titulo={`Requisição nº ${r.numero}`} etiqueta={<EtiquetaRequisicao situacao={r.situacao} />} />
+      <PainelTopo titulo={`Requisição nº ${r.numero}`} sub={<EtiquetaRequisicao situacao={r.situacao} />} />
       <div className="pl-dados">
-        <PainelDado icone={<UserRound />} rotulo="Responsável" valor={r.criadoPor ?? "—"} />
-        <PainelDado icone={<CalendarDays />} rotulo="Criada em" valor={dataHora(r.criadoEm)} />
-        <PainelDado icone={<Truck />} rotulo="Necessário em" valor={dataCurta(r.necessidade)} />
-        {r.decididaPor && <PainelDado icone={<Check />} rotulo={r.situacao === "recusada" ? "Recusada por" : "Aprovada por"} valor={r.decididaPor} />}
-        {r.motivo && <PainelDado icone={<FileText />} rotulo="Motivo" valor={r.motivo} />}
-        {r.observacao && <PainelDado icone={<FileText />} rotulo="Observação" valor={r.observacao} />}
+        <PainelDado icone={UserRound} rotulo="Responsável" valor={r.criadoPor ?? "—"} />
+        <PainelDado icone={CalendarDays} rotulo="Criada em" valor={dataHora(r.criadoEm)} />
+        <PainelDado icone={Truck} rotulo="Necessário em" valor={dataCurta(r.necessidade)} />
+        {r.decididaPor && <PainelDado icone={Check} rotulo={r.situacao === "recusada" ? "Recusada por" : "Aprovada por"} valor={r.decididaPor} />}
+        {r.motivo && <PainelDado icone={FileText} rotulo="Motivo" valor={r.motivo} />}
+        {r.observacao && <PainelDado icone={FileText} rotulo="Observação" valor={r.observacao} />}
       </div>
       <h3 className="sup-painel-sub">Itens da requisição ({r.itens.length})</h3>
       {r.itens.length === 0 ? <p className="cartao-sub">Nenhum material incluído.</p> : (
@@ -207,27 +208,25 @@ async function PainelRequisicao({ sel, obraId }: { sel: string; obraId: string }
 function PainelListaDeCompras({ id, lista }: { id: string; lista: ReturnType<typeof listaDeCompras> }) {
   return (
     <>
-      <PainelTopo titulo="Lista de compras do orçamento" />
-      {lista.length === 0 ? <p className="cartao-sub">Todos os materiais do orçamento já foram requisitados.</p> : (
+      <PainelTopo titulo="Lista de compras do orçamento" sub={`${lista.length} ${lista.length === 1 ? "material" : "materiais"} com quantidade a requisitar`} />
+      {lista.length === 0 ? <p className="pl-texto">Todos os materiais do orçamento já foram requisitados.</p> : (
         <FormAcao acao={acaoRequisicaoDaLista.bind(null, id)} className="form-gaveta">
-          <p className="cartao-sub">Falta = previsto no orçamento menos o já requisitado, inclusive em elaboração. Marque o que entra nesta requisição e ajuste a quantidade.</p>
-          <div className="tabela-caixa"><table className="tabela tabela-compacta">
-            <thead><tr><th /><th>Material</th><th className="dir">Previsto</th><th className="dir">Falta</th><th className="dir">Pedir</th></tr></thead>
-            <tbody>{lista.map((l) => (
-              <tr key={l.materialId}>
-                <td><input type="checkbox" name="material" value={l.materialId} aria-label={`Incluir ${l.descricao}`} /></td>
-                <td>{resumir(l.descricao, 70)}<div className="fraco num">{[l.codigo, unidadeMedida(l.unidade)].filter(Boolean).join(" · ")}</div></td>
-                <td className="dir num">{quantidade(l.previsto)}</td>
-                <td className="dir num">{quantidade(l.falta)}</td>
-                <td className="dir"><input name={`q_${l.materialId}`} defaultValue={String(l.falta).replace(".", ",")} inputMode="decimal" className="entrada-texto num entrada-curta" aria-label={`Quantidade de ${l.descricao}`} /></td>
-              </tr>
-            ))}</tbody>
-          </table></div>
+          <p className="pl-texto">Falta = previsto no orçamento menos o já requisitado, inclusive em elaboração. Marque o que entra nesta requisição e ajuste a quantidade.</p>
+          <BuscaNaLista alvo="lista-compras" rotulo="Buscar material ou código" />
+          <ul className="sup-compras" id="lista-compras">{lista.map((l) => (
+            <li key={l.materialId} data-busca={`${l.descricao} ${l.codigo ?? ""}`}>
+              <label>
+                <input type="checkbox" name="material" value={l.materialId} />
+                <span><b>{resumir(l.descricao, 90)}</b><small className="num">{l.codigo ? `${l.codigo} · ` : ""}previsto {quantidade(l.previsto)} · falta {quantidade(l.falta)} {unidadeMedida(l.unidade)}</small></span>
+              </label>
+              <input name={`q_${l.materialId}`} defaultValue={String(l.falta).replace(".", ",")} inputMode="decimal" className="entrada-texto num" aria-label={`Quantidade de ${l.descricao}`} />
+            </li>
+          ))}</ul>
           <div className="form-gaveta-dupla">
             <div className="campo"><label htmlFor="lc-n">Necessário em</label><input id="lc-n" name="necessidade" type="date" min={hoje()} defaultValue={somar(hoje(), 7)} className="entrada-texto" required /></div>
             <div className="campo"><label htmlFor="lc-o">Observação</label><input id="lc-o" name="observacao" className="entrada-texto" placeholder="Frente ou etapa" /></div>
           </div>
-          <div className="rodape-gaveta"><BotaoEnviar enviando="Criando…"><Plus /> Criar requisição</BotaoEnviar></div>
+          <BotaoEnviar className="botao botao-primario pl-principal" enviando="Criando…"><Plus /> Criar requisição com os marcados</BotaoEnviar>
         </FormAcao>
       )}
     </>
@@ -276,7 +275,7 @@ async function AbaPedidos({ p, q, url }: { p: PainelSuprimentos; q: Busca; url: 
           </div>
         ) : (
           <div className="tabela-caixa">
-            <table className="tabela tabela-compacta tabela-selecao">
+            <table className="tabela tabela-compacta lp-tabela">
               <thead><tr><th>Pedido</th><th>Fornecedor</th><th>Entrega</th><th className="dir">Total</th><th>Situação</th></tr></thead>
               <tbody>{pedidos.map((x) => (
                 <Selecionavel key={x.id} como="tr" href={url({ sel: x.id })} selecionado={q.sel === x.id} className={x.atrasado ? "linha-vencida" : undefined}>
@@ -317,7 +316,7 @@ function PainelNovoPedido({ reqs }: { reqs: PainelSuprimentos["requisicoes"] }) 
       <ul className="sup-lista-links" style={{ marginTop: 12 }}>
         {reqs.map((r) => (
           <li key={r.id}>
-            <span><b className="num">Requisição nº {r.numero}</b><small> · {plural(r.itens, "item", "itens")} · necessária em {dataCurta(r.necessidade)}</small></span>
+            <span><b className="num">Requisição nº {r.numero}</b><small style={{ display: "block" }}>{plural(r.itens, "item", "itens")} · necessária em {dataCurta(r.necessidade)}</small></span>
             <Link href={`/requisicoes/${r.id}#cotacoes`} className="botao botao-neutro botao-pequeno">Cotar e emitir <ArrowRight /></Link>
           </li>
         ))}
@@ -331,12 +330,12 @@ async function PainelPedido({ sel, obraId }: { sel: string; obraId: string }) {
   if (!x || x.obraId !== obraId) return <PainelTopo titulo="Pedido não encontrado" />;
   return (
     <>
-      <PainelTopo titulo={`Pedido nº ${x.numero}`} etiqueta={<EtiquetaPedido situacao={x.situacao} />} />
+      <PainelTopo titulo={`Pedido nº ${x.numero}`} sub={<EtiquetaPedido situacao={x.situacao} />} />
       <div className="pl-dados">
-        <PainelDado icone={<Box />} rotulo="Fornecedor" valor={x.fornecedor} />
-        <PainelDado icone={<Truck />} rotulo="Entrega prevista" valor={<>{dataCurta(x.prazoEntrega)}{x.atrasado && <> <span className="etiqueta et-vermelha etiqueta-mini">Atrasado</span></>}</>} />
-        <PainelDado icone={<ClipboardList />} rotulo="Requisição" valor={<Link href={`/requisicoes/${x.requisicaoId}`}>nº {x.requisicaoNumero}</Link>} />
-        <PainelDado icone={<Hash />} rotulo="Total" valor={moeda(x.total)} />
+        <PainelDado icone={Box} rotulo="Fornecedor" valor={x.fornecedor} />
+        <PainelDado icone={Truck} rotulo="Entrega prevista" valor={<>{dataCurta(x.prazoEntrega)}{x.atrasado && <> <span className="etiqueta et-vermelha etiqueta-mini">Atrasado</span></>}</>} />
+        <PainelDado icone={ClipboardList} rotulo="Requisição" valor={<Link href={`/requisicoes/${x.requisicaoId}`}>nº {x.requisicaoNumero}</Link>} />
+        <PainelDado icone={Hash} rotulo="Total" valor={moeda(x.total)} />
       </div>
       <h3 className="sup-painel-sub">Itens</h3>
       <div className="tabela-caixa"><table className="tabela tabela-compacta">

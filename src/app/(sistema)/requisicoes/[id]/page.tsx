@@ -13,8 +13,10 @@ import { EtiquetaPedido, EtiquetaRequisicao } from "../../suprimentos/Componente
 
 export const metadata: Metadata = { title: "Requisição de material" };
 
-export default async function PaginaRequisicao({ params }: { params: Promise<{ id: string }> }) {
+export default async function PaginaRequisicao({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ fornecedor?: string }> }) {
   const { id } = await params;
+  // Vindo do fornecedor ("Criar pedido"): a cotação já abre com ele escolhido.
+  const { fornecedor } = await searchParams;
   const a = comoAtor(await exigirUsuario());
   let r;
   try {
@@ -168,11 +170,11 @@ export default async function PaginaRequisicao({ params }: { params: Promise<{ i
             )}
 
             {r.podeCotar && (
-              <details className="detalhe-acao">
+              <details className="detalhe-acao" open={!!fornecedor || undefined}>
                 <summary>Registrar cotação</summary>
                 <FormAcao acao={acaoCotacao.bind(null, id)} className="grade-form" style={{ marginTop: 10 }} limpar>
                   <div className="campo c6"><label htmlFor="ct-f">Fornecedor</label>
-                    <select id="ct-f" name="empresaId" className="entrada-texto" required defaultValue="">
+                    <select id="ct-f" name="empresaId" className="entrada-texto" required defaultValue={r.fornecedores.some((f) => f.id === fornecedor) ? fornecedor : ""}>
                       <option value="" disabled>Escolha</option>
                       {r.fornecedores.map((f) => <option key={f.id} value={f.id}>{f.razaoSocial}</option>)}
                     </select></div>

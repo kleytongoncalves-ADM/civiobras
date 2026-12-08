@@ -12,7 +12,7 @@ import { pode } from "@/servicos/permissoes";
 import { listarMateriais, type Material } from "@/servicos/suprimentos";
 import { acaoSalvarMaterial } from "../acoes";
 import { TopoSuprimentos } from "../Topo";
-import { comFiltros } from "../url";
+import { endereco as comFiltros } from "@/componentes/lista-painel/url";
 
 export const metadata: Metadata = { title: "Materiais" };
 const POR_PAGINA = 25;
@@ -43,7 +43,7 @@ export default async function Materiais({ searchParams }: { searchParams: Promis
       <TopoSuprimentos ativa="materiais" acoes={editar && <Link href={url({ sel: "novo", editar: null })} scroll={false} className="botao botao-primario"><Plus /> Novo material</Link>} />
       <p className="cartao-sub" style={{ margin: "-6px 0 12px" }}>Catálogo dos materiais usados nas obras, com unidade, grupo e perda prevista.</p>
       <Form action="/suprimentos/materiais" scroll={false} className="sup-filtros">
-        <div className="entrada-busca"><Search aria-hidden="true" /><input name="busca" defaultValue={q.busca ?? ""} className="entrada-texto" placeholder="Buscar por nome ou código" aria-label="Buscar material" /></div>
+        <div className="lp-busca"><Search aria-hidden="true" /><input name="busca" defaultValue={q.busca ?? ""} className="entrada-texto" placeholder="Buscar por nome ou código" aria-label="Buscar material" /></div>
         <select name="grupo" defaultValue={q.grupo ?? ""} className="entrada-texto" aria-label="Grupo"><option value="">Todos os grupos</option>{grupos.map((g) => <option key={g} value={g}>{g}</option>)}</select>
         <select name="situacao" defaultValue={q.situacao ?? ""} className="entrada-texto" aria-label="Situação"><option value="">Ativos</option><option value="inativos">Inativos</option><option value="todos">Todas as situações</option></select>
         <button className="botao botao-neutro">Filtrar</button>
@@ -53,7 +53,7 @@ export default async function Materiais({ searchParams }: { searchParams: Promis
           {!todos.length && <span>Os materiais do orçamento aprovado entram pela aba Suprimentos da obra.</span>}</div>
       ) : (
         <div className="tabela-caixa">
-          <table className="tabela tabela-compacta tabela-selecao">
+          <table className="tabela tabela-compacta lp-tabela">
             <thead><tr><th>Código</th><th>Material</th><th>Unidade</th><th>Grupo</th><th className="dir">Perda prevista</th><th>Situação</th></tr></thead>
             <tbody>{visiveis.map((m) => (
               <Selecionavel key={m.id} como="tr" href={url({ sel: m.id, editar: null })} selecionado={q.sel === m.id}>
@@ -85,13 +85,13 @@ export default async function Materiais({ searchParams }: { searchParams: Promis
 function PainelMaterial({ m, editar, url }: { m: Material; editar: boolean; url: (x: Record<string, string | null | undefined>) => string }) {
   return (
     <>
-      <PainelTopo titulo={m.descricao} subtitulo={m.codigo ?? undefined} />
+      <PainelTopo titulo={m.descricao} sub={m.codigo ?? undefined} />
       <div className="pl-dados">
-        <PainelDado icone={<Box />} rotulo="Unidade" valor={unidadeMedida(m.unidade)} />
-        <PainelDado icone={<Layers />} rotulo="Grupo" valor={m.grupo ?? "—"} />
-        <PainelDado icone={<Percent />} rotulo="Perda prevista" valor={`${numero(m.perdaPrevista, 1)}%`} />
-        <PainelDado icone={<ToggleRight />} rotulo="Situação" valor={<span className={`etiqueta ${m.ativo ? "et-verde" : "et-neutra"}`}>{m.ativo ? "Ativo" : "Inativo"}</span>} />
-        <PainelDado icone={<Building2 />} rotulo="Obras com movimento" valor={m.obras || "Nenhuma"} />
+        <PainelDado icone={Box} rotulo="Unidade" valor={unidadeMedida(m.unidade)} />
+        <PainelDado icone={Layers} rotulo="Grupo" valor={m.grupo ?? "—"} />
+        <PainelDado icone={Percent} rotulo="Perda prevista" valor={`${numero(m.perdaPrevista, 1)}%`} />
+        <PainelDado icone={ToggleRight} rotulo="Situação" valor={<span className={`etiqueta ${m.ativo ? "et-verde" : "et-neutra"}`}>{m.ativo ? "Ativo" : "Inativo"}</span>} />
+        <PainelDado icone={Building2} rotulo="Obras com movimento" valor={m.obras || "Nenhuma"} />
       </div>
       {editar && <div className="pl-rodape"><Link href={url({ sel: m.id, editar: "1" })} scroll={false} className="botao botao-primario"><Pencil /> Editar material</Link></div>}
     </>
@@ -101,7 +101,7 @@ function PainelMaterial({ m, editar, url }: { m: Material; editar: boolean; url:
 function PainelEditar({ material: m, grupos }: { material: Material | null; grupos: string[] }) {
   return (
     <>
-      <PainelTopo titulo={m ? "Editar material" : "Novo material"} subtitulo={m?.descricao} />
+      <PainelTopo titulo={m ? "Editar material" : "Novo material"} sub={m?.descricao} />
       <FormAcao acao={acaoSalvarMaterial.bind(null, m?.id ?? null)} className="form-gaveta" limpar={!m}>
         <div className="campo"><label htmlFor="mt-d">Descrição</label><input id="mt-d" name="descricao" defaultValue={m?.descricao ?? ""} className="entrada-texto" required /></div>
         <div className="form-gaveta-dupla">
