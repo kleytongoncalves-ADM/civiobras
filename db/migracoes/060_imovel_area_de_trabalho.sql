@@ -88,7 +88,7 @@ create function evento_lotacao() returns trigger language plpgsql set search_pat
 declare placa_txt text;
 begin
   select placa into placa_txt from veiculo where id = new.veiculo_id;
-  placa_txt := substr(placa_txt, 1, 3) || '-' || substr(placa_txt, 4);
+  if placa_txt ~ '^[A-Z]{3}[0-9]{4}$' then placa_txt := substr(placa_txt, 1, 3) || '-' || substr(placa_txt, 4); end if;
   if tg_op = 'INSERT' then
     insert into imovel_evento (orgao_id, imovel_id, tipo, resumo, usuario_id, registro_tipo, registro_id)
     values (new.orgao_id, new.imovel_id, 'veiculo', 'Veículo ' || placa_txt || ' lotado neste imóvel.', ctx_usuario(), 'veiculo', new.veiculo_id);

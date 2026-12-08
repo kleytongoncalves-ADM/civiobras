@@ -7,6 +7,7 @@ import { DadosInvalidos, editarObra, obterObra } from "@/servicos/obras";
 import { obterImovel } from "@/servicos/imoveis";
 import { SemPermissao } from "@/servicos/permissoes";
 import { definirMinimoImovel, registrarMovimentoImovel } from "@/servicos/estoque-imovel";
+import { lotarVeiculo } from "@/servicos/veiculos";
 
 type Estado = { erro?: string; ok?: string };
 
@@ -58,4 +59,19 @@ export async function acaoMinimoImovel(imovelId: string, materialId: string, _: 
   }
   revalidatePath(`/imoveis/${imovelId}`);
   return { ok: "Salvo." };
+}
+
+/** Lota neste imóvel um veículo já cadastrado (sem lotação ou vindo de outro imóvel). */
+export async function acaoLotarAqui(imovelId: string, _: Estado, f: FormData): Promise<Estado> {
+  const ator = comoAtor(await exigirUsuario());
+  const t = (k: string) => String(f.get(k) ?? "").trim();
+  try {
+    await lotarVeiculo(ator, t("veiculoId"), { imovelId, inicio: t("inicio"), responsavel: t("responsavel"), motivo: t("motivo") });
+  } catch (e) {
+    if (e instanceof ErroDeRegra || e instanceof SemPermissao) return { erro: e.message };
+    throw e;
+  }
+  revalidatePath(`/imoveis`, "layout");
+  revalidatePath("/veiculos", "layout");
+  return { ok: "Veículo lotado neste imóvel." };
 }

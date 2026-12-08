@@ -253,6 +253,7 @@ export async function conteudoDoImovel(a: Ator, id: string) {
         where e.imovel_id = $1
           and (e.registro_tipo is distinct from 'obra' or exists (select 1 from obra b where b.id = e.registro_id and ${ob.sql}))
           and (e.registro_tipo is distinct from 'orcamento' or exists (select 1 from orcamento o where o.id = e.registro_id and ${orc.sql}))
+          and (e.registro_tipo is distinct from 'ordem_servico' or exists (select 1 from ordem_servico s left join obra b on b.id = s.obra_id where s.id = e.registro_id and (s.obra_id is null or ${ob.sql})))
         order by e.quando desc, e.id limit 200`, [id, ...ob.params])).rows as {
           id: string; quando: Date; tipo: string; resumo: string; autor: string | null; registroTipo: string | null; registroId: string | null }[];
     return { imovel, obras, orcamentos, historico, verOrcamentos: pode(a, "orcamento.ver") };

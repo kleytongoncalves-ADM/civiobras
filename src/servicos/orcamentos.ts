@@ -197,7 +197,12 @@ export async function criarOrcamento(a: Ator, d: NovoOrcamento): Promise<string>
   if (imovelId && !uuid(imovelId)) throw new ErroDeRegra("Imóvel não encontrado.");
   const tipoBdi: TipoObraBdi = d.tipoObraBdi && TIPOS_OBRA_BDI.includes(d.tipoObraBdi) ? d.tipoObraBdi
     : tipo ? tipo.bdi : obra?.tipo === "pavimentacao" ? "rodovias" : obra?.tipo === "saneamento" ? "saneamento" : "edificacoes";
-  return comContexto(ctx(a), async (c) => {
+  return comContexto(ctx(a), (c) => inserirOrcamento(c, a, d, imovelId, tipoBdi, tipo?.id ?? null));
+}
+
+/** Grava o cabeçalho do orçamento (dentro da transação de quem chama). */
+async function inserirOrcamento(c: PoolClient, a: Ator, d: NovoOrcamento, imovelId: string | null, tipoBdi: TipoObraBdi, tipoConstrucao: string | null): Promise<string> {
+  {
     const t = (await c.query("select fonte, uf, mes, regime, situacao, extract(year from mes)::int as ano from tabela_preco where id = $1", [d.tabelaId])).rows[0];
     if (!t) throw new ErroDeRegra("Base de preços não encontrada.");
     if (t.situacao !== "liberada") throw new ErroDeRegra("Esta base de preços ainda está em conferência.");
@@ -218,10 +223,88 @@ export async function criarOrcamento(a: Ator, d: NovoOrcamento): Promise<string>
        values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22) returning id`,
       [a.orgaoId, d.obraId, numero, d.nome.trim(), d.tabelaId, t.fonte, t.uf, t.mes, t.regime, regra, tipoBdi,
         JSON.stringify(bdiPadrao(tipoBdi, des, t.ano)), JSON.stringify(bdiPadrao("fornecimento", des, t.ano)),
-        rt.nome ?? null, rt.registro_profissional ?? null, rt.art_numero?.trim() || null, enc?.horista ?? null, enc?.mensalista ?? null, a.id, d.modo ?? null, tipo?.id ?? null, imovelId],
+        rt.nome ?? null, rt.registro_profissional ?? null, rt.art_numero?.trim() || null, enc?.horista ?? null, enc?.mensalista ?? null, a.id, d.modo ?? null, tipoConstrucao, imovelId],
     );
     return r.rows[0].id as string;
+  }
+}
+
+export type LinhaBasica = { descricao: string; unidade: string; quantidade: string; preco: string; referencia: string };
+
+/** Fonte do item pela referência digitada (SINAPI 103689, SICRO, SCO, cotação ou outra). */
+export function fonteDaReferencia(ref: string): Fonte {
+  const n = ref.toLowerCase();
+  if (/sinapi/.test(n)) return "sinapi";
+  if (/sicro/.test(n)) return "sicro";
+  if (/\bsco\b/.test(n)) return "sco";
+  if (/cota[cç][aã]o|or[cç]amento de fornecedor|proposta/.test(n)) return "cotacao";
+  return "propria";
+}
+
+/**
+ * Orçamento básico numa tela: objeto e, por linha, unidade, quantidade, preço e referência do preço.
+ * Tudo numa transação. Com "preço já com BDI", o orçamento fica com BDI 0 e a origem dita, para não aplicar o BDI duas vezes.
+ */
+export async function criarOrcamentoBasico(
+  a: Ator, d: { obraId?: string | null; imovelId?: string | null; objeto: string; precoComBdi: boolean; linhas: LinhaBasica[] },
+): Promise<string> {
+  exigir(a, "orcamento.editar");
+  const objeto = d.objeto.trim();
+  if (!objeto) throw new ErroDeRegra("Informe o objeto do orçamento.");
+  const linhas = d.linhas.filter((l) => [l.descricao, l.quantidade, l.preco, l.referencia].some((v) => v.trim()));
+  if (!linhas.length) throw new ErroDeRegra("Informe ao menos um serviço.");
+  if (linhas.length > 200) throw new ErroDeRegra("Até 200 linhas no orçamento básico. Para mais, importe a planilha.");
+  const prontas = linhas.map((l, n) => {
+    const onde = `Linha ${n + 1}: `;
+    if (!l.descricao.trim()) throw new ErroDeRegra(`${onde}informe a descrição.`);
+    if (!l.unidade.trim()) throw new ErroDeRegra(`${onde}informe a unidade.`);
+    if (!l.referencia.trim()) throw new ErroDeRegra(`${onde}informe de onde veio o preço.`);
+    let q: string, p: string;
+    try { q = quantidade(l.quantidade); } catch { throw new ErroDeRegra(`${onde}quantidade inválida.`); }
+    const pn = numeroBr(l.preco);
+    if (pn == null || pn <= 0) throw new ErroDeRegra(`${onde}preço inválido.`);
+    p = pn.toFixed(2);
+    return { ...l, descricao: l.descricao.trim().toUpperCase().slice(0, 1000), unidade: l.unidade.trim().toUpperCase().slice(0, 20), q, p, referencia: l.referencia.trim().slice(0, 300) };
   });
+  const obra = d.obraId ? await obterObra(a, d.obraId) : null;
+  const imovelId = obra ? null : d.imovelId || null;
+  if (imovelId && !uuid(imovelId)) throw new ErroDeRegra("Imóvel não encontrado.");
+  const tipoBdi: TipoObraBdi = obra?.tipo === "pavimentacao" ? "rodovias" : obra?.tipo === "saneamento" ? "saneamento" : "edificacoes";
+  return comContexto(ctx(a), async (c) => {
+    // A base mais recente do SINAPI serve de referência de data e regime (encargos), sem alterar os preços digitados.
+    const t = (await c.query(
+      `select id from tabela_preco where situacao = 'liberada' and fonte in ('sinapi', 'sicro', 'sco')
+        order by (fonte = 'sinapi') desc, mes desc, (regime = 'nao_desonerado') desc limit 1`)).rows[0];
+    if (!t) throw new ErroDeRegra("Nenhuma base de preços liberada para servir de referência.");
+    if (imovelId) {
+      const im = (await c.query("select situacao from imovel where id = $1", [imovelId])).rows[0];
+      if (!im) throw new ErroDeRegra("Imóvel não encontrado.");
+      if (im.situacao !== "ativo") throw new ErroDeRegra("Este imóvel está inativo. Reative-o antes de criar orçamentos nele.");
+    }
+    const id = await inserirOrcamento(c, a, { obraId: obra?.id ?? null, imovelId, nome: objeto.slice(0, 200), tabelaId: t.id, modo: "livre" }, imovelId, tipoBdi, null);
+    if (d.precoComBdi) {
+      await c.query("update orcamento set bdi_importado = $2 where id = $1",
+        [id, JSON.stringify({ obra: "0.00", fornecimento: "0.00", origem: "Preços informados já com BDI no orçamento básico" })]);
+    }
+    const o = await cabecalho(c, a, id);
+    const etapa = (await c.query("insert into orcamento_etapa (orgao_id, orcamento_id, ordem, nome) values ($1,$2,1,'SERVIÇOS') returning id", [a.orgaoId, id])).rows[0].id as string;
+    for (const l of prontas) {
+      const fonte = fonteDaReferencia(l.referencia);
+      await inserirItem(c, a, o, etapa, {
+        modo: "servico", fonte, codigo: (l.referencia.match(/\b\d{4,6}\b/)?.[0] ?? null), descricao: l.descricao, unidade: l.unidade, quantidade: l.q,
+        memoria: `Referência do preço: ${l.referencia}`, justificativa: l.referencia, tabelaId: null,
+      }, [{ codigo: (l.referencia.match(/\b\d{4,6}\b/)?.[0] ?? "BAS"), descricao: l.descricao, unidade: l.unidade, tipo: "servico", coeficiente: "1.0000000", preco: l.p, fonte, ordem: 0 }]);
+    }
+    return id;
+  });
+}
+
+/** Número digitado no padrão brasileiro (1.234,56) ou com ponto decimal. */
+function numeroBr(v: string): number | null {
+  const t = v.trim().replace(/\s|R\$/g, "");
+  if (!t) return null;
+  const n = /,/.test(t) ? Number(t.replace(/\./g, "").replace(",", ".")) : Number(t);
+  return Number.isFinite(n) ? n : null;
 }
 
 async function proximoNumero(c: PoolClient, orgaoId: string, obraId: string | null): Promise<number> {
@@ -874,7 +957,7 @@ export async function trocarBase(a: Ator, orcamentoId: string, tabelaId: string)
     const p = predefinidos(o.tipoObraBdi, { fonte: t.fonte, uf: t.uf, mes: `${t.ano}-01`, regime: t.regime });
     await c.query(
       `update orcamento set tabela_id = $2, uf = $3, mes = $4, regime = $5, bdi_obra = $6, bdi_fornecimento = $7,
-              encargos_horista = $8, encargos_mensalista = $9, bdi_importado = null
+              encargos_horista = $8, encargos_mensalista = $9
         where id = $1`,
       [orcamentoId, tabelaId, t.uf, t.mes, t.regime, JSON.stringify(p.bdiObra), JSON.stringify(p.bdiFornecimento),
         p.encargos?.horista ?? null, p.encargos?.mensalista ?? null]);
