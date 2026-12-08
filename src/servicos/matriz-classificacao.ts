@@ -2,7 +2,7 @@
  * Matriz de classificação: cada serviço do catálogo do modo construção com a classificação de origem
  * (classe SINAPI, categoria SCO-Rio, grupo SICRO), o grupo do catálogo, os tipos de obra, a regra de
  * quantitativo, a etapa sugerida e a cobertura de preço publicado na base liberada mais recente.
- * Também a cobertura das 29 classes oficiais e os grupos que esperam validação.
+ * Também a cobertura das classes oficiais e os grupos que esperam validação.
  */
 import { comContexto, ErroDeRegra, pool, type Contexto } from "../lib/db";
 import { CATALOGO, type Regra } from "./planta/catalogo";
@@ -107,7 +107,7 @@ export async function matrizDoCatalogo(a: Ator): Promise<{ linhas: LinhaMatriz[]
   });
 }
 
-/** Cobertura das 29 classes nas três bases e grupos sem classe definida, pela carga pública. */
+/** Cobertura das classes nas três bases e grupos sem classe definida, pela carga pública. */
 export async function coberturaDasClasses(a: Ator): Promise<{ classes: CoberturaClasse[]; revisar: GrupoARevisar[]; fontes: TotaisDaFonte[] }> {
   exigir(a, "orcamento.ver");
   return comContexto(ctx(a), async (c) => {

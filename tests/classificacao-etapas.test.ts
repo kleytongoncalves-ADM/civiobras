@@ -114,6 +114,8 @@ async function semearSinapi(linhas: { codigo: string; grupo: string; estruturado
   try {
     await c.query("begin");
     await c.query("select set_config('app.carga_precos', 'sim', true)");
+    // Hoje todo grupo SINAPI tem classe conferida; um grupo ambíguo só de teste exercita a revisão.
+    await c.query(`insert into grupo_classe (grupo, situacao, candidatas) values ('Grupo ambíguo de teste', 'a_revisar', '{REVE,PARE}') on conflict do nothing`);
     for (const l of linhas) {
       await c.query(
         `insert into composicao (orgao_id, fonte, codigo, descricao, unidade, grupo, codigo_estruturado)
@@ -130,8 +132,8 @@ describe("classe oficial na base de preços", () => {
   it("usa o código estruturado quando existe, o grupo quando a correspondência é única e deixa em branco os ambíguos", async () => {
     const m = await semearSinapi([
       { codigo: "9900601", grupo: "Alvenaria de Vedação" },
-      { codigo: "9900602", grupo: "Forros" },
-      { codigo: "9900603", grupo: "Forros", estruturado: "01.REVE.FORR.010/01" },
+      { codigo: "9900602", grupo: "Grupo ambíguo de teste" },
+      { codigo: "9900603", grupo: "Grupo ambíguo de teste", estruturado: "01.REVE.FORR.010/01" },
       { codigo: "9900604", grupo: "Livro SINAPI: Cálculos e Parâmetros" },
       { codigo: "9900605", grupo: "Grupo que a Caixa ainda não publicou" },
     ]);
@@ -151,14 +153,14 @@ describe("classe oficial na base de preços", () => {
   it("a validação pela plataforma registra quem validou e reclassifica o grupo; desfazer volta para revisão", async () => {
     const dono = (await pool().query(
       "insert into dono_plataforma (nome, email, senha_hash) values ('Dono Teste', $1, 'x') returning id, nome", [`dono${Date.now()}@teste.br`])).rows[0];
-    await validarGrupo(dono, "sinapi", "Forros", "REVE");
+    await validarGrupo(dono, "sinapi", "Grupo ambíguo de teste", "REVE");
     let r = (await pool().query("select classe, classe_origem from composicao where fonte = 'sinapi' and codigo = '9900602'")).rows[0];
     expect(r).toEqual({ classe: "REVE", classe_origem: "grupo" });
-    const g = (await coberturaDasClasses(eng)).revisar.find((x) => x.grupo === "Forros")!;
+    const g = (await coberturaDasClasses(eng)).revisar.find((x) => x.grupo === "Grupo ambíguo de teste")!;
     expect(g).toMatchObject({ situacao: "validado", classe: "REVE", validadoPor: "Dono Teste" });
-    await expect(validarGrupo(dono, "sinapi", "Forros", "XXXX")).rejects.toThrow(/classes oficiais/);
+    await expect(validarGrupo(dono, "sinapi", "Grupo ambíguo de teste", "XXXX")).rejects.toThrow(/classes oficiais/);
     await expect(validarGrupo(dono, "sinapi", "Alvenaria de Vedação", "PARE")).rejects.toThrow(/não encontrado/);
-    await validarGrupo(dono, "sinapi", "Forros", null);
+    await validarGrupo(dono, "sinapi", "Grupo ambíguo de teste", null);
     r = (await pool().query("select classe from composicao where fonte = 'sinapi' and codigo = '9900602'")).rows[0];
     expect(r.classe).toBeNull();
     // O código estruturado continua mandando.

@@ -35,7 +35,7 @@ export async function GET() {
     ] })),
   });
   await abaTabela(wb, doc, "Classes", {
-    titulo: "As 29 classes do manual da Caixa e a cobertura nas três bases",
+    titulo: "As classes SINAPI e a cobertura nas três bases",
     colunas: [{ titulo: "Classe", largura: 9, alinhar: "center" }, { titulo: "Nome oficial", largura: 50 }, { titulo: "Grupos", largura: 9, formato: "#,##0" },
       { titulo: "SINAPI", largura: 11, formato: "#,##0" }, { titulo: "SICRO", largura: 11, formato: "#,##0" }, { titulo: "SCO-Rio", largura: 11, formato: "#,##0" },
       { titulo: "Candidata a revisar", largura: 14, formato: "#,##0" }],

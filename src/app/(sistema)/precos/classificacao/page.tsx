@@ -95,7 +95,7 @@ export default async function Classificacao({ searchParams }: { searchParams: Pr
       )}
 
       <h2 className="cartao-titulo" style={{ margin: "4px 0" }}>Classes</h2>
-      <p className="subtitulo" style={{ marginBottom: 8 }}>As 29 classes do manual de metodologias da Caixa, usadas como classificação comum das três bases. No SICRO a classe vem do grupo de serviço do DNIT; no SCO-Rio, da família.</p>
+      <p className="subtitulo" style={{ marginBottom: 8 }}>As classes do código estruturado SINAPI, usadas como classificação comum das três bases. No SICRO a classe vem do grupo de serviço do DNIT; no SCO-Rio, da família.</p>
       <div className="tabela-caixa" style={{ marginBottom: 22 }}>
         <table className="tabela tabela-compacta">
           <thead><tr><th>Classe</th><th>Nome oficial</th><th className="dir">Grupos</th><th className="dir">SINAPI</th><th className="dir">SICRO</th><th className="dir">SCO-Rio</th><th className="dir">Candidata em grupos a revisar</th></tr></thead>
