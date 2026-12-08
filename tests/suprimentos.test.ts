@@ -270,7 +270,10 @@ describe("suprimentos em abas", () => {
     await importarDoOrcamento(campo, obraId);
     let lista = listaDeCompras((await painelSuprimentos(campo, obraId)).estoque);
     expect(lista.length).toBeGreaterThanOrEqual(2);
-    const [a, b] = lista;
+    // a: pedido inteiro; b: pedido parcial de 1 unidade, então precisa de mais de 1 a requisitar.
+    const b = lista.find((l) => l.falta > 2)!;
+    const a = lista.find((l) => l !== b)!;
+    expect(b).toBeDefined();
     expect(a.falta).toBeCloseTo(a.previsto, 4);
 
     await expect(requisicaoDaListaDeCompras(fiscal, obraId, { necessidade: "2099-12-01", itens: [{ materialId: a.materialId, quantidade: "1" }] })).rejects.toThrow(SemPermissao);
