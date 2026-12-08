@@ -6,6 +6,7 @@ import { comoAtor, exigirUsuario } from "@/lib/sessao";
 import { DadosInvalidos, editarObra, obterObra } from "@/servicos/obras";
 import { obterImovel } from "@/servicos/imoveis";
 import { SemPermissao } from "@/servicos/permissoes";
+import { definirMinimoImovel, registrarMovimentoImovel } from "@/servicos/estoque-imovel";
 
 type Estado = { erro?: string; ok?: string };
 
@@ -26,4 +27,35 @@ export async function acaoVincularObraAoImovel(imovelId: string, _: Estado, f: F
   revalidatePath("/imoveis", "layout");
   revalidatePath(`/obras/${obraId}`, "layout");
   return { ok: "Obra vinculada ao imóvel." };
+}
+
+/** Movimento manual no estoque próprio do imóvel. */
+export async function acaoMovimentoImovel(imovelId: string, _: Estado, f: FormData): Promise<Estado> {
+  const ator = comoAtor(await exigirUsuario());
+  const t = (k: string) => String(f.get(k) ?? "").trim();
+  try {
+    await registrarMovimentoImovel(ator, imovelId, {
+      tipo: t("tipo"), materialId: t("materialId"), quantidade: t("quantidade"), data: t("data"),
+      destino: t("destino") || null, observacao: t("observacao"), custoUnitario: t("custoUnitario") || null,
+    });
+  } catch (e) {
+    if (e instanceof ErroDeRegra || e instanceof SemPermissao) return { erro: e.message };
+    throw e;
+  }
+  revalidatePath(`/imoveis/${imovelId}`);
+  revalidatePath("/suprimentos", "layout");
+  return { ok: "Movimento registrado." };
+}
+
+/** Estoque mínimo e local de armazenagem de um material no imóvel. */
+export async function acaoMinimoImovel(imovelId: string, materialId: string, _: Estado, f: FormData): Promise<Estado> {
+  const ator = comoAtor(await exigirUsuario());
+  try {
+    await definirMinimoImovel(ator, imovelId, materialId, { minimo: String(f.get("minimo") ?? ""), local: String(f.get("local") ?? "") });
+  } catch (e) {
+    if (e instanceof ErroDeRegra || e instanceof SemPermissao) return { erro: e.message };
+    throw e;
+  }
+  revalidatePath(`/imoveis/${imovelId}`);
+  return { ok: "Salvo." };
 }
