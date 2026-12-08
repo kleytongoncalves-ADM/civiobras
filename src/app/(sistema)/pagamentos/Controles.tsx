@@ -43,8 +43,12 @@ export function AbasPagamentos({ abas }: { abas: Aba[] }) {
  * Registrar pagamento pelo painel. A nota fiscal vem antes do primeiro pagamento (mesma regra da medição):
  * sem nota, a janela pede a nota; registrada a nota, a mesma janela passa ao pagamento.
  */
-export function RegistrarPagamento({ medicaoId, resumo, temNota, hoje, sugestaoNota, aPagar, empenho }: {
+export function RegistrarPagamento({ medicaoId, resumo, temNota, hoje, sugestaoNota, aPagar, empenho, compacto = false, contas }: {
   medicaoId: string; resumo: string; temNota: boolean; hoje: string; sugestaoNota: string; aPagar: string; empenho: string;
+  /** Botão pequeno, para usar dentro de uma linha de tabela. */
+  compacto?: boolean;
+  /** Valores mostrados juntos antes do formulário: aprovado, retido, líquido, já pago e o que falta. */
+  contas?: { rotulo: string; valor: string; destaque?: boolean }[];
 }) {
   const [aberta, setAberta] = useState(false);
   const evento = `pagamento-registrado-${medicaoId}`;
@@ -55,9 +59,14 @@ export function RegistrarPagamento({ medicaoId, resumo, temNota, hoje, sugestaoN
   }, [evento]);
   return (
     <>
-      <button type="button" className="botao botao-primario pl-principal" onClick={() => setAberta(true)}><CreditCard /> Registrar pagamento</button>
+      <button type="button" className={compacto ? "botao botao-primario botao-pequeno sem-quebra" : "botao botao-primario pl-principal"} onClick={() => setAberta(true)} aria-label={temNota ? "Registrar pagamento" : "Registrar nota fiscal"}><CreditCard /> {temNota ? "Registrar pagamento" : "Registrar nota fiscal"}</button>
       <Janela titulo={temNota ? "Registrar pagamento" : "Registrar nota fiscal"} aberta={aberta} aoFechar={() => setAberta(false)} largura={520}>
         <p className="fraco" style={{ marginTop: 0 }}>{resumo}</p>
+        {contas && (
+          <dl className="contas-pagamento">
+            {contas.map((c) => <div key={c.rotulo} className={c.destaque ? "destaque" : undefined}><dt>{c.rotulo}</dt><dd className="num">{c.valor}</dd></div>)}
+          </dl>
+        )}
         {!temNota ? (
           <FormAcao key="nota" acao={acaoNotaFiscal.bind(null, medicaoId)} className="grade-form" confirmar="Registrar a nota fiscal? Confira número, data e valor antes de continuar.">
             <p className="c12 fraco" style={{ margin: 0 }}>Registre a nota fiscal antes do primeiro pagamento.</p>

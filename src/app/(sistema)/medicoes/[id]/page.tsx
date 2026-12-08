@@ -4,6 +4,9 @@ import Link from "@/componentes/Ligacao";
 import { notFound } from "next/navigation";
 import { Ban, CircleAlert, FileText, Plus, Save, Stamp, Trash2, Undo2, BadgeCheck, Wand2 } from "lucide-react";
 import { PreencherSugestoes } from "@/componentes/PreencherSugestoes";
+import { BoletimAoVivo } from "@/componentes/BoletimAoVivo";
+import { EXPLICA_MEDICAO } from "@/componentes/contrato/MedicoesDoContrato";
+import { ArrowRight, Check, Lock } from "lucide-react";
 import { EtiquetaMedicao, EtiquetaPagamento } from "@/componentes/Etiquetas";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
 import { EnviarFoto, Galeria } from "@/componentes/Fotos";
@@ -57,6 +60,30 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
   const quadroObra = await tarefasDaObra(ator, m.obraId).catch(() => null);
   const recorte = quadroObra ? recortarQuadro(quadroObra, (t) => t.registroId === id) : null;
   const historico = await ultimasMovimentacoes(ator, m.obraId, [id], 4).catch(() => []);
+  const fotosPorItem = new Map<string, number>();
+  for (const f of fotos) fotosPorItem.set(f.itemServicoId, (fotosPorItem.get(f.itemServicoId) ?? 0) + 1);
+  // O que a pessoa logada pode fazer agora e, quando não pode, por quê.
+  const designadoFiscal = !m.fiscalId || ator.perfil === "direcao" || ator.id === m.fiscalId;
+  const designadoGestor = !m.gestorId || ator.perfil === "direcao" || ator.id === m.gestorId;
+  const acoes = m.situacao === "cancelada" ? [] : [
+    { nome: "Salvar o registro (rascunho)", ok: editar,
+      motivo: !rascunho ? "O boletim fica fechado depois do atesto." : "Seu perfil não registra serviços executados." },
+    { nome: "Atestar (conferência do fiscal)", ok: m.podeAtestar && m.pendencias.length === 0,
+      motivo: m.situacao !== "rascunho" ? (m.atestadaEm ? "Já atestada." : "Só a medição em elaboração é atestada.")
+        : !pode(ator, "medicao.atestar") ? `Quem atesta é o fiscal${m.fiscalNome ? ` ${m.fiscalNome}` : ""}.`
+        : !designadoFiscal ? `Só o fiscal designado${m.fiscalNome ? `, ${m.fiscalNome},` : ""} atesta.`
+        : m.pendencias.join(" ") },
+    { nome: "Aprovar (gestor do contrato)", ok: m.podeAprovar,
+      motivo: aprovada ? "Já aprovada." : m.situacao === "rascunho" ? "Depois do atesto do fiscal."
+        : !pode(ator, "medicao.aprovar") ? `Quem aprova é o gestor${m.gestorNome ? ` ${m.gestorNome}` : ""}.`
+        : !designadoGestor ? `Só o gestor designado${m.gestorNome ? `, ${m.gestorNome},` : ""} aprova.`
+        : m.atestadaPor === ator.id ? "Quem atestou não pode aprovar." : "" },
+  ];
+  // Depois da aprovação: o próximo passo, para quem é e onde fazer.
+  const proximoPasso = aprovada && !direta && n(m.aPagar) > 0
+    ? (pagar ? { texto: m.notas.length ? "Registre o pagamento feito pelo setor financeiro." : "Registre a nota fiscal e depois o pagamento.", href: "#pagamento", rotulo: m.notas.length ? "Registrar pagamento" : "Registrar nota fiscal" }
+      : { texto: "O financeiro registra a nota fiscal e o pagamento.", href: `/contratos/${m.contratoId}?aba=pagamentos`, rotulo: "Ver pagamentos do contrato" })
+    : aprovada ? { texto: direta || n(m.liquido) <= 0 ? "Medição concluída." : "Medição aprovada e quitada.", href: `/contratos/${m.contratoId}?aba=medicoes`, rotulo: "Voltar às medições do contrato" } : null;
 
   return (
     <>
@@ -126,6 +153,15 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
         />
       )}
 
+      {rascunho && <p className="cartao-sub explica-termo" style={{ marginBottom: 14 }}>{EXPLICA_MEDICAO}</p>}
+      {proximoPasso && (
+        <div className="aviso aviso-ok resultado-acao surgir" role="status">
+          <BadgeCheck />
+          <span><b>{rotuloMedicao(m)} aprovada{m.aprovadaEm ? ` em ${dataCurta(diaLocal(m.aprovadaEm))}` : ""}.</b> Valor aprovado {moeda(m.valorNota)}{!direta ? `, líquido ${moeda(m.liquido)}, pago ${moeda(m.pago)}` : ""}. {proximoPasso.texto}</span>
+          {!pagar && <Link href={proximoPasso.href} className="botao botao-neutro botao-pequeno">{proximoPasso.rotulo} <ArrowRight /></Link>}
+        </div>
+      )}
+
       <div className="indicadores">
         <div className="indicador surgir" style={{ "--i": 0 } as React.CSSProperties}><span>Valor medido</span><b className="num">{moeda(m.bruto)}</b>
           <small className="num">{medidos.length} {medidos.length === 1 ? "item" : "itens"}{reajustado ? ` · revisão de preço de ${percentual(m.reajustePctAplicado, 2)}: ${moeda(m.reajuste)}` : ""}</small></div>
@@ -144,7 +180,8 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
         {m.ajuste && m.observacao && <div className="aviso aviso-info surgir"><CircleAlert /><span>Medição de ajuste: {m.observacao}</span></div>}
 
         <section className="surgir" style={{ minWidth: 0 }} id="boletim">
-            <FormAcao acao={acaoBoletim.bind(null, id)} rascunho={editar ? `boletim:${id}` : undefined}>
+            <FormAcao acao={acaoBoletim.bind(null, id)} rascunho={editar ? `boletim:${id}` : undefined} id="form-boletim">
+              {editar && <BoletimAoVivo formId="form-boletim" />}
               <input type="hidden" name="versao" value={m.versao} />
               <div className="barra-acoes" style={{ marginBottom: 10 }}>
                 <h2 className="cartao-titulo">Boletim de medição</h2>
@@ -196,7 +233,9 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
                                   <>
                                     <input type="hidden" name="item" value={l.itemServicoId} />
                                     <input name={`q_${l.itemServicoId}`} className="entrada-texto entrada-qtd num" inputMode="decimal" defaultValue={tem ? paraCampo(l.nesta) : ""}
-                                      aria-label={`Quantidade do item ${l.numero} nesta medição`} data-sugerido={l.sugerido != null ? paraCampo(String(l.sugerido)) : undefined} />
+                                      aria-label={`Quantidade do item ${l.numero} nesta medição`} data-sugerido={l.sugerido != null ? paraCampo(String(l.sugerido)) : undefined}
+                                      data-item={l.itemServicoId} data-pu={l.precoUnitario} data-disponivel={String(n(l.contratado) - n(l.anterior))} data-und={unidadeMedida(l.unidade)} data-ajuste={m.ajuste ? "sim" : undefined} />
+                                    <small className="aviso-linha" data-aviso={l.itemServicoId} aria-live="polite" hidden />
                                     {l.sugerido != null && <small className="sugestao-medicao" title="Avanço físico do cronograma menos o já medido">Avanço físico: {quantidade(String(l.sugerido))}</small>}
                                   </>
                                 ) : <b>{tem ? quantidade(l.nesta) : "—"}</b>}
@@ -205,7 +244,7 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
                               </td>
                               <td className="dir num">{quantidade(l.acumulado)}<br /><span className="fraco">{percentual(l.pctAcumulado, 1)}</span></td>
                               <td className="dir num">{quantidade(l.saldo)}</td>
-                              <td className="dir num forte">{tem ? moeda(l.valorNesta) : "—"}</td>
+                              <td className="dir num forte" data-valor={editar && l.medivel ? l.itemServicoId : undefined}>{tem ? moeda(l.valorNesta) : "—"}</td>
                               <td>
                                 {editar && l.medivel ? (
                                   <input name={`m_${l.itemServicoId}`} className="entrada-texto entrada-memoria" defaultValue={l.memoria ?? ""} placeholder="Ex.: 4,00 x 2,50 m"
@@ -215,6 +254,12 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
                                   <input name={`l_${l.itemServicoId}`} className="entrada-texto entrada-memoria" style={{ marginTop: 4 }} defaultValue={l.local ?? ""} placeholder="Local: pavimento, eixo, trecho"
                                     aria-label={`Local do item ${l.numero}`} />
                                 ) : l.local && <><br /><span className="fraco">Local: {l.local}</span></>}
+                                {tem && (fotosPorItem.get(l.itemServicoId) || (editar && l.medivel)) && (
+                                  <span className="evidencia-linha">
+                                    {fotosPorItem.get(l.itemServicoId) ? <a href="#fotos-da-medicao" className="fraco">{fotosPorItem.get(l.itemServicoId) === 1 ? "1 foto" : `${fotosPorItem.get(l.itemServicoId)} fotos`}</a> : null}
+                                    {editar && l.medivel && <EnviarFoto obraId={m.obraId} alvo={{ medicaoId: id }} caminho={`/medicoes/${id}`} compacto rotulo="Foto" itens={[{ id: l.itemServicoId, rotulo: l.numero }]} />}
+                                  </span>
+                                )}
                               </td>
                             </tr>
                           );
@@ -225,7 +270,12 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
                   </tbody>
                 </table>
               </div>
-              {editar && <div className="rodape-form" style={{ marginTop: 12 }}><BotaoEnviar enviando="Salvando…"><Save /> Salvar boletim</BotaoEnviar></div>}
+              {editar && (
+                <div className="rodape-form rodape-boletim" style={{ marginTop: 12 }}>
+                  <small className="fraco">{m.podeAtestar ? "Salve e depois ateste em Conferência e aprovação." : `Depois de salvar, o boletim fica disponível para o atesto do fiscal${m.fiscalNome ? ` ${m.fiscalNome}` : ""}.`}</small>
+                  <BotaoEnviar enviando="Salvando…"><Save /> Salvar registro</BotaoEnviar>
+                </div>
+              )}
             </FormAcao>
         </section>
 
@@ -274,7 +324,17 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
 
         <div className="medicao-cartoes">
             <section className="cartao surgir" id="tramitacao">
-              <h2 className="cartao-titulo">Tramitação</h2>
+              <h2 className="cartao-titulo">Conferência e aprovação</h2>
+              {acoes.length > 0 && (
+                <ul className="acoes-possiveis" aria-label="O que você pode fazer agora">
+                  {acoes.map((x) => (
+                    <li key={x.nome} className={x.ok ? "pode" : "nao-pode"}>
+                      {x.ok ? <Check aria-hidden="true" /> : <Lock aria-hidden="true" />}
+                      <span><b>{x.nome}</b>{x.ok ? <small>Disponível para você</small> : x.motivo && <small>{x.motivo}</small>}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
               <dl className="dados" style={{ marginTop: 12 }}>
                 <div><dt>Fiscal</dt><dd>{m.fiscalNome ?? "A designar"}</dd></div>
                 <div><dt>Gestor</dt><dd>{m.gestorNome ?? "A designar"}</dd></div>
@@ -287,7 +347,8 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
               {m.podeAtestar && (
                 <FormAcao acao={acaoAtestar.bind(null, id)} className="grade" style={{ marginTop: 14 }} confirmar="Atestar a medição? O boletim fica fechado para edição." mostrarOk={false}>
                   <input name="observacao" className="entrada-texto" placeholder="Observação do fiscal" aria-label="Observação do fiscal" />
-                  <BotaoEnviar enviando="Atestando…"><BadgeCheck /> Atestar medição</BotaoEnviar>
+                  <small className="aviso-linha grave" data-aviso-salvar hidden>Há alterações no boletim ainda não salvas. Salve o registro antes de atestar.</small>
+                  <BotaoEnviar enviando="Atestando…" desativado={m.pendencias.length > 0} title={m.pendencias.length ? m.pendencias.join(" ") : undefined}><BadgeCheck /> Atestar medição</BotaoEnviar>
                 </FormAcao>
               )}
               {m.podeAprovar && (
@@ -414,11 +475,19 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
         {aprovada && !direta && (
           <section className="cartao surgir" id="pagamento">
             <h2 className="cartao-titulo">Nota fiscal e pagamentos</h2>
-            <div className="grade" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(320px, 100%), 1fr))", marginTop: 12 }}>
+            <p className="cartao-sub">Registre aqui o pagamento feito pelo setor financeiro. O CiviObras não transfere dinheiro. A nota fiscal vem antes do primeiro pagamento; pode haver mais de um pagamento por medição.</p>
+            <dl className="contas-pagamento contas-em-linha" style={{ marginTop: 12 }}>
+              <div><dt>Aprovado</dt><dd className="num">{moeda(m.valorNota)}</dd></div>
+              <div><dt>Retenções</dt><dd className="num">− {moeda(m.retencao)}</dd></div>
+              <div><dt>Líquido</dt><dd className="num">{moeda(m.liquido)}</dd></div>
+              <div><dt>Pagamentos anteriores</dt><dd className="num">− {moeda(m.pago)}</dd></div>
+              <div className="destaque"><dt>Disponível para registrar</dt><dd className="num">{moeda(m.aPagar)}</dd></div>
+            </dl>
+            <div className="grade" style={{ marginTop: 12 }}>
               <div>
-                <h3 className="cartao-sub forte">Notas fiscais</h3>
+                <h3 className="cartao-sub forte">1. Nota fiscal</h3>
                 {m.notas.length === 0 ? <p className="cartao-sub">Nenhuma nota fiscal.</p> : (
-                  <ul className="lista-simples">{m.notas.map((x) => <li key={x.id} className="num">NF {x.numero} · {dataCurta(x.data)} · {moeda(x.valor)}</li>)}</ul>
+                  <ul className="lista-simples">{m.notas.map((x) => <li key={x.id} className="num">{/^nf\b/i.test(x.numero) ? x.numero : `NF ${x.numero}`} · {dataCurta(x.data)} · {moeda(x.valor)}</li>)}</ul>
                 )}
                 {pagar && m.notas.length === 0 && (
                   <FormAcao acao={acaoNotaFiscal.bind(null, id)} className="grade-form" style={{ marginTop: 12 }} limpar confirmar="Registrar a nota fiscal? Confira número, data e valor antes de continuar.">
@@ -430,8 +499,8 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
                 )}
               </div>
               <div>
-                <h3 className="cartao-sub forte">Pagamentos</h3>
-                {m.pagamentos.length === 0 ? <p className="cartao-sub">Nenhum pagamento.</p> : (
+                <h3 className="cartao-sub forte">2. Pagamentos</h3>
+                {m.pagamentos.length === 0 ? <p className="cartao-sub">{m.notas.length ? "Nenhum pagamento registrado." : "Disponível depois da nota fiscal."}</p> : (
                   <div className="rolagem-x" tabIndex={0}><table className="tabela tabela-compacta">
                     <thead><tr><th>Data</th><th>Empenho</th><th>Ordem bancária</th><th className="dir">Valor</th></tr></thead>
                     <tbody>

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "@/componentes/Ligacao";
-import { Building, Building2, CalendarDays, CalendarRange, ExternalLink, FileText, Handshake, Plus, Ruler } from "lucide-react";
+import { Building, Building2, CalendarDays, CalendarRange, ExternalLink, FileText, Handshake, Plus, Ruler, Wallet } from "lucide-react";
 import { Dica } from "@/componentes/Dica";
 import { EtiquetaContrato } from "@/componentes/Etiquetas";
 import { SelecaoQueNavega } from "@/componentes/SelecaoQueNavega";
@@ -57,8 +57,9 @@ function PainelContrato({ k }: { k: ResumoContrato }) {
       <Link href={`/contratos/${k.id}`} className="botao botao-primario pl-principal"><ExternalLink /> Abrir contrato</Link>
       <nav className="pl-atalhos" aria-label="Atalhos do contrato">
         <PainelAtalho icone={CalendarRange} rotulo="Cronograma" href={`/obras/${k.obraId}/cronograma`} />
-        <PainelAtalho icone={Ruler} rotulo="Medições" href={`/medicoes?contrato=${k.id}`} extra={k.medicoesAbertas ? `${k.medicoesAbertas} em aberto` : null} />
-        <PainelAtalho icone={FileText} rotulo="Documentos" href={`/obras/${k.obraId}/documentos`} />
+        <PainelAtalho icone={Ruler} rotulo="Medições" href={`/contratos/${k.id}?aba=medicoes`} extra={k.medicoesAbertas ? `${k.medicoesAbertas} em aberto` : null} />
+        {k.regime !== "direta" && <PainelAtalho icone={Wallet} rotulo="Pagamentos" href={`/contratos/${k.id}?aba=pagamentos`} />}
+        <PainelAtalho icone={FileText} rotulo="Documentos" href={`/contratos/${k.id}?aba=documentos`} />
       </nav>
     </>
   );

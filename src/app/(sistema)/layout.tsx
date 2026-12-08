@@ -21,6 +21,9 @@ export default async function LayoutSistema({ children }: { children: React.Reac
       podeVerContratos={pode(ator, "contrato.ver")}
       podeVerCronograma={pode(ator, "cronograma.ver")}
       podeVerMedicoes={pode(ator, "medicao.ver")}
+      // A página geral de Pagamentos é a fila do financeiro e de quem acompanha vários contratos;
+      // os demais chegam aos pagamentos pela ficha do contrato (a rota continua aberta a quem vê medições).
+      podeVerPagamentos={pode(ator, "medicao.ver") && ["direcao", "gestor_contrato", "financeiro", "administrativo"].includes(ator.perfil)}
       podeVerDiario={pode(ator, "diario.ver")}
       podeVerQualidade={pode(ator, "qualidade.ver")}
       podeVerSeguranca={pode(ator, "seguranca.ver")}

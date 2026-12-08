@@ -61,7 +61,9 @@ function PainelConciliacao({ m, f, r, registra }: { m: MedicaoCompleta; f: Medic
       {podePagar && (
         <RegistrarPagamento medicaoId={m.id} temNota={m.notas.length > 0} hoje={m.hoje} sugestaoNota={paraCampo(String(n(m.valorNota).toFixed(2)))}
           aPagar={paraCampo(m.aPagar)} empenho={m.ultimoEmpenho ?? ""}
-          resumo={`${rotuloMedicao(m)} · contrato ${m.contratoNumero} · falta pagar ${moeda(m.aPagar)}.`} />
+          resumo={`${rotuloMedicao(m)} · contrato ${m.contratoNumero}`}
+          contas={[{ rotulo: "Aprovado", valor: moeda(v.aprovado) }, { rotulo: "Retenções", valor: `− ${moeda(v.retido)}` }, { rotulo: "Líquido", valor: moeda(v.liquido) },
+            { rotulo: "Já pago", valor: `− ${moeda(m.pago)}` }, { rotulo: "Disponível para registrar", valor: moeda(m.aPagar), destaque: true }]} />
       )}
       <details className="pl-historico pl-historico-botao">
         <summary className="botao botao-neutro pl-principal"><History /> Ver histórico</summary>

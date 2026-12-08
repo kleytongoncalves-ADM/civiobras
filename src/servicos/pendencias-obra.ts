@@ -140,7 +140,7 @@ export async function pendenciasDaObra(a: Ator, obraId: string): Promise<Pendenc
         if (med.some((m) => m.contrato === k.numero)) continue;
         const ult = (await c.query(`select to_char(max(periodo_fim), 'YYYY-MM-DD') as f from medicao where contrato_id = $1 and situacao <> 'cancelada' and not ajuste`, [k.id])).rows[0].f as string | null;
         const desde = ult ? somarDias(ult, 1) : k.os;
-        if (desde <= somarDias(hj, -30)) add("medicoes", { texto: `Contrato ${k.numero} sem medição desde ${dataBr(desde)}`, href: `${base}/medicoes`, acao: "Lançar medição", grave: true });
+        if (desde <= somarDias(hj, -30)) add("medicoes", { texto: `Contrato ${k.numero} sem medição desde ${dataBr(desde)}`, href: `${base}/medicoes#nova-medicao`, acao: "Registrar serviços executados", grave: true });
       }
     }
 

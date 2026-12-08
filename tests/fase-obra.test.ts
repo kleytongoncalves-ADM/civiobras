@@ -59,9 +59,9 @@ describe("próximo passo na execução", () => {
   });
   it("aponta a medição em andamento, depois o pagamento, depois a nova medição", () => {
     expect(exec({ medicaoAberta: { id: "m2", numero: 2, situacao: "rascunho" } })).toEqual({ rotulo: "Continuar medição 02", href: "/medicoes/m2" });
-    expect(exec({ medicaoAberta: { id: "m2", numero: 2, situacao: "atestada" } })).toEqual({ rotulo: "Aprovar medição 02", href: "/medicoes/m2" });
+    expect(exec({ medicaoAberta: { id: "m2", numero: 2, situacao: "atestada" } })).toEqual({ rotulo: "Conferir medição 02", href: "/medicoes/m2" });
     expect(exec({ aPagar: 1 })).toEqual({ rotulo: "Registrar pagamento", href: "/pagamentos?obra=ob" });
-    expect(exec()).toEqual({ rotulo: "Lançar medição", href: "/obras/ob/medicoes" });
+    expect(exec()).toEqual({ rotulo: "Registrar serviços executados", href: "/obras/ob/medicoes#nova-medicao" });
   });
   it("tudo medido pede a conclusão; depois os recebimentos e o encerramento do contrato", () => {
     expect(exec({ medido: "2000.00" })).toEqual({ rotulo: "Registrar conclusão da obra", href: "/obras/ob#encerramento" });

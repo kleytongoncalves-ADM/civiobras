@@ -27,8 +27,10 @@ function posicao(): Promise<GeolocationPosition | null> {
   return new Promise((ok) => navigator.geolocation.getCurrentPosition(ok, () => ok(null), { enableHighAccuracy: true, timeout: 6000, maximumAge: 120000 }));
 }
 
-export function EnviarFoto({ obraId, alvo, momento, rotulo = "Adicionar foto", caminho, itens }: {
+export function EnviarFoto({ obraId, alvo, momento, rotulo = "Adicionar foto", caminho, itens, compacto = false }: {
   obraId: string; alvo: Alvo; momento?: "antes" | "depois"; rotulo?: string; caminho: string;
+  /** Só o botão, sem legenda nem escolha de item (a foto vai para o primeiro item da lista). Para a linha do boletim. */
+  compacto?: boolean;
   /** Medição: itens que podem receber foto. A foto vai para o item escolhido. */
   itens?: { id: string; rotulo: string }[];
 }) {
@@ -75,6 +77,16 @@ export function EnviarFoto({ obraId, alvo, momento, rotulo = "Adicionar foto", c
     setEstado({});
     router.refresh();
   }
+
+  if (compacto) return (
+    <span className="enviar-foto-compacto">
+      <label className={`botao botao-texto botao-pequeno${estado.enviando ? " botao-ocupado" : ""}`} title="A foto fica ligada a este item">
+        <Camera /> {estado.enviando ?? rotulo}
+        <input ref={entrada} type="file" accept="image/*" capture="environment" multiple hidden disabled={!!estado.enviando} onChange={(e) => enviar(e.target.files)} />
+      </label>
+      {estado.erro && <small className="aviso-linha grave">{estado.erro}</small>}
+    </span>
+  );
 
   return (
     <div className="enviar-foto">
