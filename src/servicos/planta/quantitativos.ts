@@ -4,6 +4,7 @@
  * Cadeia: elemento → medida → regra → serviço (código da base) → preço.
  */
 import { comprimentoDeBeiral, comprimentoDeCumeeira, fracaoSobreposta, geometriaDoTelhado, INCLINACAO_MINIMA, ROTULO_TELHA, type TelhaTipo } from "./telhado";
+import { medirOae } from "./oae";
 import { CATALOGO, PLACAS, itemDoCatalogo, type ItemCatalogo, type Medida, type Regra, type Situacao } from "./catalogo";
 import { mesmaUnidade } from "./referencias";
 import { automaticosDo, comAutomaticos, configDe, type ConfigProjeto } from "./automaticos";
@@ -140,7 +141,7 @@ export const r2 = (v: number) => Math.round((v + Number.EPSILON) * 100) / 100;
 export const r4 = (v: number) => Math.round((v + Number.EPSILON) * 10000) / 10000;
 const fmt = (v: number, casas = 2) => v.toLocaleString("pt-BR", { minimumFractionDigits: casas, maximumFractionDigits: casas });
 export const n2 = (v: number) => fmt(v, 2);
-const UN: Record<string, string> = { M: "m", M2: "m²", M3: "m³", UN: "un", KG: "kg", TXKM: "t·km" };
+const UN: Record<string, string> = { M: "m", M2: "m²", M3: "m³", UN: "un", KG: "kg", TXKM: "t·km", DM3: "dm³" };
 export const un = (u: string) => UN[u] ?? u.toLowerCase();
 const juntar = (v: string[]) => (v.length > 1 ? `${v.slice(0, -1).join(", ")} e ${v[v.length - 1]}` : v[0] ?? "");
 
@@ -393,6 +394,7 @@ export function medir(geo: Geometria, el: Elemento, medida: Medida): Resultado {
   // Peças geradas pelo sistema já trazem a quantidade e a memória calculadas.
   if (typeof p[`q:${medida}`] === "number") return { q: Number(p[`q:${medida}`]), memoria: String(p[`m:${medida}`] ?? "") };
   if (medida === "rufoEncosto") return { q: 0, memoria: "" };
+  if (medida.startsWith("oae:")) return medirOae(el.item, medida, p, comprimento(ts)) ?? { q: 0, memoria: "" };
 
   if (el.item === "escada") {
     const g = geometriaDaEscada(el.pontos?.[0] ?? [0, 0], el.rotacao ?? 0, p);

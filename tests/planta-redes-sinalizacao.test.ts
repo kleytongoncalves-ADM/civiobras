@@ -14,8 +14,8 @@ describe("tipos liberados", () => {
       for (const g of gruposDoTipo(id)) for (const i of g.itens) expect(FOTO_FERRAMENTA[i], `${id}/${i}`).toBeTruthy();
     }
   });
-  it("só ficam em preparação os que dependem de projeto estrutural próprio", () => {
-    expect(TIPOS_OBRA.filter((t) => !liberado(t)).map((t) => t.id).sort()).toEqual(["passarela", "ponte", "recuperacao-estrutural", "reservatorio"]);
+  it("todos os tipos abrem no modo construção", () => {
+    expect(TIPOS_OBRA.filter((t) => !liberado(t)).map((t) => t.id)).toEqual([]);
   });
 });
 

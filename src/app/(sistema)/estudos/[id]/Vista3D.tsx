@@ -9,6 +9,9 @@ import { deslocarLinha, faixaEmVolta, faixasDaVia, pistaDaVia, simplificarLinha,
 import { useEffect, useRef, useState } from "react";
 import { Box, SlidersHorizontal } from "lucide-react";
 import * as THREE from "three";
+import * as M3 from "./moveis3d";
+import { apoio3d, fissura3d, materialDoAco, materialDoConcreto, materialDoReparo, passarela3d, tabuleiro3d } from "./oae3d";
+import { secaoDoTabuleiro } from "@/servicos/planta/oae";
 import { GLTFLoader, type GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
@@ -46,7 +49,8 @@ type Visibilidade = { semTelhado: boolean; andares: VistaAndares; verEstrutura: 
  * O vão na parede é aberto com essa folga, para o batente caber justo, sem fresta nem parede por cima.
  * prof: profundidade do batente no modelo; é esticado até a espessura da parede (guarnições assentam nas faces).
  */
-const MODELOS: Record<string, { codigo: string; largura: number; altura: number; folga?: [number, number]; prof?: number }> = {
+type Modelo = { codigo: string; largura: number; altura: number; folga?: [number, number]; prof?: number; escala?: number };
+const MODELOS: Record<string, Modelo> = {
   "porta:madeira:abrir": { codigo: "ESQ-PMD-002", largura: 0.8, altura: 2.1, folga: [0.035, 0.035], prof: 0.14 },
   "porta:madeira:correr": { codigo: "ESQ-PMD-005", largura: 1.6, altura: 2.1, folga: [0.04, 0.04] },
   "porta:aluminio:abrir": { codigo: "ESQ-PAL-001", largura: 0.8, altura: 2.1, folga: [0.04, 0.04] },
@@ -70,7 +74,7 @@ const MODELOS: Record<string, { codigo: string; largura: number; altura: number;
 const MATERIAL_PADRAO: Record<string, string> = { porta: "madeira", janela: "aluminio", portao: "ferro", lavatorio: "louca" };
 
 /** Peça da biblioteca para o item com o material e a abertura escolhidos. */
-function modeloDe(el: Elemento) {
+function modeloDe(el: Elemento): Modelo | undefined {
   const p = propsDe(el);
   const material = String(p.material ?? MATERIAL_PADRAO[el.item] ?? "");
   if (el.item === "porta" || el.item === "janela" || el.item === "portao") {
@@ -84,8 +88,17 @@ function modeloDe(el: Elemento) {
   }
   if (el.item === "bocaDeLobo") return { codigo: BOCA_DE_LOBO[`${material || "premoldado"}:${p.tipo === "dupla" ? "dupla" : "simples"}`] ?? "HID-DRN-005", largura: 0, altura: 0 };
   if (el.item === "pvEsgoto") return { codigo: "HID-DRN-006", largura: 0, altura: 0 };
+  if (el.item === "reservatorio") return reservatorioDe(String(p.modelo ?? "pe1000"));
+  if (el.item === "bomba") return { codigo: "HID-BOM-001", largura: 0, altura: 0 };
   if (el.item === "pocoVisita") return { codigo: Number(p.diametro ?? 1.2) > 1.3 ? "HID-DRN-029" : "HID-DRN-006", largura: 0, altura: 0 };
   return MODELOS[`${el.item}:${material}`] ?? MODELOS[el.item];
+}
+/** Caixa d'água da biblioteca mais próxima do modelo escolhido, escalada pelo volume (raiz cúbica da razão de capacidades). */
+function reservatorioDe(modelo: string) {
+  const litros = Number(modelo.replace(/\D/g, "")) || 1000;
+  const fibra = modelo.startsWith("fv");
+  const [codigo, base] = fibra ? (litros >= 5000 ? ["HID-RES-004", 5000] : ["HID-RES-005", 1000]) : litros <= 750 ? ["HID-RES-001", 500] : litros <= 1000 ? ["HID-RES-002", 1000] : ["HID-RES-003", 2000];
+  return { codigo: String(codigo), largura: 0, altura: 0, escala: Math.cbrt(litros / Number(base)) };
 }
 /** Bocas de lobo modeladas pelas composições SINAPI 97935 a 97957 (caixa de 0,60 × 1,00 ou 2,20 × 1,20 m). */
 const BOCA_DE_LOBO: Record<string, string> = {
@@ -716,45 +729,46 @@ function moveisDeReferencia(el: Elemento, uso: string, base: number) {
   const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
   const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
   const L = x1 - x0, Pf = y1 - y0;
-  const tecido = new THREE.MeshStandardMaterial({ color: 0x8a96a3, roughness: 0.95 });
-  const claro = new THREE.MeshStandardMaterial({ color: 0xeeebe4, roughness: 0.8 });
-  const madeira = new THREE.MeshStandardMaterial({ color: 0x9b7653, roughness: 0.7 });
-  const pedra = new THREE.MeshStandardMaterial({ color: 0x3d3f42, roughness: 0.35 });
-  const vidro = new THREE.MeshPhysicalMaterial({ color: 0xdfeff2, roughness: 0.05, transmission: 0.85, transparent: true, opacity: 0.35, depthWrite: false });
-  // Bloco com medidas reais (largura × profundidade × altura), canto em (x, y) da planta.
-  const bloco = (x: number, y: number, w: number, d: number, h: number, mat: THREE.Material, z = 0) => {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
-    m.position.set(x + w / 2, base + z + h / 2, y + d / 2);
-    m.castShadow = true; m.receiveShadow = true;
-    g.add(m);
-  };
   const folga = 0.1;
+  /** Põe a peça com o canto em (x, y) da planta; virada = frente para -y (encostada no lado de baixo). */
+  const por = (p: THREE.Group, x: number, y: number, virada = false) => {
+    const [w, d] = p.userData.pegada as [number, number];
+    if (virada) { p.rotation.y = Math.PI; p.position.set(x + w, base, y + d); } else p.position.set(x, base, y);
+    g.add(p);
+  };
+  const largura = (p: THREE.Group) => (p.userData.pegada as [number, number])[0];
   if (uso === "quarto" && L >= 2 && Pf >= 2.2) {
-    // Cama de casal 1,38 × 1,88 m encostada no lado de cima, mesas de cabeceira 45 cm.
-    const cx = x0 + L / 2 - 0.69;
-    bloco(cx, y0 + folga, 1.38, 1.88, 0.3, madeira);
-    bloco(cx + 0.02, y0 + folga + 0.02, 1.34, 1.84, 0.22, claro, 0.3);
-    bloco(cx, y0 + folga - 0.04, 1.38, 0.06, 0.95, madeira);
-    if (L >= 2.5) { bloco(cx - 0.5, y0 + folga, 0.45, 0.4, 0.55, madeira); bloco(cx + 1.43, y0 + folga, 0.45, 0.4, 0.55, madeira); }
+    const casal = L >= 2.6;
+    const c = casal ? M3.camaCasal() : M3.camaSolteiro();
+    const cx = x0 + L / 2 - largura(c) / 2;
+    por(c, cx, y0 + folga);
+    if (L - largura(c) >= 1.1) { por(M3.criadoMudo(), cx - 0.5, y0 + folga); por(M3.criadoMudo(), cx + largura(c) + 0.05, y0 + folga); }
+    // Guarda-roupa no lado oposto à cabeceira, se sobrar 70 cm de passagem.
+    if (Pf - folga - 1.96 - 0.55 >= 0.7) por(M3.guardaRoupa(L - 2 * folga - 0.4), x0 + folga + 0.2, y1 - folga - 0.55, true);
   } else if (uso === "sala" && L >= 2.4 && Pf >= 2.4) {
-    // Sofá 2,0 × 0,9 m, mesa de centro e rack.
     const cx = x0 + L / 2 - 1;
-    bloco(cx, y1 - folga - 0.9, 2, 0.9, 0.42, tecido);
-    bloco(cx, y1 - folga - 0.2, 2, 0.2, 0.85, tecido);
-    bloco(cx + 0.6, y1 - folga - 1.55, 0.8, 0.5, 0.4, madeira);
-    bloco(cx + 0.2, y0 + folga, 1.6, 0.4, 0.5, madeira);
-  } else if ((uso === "cozinha" || uso === "servico") && L >= 1.6) {
-    // Bancada 60 cm × 90 cm de altura no lado de cima, tampo de granito.
-    const w = Math.min(L - 2 * folga, 3);
-    bloco(x0 + folga, y0 + folga, w, 0.58, 0.87, claro);
-    bloco(x0 + folga, y0 + folga, w, 0.6, 0.03, pedra, 0.87);
-    if (uso === "cozinha" && Pf >= 2.6 && L >= 1.4) { bloco(x0 + L / 2 - 0.45, y0 + Pf / 2, 0.9, 0.8, 0.75, madeira); }
+    por(M3.sofa3(), cx, y1 - folga - 0.9, true);
+    if (Pf >= 3) por(M3.mesaCentro(), cx + 0.6, y1 - folga - 1.55, true);
+    por(M3.rackComTv(), cx + 0.2, y0 + folga);
+  } else if (uso === "cozinha" && L >= 1.6) {
+    const resto = L - 2 * folga;
+    const geladeira = resto >= 2.1, fogao = resto >= 1.75;
+    const wb = resto - (geladeira ? 0.72 : 0) - (fogao ? 0.53 : 0);
+    let x = x0 + folga;
+    if (geladeira) { por(M3.geladeira(), x, y0 + folga); x += 0.72; }
+    const b = M3.bancadaComCuba(wb);
+    por(b, x, y0 + folga); x += largura(b) + 0.02;
+    if (fogao) por(M3.fogao4Bocas(), x, y0 + folga);
+    if (Pf >= 3.3 && L >= 1.6) por(M3.mesaJantar(), x0 + L / 2 - 0.6, y0 + folga + 0.6 + Math.max(0.3, (Pf - folga - 0.6 - 1.6) / 2));
+  } else if (uso === "servico" && L >= 1.3 && Pf >= 1) {
+    por(M3.tanque(), x0 + folga, y0 + folga);
+    por(M3.maquinaDeLavar(), x0 + folga + 0.65, y0 + folga);
   } else if (uso === "banheiro" && L >= 1.2 && Pf >= 1.2) {
-    // Box de vidro 90 × 90 cm no canto oposto à porta.
-    const bx = x1 - folga - 0.9, by = y0 + folga;
-    bloco(bx, by, 0.9, 0.9, 0.05, claro);
-    bloco(bx, by + 0.88, 0.9, 0.01, 1.9, vidro);
-    bloco(bx - 0.01, by, 0.01, 0.9, 1.9, vidro);
+    por(M3.boxDeVidro(0.9, 0.9), x1 - folga - 0.9, y0 + folga);
+  } else if (uso === "garagem" && Math.min(L, Pf) >= 2.2 && Math.max(L, Pf) >= 4.5) {
+    const c = M3.carro();
+    if (Pf >= L) por(c, x0 + L / 2 - 0.875, y0 + Pf / 2 - 2.1);
+    else { c.rotation.y = Math.PI / 2; c.position.set(x0 + L / 2 - 2.1, base, y0 + Pf / 2 + 0.875); g.add(c); }
   }
   return g;
 }
@@ -2055,9 +2069,36 @@ function montarElementos(geo: Geometria, reforma: boolean, cortar: boolean, aoCa
     } else if (el.item === "pisoTatil" && el.pontos?.length) {
       // Placas de concreto podotátil amarelas, 2 cm acima do passeio.
       const m = placa(el, 0.06, 0.025, superficie("intertravado", { cor: 0xf0b400, rug: 0.8 })); if (m) g.add(m);
+    } else if ((el.item === "tabuleiro" || el.item === "passarela") && (el.pontos?.length ?? 0) >= 2) {
+      // Obra de arte: laje (ou piso e tabuleiro metálico) como faixa contínua; vigas, treliças e bordas em oae3d.
+      const eixo = amostrarPercurso(trechosDe(el));
+      if (el.item === "tabuleiro") {
+        const s = secaoDoTabuleiro(p);
+        const faixa: Elemento = { ...el, pontos: contornoDaFaixa(eixo, s.largura), flechas: undefined, fechado: true, furos: undefined };
+        const laje = placa(faixa, s.cota - s.espLaje, s.espLaje, materialDoConcreto()); if (laje) g.add(laje);
+        g.add(tabuleiro3d(eixo, p, el.id));
+      } else {
+        const larg = Number(p.largura ?? 2) || 2, esp = Number(p.espPiso ?? 0.1) || 0.1, cota = Number(p.cota ?? 5.5) || 5.5;
+        const mesa = placa({ ...el, pontos: contornoDaFaixa(eixo, larg + 0.3), flechas: undefined, fechado: true, furos: undefined }, cota, 0.25, materialDoAco()); if (mesa) g.add(mesa);
+        const piso = placa({ ...el, pontos: contornoDaFaixa(eixo, larg), flechas: undefined, fechado: true, furos: undefined }, cota + 0.25, esp, materialDoConcreto()); if (piso) g.add(piso);
+        g.add(passarela3d(eixo, p, el.id));
+      }
+    } else if (el.item === "pilarPonte" && el.pontos?.[0]) {
+      g.position.set(el.pontos[0][0], 0, el.pontos[0][1]);
+      g.rotation.y = -((el.rotacao ?? 0) * Math.PI) / 180;
+      g.add(apoio3d(p, el.id));
+    } else if (el.item === "reparoConcreto" && el.pontos?.length) {
+      // Reparo no piso (rente, 3 mm acima) ou no fundo da laje (3 a 8 mm abaixo do pé-direito informado).
+      const y = p.local === "piso" ? 0.003 : Number(p.pe ?? 2.8) - 0.008;
+      const m = placa(el, y, 0.005, materialDoReparo()); if (m) { m.castShadow = false; g.add(m); }
+    } else if (el.item === "fissura" && (el.pontos?.length ?? 0) >= 2) {
+      const y = p.local === "piso" ? 0.004 : Number(p.pe ?? 2.8) - 0.012;
+      g.add(fissura3d(amostrarPercurso(trechosDe(el)), y, el.id));
     } else if (el.item === "calcada" && el.pontos?.length) {
       const inter = p.material === "intertravado";
       const m = placa(el, 0, inter ? 0.08 : 0.06, superficie(inter ? "intertravado" : "calcada-concreto")); if (m) g.add(m);
+      // Piso lançado pelo conjunto Garagem: carro de passeio de referência.
+      if (/garagem/i.test(el.nome ?? "")) g.add(moveisDeReferencia(el, "garagem", inter ? 0.08 : 0.06));
     } else if (el.item === "pista" && el.pontos?.length) {
       // Pista asfáltica: revestimento rente ao chão e, abaixo dele, base e sub-base com as espessuras do orçamento.
       const er = Number(p.espRevestimento ?? 0.05), eb = p.base === "nenhuma" ? 0 : Number(p.espBase ?? 0.15), es = p.subbase === "nenhuma" ? 0 : Number(p.espSubbase ?? 0.2);
@@ -2278,6 +2319,8 @@ function montarElementos(geo: Geometria, reforma: boolean, cortar: boolean, aoCa
       if (el.item !== "quadro" || naParede) g.add(prov);
       if (ref && (el.item !== "quadro" || naParede)) carregar(ref.codigo).then((gltf) => {
         const o = encaixarModelo(gltf, {});
+        const escala = ref.escala;
+        if (escala && Math.abs(escala - 1) > 0.01) o.scale.multiplyScalar(escala);
         const caixaDe = (padrao: RegExp) => {
           const b = new THREE.Box3();
           o.updateMatrixWorld(true);
@@ -2436,7 +2479,7 @@ export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar, c
   const temEstrutura = geo.elementos.some((e) => e.item === "pilar" || e.item === "viga" || e.item === "baldrame");
   const temAcima = !!andares?.some((a) => a.cota > cotaAtual + 1e-6);
   const temAbaixo = !!andares?.some((a) => a.cota < cotaAtual - 1e-6);
-  const temMoveis = [...geo.elementos].some((e) => e.item === "piso");
+  const temMoveis = [...geo.elementos].some((e) => e.item === "piso" || (e.item === "calcada" && /garagem/i.test(e.nome ?? "")));
   const [semWebgl] = useState(() => { try { const c = document.createElement("canvas"); return !(c.getContext("webgl2") || c.getContext("webgl")); } catch { return true; } });
   const selRef = useRef<{ sel: string | null; dest: string[] }>({ sel: selecionado, dest: destacados });
   // Etiqueta de medida da parede selecionada (comprimento · área), presa ao topo da parede na tela.
@@ -2764,7 +2807,7 @@ export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar, c
         </span>}
         {temEstrutura && <button type="button" aria-pressed={verEstrutura} className={verEstrutura ? "ativo" : ""} onClick={() => setVerEstrutura((v) => !v)} title="Mostra pilares, vigas, baldrame e fundação; as paredes ficam transparentes">Estrutura</button>}
         {reforma && <button type="button" aria-pressed={apresentacao} className={apresentacao ? "ativo" : ""} onClick={() => setApresentacao((v) => !v)}>Vista final da reforma</button>}
-        {temMoveis && <button type="button" aria-pressed={moveis} className={moveis ? "ativo" : ""} onClick={() => setMoveis((v) => !v)} title="Cama, sofá, bancada e box nas medidas reais, só para dar escala. Não entram no orçamento.">Móveis de referência</button>}
+        {temMoveis && <button type="button" aria-pressed={moveis} className={moveis ? "ativo" : ""} onClick={() => setMoveis((v) => !v)} title="Móveis e carro nas medidas reais, só para dar escala. Não entram no orçamento.">Móveis de referência</button>}
         <button type="button" aria-pressed={luzInterior} className={luzInterior ? "ativo" : ""} onClick={() => setLuzInterior((v) => !v)}>Luz de interior</button>
         <button type="button" aria-pressed={cortar} className={cortar ? "ativo" : ""} onClick={() => setCortar((v) => !v)} title="Mostra as paredes cortadas na altura da planta (1,50 m)">Paredes baixas</button>
         <label className="mc-3d-giro">

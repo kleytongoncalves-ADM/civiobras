@@ -138,8 +138,10 @@ export const TIPOS_OBRA: TipoObra[] = [
     familia: "reforma", cadastro: "reforma", bdi: "edificacoes", inicios: ["ambiente", "salva", "pdf"], andares: true,
     situacaoPadrao: { parede: "remover", piso: "remover", forro: "remover", revestimento: "remover", porta: "remover", janela: "remover", telhado: "remover", bacia: "remover", lavatorio: "remover", calcada: "remover" },
     grupos: [PAREDES, G("Pisos, forros e revestimentos", "demolicao", ["piso", "forro", "revestimento"]), ESQUADRIAS, TELHADOS, LOUCAS, G("Área externa", "calcada", ["calcada", "muro"])] }),
-  T({ id: "recuperacao-estrutural", nome: "Recuperação estrutural", categoria: "reformas", resumo: "Tratamento de fissuras, armaduras e reforço.",
-    familia: "manutencao", cadastro: "reforma", bdi: "edificacoes", inicios: [], andares: true, grupos: [] }),
+  T({ id: "recuperacao-estrutural", nome: "Recuperação estrutural", categoria: "reformas", resumo: "Reparo de concreto, tratamento de fissuras e proteção da estrutura.",
+    familia: "manutencao", cadastro: "reforma", bdi: "edificacoes", inicios: ["ambiente", "salva", "pdf"], andares: true,
+    grupos: [G("Recuperação do concreto", "armacao", ["reparoConcreto", "fissura"]), G("Proteção e acabamento", "impermeabilizacao", ["impermeabilizacao", "pintura", "revestimento"]), G("Paredes e pisos", "tijolo-ceramico", ["parede", "piso"])],
+    sinonimos: { reparoConcreto: "armadura exposta corrosao desplacamento cobrimento graute argamassa polimerica", fissura: "trinca rachadura injecao epoxi selagem" } }),
 
   // ---------------------------------------------------------------- vias públicas
   T({ id: "pavimentacao", nome: "Pavimentação", categoria: "vias", resumo: "Subleito, sub-base, base, asfalto, intertravado e meio-fio.",
@@ -201,7 +203,9 @@ export const TIPOS_OBRA: TipoObra[] = [
     grupos: [G("Rede de água", "tubo-pvc", ["redeAgua"]), TERRENO, RECOMPOSICAO] }),
   T({ id: "esgoto", nome: "Rede de esgoto", categoria: "saneamento", resumo: "Coletores em PVC, poços de visita, valas e recomposição.", familia: "drenagem", cadastro: "saneamento", bdi: "saneamento", inicios: ["area", "mapa", "salva", "pdf"], andares: false, contexto: "saneamento",
     grupos: [G("Rede de esgoto", "tubo-pvc", ["redeEsgoto", "pvEsgoto"]), TERRENO, RECOMPOSICAO] }),
-  T({ id: "reservatorio", nome: "Reservatório e elevatória", categoria: "saneamento", resumo: "Reservatórios, casas de bomba e tratamento.", familia: "drenagem", cadastro: "saneamento", bdi: "saneamento", inicios: [], andares: false, grupos: [] }),
+  T({ id: "reservatorio", nome: "Reservatório e elevatória", categoria: "saneamento", resumo: "Caixas d'água, bombas, abrigo e rede de recalque.", familia: "drenagem", cadastro: "saneamento", bdi: "saneamento", inicios: ["terreno", "area", "salva", "pdf"], andares: false, contexto: "saneamento",
+    grupos: [G("Reservatórios e bombas", "tubo-pvc", ["reservatorio", "bomba"]), G("Abrigo das bombas", "tijolo-ceramico", ["parede", "porta", "piso", "telhado"]), G("Rede", "tubo-pvc", ["redeAgua", "tubo", "caixa"]), TERRENO, G("Fechamento", "cerca", ["cerca", "muro", "portao", "calcada"])],
+    sinonimos: { reservatorio: "caixa dagua tanque fibra polietileno", bomba: "recalque elevatoria motobomba" } }),
 
   // ---------------------------------------------------------------- terraplenagem e contenções
   T({ id: "preparo-terreno", nome: "Preparo do terreno, corte e aterro", categoria: "terraplenagem", resumo: "Escavação, aterro compactado e base.",
@@ -214,8 +218,12 @@ export const TIPOS_OBRA: TipoObra[] = [
     grupos: [TERRENO, G("Proteção vegetal", "paisagismo", ["canteiro", "arvore"]), G("Drenagem superficial", "drenagem", ["guia", "tubo", "caixa"]), G("Contenção", "bloco-concreto", ["muro"])] }),
 
   // ---------------------------------------------------------------- estruturas especiais
-  T({ id: "ponte", nome: "Ponte e pontilhão", categoria: "especiais", resumo: "Projeto técnico vinculado; área de referência no mapa.", familia: "urbanizacao", cadastro: "outro", bdi: "rodovias", inicios: [], andares: false, grupos: [] }),
-  T({ id: "passarela", nome: "Passarela e travessia", categoria: "especiais", resumo: "Projeto técnico vinculado; área de referência no mapa.", familia: "urbanizacao", cadastro: "outro", bdi: "rodovias", inicios: [], andares: false, grupos: [] }),
+  T({ id: "ponte", nome: "Ponte e pontilhão", categoria: "especiais", resumo: "Vigas pré-moldadas, laje, apoios, juntas e cabeceiras. Estimativa até o projeto estrutural.", familia: "urbanizacao", cadastro: "outro", bdi: "rodovias", inicios: ["mapa", "area", "pdf"], andares: false, contexto: "pavimentacao",
+    grupos: [G("Ponte", "ponte", ["tabuleiro", "pilarPonte"]), G("Pavimento e acessos", "asfalto", ["pista", "recapeamento", "calcada", "guia"]), G("Cabeceiras", "escavacao", ["escavacao", "aterro", "base", "muro"]), G("Drenagem", "drenagem", ["tubo", "caixa"]), G("Sinalização", "sinalizacao", ["placa", "faixaPintada"])],
+    sinonimos: { tabuleiro: "superestrutura laje viga longarina", pilarPonte: "pilar estaca fundacao apoio mesoestrutura" } }),
+  T({ id: "passarela", nome: "Passarela e travessia", categoria: "especiais", resumo: "Superestrutura metálica, piso, guarda-corpo, apoios e rampas. Estimativa até o projeto estrutural.", familia: "urbanizacao", cadastro: "outro", bdi: "rodovias", inicios: ["mapa", "area", "pdf"], andares: false, contexto: "urbanizacao",
+    grupos: [G("Passarela", "estrutura-metalica", ["passarela", "pilarPonte"]), G("Acessos", "escada", ["rampa", "escada", "calcada", "pisoTatil"]), G("Cabeceiras", "escavacao", ["escavacao", "aterro", "base"]), G("Sinalização", "sinalizacao", ["placa"])],
+    sinonimos: { passarela: "travessia pedestre metalica", pilarPonte: "pilar estaca fundacao apoio" } }),
 ];
 
 export const tipoObra = (id: string | undefined | null) => TIPOS_OBRA.find((t) => t.id === id);
