@@ -76,6 +76,8 @@ export async function listarEstudos(a: Ator, f: { obraId?: string } = {}): Promi
 /** `exemplo`: id de um dos estudos de exemplo; o desenho, o tipo e o terreno vêm dele. */
 export type NovoEstudo = {
   exemplo?: string; nome: string; tipo: string; tabelaId: string; largura: number; profundidade: number; obraId?: string | null;
+  /** Só a base escolhida, sem completar preço com as outras fontes e competências. */
+  baseUnica?: boolean;
   /** Tipo de obra da nova classificação (casa, predio, manutencao-viaria...). Quando vem, define a família (`tipo`). */
   tipoObra?: string; inicio?: Inicio;
   /** Começar de uma planta salva: estudo de origem (o original fica como está). */
@@ -125,6 +127,7 @@ export async function criarEstudo(a: Ator, d: NovoEstudo): Promise<string> {
       geo = validarGeometria(o.geometria);
     }
     if (novo) geo = { ...geo, classificacao: { categoria: novo.categoria, tipo: novo.id }, ...(referencia ? { referencia: deslocarReferencia(referencia, caixa!) } : {}) };
+    if (d.baseUnica) geo = { ...geo, bases: { ...(geo.bases ?? {}), modo: "unica" } };
     const r = await c.query(
       "insert into estudo_planta (orgao_id, obra_id, nome, tipo, tabela_id, geometria) values ($1,$2,$3,$4,$5,$6) returning id",
       [a.orgaoId, exemplo ? null : d.obraId || null, nome.slice(0, 160), tipo, d.tabelaId, JSON.stringify(geo)]);
@@ -243,6 +246,7 @@ export function validarGeometria(g: unknown): Geometria {
   });
   const bases: Geometria["bases"] = {};
   for (const f of ["sinapi", "sicro", "sco"] as const) if (uuid(x.bases?.[f])) bases[f] = x.bases![f];
+  if (x.bases?.modo === "unica") bases.modo = "unica";
   // Classificação e frentes de trabalho: só tipos conhecidos.
   let classificacao: Geometria["classificacao"];
   if (x.classificacao != null) {

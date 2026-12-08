@@ -58,7 +58,7 @@ export async function buscarEndereco(termo: string): Promise<Endereco[]> {
 export async function viasNaCaixa(caixa: [number, number, number, number]): Promise<{ vias: ViaOsm[]; dataOrigem: string }> {
   const [s, w, n, e] = caixa.map((v) => Math.round(v * 1e6) / 1e6);
   if (![s, w, n, e].every(Number.isFinite) || s >= n || w >= e) throw new ErroDeRegra("Área inválida.");
-  if ((n - s) * 111 > 2.5 || (e - w) * 111 * Math.cos(s * Math.PI / 180) > 2.5) throw new ErroDeRegra("A área passou de 2,5 km de lado. Selecione um trecho menor.");
+  if ((n - s) * 111 > 2.5 || (e - w) * 111 * Math.cos(s * Math.PI / 180) > 2.5) throw new ErroDeRegra("A área passou de 2,5 km de lado. Recorte uma área menor.");
   return guardado(`vias:${s},${w},${n},${e}`, async () => {
     const local = await arquivoLocal(OVERPASS);
     if (local) return lerOverpass(local as Parameters<typeof lerOverpass>[0]);

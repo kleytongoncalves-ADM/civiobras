@@ -608,6 +608,56 @@ export const CATALOGO: ItemCatalogo[] = [
     ],
   },
   {
+    // Rede de distribuição de água: o SINAPI separa o assentamento (sem fornecimento) do tubo PBA (insumo, NBR 5647).
+    id: "redeAgua", nome: "Rede de água", grupo: "Redes de água e esgoto", desenho: "percurso", tipos: ["drenagem", "urbanizacao", "manutencao"], cor: "#3b82c4", principal: "comprimento",
+    confirmarAoCriar: ["profundidade"],
+    props: [{ chave: "diametro", nome: "Diâmetro", tipo: "opcao", padrao: "75", opcoes: ["50", "75", "100"].map((d) => ({ valor: d, nome: `DN ${d} mm` })) },
+      { chave: "classe", nome: "Classe de pressão do tubo PVC PBA", tipo: "opcao", padrao: "15", opcoes: [{ valor: "12", nome: "Classe 12 (60 mca)" }, { valor: "15", nome: "Classe 15 (75 mca)" }, { valor: "20", nome: "Classe 20 (100 mca)" }] },
+      { chave: "largura", nome: "Largura da vala", tipo: "numero", unidade: "m", padrao: 0.6, min: 0.3, max: 2, passo: 0.05 },
+      profundidade(1.0),
+    ],
+    regras: [
+      { chave: "assentamento", nome: "Assentamento de tubo PVC PBA para rede de água", unidade: "M", medida: "comprimento", porOpcao: { prop: "diametro", codigos: { "50": "97124", "75": "97125", "100": "97126" } }, etapa: "Rede de água" },
+      { chave: "tubo12", nome: "Tubo PVC PBA JEI classe 12", unidade: "M", medida: "comprimento", porOpcao: { prop: "diametro", codigos: { "50": "i:sinapi:36084", "75": "i:sinapi:36373", "100": "i:sinapi:36374" } }, etapa: "Rede de água", se: { prop: "classe", valores: ["12"] } },
+      { chave: "tubo15", nome: "Tubo PVC PBA JEI classe 15", unidade: "M", medida: "comprimento", porOpcao: { prop: "diametro", codigos: { "50": "i:sinapi:36375", "75": "i:sinapi:36376", "100": "i:sinapi:36377" } }, etapa: "Rede de água", se: { prop: "classe", valores: ["15"] } },
+      { chave: "tubo20", nome: "Tubo PVC PBA JEI classe 20", unidade: "M", medida: "comprimento", porOpcao: { prop: "diametro", codigos: { "50": "i:sinapi:36378", "75": "i:sinapi:36379", "100": "i:sinapi:36380" } }, etapa: "Rede de água", se: { prop: "classe", valores: ["20"] } },
+      { chave: "vala", nome: "Escavação de vala", unidade: "M3", medida: "valaVolume", codigo: "93358", etapa: "Rede de água" },
+      { chave: "reaterro", nome: "Reaterro da vala", unidade: "M3", medida: "reaterroVolume", codigo: "93382", etapa: "Rede de água" },
+    ],
+  },
+  {
+    id: "redeEsgoto", nome: "Rede de esgoto", grupo: "Redes de água e esgoto", desenho: "percurso", tipos: ["drenagem", "urbanizacao", "manutencao"], cor: "#7a5c3a", principal: "comprimento",
+    confirmarAoCriar: ["profundidade"],
+    props: [{ chave: "diametro", nome: "Diâmetro", tipo: "opcao", padrao: "150", opcoes: ["100", "150", "200", "250", "300", "350", "400"].map((d) => ({ valor: d, nome: `DN ${d} mm` })) },
+      { chave: "largura", nome: "Largura da vala", tipo: "numero", unidade: "m", padrao: 0.8, min: 0.4, max: 2.5, passo: 0.05 },
+      profundidade(1.5),
+    ],
+    regras: [
+      // Fornecimento e assentamento na mesma composição (PVC de parede maciça, junta elástica).
+      { chave: "tubo", nome: "Tubo PVC para rede coletora de esgoto, parede maciça", unidade: "M", medida: "comprimento", porOpcao: { prop: "diametro", codigos: { "100": "90694", "150": "90695", "200": "90696", "250": "90697", "300": "90698", "350": "90699", "400": "90700" } }, etapa: "Rede de esgoto" },
+      { chave: "vala", nome: "Escavação de vala", unidade: "M3", medida: "valaVolume", codigo: "93358", etapa: "Rede de esgoto" },
+      { chave: "reaterro", nome: "Reaterro da vala", unidade: "M3", medida: "reaterroVolume", codigo: "93382", etapa: "Rede de esgoto" },
+    ],
+  },
+  {
+    id: "pvEsgoto", nome: "Poço de visita de esgoto", grupo: "Redes de água e esgoto", desenho: "ponto", tipos: ["drenagem", "urbanizacao", "manutencao"], cor: "#5a4630", principal: "unidade",
+    props: [{ chave: "tipo", nome: "Poço", tipo: "opcao", padrao: "premoldado", opcoes: [{ valor: "premoldado", nome: "Concreto pré-moldado, Ø 1,00 m, profundidade 1,35 m" }, { valor: "tijolo08", nome: "Tijolo maciço, Ø 0,80 m, profundidade 1,40 m" }, { valor: "tijolo12", nome: "Tijolo maciço, Ø 1,20 m, profundidade 1,40 m" }] }],
+    regras: [
+      { chave: "pv", nome: "Base de poço de visita circular para esgoto", unidade: "UN", medida: "unidade", etapa: "Rede de esgoto", porOpcao: { prop: "tipo", codigos: { premoldado: "98410", tijolo08: "97980", tijolo12: "97988" } } },
+      { chave: "tampao", nome: "Tampão de ferro fundido Ø 60 cm, classe B125", unidade: "UN", medida: "unidade", codigo: "i:sinapi:6243", etapa: "Rede de esgoto" },
+    ],
+  },
+  {
+    id: "faixaPintada", nome: "Faixa pintada", grupo: "Sinalização", desenho: "area", tipos: URBANO, cor: "#f2f2f2", principal: "area",
+    props: [{ chave: "tipo", nome: "Faixa", tipo: "opcao", padrao: "acrilica", opcoes: [{ valor: "acrilica", nome: "Faixa de rolamento, tinta acrílica 0,6 mm" }, { valor: "termoplastico", nome: "Faixa de rolamento, termoplástico 1,5 mm" }, { valor: "pedestre", nome: "Faixa de pedestre ou zebrada, tinta acrílica" }] }],
+    regras: [{ chave: "faixa", nome: "Pintura de faixa", unidade: "M2", medida: "area", porOpcao: { prop: "tipo", codigos: { acrilica: "sicro:5213401", termoplastico: "sicro:5213408", pedestre: "102503" } }, etapa: "Sinalização" }],
+  },
+  {
+    id: "tacha", nome: "Tacha refletiva", grupo: "Sinalização", desenho: "ponto", tipos: URBANO, cor: "#e8b400", principal: "unidade",
+    props: [{ chave: "tipo", nome: "Tipo", tipo: "opcao", padrao: "bi", opcoes: [{ valor: "mono", nome: "Monodirecional, plástico injetado" }, { valor: "bi", nome: "Bidirecional, plástico injetado" }] }],
+    regras: [{ chave: "tacha", nome: "Tacha refletiva, fornecimento e colocação", unidade: "UN", medida: "unidade", porOpcao: { prop: "tipo", codigos: { mono: "sicro:5219612", bi: "sicro:5219605" } }, etapa: "Sinalização" }],
+  },
+  {
     // Caixa de rede de drenagem (a de 0,60 m de esgoto, 97902, não serve aqui).
     id: "caixa", nome: "Caixa de passagem", grupo: "Drenagem", desenho: "ponto", tipos: ["drenagem", "urbanizacao", "manutencao", "edificacao"], cor: "#1f4f72", principal: "unidade",
     props: [

@@ -35,6 +35,8 @@ export function NovoEstudo({ tabelas, estudos, obra, tipoInicial }: Props) {
   const t = tipoObra(tipo);
   const [inicio, setInicio] = useState<Inicio>(inicial.inicios[0]);
   const [referencia, setReferencia] = useState<AreaReferencia | null>(null);
+  // "todas": a base mais recente, completada pelas outras fontes e competências quando falta preço; ou uma base só.
+  const [baseEscolha, setBaseEscolha] = useState("todas");
   const tipos = useMemo(() => tiposDaCategoria(categoria), [categoria]);
 
   const escolherCategoria = (c: string) => {
@@ -134,15 +136,18 @@ export function NovoEstudo({ tabelas, estudos, obra, tipoInicial }: Props) {
               </div>
             </>)}
             <div className="campo c4">
-              <label htmlFor="tabelaId">Base de preços</label>
-              <select id="tabelaId" name="tabelaId" className="entrada-texto" required defaultValue={tabelas[0]?.id}>
-                {tabelas.map((x) => <option key={x.id} value={x.id}>{x.rotulo}</option>)}
+              <label htmlFor="baseEscolha">Base de preços</label>
+              <select id="baseEscolha" className="entrada-texto" value={baseEscolha} onChange={(e) => setBaseEscolha(e.target.value)}>
+                <option value="todas">Todas as bases (completa o preço que faltar)</option>
+                {tabelas.map((x) => <option key={x.id} value={x.id}>Só {x.rotulo}</option>)}
               </select>
             </div>
           </div>
         </li>}
       </ol>
       {t && <input type="hidden" name="tipo" value={t.familia} />}
+      {tabelas[0] && <input type="hidden" name="tabelaId" value={baseEscolha === "todas" ? tabelas[0].id : baseEscolha} />}
+      <input type="hidden" name="baseModo" value={baseEscolha === "todas" ? "todas" : "unica"} />
       {inicio === "salva" && <><input type="hidden" name="largura" value="20" /><input type="hidden" name="profundidade" value="20" /></>}
       {inicio === "mapa" && <><input type="hidden" name="largura" value="20" /><input type="hidden" name="profundidade" value="20" /></>}
       {referencia && <input type="hidden" name="referencia" value={JSON.stringify(referencia)} />}

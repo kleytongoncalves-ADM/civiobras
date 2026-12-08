@@ -17,7 +17,7 @@ export type Inicio = "terreno" | "ambiente" | "mapa" | "pdf" | "salva" | "area";
 export const ROTULO_INICIO: Record<Inicio, { nome: string; texto: string }> = {
   terreno: { nome: "Criar terreno plano", texto: "Informe largura e profundidade do lote e ajuste o contorno no editor." },
   ambiente: { nome: "Criar ambiente", texto: "Informe as medidas do cômodo ou da área a reformar." },
-  mapa: { nome: "Importar rua pelo mapa", texto: "Selecione um trecho ou várias quadras no mapa. Vira uma planta editável, sem orçamento." },
+  mapa: { nome: "Importar rua pelo mapa", texto: "Recorte a área no mapa. As ruas viram uma planta editável, sem orçamento." },
   pdf: { nome: "Anexar planta do AutoCAD", texto: "Abre o terreno e já pede o DXF. Os andares são identificados pelo desenho." },
   salva: { nome: "Abrir planta salva", texto: "Começa a partir de um estudo já desenhado, que fica preservado." },
   area: { nome: "Desenhar a área", texto: "Informe as medidas da área de trabalho e desenhe por cima." },
@@ -76,6 +76,9 @@ const DRENAGEM = G("Drenagem", "drenagem", ["tubo", "caixa", "bocaDeLobo", "poco
 const MOBILIARIO = G("Mobiliário e paisagismo", "mobiliario", ["canteiro", "arvore", "lixeira", "placa", "poste"]);
 const MANUT_VIARIA = G("Reparos do pavimento", "asfalto", ["recapeamento", "fresagem", "tapaBuraco", "selagemTrinca", "reparoBorda"]);
 const PAVIMENTO = G("Pavimento", "asfalto", ["pista", "recapeamento"]);
+const REDES = G("Redes de água e esgoto", "tubo-pvc", ["redeAgua", "redeEsgoto", "pvEsgoto"]);
+const SINALIZACAO = G("Sinalização", "sinalizacao", ["faixaPintada", "tacha", "placa"]);
+const RECOMPOSICAO = G("Recomposição", "asfalto", ["pista", "recapeamento", "calcada", "guia"]);
 
 const EDIFICACAO = [
   PAREDES, ESQUADRIAS, PISOS_FORROS, TELHADOS,
@@ -162,10 +165,15 @@ export const TIPOS_OBRA: TipoObra[] = [
     familia: "urbanizacao", cadastro: "pavimentacao", bdi: "rodovias", inicios: ["mapa", "area", "pdf"], andares: false, contexto: "urbanizacao",
     grupos: [G("Pista", "asfalto", ["pista", "recapeamento", "calcada"]), G("Segregação", "meio-fio", ["guia", "canteiro"]), G("Sinalização", "sinalizacao", ["placa"])] }),
   T({ id: "redes-via", nome: "Redes de água e esgoto na via", categoria: "vias", resumo: "Assentamento de redes com recomposição do pavimento.",
-    familia: "drenagem", cadastro: "saneamento", bdi: "saneamento", inicios: [], andares: false, grupos: [] }),
-  T({ id: "iluminacao", nome: "Iluminação pública", categoria: "vias", resumo: "Postes, braços, luminárias e rede.", familia: "urbanizacao", cadastro: "urbanizacao", bdi: "edificacoes", inicios: [], andares: false, grupos: [] }),
-  T({ id: "sinalizacao", nome: "Sinalização viária", categoria: "vias", resumo: "Pintura de faixas, tachas e placas.", familia: "urbanizacao", cadastro: "pavimentacao", bdi: "rodovias", inicios: [], andares: false, grupos: [] }),
-  T({ id: "paradas", nome: "Paradas de ônibus", categoria: "vias", resumo: "Abrigo, plataforma e acessibilidade.", familia: "urbanizacao", cadastro: "urbanizacao", bdi: "edificacoes", inicios: [], andares: false, grupos: [] }),
+    familia: "drenagem", cadastro: "saneamento", bdi: "saneamento", inicios: ["mapa", "area", "pdf"], andares: false, contexto: "saneamento",
+    grupos: [REDES, TERRENO, RECOMPOSICAO, G("Sinalização da obra", "sinalizacao", ["placa"])],
+    sinonimos: { redeAgua: "adutora distribuicao pba agua", redeEsgoto: "coletor esgoto manilha", pvEsgoto: "pv poco" } }),
+  T({ id: "iluminacao", nome: "Iluminação pública", categoria: "vias", resumo: "Postes, braços, luminárias e rede.", familia: "urbanizacao", cadastro: "urbanizacao", bdi: "edificacoes", inicios: ["mapa", "area", "pdf"], andares: false, contexto: "urbanizacao",
+    grupos: [G("Postes e luminárias", "iluminacao", ["poste"]), G("Recomposição", "calcada", ["calcada", "pisoTatil", "escavacao", "aterro"])], sinonimos: { poste: "luminaria led braco iluminacao" } }),
+  T({ id: "sinalizacao", nome: "Sinalização viária", categoria: "vias", resumo: "Pintura de faixas, tachas e placas.", familia: "urbanizacao", cadastro: "pavimentacao", bdi: "rodovias", inicios: ["mapa", "area", "pdf"], andares: false, contexto: "pavimentacao",
+    grupos: [SINALIZACAO, G("Calçada e travessia", "calcada", ["pisoTatil", "rampa"])], sinonimos: { faixaPintada: "faixa pedestre zebrada pintura tinta", tacha: "olho de gato tachao" } }),
+  T({ id: "paradas", nome: "Paradas de ônibus", categoria: "vias", resumo: "Plataforma, acessibilidade, sinalização e mobiliário.", familia: "urbanizacao", cadastro: "urbanizacao", bdi: "edificacoes", inicios: ["mapa", "area", "pdf"], andares: false, contexto: "urbanizacao",
+    grupos: [G("Plataforma e acessibilidade", "calcada", ["calcada", "guia", "pisoTatil", "rampa"]), G("Sinalização e mobiliário", "sinalizacao", ["placa", "faixaPintada", "lixeira", "poste", "arvore"])] }),
 
   // ---------------------------------------------------------------- urbanização
   T({ id: "praca", nome: "Praça", categoria: "urbanizacao", resumo: "Passeios, canteiros, mobiliário, arborização e acessibilidade.",
@@ -189,8 +197,10 @@ export const TIPOS_OBRA: TipoObra[] = [
   T({ id: "drenagem-lote", nome: "Drenagem de lote", categoria: "saneamento", resumo: "Tubos, caixas de passagem, valas e reaterro dentro do lote.",
     familia: "drenagem", cadastro: "saneamento", bdi: "saneamento", inicios: ["terreno", "area", "salva", "pdf"], andares: false, contexto: "drenagem",
     grupos: [G("Tubos e caixas", "tubo-pvc", ["tubo", "caixa"]), G("Recomposição", "calcada", ["calcada", "guia"]), TERRENO] }),
-  T({ id: "agua", nome: "Rede de água", categoria: "saneamento", resumo: "Adutoras, redes e ligações.", familia: "drenagem", cadastro: "saneamento", bdi: "saneamento", inicios: [], andares: false, grupos: [] }),
-  T({ id: "esgoto", nome: "Rede de esgoto", categoria: "saneamento", resumo: "Coletores, ligações e poços de visita.", familia: "drenagem", cadastro: "saneamento", bdi: "saneamento", inicios: [], andares: false, grupos: [] }),
+  T({ id: "agua", nome: "Rede de água", categoria: "saneamento", resumo: "Redes de distribuição em PVC PBA, valas e recomposição.", familia: "drenagem", cadastro: "saneamento", bdi: "saneamento", inicios: ["area", "mapa", "salva", "pdf"], andares: false, contexto: "saneamento",
+    grupos: [G("Rede de água", "tubo-pvc", ["redeAgua"]), TERRENO, RECOMPOSICAO] }),
+  T({ id: "esgoto", nome: "Rede de esgoto", categoria: "saneamento", resumo: "Coletores em PVC, poços de visita, valas e recomposição.", familia: "drenagem", cadastro: "saneamento", bdi: "saneamento", inicios: ["area", "mapa", "salva", "pdf"], andares: false, contexto: "saneamento",
+    grupos: [G("Rede de esgoto", "tubo-pvc", ["redeEsgoto", "pvEsgoto"]), TERRENO, RECOMPOSICAO] }),
   T({ id: "reservatorio", nome: "Reservatório e elevatória", categoria: "saneamento", resumo: "Reservatórios, casas de bomba e tratamento.", familia: "drenagem", cadastro: "saneamento", bdi: "saneamento", inicios: [], andares: false, grupos: [] }),
 
   // ---------------------------------------------------------------- terraplenagem e contenções
@@ -200,7 +210,8 @@ export const TIPOS_OBRA: TipoObra[] = [
   T({ id: "contencao", nome: "Muro de contenção", categoria: "terraplenagem", resumo: "Gabião, blocos segmentais, alvenaria estrutural e drenagem.",
     familia: "urbanizacao", cadastro: "outro", bdi: "edificacoes", inicios: ["terreno", "area", "salva", "pdf"], andares: false, contexto: "urbanizacao",
     grupos: [G("Muros", "bloco-concreto", ["muro"]), G("Drenagem", "drenagem", ["tubo", "caixa"]), TERRENO] }),
-  T({ id: "taludes", nome: "Taludes e erosão", categoria: "terraplenagem", resumo: "Proteção vegetal, drenagem superficial e recuperação de erosões.", familia: "urbanizacao", cadastro: "outro", bdi: "edificacoes", inicios: [], andares: false, grupos: [] }),
+  T({ id: "taludes", nome: "Taludes e erosão", categoria: "terraplenagem", resumo: "Corte, aterro, proteção vegetal, drenagem superficial e contenção.", familia: "urbanizacao", cadastro: "outro", bdi: "edificacoes", inicios: ["terreno", "area", "salva", "pdf"], andares: false, contexto: "urbanizacao",
+    grupos: [TERRENO, G("Proteção vegetal", "paisagismo", ["canteiro", "arvore"]), G("Drenagem superficial", "drenagem", ["guia", "tubo", "caixa"]), G("Contenção", "bloco-concreto", ["muro"])] }),
 
   // ---------------------------------------------------------------- estruturas especiais
   T({ id: "ponte", nome: "Ponte e pontilhão", categoria: "especiais", resumo: "Projeto técnico vinculado; área de referência no mapa.", familia: "urbanizacao", cadastro: "outro", bdi: "rodovias", inicios: [], andares: false, grupos: [] }),

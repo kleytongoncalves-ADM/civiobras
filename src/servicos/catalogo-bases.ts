@@ -28,6 +28,8 @@ export type BaseUsada = {
   tabelaId: string; fonte: FonteRef; uf: string; localidade: string; mes: string; regime: string; principal: boolean;
   /** A base de outra fonte não tem o mesmo regime da principal (ex.: SCO-Rio só publica desonerado). */
   regimeDiferente: boolean;
+  /** Estudo em uma base só: não completa preço com outras fontes nem competências. */
+  unica?: boolean;
 };
 
 /**
@@ -45,6 +47,7 @@ export async function basesParaEstudo(a: Ator, principalId: string, escolhidas: 
       ?? (await c.query("select id, fonte::text, uf, to_char(mes, 'YYYY-MM') as mes, regime::text from tabela_preco where id = $1", [principalId])).rows[0];
     if (!principal) throw new ErroDeRegra("Base de preços não encontrada.");
     const out: BaseUsada[] = [{ ...principal, tabelaId: principal.id, localidade: LOCALIDADE_DA_FONTE(principal.fonte, principal.uf), principal: true, regimeDiferente: false }];
+    if (escolhidas.modo === "unica") { out[0].unica = true; return out; }
     for (const fonte of FONTES_OFICIAIS) {
       if (fonte === principal.fonte) continue;
       const candidatas = todas.filter((t) => t.fonte === fonte && t.uf === principal.uf);
@@ -288,7 +291,41 @@ export async function registrosDasRefs(a: Ator, refs: string[], bases: BaseUsada
   const linhas = await linhasDasRefs(a, refs, bases);
   const out = new Map<string, Registro>();
   for (const [ref, l] of linhas) out.set(ref, { ...montarRegistro(l, bases, principal), ref });
+  // Nenhum item sem preço: o que não tem preço (ou não existe) na competência em uso é procurado nas
+  // outras competências liberadas da mesma fonte e UF, da mais recente para a mais antiga, primeiro no mesmo regime.
+  let faltam = refs.filter((r) => !out.get(r)?.custo);
+  if (!faltam.length || !bases.length || bases.some((b) => b.unica)) return out;
+  const reservas = await basesReserva(a, bases);
+  for (const rodada of reservas) {
+    if (!faltam.length) break;
+    const extra = await linhasDasRefs(a, faltam, rodada);
+    for (const [ref, l] of extra) {
+      const reg = { ...montarRegistro(l, rodada, principal), ref };
+      if (reg.custo != null || !out.has(ref)) out.set(ref, reg);
+    }
+    faltam = faltam.filter((r) => !out.get(r)?.custo);
+  }
   return out;
+}
+
+/** Rodadas de bases reserva: em cada rodada, a próxima competência de cada fonte oficial (mesma UF). */
+async function basesReserva(a: Ator, bases: BaseUsada[]): Promise<BaseUsada[][]> {
+  const principal = bases.find((b) => b.principal) ?? bases[0];
+  const usadas = new Set(bases.map((b) => b.tabelaId));
+  const todas = await comContexto(ctx(a), async (c) => (await c.query(
+    `select id, fonte::text, uf, to_char(mes, 'YYYY-MM') as mes, regime::text from tabela_preco
+      where situacao = 'liberada' and uf = $1 and fonte in ('sinapi', 'sicro', 'sco') order by mes desc`, [principal.uf])).rows as { id: string; fonte: FonteRef; uf: string; mes: string; regime: string }[]);
+  const porFonte = FONTES_OFICIAIS.map((f) => todas.filter((t) => t.fonte === f && !usadas.has(t.id))
+    .sort((x, y) => Number(y.regime === principal.regime) - Number(x.regime === principal.regime) || y.mes.localeCompare(x.mes)));
+  const rodadas: BaseUsada[][] = [];
+  for (let k = 0; k < Math.max(0, ...porFonte.map((l) => l.length)); k++) {
+    const r: BaseUsada[] = porFonte.map((l) => l[k]).filter(Boolean).map((t) => ({ tabelaId: t.id, fonte: t.fonte, uf: t.uf, mes: t.mes, regime: t.regime, localidade: LOCALIDADE_DA_FONTE(t.fonte, t.uf), principal: false, regimeDiferente: t.regime !== principal.regime }));
+    // linhasDasRefs resolve a fonte da referência pela base principal da rodada: mantém a mesma fonte principal.
+    const p = r.find((b) => b.fonte === principal.fonte);
+    if (p) p.principal = true; else r.unshift({ ...principal });
+    rodadas.push(r);
+  }
+  return rodadas;
 }
 
 // ---------------------------------------------------------------------------

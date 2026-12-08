@@ -2048,21 +2048,15 @@ main.painel:focus { outline: none; }
 .nv-mapa-barra { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
 .nv-busca { display: flex; gap: 6px; flex: 1 1 320px; }
 .nv-busca input { flex: 1; min-width: 0; }
-.nv-modos { display: inline-flex; border: 1px solid var(--campo-borda); border-radius: 10px; overflow: hidden; }
-.nv-modos button { display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; border: 0; background: transparent; font: inherit; font-size: 13px; color: inherit; cursor: pointer; }
-.nv-modos button svg { width: 16px; height: 16px; }
-.nv-modos button.ativo { background: var(--petroleo); color: #fff; }
-.nv-modos button:disabled { opacity: .6; cursor: default; }
 .nv-enderecos { list-style: none; margin: 0; padding: 0; border: 1px solid var(--linha); border-radius: 10px; max-height: 180px; overflow: auto; }
 .nv-enderecos button { display: flex; gap: 6px; width: 100%; text-align: left; padding: 8px 10px; border: 0; background: none; font: inherit; font-size: 13px; color: inherit; cursor: pointer; }
 .nv-enderecos button:hover { background: var(--chip); }
 .nv-enderecos svg { width: 14px; height: 14px; flex: none; margin-top: 2px; }
 .nv-mapa-moldura { position: relative; }
 .nv-mapa { height: 420px; border-radius: 12px; overflow: hidden; background: #1f3b44; z-index: 0; }
-.nv-mapa.nv-mapa-recorte { cursor: crosshair; }
+.nv-mapa-recorte .nv-mapa { cursor: crosshair; }
 .nv-mapa.carregando { display: grid; place-items: center; color: #cfe3e8; font-size: 13px; }
 .nv-mapa-aviso { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); z-index: 500; margin: 0; padding: 6px 12px; border-radius: 999px; background: rgba(14, 58, 71, .92); color: #fff; font-size: 13px; pointer-events: none; max-width: calc(100% - 24px); text-align: center; }
-.nv-escolha-via { position: absolute; left: 10px; right: 10px; bottom: 10px; z-index: 600; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 10px; background: var(--cartao-solido, #fff); box-shadow: 0 8px 24px -8px rgba(0,0,0,.35); }
 .nv-mapa-acoes { display: flex; flex-wrap: wrap; gap: 8px; }
 .nv-mapa-acoes:empty { display: none; }
 .nv-ruas h4 { margin: 4px 0; font-size: 14px; line-height: 1.4; }
@@ -2070,9 +2064,7 @@ main.painel:focus { outline: none; }
 .nv-largura { width: 84px; text-align: right; padding: 4px 6px; }
 @media (max-width: 640px) {
   .nv-mapa { height: 360px; }
-  .nv-modos { width: 100%; }
-  .nv-modos button { flex: 1; justify-content: center; padding: 10px 6px; }
-  .nv-categorias { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .nv-categorias { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 /* Imóveis: valor fixo no formulário (obra ou orçamento que já nasce num imóvel). */
@@ -2099,7 +2091,7 @@ main.painel:focus { outline: none; }
 .ficha-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 
 /* Recorte de área no mapa: arrastar desenha o retângulo sem selecionar as imagens do fundo. */
-.nv-mapa.nv-mapa-recorte, .nv-mapa.nv-mapa-recorte * { -webkit-user-select: none; user-select: none; }
+.nv-mapa-recorte .nv-mapa, .nv-mapa-recorte .nv-mapa * { -webkit-user-select: none; user-select: none; }
 .nv-mapa img { -webkit-user-drag: none; }
 
 /* Barra superior: ao rolar, a página passa por baixo com um esmaecimento, sem o corte seco logo abaixo da busca. */

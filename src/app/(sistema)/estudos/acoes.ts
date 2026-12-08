@@ -34,7 +34,7 @@ export async function acaoCriarEstudo(_: Estado, f: FormData): Promise<Estado> {
       nome: t(f, "nome"), tipo: t(f, "tipo"), tabelaId: t(f, "tabelaId"),
       largura: n(f, "largura"), profundidade: n(f, "profundidade"), obraId: t(f, "obraId") || null,
       tipoObra: t(f, "tipoObra") || undefined, inicio: (t(f, "inicio") || undefined) as Inicio | undefined,
-      origemId: t(f, "origemId") || null, referencia,
+      origemId: t(f, "origemId") || null, referencia, baseUnica: t(f, "baseModo") === "unica",
     });
   } catch (e) { return falha(e); }
   redirect(`/estudos/${id}${t(f, "inicio") === "pdf" ? "?anexar=1" : ""}`);
