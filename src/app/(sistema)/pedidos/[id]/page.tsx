@@ -40,7 +40,7 @@ export default async function PaginaPedido({ params }: { params: Promise<{ id: s
       {(p.podeReceber || p.podeCancelar) && (
         <div className="diario-colunas nao-imprimir">
           {p.podeReceber && abertos.length > 0 && (
-            <section className="cartao">
+            <section className="cartao" id="receber">
               <h2 className="cartao-titulo">Registrar recebimento</h2>
               <FormAcao acao={acaoRecebimento.bind(null, id, p.obraId)} className="grade-form" style={{ marginTop: 10 }}>
                 <div className="campo c4"><label htmlFor="rc-d">Data</label><input id="rc-d" name="data" type="date" max={hoje()} min={p.data} defaultValue={hoje()} className="entrada-texto" required /></div>

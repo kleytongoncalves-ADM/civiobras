@@ -90,7 +90,7 @@ export default async function PaginaRequisicao({ params }: { params: Promise<{ i
         </section>
 
         {(r.podeEditar || r.podeDecidir || r.podeCancelar) && (
-          <section className="cartao">
+          <section className="cartao" id="decidir">
             <h2 className="cartao-titulo">Trâmite</h2>
             <div className="form-linha" style={{ marginTop: 10, alignItems: "flex-start" }}>
               {r.podeEditar && (
@@ -114,7 +114,7 @@ export default async function PaginaRequisicao({ params }: { params: Promise<{ i
         )}
 
         {(r.situacao === "aprovada" || r.cotacoes.length > 0) && (
-          <section className="cartao">
+          <section className="cartao" id="cotacoes">
             <h2 className="cartao-titulo">Mapa de cotações</h2>
             {r.cotacoes.length === 0 ? <p className="cartao-sub" style={{ marginTop: 8 }}>Nenhuma cotação registrada.</p> : (
               <div className="tabela-caixa" style={{ marginTop: 10 }}><table className="tabela tabela-compacta mapa-cotacao">

@@ -7,7 +7,7 @@ import { comoAtor, exigirUsuario } from "@/lib/sessao";
 import { SemPermissao } from "@/servicos/permissoes";
 import {
   adicionarItemRequisicao, cancelarPedido, cancelarRequisicao, criarRequisicao, decidirRequisicao, definirMinimo, emitirPedido, enviarRequisicao,
-  importarDoOrcamento, registrarCotacao, registrarMovimento, registrarRecebimento, removerItemRequisicao, salvarMaterial,
+  importarDoOrcamento, registrarCotacao, requisicaoDaListaDeCompras, registrarMovimento, registrarRecebimento, removerItemRequisicao, salvarMaterial,
 } from "@/servicos/suprimentos";
 
 export type Estado = { erro?: string; ok?: string };
@@ -47,6 +47,19 @@ export async function acaoNovaRequisicao(obraId: string, _: Estado, f: FormData)
   let id: string;
   try {
     id = await criarRequisicao(await ator(), obraId, { necessidade: t(f, "necessidade"), observacao: t(f, "observacao") });
+  } catch (e) { return falha(e); }
+  revalidar(obraId);
+  redirect(`/requisicoes/${id}`);
+}
+
+/** Requisição em elaboração com os materiais marcados na lista de compras do orçamento. */
+export async function acaoRequisicaoDaLista(obraId: string, _: Estado, f: FormData): Promise<Estado> {
+  let id: string;
+  try {
+    id = await requisicaoDaListaDeCompras(await ator(), obraId, {
+      necessidade: t(f, "necessidade"), observacao: t(f, "observacao"),
+      itens: f.getAll("material").map(String).map((m) => ({ materialId: m, quantidade: t(f, `q_${m}`) })),
+    });
   } catch (e) { return falha(e); }
   revalidar(obraId);
   redirect(`/requisicoes/${id}`);
