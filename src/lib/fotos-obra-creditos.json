@@ -426,9 +426,207 @@
     "titulo": "Portão de duas folhas"
   },
   "escada": {
-    "autor": "Jakub Zerdzicki",
-    "licenca": "Licença Pexels (uso livre)",
-    "origem": "https://www.pexels.com/photo/minimalist-industrial-stairwell-interior-design-33335187/",
-    "titulo": "Escada de concreto"
+    "autor": "CiviObras",
+    "licenca": "Imagem gerada com inteligência artificial para o CiviObras",
+    "origem": "ChatGPT (OpenAI), 08/12/2026",
+    "titulo": "Escada com degraus de granito"
+  },
+  "arvore": {
+    "autor": "CiviObras",
+    "licenca": "Imagem gerada com inteligência artificial para o CiviObras",
+    "origem": "ChatGPT (OpenAI), 08/12/2026",
+    "titulo": "Plantio de muda de árvore com tutor"
+  },
+  "bacia": {
+    "autor": "CiviObras",
+    "licenca": "Imagem gerada com inteligência artificial para o CiviObras",
+    "origem": "ChatGPT (OpenAI), 08/12/2026",
+    "titulo": "Bacia sanitária com caixa acoplada"
+  },
+  "baldrame": {
+    "autor": "CiviObras",
+    "licenca": "Imagem gerada com inteligência artificial para o CiviObras",
+    "origem": "ChatGPT (OpenAI), 08/12/2026",
+    "titulo": "Viga baldrame armada em fôrma"
+  },
+  "base-brita": {
+    "autor": "CiviObras",
+    "licenca": "Imagem gerada com inteligência artificial para o CiviObras",
+    "origem": "ChatGPT (OpenAI), 08/12/2026",
+    "titulo": "Base de brita graduada compactada"
+  },
+  "boca-de-lobo": {
+    "autor": "CiviObras",
+    "licenca": "Imagem gerada com inteligência artificial para o CiviObras",
+    "origem": "ChatGPT (OpenAI), 08/12/2026",
+    "titulo": "Boca de lobo com grelha"
+  },
+  "bomba": {
+    "autor": "CiviObras",
+    "licenca": "Imagem gerada com inteligência artificial para o CiviObras",
+    "origem": "ChatGPT (OpenAI), 08/12/2026",
+    "titulo": "Bomba centrífuga"
+  },
+  "caixa-passagem": {
+    "autor": "CiviObras",
+    "licenca": "Imagem gerada com inteligência artificial para o CiviObras",
+    "origem": "ChatGPT (OpenAI), 08/12/2026",
+    "titulo": "Caixa de passagem de drenagem em alvenaria"
+  },
+  "calcada-concreto": {
+    "autor": "CiviObras",
+    "licenca": "Imagem gerada com inteligência artificial para o CiviObras",
+    "origem": "ChatGPT (OpenAI), 08/12/2026",
+    "titulo": "Calçada de concreto desempenado"
+  },
+  "estaca": {
+    "autor": "CiviObras",
+    "licenca": "Imagem gerada com inteligência artificial para o CiviObras",
+    "origem": "ChatGPT (OpenAI), 08/12/2026",
+    "titulo": "Estacas de concreto com arranques"
+  },
+  "fresagem": {
+    "autor": "CiviObras",
+    "licenca": "Imagem gerada com inteligência artificial para o CiviObras",
+    "origem": "ChatGPT (OpenAI), 08/12/2026",
+    "titulo": "Pavimento asfáltico fresado"
+  },
+  "lavatorio-inox": {
+    "autor": "CiviObras",
+    "licenca": "Imagem gerada com inteligência artificial para o CiviObras",
+    "origem": "ChatGPT (OpenAI), 08/12/2026",
+    "titulo": "Cuba de aço inox"
+  },
+  "lavatorio": {
+    "autor": "CiviObras",
+    "licenca": "Imagem gerada com inteligência artificial para o CiviObras",
+    "origem": "ChatGPT (OpenAI), 08/12/2026",
+    "titulo": "Lavatório de louça com coluna"
+  },
+  "lixeira": {
+    "autor": "CiviObras",
+    "licenca": "Imagem gerada com inteligência artificial para o CiviObras",
+    "origem": "ChatGPT (OpenAI), 08/12/2026",
+    "titulo": "Lixeira urbana em poste"
+  },
+  "muro-premoldado": {
+    "autor": "CiviObras",
+    "licenca": "Imagem gerada com inteligência artificial para o CiviObras",
+    "origem": "ChatGPT (OpenAI), 08/12/2026",
+    "titulo": "Muro de placas pré-moldadas de concreto"
+  },
+  "pilar-ponte": {
+    "autor": "CiviObras",
+    "licenca": "Imagem gerada com inteligência artificial para o CiviObras",
+    "origem": "ChatGPT (OpenAI), 08/12/2026",
+    "titulo": "Pilares e travessa de apoio de ponte"
+  },
+  "piso-tatil": {
+    "autor": "CiviObras",
+    "licenca": "Imagem gerada com inteligência artificial para o CiviObras",
+    "origem": "ChatGPT (OpenAI), 08/12/2026",
+    "titulo": "Piso tátil direcional e de alerta"
+  },
+  "pista-asfalto": {
+    "autor": "CiviObras",
+    "licenca": "Imagem gerada com inteligência artificial para o CiviObras",
+    "origem": "ChatGPT (OpenAI), 08/12/2026",
+    "titulo": "Pista com pavimento asfáltico novo"
+  },
+  "placa": {
+    "autor": "CiviObras",
+    "licenca": "Imagem gerada com inteligência artificial para o CiviObras",
+    "origem": "ChatGPT (OpenAI), 08/12/2026",
+    "titulo": "Placa de sinalização de trânsito"
+  },
+  "platibanda": {
+    "autor": "CiviObras",
+    "licenca": "Imagem gerada com inteligência artificial para o CiviObras",
+    "origem": "ChatGPT (OpenAI), 08/12/2026",
+    "titulo": "Platibanda de alvenaria rebocada"
+  },
+  "poco-visita": {
+    "autor": "CiviObras",
+    "licenca": "Imagem gerada com inteligência artificial para o CiviObras",
+    "origem": "ChatGPT (OpenAI), 08/12/2026",
+    "titulo": "Poço de visita em anéis de concreto"
+  },
+  "poste": {
+    "autor": "CiviObras",
+    "licenca": "Imagem gerada com inteligência artificial para o CiviObras",
+    "origem": "ChatGPT (OpenAI), 08/12/2026",
+    "titulo": "Poste de iluminação pública com braço"
+  },
+  "pv-esgoto": {
+    "autor": "CiviObras",
+    "licenca": "Imagem gerada com inteligência artificial para o CiviObras",
+    "origem": "ChatGPT (OpenAI), 08/12/2026",
+    "titulo": "Poço de visita de esgoto com tampão"
+  },
+  "quadro": {
+    "autor": "CiviObras",
+    "licenca": "Imagem gerada com inteligência artificial para o CiviObras",
+    "origem": "ChatGPT (OpenAI), 08/12/2026",
+    "titulo": "Quadro de distribuição elétrica"
+  },
+  "rampa-acessivel": {
+    "autor": "CiviObras",
+    "licenca": "Imagem gerada com inteligência artificial para o CiviObras",
+    "origem": "ChatGPT (OpenAI), 08/12/2026",
+    "titulo": "Rampa de acessibilidade na calçada"
+  },
+  "rede-drenagem": {
+    "autor": "CiviObras",
+    "licenca": "Imagem gerada com inteligência artificial para o CiviObras",
+    "origem": "ChatGPT (OpenAI), 08/12/2026",
+    "titulo": "Rede de drenagem com boca de lobo"
+  },
+  "rede-esgoto": {
+    "autor": "CiviObras",
+    "licenca": "Imagem gerada com inteligência artificial para o CiviObras",
+    "origem": "ChatGPT (OpenAI), 08/12/2026",
+    "titulo": "Rede de esgoto em tubos de PVC ocre"
+  },
+  "reparo-borda": {
+    "autor": "CiviObras",
+    "licenca": "Imagem gerada com inteligência artificial para o CiviObras",
+    "origem": "ChatGPT (OpenAI), 08/12/2026",
+    "titulo": "Recuperação de borda do pavimento"
+  },
+  "reservatorio": {
+    "autor": "CiviObras",
+    "licenca": "Imagem gerada com inteligência artificial para o CiviObras",
+    "origem": "ChatGPT (OpenAI), 08/12/2026",
+    "titulo": "Reservatório de polietileno"
+  },
+  "sapata-corrida": {
+    "autor": "CiviObras",
+    "licenca": "Imagem gerada com inteligência artificial para o CiviObras",
+    "origem": "ChatGPT (OpenAI), 08/12/2026",
+    "titulo": "Sapata corrida armada"
+  },
+  "selagem-trinca": {
+    "autor": "CiviObras",
+    "licenca": "Imagem gerada com inteligência artificial para o CiviObras",
+    "origem": "ChatGPT (OpenAI), 08/12/2026",
+    "titulo": "Selagem de trincas no asfalto"
+  },
+  "tacha": {
+    "autor": "CiviObras",
+    "licenca": "Imagem gerada com inteligência artificial para o CiviObras",
+    "origem": "ChatGPT (OpenAI), 08/12/2026",
+    "titulo": "Tachas refletivas no asfalto"
+  },
+  "tapa-buraco": {
+    "autor": "CiviObras",
+    "licenca": "Imagem gerada com inteligência artificial para o CiviObras",
+    "origem": "ChatGPT (OpenAI), 08/12/2026",
+    "titulo": "Tapa-buraco com concreto asfáltico"
+  },
+  "viga": {
+    "autor": "CiviObras",
+    "licenca": "Imagem gerada com inteligência artificial para o CiviObras",
+    "origem": "ChatGPT (OpenAI), 08/12/2026",
+    "titulo": "Viga de concreto armado em fôrma"
   }
 }
