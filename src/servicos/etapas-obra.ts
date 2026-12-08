@@ -39,6 +39,10 @@ const SINONIMOS: Record<string, EtapaDaObra> = {
   "transporte, carga e descarga": "Transporte", "equipamentos e locacoes": "Equipamentos", "servicos complementares e limpeza": "Limpeza e entrega",
   "administracao local e apoio tecnico": "Administração local", "administracao e apoio": "Administração local", iluminacao: "Iluminação pública",
   "area externa": "Urbanização", "demolicoes": "Demolições e remoções",
+  // Etapas dos tipos de obra com projeto estrutural (ponte, passarela, reservatório, recuperação).
+  superestrutura: "Obras de arte especiais", mesoestrutura: "Obras de arte especiais", "fundacoes da ponte": "Obras de arte especiais",
+  "acabamentos da ponte": "Obras de arte especiais", "acabamentos da passarela": "Obras de arte especiais",
+  reservatorios: "Instalações hidrossanitárias", "recuperacao estrutural": "Estrutura",
 };
 
 const normalizar = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
