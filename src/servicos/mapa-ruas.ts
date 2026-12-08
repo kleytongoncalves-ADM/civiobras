@@ -7,12 +7,15 @@
  */
 import { readFile } from "node:fs/promises";
 import { ErroDeRegra } from "../lib/db";
-import type { LatLon, ViaOsm } from "./planta/rua-mapa";
-import { TIPOS_DE_VIA } from "./planta/rua-mapa";
+import type { ViaOsm } from "./planta/rua-mapa";
+import { SERVIDORES_OVERPASS, buscarViasOverpass, conferirCaixa, lerOverpass, type Caixa } from "./planta/overpass";
+
+export { lerOverpass };
 
 const AGENTE = "CiviObras/1.0 (orcamento de obras publicas)";
 const NOMINATIM = process.env.GEOCODIFICADOR_URL || "https://nominatim.openstreetmap.org/search";
-const OVERPASS = process.env.OVERPASS_URL || "https://overpass-api.de/api/interpreter";
+const OVERPASS = process.env.OVERPASS_URL || "";
+const SITE = process.env.SITE_URL || "https://civiobras.vercel.app";
 
 export type Endereco = { nome: string; lat: number; lon: number; caixa?: [number, number, number, number] };
 
@@ -54,30 +57,17 @@ export async function buscarEndereco(termo: string): Promise<Endereco[]> {
   });
 }
 
-/** Vias do OSM dentro do retângulo (sul, oeste, norte, leste). Limite de cerca de 2 km de lado. */
-export async function viasNaCaixa(caixa: [number, number, number, number]): Promise<{ vias: ViaOsm[]; dataOrigem: string }> {
-  const [s, w, n, e] = caixa.map((v) => Math.round(v * 1e6) / 1e6);
-  if (![s, w, n, e].every(Number.isFinite) || s >= n || w >= e) throw new ErroDeRegra("Área inválida.");
-  if ((n - s) * 111 > 2.5 || (e - w) * 111 * Math.cos(s * Math.PI / 180) > 2.5) throw new ErroDeRegra("A área passou de 2,5 km de lado. Recorte uma área menor.");
+/** Vias do OSM dentro do retângulo (sul, oeste, norte, leste). Limite de cerca de 2,5 km de lado. */
+export async function viasNaCaixa(caixa: Caixa): Promise<{ vias: ViaOsm[]; dataOrigem: string }> {
+  const c = conferirCaixa(caixa);
+  if ("erro" in c) throw new ErroDeRegra(c.erro);
+  const [s, w, n, e] = c.caixa;
   return guardado(`vias:${s},${w},${n},${e}`, async () => {
     const local = await arquivoLocal(OVERPASS);
     if (local) return lerOverpass(local as Parameters<typeof lerOverpass>[0]);
-    const filtro = TIPOS_DE_VIA.join("|");
-    const consulta = `[out:json][timeout:25];way["highway"~"^(${filtro})$"](${s},${w},${n},${e});out tags geom;`;
-    const r = await fetch(OVERPASS, { method: "POST", headers: { "User-Agent": AGENTE, "Content-Type": "application/x-www-form-urlencoded" },
-      body: `data=${encodeURIComponent(consulta)}`, signal: AbortSignal.timeout(30000) }).catch(() => null);
-    if (!r || !r.ok) throw new ErroDeRegra("O serviço de ruas do OpenStreetMap não respondeu. Tente de novo ou desenhe a rua à mão na planta.");
-    return lerOverpass(await r.json());
+    const servidores = OVERPASS ? [OVERPASS, ...SERVIDORES_OVERPASS.filter((x) => x !== OVERPASS)] : SERVIDORES_OVERPASS;
+    const r = await buscarViasOverpass(c.caixa, { servidores, tempo: 15000, cabecalhos: { "User-Agent": `${AGENTE} ${SITE}`, Referer: `${SITE}/` } });
+    if (!r) throw new ErroDeRegra("O serviço de ruas do OpenStreetMap não respondeu. Tente de novo em instantes ou desenhe a rua à mão na planta.");
+    return r;
   });
-}
-
-/** Converte a resposta do Overpass nas vias usadas pela importação. */
-export function lerOverpass(j: { osm3s?: { timestamp_osm_base?: string }; elements?: { type: string; id: number; tags?: Record<string, string>; geometry?: { lat: number; lon: number }[] }[] }) {
-  const num = (v?: string) => { const n = Number(String(v ?? "").replace(",", ".").replace(/\s*m$/, "")); return Number.isFinite(n) && n > 0 ? n : undefined; };
-  const vias: ViaOsm[] = (j.elements ?? []).filter((x) => x.type === "way" && x.geometry && x.geometry.length >= 2).map((x) => ({
-    id: x.id, nome: x.tags?.name ?? "", highway: x.tags?.highway ?? "road",
-    geometria: x.geometry!.map((g) => [g.lat, g.lon] as LatLon),
-    largura: num(x.tags?.width), faixas: num(x.tags?.lanes), sentidoUnico: x.tags?.oneway === "yes",
-  }));
-  return { vias, dataOrigem: j.osm3s?.timestamp_osm_base ?? "" };
 }
