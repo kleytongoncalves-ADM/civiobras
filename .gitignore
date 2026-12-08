@@ -45,5 +45,8 @@ next-env.d.ts
 
 # motor do IFC, copiado de node_modules no build
 /public/web-ifc/
+/public/pdfjs/
 .arquivos/
 .cache-sco
+/robo-paginas/
+/public/tesseract/

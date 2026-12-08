@@ -22,7 +22,7 @@ export default async function Estudo({ params, searchParams }: { params: Promise
   }
   const estudo = await obterEstudo(ator, id).catch((e) => { if (e instanceof ErroDeRegra) notFound(); throw e; });
   const podeEditar = pode(ator, "orcamento.editar");
-  const [{ precos, bdi, origemBdi }, obras, revisoes] = await Promise.all([
+  const [{ precos, bdi, origemBdi, bases }, obras, revisoes] = await Promise.all([
     precosDoEstudo(ator, estudo),
     podeEditar && !estudo.obraId ? listarObras(ator) : Promise.resolve([]),
     revisoesDoEstudo(ator, id),
@@ -37,7 +37,7 @@ export default async function Estudo({ params, searchParams }: { params: Promise
         obra: estudo.obra, orcamentoId: estudo.orcamentoId, orcamento: estudo.orcamento,
         geradoNaRevisao: estudo.geradoNaRevisao,
       }}
-      precos={precos} bdi={bdi} origemBdi={origemBdi} base={base}
+      precos={precos} bdi={bdi} origemBdi={origemBdi} base={base} bases={bases}
       obras={abertas.map((o) => ({ id: o.id, rotulo: `${o.codigo} · ${o.nome}` }))}
       revisoes={revisoes.map((r) => ({ revisao: r.revisao, total: Number(r.total) }))}
       podeEditar={podeEditar}

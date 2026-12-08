@@ -3,8 +3,9 @@ import { comContexto, type Contexto } from "../lib/db";
 import { mesAno } from "../lib/formato";
 import { obraNoAcesso } from "./campo";
 import { destinoDoEvento, type Ator } from "./obras";
+import { ehPadraoDoDiario, nomesDosPerfis, PADRAO_DO_DIARIO } from "./perfis-do-diario";
 import { cabeAoPerfil, podeAbrir, type Acao } from "./permissoes";
-import { ROTULO_PERFIL, type Perfil } from "./rotulos";
+import { PERFIS, ROTULO_PERFIL, type Perfil } from "./rotulos";
 
 const ctx = (a: Ator): Contexto => ({ usuarioId: a.id, orgaoId: a.orgaoId });
 const dois = (n: number) => String(n).padStart(2, "0");
@@ -31,6 +32,8 @@ export type Tarefa = {
   href: string;
   /** Permissão para executar (não basta abrir a página). */
   acao: Acao;
+  /** Perfis que executam nesta obra, quando a obra tem configuração própria (visto do diário). Sem isso, vale a matriz de permissões. */
+  perfis?: Perfil[];
   /** Quando a tarefa é de uma pessoa designada (fiscal ou gestor do contrato). */
   responsavelId: string | null;
   /** Quem resolve, em palavras: "fiscal Rafael Pinto", "financeiro". */
@@ -67,7 +70,7 @@ const designado = (a: Ator, id: string | null) => !id || a.perfil === "direcao" 
 /** Transforma as tarefas brutas no que a pessoa logada vê. */
 export function verTarefas(a: Ator, tarefas: Tarefa[]): QuadroDeTarefas {
   const todas = [...tarefas].sort((x, y) => x.ordem - y.ordem).map((t): TarefaVista => {
-    const minha = cabeAoPerfil(a, t.acao) && designado(a, t.responsavelId);
+    const minha = (t.perfis ? t.perfis.includes(a.perfil) : cabeAoPerfil(a, t.acao)) && designado(a, t.responsavelId);
     const consultar = !minha && podeAbrir(a, t.href) ? { rotulo: `Consultar ${minuscula(t.registro)}`, href: t.href } : null;
     return { ...t, minha, consultar };
   });
@@ -235,6 +238,42 @@ export async function levantarTarefas(c: PoolClient, obraId: string): Promise<Ta
     }
   }
 
+  // Reunião marcada com o fornecedor selecionado: fica nas pendências até ser realizada ou cancelada.
+  const reunioes = (await c.query(
+    `select r.id, t.orcamento_id as "orcamentoId", e.razao_social as empresa, to_char(r.data, 'YYYY-MM-DD') as data, to_char(r.data, 'DD/MM') as dia, to_char(r.hora, 'HH24:MI') as hora
+       from reuniao_selecao r join contratacao t on t.id = r.contratacao_id join empresa e on e.id = r.empresa_id
+      where r.obra_id = $1 and r.situacao = 'marcada' order by r.data, r.hora`, [obraId])).rows;
+  for (const r of reunioes) {
+    t.push({ chave: `reuniao:${r.id}`, area: "contratacao", registroId: r.id, registro: "Reunião com o fornecedor selecionado",
+      titulo: `Realizar reunião com ${r.empresa}`, situacao: `marcada para ${r.dia} às ${r.hora}`, href: `/orcamentos/${r.orcamentoId}/contratacao#reuniao`,
+      acao: "cotacao.solicitar", responsavelId: null, responsavel: "compras e contratos",
+      aguardando: `Reunião com ${r.empresa} em ${r.dia} às ${r.hora}`, competencia: null, prazo: r.data, ordem: 30 });
+  }
+
+  // Vistoria da obra concluída: quem age agora é o inspetor (em andamento) ou a contratada (resposta).
+  const vistorias = (await c.query(
+    `select v.id, v.numero, v.situacao, to_char(v.apresentacao_data, 'YYYY-MM-DD') as "apData", to_char(v.apresentacao_data, 'DD/MM') as "apDia", to_char(v.apresentacao_hora, 'HH24:MI') as "apHora",
+            (select count(*)::int from vistoria_ponto p where p.vistoria_id = v.id and p.retirado_em is null) as pontos,
+            (select count(*)::int from vistoria_ponto p where p.vistoria_id = v.id and p.retirado_em is null and p.respondido_em is not null) as respondidos
+       from vistoria v where v.obra_id = $1 and (v.situacao <> 'respondida' or v.apresentacao_data >= hoje_local()) order by v.numero`, [obraId])).rows;
+  for (const v of vistorias) {
+    const reg = `Vistoria ${dois(v.numero)}`;
+    const href = `/obras/${obraId}/qualidade/vistoria/${v.id}`;
+    if (v.situacao === "em_andamento") {
+      t.push({ chave: `vistoria:${v.id}:concluir`, area: "obra", registroId: v.id, registro: reg, titulo: `Concluir ${minuscula(reg)}`,
+        situacao: v.pontos === 1 ? "1 ponto marcado" : `${v.pontos} pontos marcados`, href, acao: "qualidade.registrar", responsavelId: null, responsavel: "fiscalização",
+        aguardando: `${reg} em andamento pela fiscalização`, competencia: null, prazo: null, ordem: 30 });
+    } else if (v.situacao === "concluida") {
+      t.push({ chave: `vistoria:${v.id}:responder`, area: "obra", registroId: v.id, registro: reg, titulo: `Responder os pontos da ${minuscula(reg)}`,
+        situacao: `${v.respondidos} de ${v.pontos} pontos respondidos`, href, acao: "qualidade.corrigir", responsavelId: null, responsavel: "contratada",
+        aguardando: `${reg} aguardando a resposta da contratada`, competencia: null, prazo: null, ordem: 30 });
+    } else {
+      t.push({ chave: `vistoria:${v.id}:apresentar`, area: "obra", registroId: v.id, registro: reg, titulo: `Apresentar o relatório comparativo da ${minuscula(reg)}`,
+        situacao: `reunião em ${v.apDia} às ${v.apHora}`, href: `${href}#apresentacao`, acao: "qualidade.registrar", responsavelId: null, responsavel: "fiscalização",
+        aguardando: `Apresentação do relatório da ${minuscula(reg)} em ${v.apDia} às ${v.apHora}`, competencia: null, prazo: v.apData, ordem: 40 });
+    }
+  }
+
   for (const k of contratos) {
     const desde = t.length;
     const reg = rotK(k);
@@ -399,11 +438,18 @@ export async function levantarTarefas(c: PoolClient, obraId: string): Promise<Ta
     const fiscalObra = (await c.query(
       `select v.usuario_id as id, u.nome from vinculo_obra v join usuario u on u.id = v.usuario_id
         where v.obra_id = $1 and v.papel = 'fiscal' and (v.fim is null or v.fim >= hoje_local()) limit 1`, [obraId])).rows[0];
+    // Obra com perfis próprios para o visto: a tarefa é de quem foi marcado nela.
+    const cfg = (await c.query("select visto from obra_diario_perfis where obra_id = $1", [obraId])).rows[0] as { visto: Perfil[] | string } | undefined;
+    const visto = cfg ? PERFIS.filter((p) => (Array.isArray(cfg.visto) ? cfg.visto : String(cfg.visto).replace(/[{}]/g, "").split(",")).includes(p)) : null;
+    const proprio = visto != null && !ehPadraoDoDiario({ preenchem: PADRAO_DO_DIARIO.preenchem, visto });
+    const doFiscal = fiscalObra && (!proprio || visto!.includes("fiscal")) ? fiscalObra : null;
     if (semVisto) {
+      const quem = proprio && !doFiscal ? nomesDosPerfis(visto!).toLowerCase() : doFiscal ? `fiscal ${doFiscal.nome}` : perfil("fiscal");
       t.push({ chave: "diario:visto", area: "diario", registroId: obraId, registro: "Diário de obra", titulo: semVisto === 1 ? "Dar visto no diário assinado" : `Dar o visto em ${semVisto} diários assinados`,
         situacao: `${semVisto} ${semVisto === 1 ? "diário aguarda" : "diários aguardam"} visto`, href: `/obras/${obraId}/diario`, acao: "diario.visto",
-        responsavelId: fiscalObra?.id ?? null, responsavel: fiscalObra ? `fiscal ${fiscalObra.nome}` : perfil("fiscal"),
-        aguardando: `Diário aguardando o visto do ${fiscalObra ? `fiscal ${fiscalObra.nome}` : "fiscal"}`, competencia: null, prazo: null, ordem: 50 });
+        ...(proprio ? { perfis: visto! } : {}),
+        responsavelId: doFiscal?.id ?? null, responsavel: quem,
+        aguardando: proprio && !doFiscal ? `Diário aguardando o visto (${quem})` : `Diário aguardando o visto do ${doFiscal ? `fiscal ${doFiscal.nome}` : "fiscal"}`, competencia: null, prazo: null, ordem: 50 });
     }
   }
   return t;

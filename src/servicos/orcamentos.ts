@@ -1,10 +1,12 @@
 import type { PoolClient } from "pg";
 import { comContexto, ErroDeRegra, type Contexto } from "../lib/db";
-import { ajustar, dec, lerNumeroBr, lerValorBr, mul, soma, texto, ZERO, type Dec, type Regra } from "../lib/decimal";
+import { ajustar, arred, dec, div, lerNumeroBr, lerValorBr, mul, soma, texto, ZERO, type Dec, type Regra } from "../lib/decimal";
 import {
-  bdiPadrao, encargosDaBase, calcularBdi, calcularCronograma, calcularItem, conferirBdi, cprbDoAno, curvaAbc, custoUnitario,
+  bdiPadrao, encargosDaBase, calcularBdi, calcularCronograma, calcularItem, conferirBdi, cprbDoAno, curvaAbc, custoUnitario, comTotalPublicado,
   precoDasCotacoes, TIPOS_OBRA_BDI, type AvisoBdi, type Bdi, type TipoObraBdi,
 } from "./calculo";
+import { descricaoDosEncargos } from "./equipe-tecnica";
+import { tipoObra } from "./planta/tipos-obra";
 import { obterObra, type Ator } from "./obras";
 import { exigir, pode, SemPermissao } from "./permissoes";
 import type { Fonte, Regime, TipoInsumo } from "./precos";
@@ -23,9 +25,12 @@ export const ROTULO_MODO: Record<ModoItem, string> = { servico: "Serviço", mate
 export const ROTULO_CRITERIO: Record<CriterioCotacao, string> = { media: "Média", mediana: "Mediana", menor: "Menor preço" };
 
 export type Cabecalho = {
-  id: string; obraId: string; obraNome: string; obraCodigo: string; obraSituacao: string;
+  id: string; obraId: string | null; obraNome: string; obraCodigo: string; obraSituacao: string;
+  /** Imóvel efetivo: o da obra, quando há obra; senão o vínculo direto do orçamento. */
+  imovelId: string | null; imovelNome: string | null; imovelDireto: string | null;
   numero: number; versao: number; versaoAnteriorId: string | null; nome: string;
   tabelaId: string; fonte: Fonte; uf: string; mes: string; regime: Regime; arredondamento: Regra;
+  tipoConstrucao: string | null;
   situacao: SituacaoOrcamento; tipoObraBdi: TipoObraBdi; bdiObra: Bdi; bdiFornecimento: Bdi;
   encargosHorista: string | null; encargosMensalista: string | null;
   responsavelTecnico: string | null; registroProfissional: string | null; art: string | null;
@@ -79,9 +84,11 @@ export type OrcamentoCompleto = Cabecalho & {
   semPreco: number;
 };
 
-const COLUNAS = `o.id, o.obra_id as "obraId", b.nome as "obraNome", b.codigo as "obraCodigo", b.situacao as "obraSituacao",
+const COLUNAS = `o.id, o.obra_id as "obraId",
+  coalesce(b.imovel_id, o.imovel_id) as "imovelId", (select im.nome from imovel im where im.id = coalesce(b.imovel_id, o.imovel_id)) as "imovelNome",
+  o.imovel_id as "imovelDireto", coalesce(b.nome, 'Orçamento livre sem obra vinculada') as "obraNome", coalesce(b.codigo, 'LIVRE') as "obraCodigo", coalesce(b.situacao::text, '') as "obraSituacao",
   o.numero, o.versao, o.versao_anterior_id as "versaoAnteriorId", o.nome, o.tabela_id as "tabelaId", o.fonte, o.uf,
-  to_char(o.mes, 'YYYY-MM') as mes, o.regime, o.arredondamento, o.situacao, o.tipo_obra_bdi as "tipoObraBdi",
+  to_char(o.mes, 'YYYY-MM') as mes, o.regime, o.arredondamento, o.situacao, o.tipo_construcao as "tipoConstrucao", o.tipo_obra_bdi as "tipoObraBdi",
   o.bdi_obra as "bdiObra", o.bdi_fornecimento as "bdiFornecimento",
   o.encargos_horista::text as "encargosHorista", o.encargos_mensalista::text as "encargosMensalista",
   o.responsavel_tecnico as "responsavelTecnico", o.registro_profissional as "registroProfissional", o.art,
@@ -93,14 +100,15 @@ const COLUNAS = `o.id, o.obra_id as "obraId", b.nome as "obraNome", b.codigo as 
   coalesce((select json_agg(json_build_object('id', k.id, 'numero', k.numero) order by k.criado_em) from contrato k where k.orcamento_id = o.id and k.situacao <> 'rescindido'), '[]') as contratos,
   case when n.id is null then null else json_build_object('ano', n.ano, 'numero', n.numero, 'emitidaEm', n.emitida_em) end as nota`;
 
-const DE = `from orcamento o join obra b on b.id = o.obra_id
+const DE = `from orcamento o left join obra b on b.id = o.obra_id
   left join usuario ua on ua.id = o.aprovado_por left join nota_orcamento n on n.orcamento_id = o.id`;
 
 /** Mesmo critério de acesso das obras: direção vê todas, os demais só as obras a que estão vinculados. */
 function visivel(a: Ator, n: number) {
-  if (pode(a, "obra.ver_todas")) return { sql: "true", params: [] as unknown[] };
+  const existe = "(o.obra_id is null or b.id is not null)";
+  if (pode(a, "obra.ver_todas")) return { sql: existe, params: [] as unknown[] };
   return {
-    sql: `exists (select 1 from vinculo_obra v where v.obra_id = o.obra_id and v.usuario_id = $${n} and (v.fim is null or v.fim >= hoje_local()))`,
+    sql: `${existe} and ((o.obra_id is null and o.criado_por = $${n}) or exists (select 1 from vinculo_obra v where v.obra_id = o.obra_id and v.usuario_id = $${n} and (v.fim is null or v.fim >= hoje_local())))`,
     params: [a.id],
   };
 }
@@ -162,34 +170,83 @@ async function emRascunho(c: PoolClient, a: Ator, id: string) {
 // ---------------------------------------------------------------------------
 // Criação e dados gerais
 // ---------------------------------------------------------------------------
-export type NovoOrcamento = { obraId: string; nome: string; tabelaId: string; arredondamento?: Regra | null; tipoObraBdi?: TipoObraBdi };
+export type NovoOrcamento = { obraId: string | null; imovelId?: string | null; modo?: "assunto" | "livre"; tipoConstrucao?: string; nome: string; tabelaId: string; arredondamento?: Regra | null; tipoObraBdi?: TipoObraBdi };
 
 export async function criarOrcamento(a: Ator, d: NovoOrcamento): Promise<string> {
   exigir(a, "orcamento.editar");
-  const obra = await obterObra(a, d.obraId);
+  const obra = d.obraId === null ? null : await obterObra(a, d.obraId);
   if (!d.nome.trim()) throw new ErroDeRegra("Informe o nome do orçamento.");
   if (!uuid(d.tabelaId)) throw new ErroDeRegra("Escolha a base de preços.");
+  const tipo = tipoObra(d.tipoConstrucao);
+  if (d.tipoConstrucao && !tipo) throw new ErroDeRegra("Selecione um tipo de obra válido.");
+  const imovelId = d.obraId ? null : d.imovelId || null;
+  if (imovelId && !uuid(imovelId)) throw new ErroDeRegra("Imóvel não encontrado.");
   const tipoBdi: TipoObraBdi = d.tipoObraBdi && TIPOS_OBRA_BDI.includes(d.tipoObraBdi) ? d.tipoObraBdi
-    : obra.tipo === "pavimentacao" ? "rodovias" : obra.tipo === "saneamento" ? "saneamento" : "edificacoes";
+    : tipo ? tipo.bdi : obra?.tipo === "pavimentacao" ? "rodovias" : obra?.tipo === "saneamento" ? "saneamento" : "edificacoes";
   return comContexto(ctx(a), async (c) => {
     const t = (await c.query("select fonte, uf, mes, regime, situacao, extract(year from mes)::int as ano from tabela_preco where id = $1", [d.tabelaId])).rows[0];
     if (!t) throw new ErroDeRegra("Base de preços não encontrada.");
     if (t.situacao !== "liberada") throw new ErroDeRegra("Esta base de preços ainda está em conferência.");
+    if (imovelId) {
+      const im = (await c.query("select situacao from imovel where id = $1", [imovelId])).rows[0];
+      if (!im) throw new ErroDeRegra("Imóvel não encontrado.");
+      if (im.situacao !== "ativo") throw new ErroDeRegra("Este imóvel está inativo. Reative-o antes de criar orçamentos nele.");
+    }
     const regra = d.arredondamento ?? (await c.query("select arredondamento from orgao where id = $1", [a.orgaoId])).rows[0].arredondamento;
-    const numero = (await c.query("select coalesce(max(numero), 0) + 1 as n from orcamento where obra_id = $1", [d.obraId])).rows[0].n;
+    const numero = await proximoNumero(c, a.orgaoId, d.obraId);
     const des = t.regime === "desonerado";
     const enc = encargosDaBase(t.fonte, t.uf, t.ano, t.regime);
     // Responsável técnico, registro e ART já vêm da obra: quem está vinculado como responsável técnico.
-    const rt = await rtDaObra(c as unknown as Consulta, d.obraId);
+    const rt = d.obraId ? await rtDaObra(c as unknown as Consulta, d.obraId) : {};
     const r = await c.query(
       `insert into orcamento (orgao_id, obra_id, numero, nome, tabela_id, fonte, uf, mes, regime, arredondamento, tipo_obra_bdi, bdi_obra, bdi_fornecimento,
-                              responsavel_tecnico, registro_profissional, art, encargos_horista, encargos_mensalista)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) returning id`,
+                              responsavel_tecnico, registro_profissional, art, encargos_horista, encargos_mensalista, criado_por, modo_montagem, tipo_construcao, imovel_id)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22) returning id`,
       [a.orgaoId, d.obraId, numero, d.nome.trim(), d.tabelaId, t.fonte, t.uf, t.mes, t.regime, regra, tipoBdi,
         JSON.stringify(bdiPadrao(tipoBdi, des, t.ano)), JSON.stringify(bdiPadrao("fornecimento", des, t.ano)),
-        rt.nome ?? null, rt.registro_profissional ?? null, rt.art_numero?.trim() || null, enc?.horista ?? null, enc?.mensalista ?? null],
+        rt.nome ?? null, rt.registro_profissional ?? null, rt.art_numero?.trim() || null, enc?.horista ?? null, enc?.mensalista ?? null, a.id, d.modo ?? null, tipo?.id ?? null, imovelId],
     );
     return r.rows[0].id as string;
+  });
+}
+
+async function proximoNumero(c: PoolClient, orgaoId: string, obraId: string | null): Promise<number> {
+  await c.query("select pg_advisory_xact_lock(hashtext($1))", [`orcamento:${obraId ?? orgaoId}`]);
+  const { rows } = await c.query(
+    "select coalesce(max(numero), 0) + 1 as numero from orcamento where orgao_id = $1 and obra_id is not distinct from $2::uuid",
+    [orgaoId, obraId],
+  );
+  return rows[0].numero;
+}
+
+/** Erro de vínculo que pede confirmação: o orçamento está num imóvel e a obra está em outro (ou em nenhum). */
+export class DivergenciaDeImovel extends ErroDeRegra {
+  constructor(public orcamentoImovel: string, public obraImovel: string | null) {
+    super(obraImovel
+      ? `Este orçamento está no imóvel ${orcamentoImovel}, e a obra está em ${obraImovel}. Ao vincular, ele passa a aparecer em ${obraImovel}.`
+      : `Este orçamento está no imóvel ${orcamentoImovel}, e a obra não tem imóvel. Ao vincular, ele deixa de aparecer em ${orcamentoImovel}.`);
+    this.name = "DivergenciaDeImovel";
+  }
+}
+
+export async function vincularOrcamentoAObra(a: Ator, id: string, obraId: string, opcoes: { confirmarImovel?: boolean } = {}) {
+  exigir(a, "orcamento.editar");
+  const obra = await obterObra(a, obraId);
+  if (["concluida", "recebida_provisoriamente", "recebida_definitivamente", "cancelada"].includes(obra.situacao)) {
+    throw new ErroDeRegra("Escolha uma obra em andamento.");
+  }
+  return comContexto(ctx(a), async (c) => {
+    await c.query("select id from orcamento where id = $1 for update", [id]);
+    const o = await emRascunho(c, a, id);
+    if (o.obraId) throw new ErroDeRegra("Este orçamento já está vinculado a uma obra.");
+    // Com obra, vale o imóvel da obra. Se o orçamento estava em outro imóvel, quem vincula precisa confirmar.
+    const obraImovel = (await c.query("select imovel_id from obra where id = $1", [obraId])).rows[0]?.imovel_id ?? null;
+    if (o.imovelDireto && o.imovelDireto !== obraImovel && !opcoes.confirmarImovel) {
+      const nomeObra = obraImovel ? (await c.query("select nome from imovel where id = $1", [obraImovel])).rows[0]?.nome ?? null : null;
+      throw new DivergenciaDeImovel(o.imovelNome ?? "", nomeObra);
+    }
+    const numero = await proximoNumero(c, a.orgaoId, obraId);
+    await c.query("update orcamento set obra_id = $2, numero = $3, imovel_id = null where id = $1", [id, obraId, numero]);
   });
 }
 
@@ -412,8 +469,26 @@ type LinhaCongelada = {
   auxiliar_codigo?: string | null; auxiliar_descricao?: string | null; auxiliar_unidade?: string | null; auxiliar_coeficiente?: string | null;
 };
 
-function custoDasLinhas(linhas: LinhaCongelada[], regra: Regra) {
-  return custoUnitario(linhas.map((l) => ({ coeficiente: dec(l.coeficiente), preco: l.preco == null ? null : dec(l.preco), tipo: l.tipo })), regra);
+/** Custo publicado pela fonte oficial; exigido quando a base publica custos e a composição é dela (não própria). */
+type Publicado = { custo: string | null; exigido: boolean } | null;
+
+async function publicadoDe(c: PoolClient, composicaoId: string | null | undefined, tabelaId: string | null | undefined): Promise<Publicado> {
+  if (!composicaoId || !tabelaId) return null;
+  const r = (await c.query(
+    `select (select nullif(custo, 0)::text from custo_publicado where composicao_id = $1 and tabela_id = $2) as custo,
+            (select orgao_id is null from composicao where id = $1)
+              and exists (select 1 from custo_publicado where tabela_id = $2) as exigido`, [composicaoId, tabelaId])).rows[0];
+  return r ? { custo: r.custo, exigido: !!r.exigido } : null;
+}
+
+function custoDasLinhas(linhas: LinhaCongelada[], regra: Regra, pub?: Publicado) {
+  const cu = custoUnitario(linhas.map((l) => ({ coeficiente: dec(l.coeficiente), preco: l.preco == null ? null : dec(l.preco), tipo: l.tipo })), regra);
+  if (!pub || cu.semPreco) return cu;
+  // A Caixa publica o custo de cada composição: é ele que vale, e não o recálculo pelos insumos.
+  if (pub.custo != null) return comTotalPublicado(cu, dec(pub.custo));
+  // Composição sem custo publicado numa base que publica: a analítica vem incompleta, fica para precificar.
+  if (pub.exigido) return { ...cu, semPreco: true };
+  return cu;
 }
 
 async function linhasDaComposicao(c: PoolClient, composicaoId: string, tabelaId: string): Promise<LinhaCongelada[]> {
@@ -457,7 +532,8 @@ async function inserirItem(
        tabelaId?: string | null; assuntoId?: string | null; classificacao?: string | null },
   linhas: LinhaCongelada[],
 ) {
-  const cu = custoDasLinhas(linhas, o.arredondamento);
+  const pub = d.modo === "servico" ? await publicadoDe(c, d.composicaoId, d.tabelaId ?? o.tabelaId) : null;
+  const cu = custoDasLinhas(linhas, o.arredondamento, pub);
   const semPreco = cu.semPreco;
   const r = await c.query(
     `insert into orcamento_item (orgao_id, orcamento_id, etapa_id, ordem, modo, fonte, codigo, descricao, unidade, quantidade,
@@ -540,6 +616,63 @@ export async function adicionarComposicao(a: Ator, orcamentoId: string, composic
   });
 }
 
+/** Item de mensalista com salário informado: analítica própria (salário, encargos e benefícios), sem composição da base. */
+export type ItemComSalario = { codigo: string; descricao: string; justificativa: string; linhas: { codigo: string; descricao: string; unidade: string; tipo: TipoInsumo; coeficiente: string; preco: string }[] };
+
+/**
+ * Grava uma função da equipe técnica no orçamento. Com `itemId`, atualiza o item que já existe (mesma posição
+ * na planilha); sem ele, inclui na etapa. Com `composicaoId`, vale o preço da base; com `comSalario`, a analítica informada.
+ */
+export async function gravarItemDeEquipe(
+  a: Ator, orcamentoId: string,
+  d: { itemId?: string | null; etapaId?: string | null; quantidade: string; memoria: string; composicaoId?: string | null; tabelaId?: string | null; comSalario?: ItemComSalario | null },
+): Promise<string> {
+  return comContexto(ctx(a), async (c) => {
+    const o = await emRascunho(c, a, orcamentoId);
+    let item: { fonte: Fonte; codigo: string; descricao: string; unidade: string; composicaoId: string | null; tabelaId: string; justificativa: string | null; assuntoId: string | null; classificacao: string | null };
+    let linhas: LinhaCongelada[];
+    if (d.comSalario) {
+      if (d.comSalario.justificativa.trim().length < 10) throw new ErroDeRegra("Informe a justificativa do salário (pelo menos 10 caracteres).");
+      if (!d.comSalario.linhas.length) throw new ErroDeRegra("Informe o salário mensal.");
+      item = { fonte: "propria", codigo: d.comSalario.codigo, descricao: d.comSalario.descricao, unidade: "MES", composicaoId: null, tabelaId: o.tabelaId,
+        justificativa: d.comSalario.justificativa.trim(), assuntoId: "administracao", classificacao: null };
+      linhas = d.comSalario.linhas.map((l, i) => ({ ...l, fonte: "propria" as Fonte, ordem: i }));
+    } else {
+      if (!d.composicaoId || !uuid(d.composicaoId)) throw new ErroDeRegra("Composição não encontrada.");
+      const k = (await c.query(
+        `select k.fonte, k.codigo, k.descricao, k.unidade, k.aprovada, k.assunto_id,
+                nullif(case when cl.codigo = cl.nome then cl.nome else concat_ws(' ', cl.codigo, cl.nome) end, '') as classificacao
+           from composicao k left join classificacao cl on cl.id = k.classificacao_id where k.id = $1`, [d.composicaoId])).rows[0];
+      if (!k || !k.aprovada) throw new ErroDeRegra("Composição não encontrada.");
+      const t = await tabelaDoItem(c, o, d.tabelaId);
+      if (k.fonte !== t.fonte) throw new ErroDeRegra("A composição não é da base de preços escolhida.");
+      linhas = await linhasDaComposicao(c, d.composicaoId, t.id);
+      if (!linhas.length) throw new ErroDeRegra("A composição não tem insumos.");
+      item = { fonte: k.fonte, codigo: k.codigo, descricao: k.descricao, unidade: k.unidade, composicaoId: d.composicaoId, tabelaId: t.id,
+        justificativa: null, assuntoId: "administracao", classificacao: k.classificacao ?? null };
+    }
+    const q = quantidade(d.quantidade);
+    if (!d.itemId) {
+      await etapaDoOrcamento(c, orcamentoId, d.etapaId ?? "");
+      return inserirItem(c, a, o, d.etapaId!, {
+        modo: "servico", fonte: item.fonte, codigo: item.codigo, descricao: item.descricao, unidade: item.unidade, quantidade: q, tipoBdi: "obra",
+        memoria: d.memoria, composicaoId: item.composicaoId, justificativa: item.justificativa, tabelaId: item.tabelaId,
+        assuntoId: item.assuntoId, classificacao: item.classificacao,
+      }, linhas);
+    }
+    await itemDoOrcamento(c, orcamentoId, d.itemId);
+    await c.query(
+      `update orcamento_item set modo = 'servico', fonte = $2, codigo = $3, descricao = $4, unidade = $5, quantidade = $6, memoria = $7,
+              justificativa = $8, composicao_id = $9, insumo_id = null, tabela_id = $10, classificacao = $11
+        where id = $1`,
+      [d.itemId, item.fonte, item.codigo, item.descricao, item.unidade, q, d.memoria.trim() || null, item.justificativa, item.composicaoId, item.tabelaId, item.classificacao]);
+    await c.query("delete from orcamento_item_insumo where item_id = $1", [d.itemId]);
+    await gravarLinhas(c, a.orgaoId, d.itemId, linhas);
+    await recalcularItem(c, d.itemId, o.arredondamento);
+    return d.itemId;
+  });
+}
+
 /** Por material: o insumo entra com o preço da data-base. */
 export async function adicionarInsumo(a: Ator, orcamentoId: string, insumoId: string, d: NovoItemBase): Promise<string> {
   return comContexto(ctx(a), async (c) => {
@@ -615,14 +748,14 @@ export async function removerItem(a: Ator, orcamentoId: string, itemId: string) 
 
 /** Recalcula o custo congelado de um item a partir das linhas dele (usado por cotação e mudança de regra). */
 async function recalcularItem(c: PoolClient, itemId: string, regra: Regra) {
-  const i = (await c.query("select modo, criterio_cotacao from orcamento_item where id = $1", [itemId])).rows[0];
+  const i = (await c.query("select modo, criterio_cotacao, composicao_id, tabela_id from orcamento_item where id = $1", [itemId])).rows[0];
   if (i.modo === "cotacao") {
     const v = (await c.query("select valor::text from cotacao where item_id = $1", [itemId])).rows.map((l) => dec(l.valor));
     const p = precoDasCotacoes(v, i.criterio_cotacao, regra);
     await c.query("update orcamento_item_insumo set preco = $2 where item_id = $1", [itemId, p == null ? null : texto(p)]);
   }
   const linhas = (await c.query("select codigo, descricao, unidade, tipo, coeficiente::text, preco::text from orcamento_item_insumo where item_id = $1", [itemId])).rows;
-  const cu = custoDasLinhas(linhas, regra);
+  const cu = custoDasLinhas(linhas, regra, i.modo === "servico" ? await publicadoDe(c, i.composicao_id, i.tabela_id) : null);
   await c.query(
     "update orcamento_item set custo_unitario = $2, custo_material = $3, custo_mao_obra = $4, custo_equipamento = $5 where id = $1",
     cu.semPreco ? [itemId, null, null, null, null] : [itemId, texto(cu.total), texto(cu.material), texto(cu.maoDeObra), texto(cu.equipamento)],
@@ -731,6 +864,15 @@ export async function trocarBase(a: Ator, orcamentoId: string, tabelaId: string)
         where id = $1`,
       [orcamentoId, tabelaId, t.uf, t.mes, t.regime, JSON.stringify(p.bdiObra), JSON.stringify(p.bdiFornecimento),
         p.encargos?.horista ?? null, p.encargos?.mensalista ?? null]);
+    // Equipe técnica com salário informado: os encargos de mensalista seguem o percentual da nova base.
+    if (p.encargos?.mensalista) {
+      await c.query(
+        `update orcamento_item_insumo e set preco = round(s.preco * $2::numeric / 100, 4), descricao = $3
+           from orcamento_item_insumo s join orcamento_item i on i.id = s.item_id
+          where i.orcamento_id = $1 and i.fonte = 'propria' and i.composicao_id is null and i.codigo like 'EQ-%'
+            and s.codigo = 'SAL' and e.item_id = i.id and e.codigo = 'ENC'`,
+        [orcamentoId, p.encargos.mensalista, descricaoDosEncargos(p.encargos.mensalista)]);
+    }
     await recalcularTodos(c, orcamentoId, o.arredondamento);
   });
 }
@@ -744,7 +886,14 @@ export async function compararRegimes(a: Ator, orcamentoId: string) {
         where t.fonte = b.fonte and t.uf = b.uf and t.mes = b.mes and t.regime <> b.regime and t.situacao = 'liberada'
           and t.orgao_id is not distinct from b.orgao_id`, [o.tabelaId])).rows[0];
     if (!outra) return null;
-    const itens = (await c.query("select id, modo, composicao_id, insumo_id, tabela_id, quantidade::text, custo_unitario::text, tipo_bdi from orcamento_item where orcamento_id = $1", [orcamentoId])).rows;
+    const itens = (await c.query("select id, modo, fonte, codigo, composicao_id, insumo_id, tabela_id, quantidade::text, custo_unitario::text, tipo_bdi from orcamento_item where orcamento_id = $1", [orcamentoId])).rows;
+    // Equipe técnica com salário informado: no outro regime, os encargos de mensalista são os da outra tabela.
+    const encOutro = encargosDaBase(o.fonte, o.uf, outra.ano, outra.regime)?.mensalista ?? null;
+    const noOutroRegime = (i: { fonte: string; codigo: string | null; composicao_id: string | null }, linhas: LinhaCongelada[]) => {
+      if (!encOutro || i.fonte !== "propria" || i.composicao_id || !i.codigo?.startsWith("EQ-")) return linhas;
+      const sal = linhas.find((l) => l.codigo === "SAL")?.preco;
+      return sal == null ? linhas : linhas.map((l) => (l.codigo === "ENC" ? { ...l, preco: texto(arred(mul(dec(sal), div(dec(encOutro), dec(100))), 4), 4) } : l));
+    };
     const bdiAtual = { obra: calcularBdi(o.bdiObra), fornecimento: calcularBdi(o.bdiFornecimento) };
     const cprb = outra.regime === "desonerado" ? cprbDoAno(outra.ano) : "0.00";
     const bdiOutro = { obra: calcularBdi({ ...o.bdiObra, cprb }), fornecimento: calcularBdi({ ...o.bdiFornecimento, cprb }) };
@@ -756,7 +905,7 @@ export async function compararRegimes(a: Ator, orcamentoId: string) {
       const daOutraBase = i.tabela_id && i.tabela_id !== o.tabelaId;
       const cu = daOutraBase
         ? custoDasLinhas(await precificarEm(c, i.id, { ...i, modo: "cotacao" }, outra.id), o.arredondamento)
-        : custoDasLinhas(await precificarEm(c, i.id, i, outra.id), o.arredondamento);
+        : custoDasLinhas(noOutroRegime(i, await precificarEm(c, i.id, i, outra.id)), o.arredondamento, i.modo === "servico" ? await publicadoDe(c, i.composicao_id, outra.id) : null);
       if (cu.semPreco) semPrecoOutro++;
       outro += calcularItem({ quantidade: q, custoUnitario: cu.semPreco ? null : cu.total, material: ZERO, maoDeObra: ZERO, equipamento: ZERO, tipoBdi: i.tipo_bdi }, bdiOutro, o.arredondamento).total;
     }
@@ -857,6 +1006,7 @@ async function montar(c: PoolClient, o: Cabecalho): Promise<OrcamentoCompleto> {
   });
 
   const pendencias: string[] = [];
+  if (!o.obraId) pendencias.push("Vincule o orçamento a uma obra.");
   const nItens = itensR.rows.length;
   if (nItens === 0) pendencias.push("Nenhum item lançado.");
   if (semPreco) pendencias.push(semPreco === 1 ? "1 item sem preço." : `${semPreco} itens sem preço.`);
@@ -894,7 +1044,7 @@ export async function versoes(a: Ator, id: string) {
   exigirVer(a);
   return comContexto(ctx(a), async (c) => {
     const o = await cabecalho(c, a, id);
-    const r = await c.query(`select ${COLUNAS} ${DE} where o.obra_id = $1 and o.numero = $2 order by o.versao desc`, [o.obraId, o.numero]);
+    const r = await c.query(`select ${COLUNAS} ${DE} where o.obra_id is not distinct from $1::uuid and o.numero = $2 and o.orgao_id = $3 order by o.versao desc`, [o.obraId, o.numero, a.orgaoId]);
     const lista = r.rows as Cabecalho[];
     const totais = await totaisRapidos(c, lista);
     return lista.map((x) => ({ ...x, total: totais.get(x.id) ?? "0.00" }));
@@ -964,6 +1114,7 @@ export async function aprovarOrcamento(a: Ator, id: string) {
     await c.query("select 1 from orcamento where id = $1 for update", [id]);
     const o = await montar(c, await cabecalho(c, a, id));
     if (o.situacao !== "rascunho") throw new ErroDeRegra("Este orçamento já foi aprovado.");
+    if (!o.obraId) throw new ErroDeRegra("Vincule o orçamento a uma obra antes de aprovar.");
     if (o.pendencias.length) throw new ErroDeRegra(`Resolva antes de aprovar: ${o.pendencias.join(" ")}`);
     // Uma obra tem um só orçamento aprovado em vigor: o anterior passa a substituído.
     await c.query("update orcamento set situacao = 'substituido' where obra_id = $1 and situacao = 'aprovado'", [o.obraId]);
@@ -996,6 +1147,7 @@ export async function novaVersao(a: Ator, id: string): Promise<string> {
   exigir(a, "orcamento.editar");
   return comContexto(ctx(a), async (c) => {
     const o = await cabecalho(c, a, id);
+    if (!o.obraId) throw new ErroDeRegra("Vincule o orçamento a uma obra antes de criar uma nova versão.");
     if (o.situacao === "rascunho") throw new ErroDeRegra("Este orçamento ainda está em elaboração.");
     const emAberto = await c.query("select 1 from orcamento where obra_id = $1 and numero = $2 and situacao = 'rascunho'", [o.obraId, o.numero]);
     if (emAberto.rowCount) throw new ErroDeRegra("Já existe uma versão em elaboração deste orçamento.");
@@ -1003,10 +1155,10 @@ export async function novaVersao(a: Ator, id: string): Promise<string> {
     const novo = (await c.query(
       `insert into orcamento (orgao_id, obra_id, numero, versao, versao_anterior_id, nome, tabela_id, fonte, uf, mes, regime, arredondamento,
                               tipo_obra_bdi, bdi_obra, bdi_fornecimento, encargos_horista, encargos_mensalista, responsavel_tecnico,
-                              registro_profissional, art, periodos, unidade_periodo, inicio, tabelas_extras, modo_montagem, medidas)
+                              registro_profissional, art, periodos, unidade_periodo, inicio, tabelas_extras, modo_montagem, medidas, tipo_construcao, imovel_id)
        select orgao_id, obra_id, numero, $2, id, nome, tabela_id, fonte, uf, mes, regime, arredondamento, tipo_obra_bdi, bdi_obra, bdi_fornecimento,
               encargos_horista, encargos_mensalista, responsavel_tecnico, registro_profissional, art, periodos, unidade_periodo, inicio,
-              tabelas_extras, modo_montagem, medidas
+              tabelas_extras, modo_montagem, medidas, tipo_construcao, imovel_id
          from orcamento where id = $1 returning id`, [id, versao])).rows[0].id as string;
     const etapas = (await c.query("select id, ordem, nome from orcamento_etapa where orcamento_id = $1", [id])).rows;
     for (const e of etapas) {

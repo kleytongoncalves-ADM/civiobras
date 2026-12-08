@@ -184,3 +184,10 @@
   .cot-mapa td, .cot-mapa td .num, .cot-mapa td .fraco, .cot-mapa .cot-dif, .cot-mapa .etiqueta { font-size: 8.5px !important; }
   .cot-mapa td .fraco.num { font-size: 8px !important; }
 }
+
+/* Cartão do fornecedor: proposta e anexos para baixar, cada um no seu arquivo */
+.cot-proposta-baixar { display: flex; flex-wrap: wrap; gap: 8px; }
+.cot-proposta-baixar .botao { max-width: 100%; }
+.cot-proposta-espera[disabled] { background: var(--chip); color: var(--texto-suave); border-color: transparent; box-shadow: none; cursor: default; opacity: 1; }
+.cot-anexo-baixar span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+@media (max-width: 520px) { .cot-proposta-baixar .botao { width: 100%; justify-content: center; } }

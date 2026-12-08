@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ComoFunciona } from "@/componentes/ComoFunciona";
 import Link from "@/componentes/Ligacao";
 import { dataCurta } from "@/lib/formato";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
@@ -17,6 +18,7 @@ export default async function Seguranca() {
   return (
     <>
       <div className="cabecalho"><div><div className="sobretitulo">Controlar</div><h1 className="titulo">Segurança do trabalho</h1></div></div>
+      <ComoFunciona area="seguranca" />
       <div className="indicadores">
         <div className="indicador surgir"><span>Obras em execução</span><b className="num">{obras.length}</b></div>
         <div className="indicador surgir"><span>Menor sequência sem acidente</span><b className="num">{menor ?? "—"}</b><small>dias</small></div>

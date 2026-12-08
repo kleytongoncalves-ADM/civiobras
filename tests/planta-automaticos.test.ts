@@ -64,7 +64,7 @@ describe("cobertura automática", () => {
   });
   it("platibanda leva alvenaria, chapim, rufo e telhado de fibrocimento escondido", () => {
     const g = casa([parede("p1", [[2, 2], [12, 2], [12, 8], [2, 8]])], { config: { cobertura: { estilo: "platibanda" } } });
-    expect(soma(g, "101970")).toBeCloseTo(2 * (10 + 6), 1);
+    expect(soma(g, "sco:ET 04.45.0100")).toBeCloseTo(2 * (10 + 6), 1);
     expect(soma(g, "94207")).toBeGreaterThan(0);
     expect(soma(g, "100327")).toBeGreaterThan(0);
   });
@@ -151,9 +151,10 @@ describe("escada", () => {
     const g = casa([{ id: "e", item: "escada", situacao: "executar", pontos: [[5, 5]], props: { forma: "U", lados: "2" } }]);
     expect(soma(g, "102074")).toBeGreaterThan(0.5);
     expect(soma(g, "106791")).toBeGreaterThan(3);
-    expect(soma(g, "106210")).toBeGreaterThan(5);
+    expect(soma(g, "sco:ES 04.30.0050")).toBeGreaterThan(5);
     const h = casa([{ id: "e", item: "escada", situacao: "executar", pontos: [[5, 5]], props: { forma: "helicoidal" } }]);
-    expect(soma(h, "102084")).toBeCloseTo(2.92, 2);
+    // 2,92 m: tubo 16 kg/m e guarda-corpo 15 kg/m pela altura + 13,5 kg por degrau.
+    expect(soma(h, "sco:ET 24.05.0180(B)")).toBeGreaterThan(31 * 2.92 + 13.5 * 15);
     expect(soma(h, "106791")).toBe(0);
   });
   it("um dos cortes passa pela escada e mostra os degraus cortados", () => {
@@ -174,7 +175,7 @@ describe("rampa, forro e peitoril", () => {
     const g = casa([{ id: "r", item: "rampa", situacao: "executar", pontos: [[0, 0], [3, 0], [3, 1.2], [0, 1.2]], fechado: true, props: { desnivel: 0.4 } }]);
     const q = quantitativos(g);
     expect(q.avisos.some((a) => a.texto.includes("8,33%"))).toBe(true);
-    expect(soma(g, "106211")).toBeCloseTo(2 * Math.hypot(3, 0.4), 2);
+    expect(soma(g, "99858")).toBeCloseTo(2 * Math.hypot(3, 0.4), 2);
   });
   it("forro de PVC com roda-forro", () => {
     const g = casa([{ id: "f", item: "forro", situacao: "executar", pontos: [[0, 0], [4, 0], [4, 3], [0, 3]], fechado: true, props: { material: "pvc" } }]);
@@ -218,7 +219,7 @@ describe("cômodo completo e conferências", () => {
     const g = casa([...paredes, piso({ uso: "sala" })]);
     // Perímetro 2 × (9,85 + 5,85) = 31,4 m → 7 tomadas (1 a cada 5 m).
     expect(soma(g, "91996")).toBe(7);
-    expect(soma(g, "103784")).toBe(3);
+    expect(soma(g, "103782")).toBe(3);
     expect(soma(g, "91953")).toBe(1);
     expect(soma(g, "101876")).toBe(1);
     expect(soma(casa([...paredes, piso({ eletrica: "nao" })]), "91996")).toBe(0);

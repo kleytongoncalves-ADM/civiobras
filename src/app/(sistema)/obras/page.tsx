@@ -8,12 +8,12 @@ import {
 } from "@/servicos/panorama-obras";
 import { obrasArquivadas } from "@/servicos/obras";
 import { pode } from "@/servicos/permissoes";
-import { FORMAS_EXECUCAO, ROTULO_FORMA, ROTULO_SITUACAO, ROTULO_TIPO, SITUACOES, TIPOS_OBRA } from "@/servicos/rotulos";
+import { FORMAS_EXECUCAO, INTERVENCOES, ROTULO_FORMA, ROTULO_INTERVENCAO, ROTULO_SITUACAO, ROTULO_TIPO, SITUACOES, TIPOS_OBRA } from "@/servicos/rotulos";
 import Form from "next/form";
 
 export const metadata: Metadata = { title: "Obras" };
 
-type Busca = { busca?: string; fase?: string; tipo?: string; forma?: string; municipio?: string; situacao?: string; ordem?: string; ver?: string; atrasadas?: string };
+type Busca = { busca?: string; fase?: string; tipo?: string; intervencao?: string; forma?: string; municipio?: string; situacao?: string; ordem?: string; ver?: string; atrasadas?: string };
 
 /** Grupos do quadro: cada coluna junta as fases que o engenheiro trata juntas. */
 const COLUNAS: { titulo: string; fases: Fase[] }[] = [
@@ -36,7 +36,7 @@ export default async function Obras({ searchParams }: { searchParams: Promise<Bu
     const t = u.toString();
     return t ? `/obras?${t}` : "/obras";
   };
-  const filtrosAvancados = !!(q.tipo || q.forma || q.municipio || q.situacao);
+  const filtrosAvancados = !!(q.tipo || q.intervencao || q.forma || q.municipio || q.situacao);
   const filtrando = !!(q.busca || q.fase || filtrosAvancados || q.atrasadas);
   const total = Object.values(p.contagem).reduce((a, b) => a + b, 0);
 
@@ -52,7 +52,7 @@ export default async function Obras({ searchParams }: { searchParams: Promise<Bu
         </div>
         <div className="barra-acoes">
           <Link href="/mapa" className="botao botao-neutro"><MapIcon /> Mapa</Link>
-          {pode(ator, "obra.criar") && <Link href="/obras/nova" className="botao botao-primario"><Plus /> Nova obra</Link>}
+          {pode(ator, "obra.criar") && <Link href="/obras/nova" className="botao botao-primario"><Plus /> Nova obra livre</Link>}
         </div>
       </div>
 
@@ -75,7 +75,7 @@ export default async function Obras({ searchParams }: { searchParams: Promise<Bu
           <div className="entrada-icone">
             <Search aria-hidden="true" />
             <input id="f-busca" name="busca" type="search" className="entrada-texto" defaultValue={q.busca ?? ""}
-              placeholder="Nome, código, endereço, processo, contrato, empresa ou CNPJ" />
+              placeholder="Nome, código, imóvel, endereço, processo, contrato, empresa ou CNPJ" />
           </div>
         </div>
         <div className="campo"><label htmlFor="f-ordem">Ordenar por</label>
@@ -89,6 +89,11 @@ export default async function Obras({ searchParams }: { searchParams: Promise<Bu
             <div className="campo"><label htmlFor="f-tipo">Tipo de obra</label>
               <select id="f-tipo" name="tipo" className="entrada-texto" defaultValue={q.tipo ?? ""}>
                 <option value="">Todos</option>{TIPOS_OBRA.map((t) => <option key={t} value={t}>{ROTULO_TIPO[t]}</option>)}
+              </select></div>
+            <div className="campo"><label htmlFor="f-intervencao">Intervenção</label>
+              <select id="f-intervencao" name="intervencao" className="entrada-texto" defaultValue={q.intervencao ?? ""}>
+                <option value="">Todas</option>{INTERVENCOES.map((t) => <option key={t} value={t}>{ROTULO_INTERVENCAO[t]}</option>)}
+                <option value="nenhuma">Não informada</option>
               </select></div>
             <div className="campo"><label htmlFor="f-forma">Execução</label>
               <select id="f-forma" name="forma" className="entrada-texto" defaultValue={q.forma ?? ""}>
@@ -170,7 +175,7 @@ function CartaoObra({ o, compacto, verOrc }: { o: ObraNoPanorama; compacto?: boo
       <header className="obra-cartao-topo">
         <Link href={`/obras/${o.id}`} className="obra-cartao-nome">
           <b>{o.nome}</b>
-          <small><span className="num">{o.codigo}</span> · {ROTULO_TIPO[o.tipo]}{local ? ` · ${local}` : ""}</small>
+          <small><span className="num">{o.codigo}</span> · {ROTULO_TIPO[o.tipo]}{o.intervencao && ROTULO_INTERVENCAO[o.intervencao] !== ROTULO_TIPO[o.tipo] ? ` · ${ROTULO_INTERVENCAO[o.intervencao]}` : ""}{local ? ` · ${local}` : ""}</small>
         </Link>
         <span className={`fase-etiqueta fase-${o.fase}`}>{ROTULO_FASE[o.fase]}</span>
       </header>

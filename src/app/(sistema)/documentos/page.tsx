@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ComoFunciona } from "@/componentes/ComoFunciona";
 import Link from "@/componentes/Ligacao";
 import { EtiquetaSituacao } from "@/componentes/Situacao";
 import { dataCurta, dataHora } from "@/lib/formato";
@@ -19,6 +20,7 @@ export default async function Documentos() {
       <div className="cabecalho">
         <div><div className="sobretitulo">Controlar</div><h1 className="titulo">Documentos</h1></div>
       </div>
+      <ComoFunciona area="documentos" />
       <div className="indicadores">
         <div className="indicador surgir"><span>Documentos vigentes</span><b className="num">{p.total}</b><small>em {p.obras.filter((o) => o.total).length} {p.obras.filter((o) => o.total).length === 1 ? "obra" : "obras"}</small></div>
         <div className={`indicador surgir${p.vencidos ? " indicador-destaque" : ""}`}><span>Vencidos</span><b className="num">{p.vencidos}</b><small>{p.vencendo} {p.vencendo === 1 ? "vence" : "vencem"} em até 30 dias</small></div>

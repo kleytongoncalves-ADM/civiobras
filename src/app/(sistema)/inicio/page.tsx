@@ -2,8 +2,12 @@ import type { Metadata } from "next";
 import Link from "@/componentes/Ligacao";
 import { ArrowRight, Building2, Calculator, History, ListChecks, Plus, UserPlus, Users } from "lucide-react";
 import { Contador } from "@/componentes/Contador";
-import { dataCurta, dataExtenso, haQuantoTempo, horaLocal, moeda } from "@/lib/formato";
+import { dataCurta, dataExtenso, diaLocal, haQuantoTempo, horaLocal, moeda } from "@/lib/formato";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
+import { detalheDoContrato, painelDeContratos } from "@/servicos/painel-contratos";
+import { FichaLateral } from "./FichaLateral";
+import { Dica } from "@/componentes/Dica";
+import { QuadroContratos, lerFiltro, lerOrdem } from "./QuadroContratos";
 import { pendenciasDeCampo } from "@/servicos/campo";
 import { pendenciasDeDocumentos } from "@/servicos/documentos";
 import { pendenciasDeEquipes } from "@/servicos/equipes";
@@ -28,14 +32,18 @@ const FOCO: Record<string, string> = {
   contratada: "Obras dos seus contratos.",
 };
 
-export default async function Inicio() {
+export default async function Inicio({ searchParams }: { searchParams: Promise<{ contratos?: string; ordem?: string; dir?: string; contrato?: string }> }) {
+  const q = await searchParams;
   const u = await exigirUsuario();
   const ator = comoAtor(u);
   const tramitaMedicao = pode(ator, "medicao.atestar") || pode(ator, "medicao.aprovar") || pode(ator, "pagamento.registrar");
-  const [pan, eventos, deCampo, sup, eq, docs, medicoes] = await Promise.all([
+  const [pan, eventos, deCampo, sup, eq, docs, medicoes, contratos] = await Promise.all([
     panoramaDasObras(ator), eventosRecentes(ator, 7), pendenciasDeCampo(ator), pendenciasDeSuprimentos(ator), pendenciasDeEquipes(ator), pendenciasDeDocumentos(ator),
     tramitaMedicao ? listarMedicoes(ator) : Promise.resolve([]),
+    pode(ator, "contrato.ver") ? painelDeContratos(ator) : Promise.resolve(null),
   ]);
+  const detalhe = contratos && q.contrato ? await detalheDoContrato(ator, q.contrato, contratos) : null;
+  const fecharQs = new URLSearchParams(Object.entries({ contratos: q.contratos ?? "", ordem: q.ordem ?? "", dir: q.dir ?? "" }).filter(([, v]) => v)).toString();
   const pendencias = [...deCampo];
   const n = (v: number, um: string, varios: string) => `${v} ${v === 1 ? um : varios}`;
   // Medições que dependem deste perfil para andar: atesto do fiscal, aprovação do gestor, pagamento.
@@ -98,6 +106,18 @@ export default async function Inicio() {
           </p>
         </div>
       </div>
+
+      {contratos && (
+        <section className="cartao" aria-labelledby="inicio-contratos-titulo" id="inicio-contratos">
+          <div className="cabecalho">
+            <h2 id="inicio-contratos-titulo" className="cartao-titulo">Contratos<Dica texto="Todos os contratos do seu acesso: quanto valem, quanto já foi pago, o saldo de hoje, o saldo esperado no término e o que pede atenção." lado="esquerda" /></h2>
+            <Link href="/contratos" className="botao botao-neutro">Abrir gestão de contratos <ArrowRight /></Link>
+          </div>
+          {contratos.length === 0 ? <p className="cartao-sub">Nenhum contrato disponível para o seu perfil.</p>
+            : <QuadroContratos linhas={contratos} filtro={lerFiltro(q.contratos)} ordem={lerOrdem(q.ordem)} desc={q.dir === "desc"} ano={String(agora.getFullYear())} aberto={detalhe ? q.contrato : null} />}
+          {detalhe && <FichaLateral d={detalhe} hoje={diaLocal(agora)} fechar={`/inicio${fecharQs ? `?${fecharQs}` : ""}`} />}
+        </section>
+      )}
 
       <div className="atalhos">
         {atalhos.map((a, i) => (

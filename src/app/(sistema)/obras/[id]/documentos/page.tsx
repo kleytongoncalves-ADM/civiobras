@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ComoFunciona } from "@/componentes/ComoFunciona";
 import Link from "@/componentes/Ligacao";
 import { Download, FileSpreadsheet, FileText, Upload } from "lucide-react";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
@@ -33,6 +34,7 @@ export default async function DocumentosDaObra({ params, searchParams }: { param
   return (
     <>
       {cab}
+      <ComoFunciona area="documentos" />
       <div className="indicadores">
         <div className="indicador"><span>Documentos vigentes</span><b className="num">{p.documentos.filter((d) => d.situacao === "vigente" || d.situacao === "vencendo").length}</b><small>{superados ? `${superados} ${superados === 1 ? "superado" : "superados"} no histórico` : "sem documentos superados"}</small></div>
         <div className={`indicador${p.vencidos ? " indicador-destaque" : ""}`}><span>Vencidos</span><b className="num">{p.vencidos}</b><small>{p.vencendo} {p.vencendo === 1 ? "vence" : "vencem"} em até 30 dias</small></div>

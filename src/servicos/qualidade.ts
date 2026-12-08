@@ -14,7 +14,7 @@ export type Resposta = "conforme" | "nao_conforme" | "nao_aplica";
 export const ROTULO_GRAVIDADE: Record<Gravidade, string> = { leve: "Leve", moderada: "Moderada", grave: "Grave" };
 export const ROTULO_SITUACAO_NC: Record<SituacaoNc, string> = { aberta: "Aberta", corrigida: "Aguardando verificação", encerrada: "Encerrada", cancelada: "Cancelada" };
 export const ROTULO_RESPOSTA: Record<Resposta, string> = { conforme: "Conforme", nao_conforme: "Não conforme", nao_aplica: "Não se aplica" };
-export const ROTULO_ORIGEM_NC: Record<string, string> = { manual: "Fiscalização", inspecao: "Inspeção", ensaio: "Ensaio", seguranca: "Segurança" };
+export const ROTULO_ORIGEM_NC: Record<string, string> = { manual: "Fiscalização", inspecao: "Inspeção", ensaio: "Ensaio", seguranca: "Segurança", vistoria: "Vistoria" };
 export const PRAZO_PADRAO: Record<Gravidade, number> = { leve: 15, moderada: 7, grave: 3 };
 
 // ---------------------------------------------------------------------------
@@ -222,6 +222,12 @@ async function inserirNc(c: PoolClient, a: Ator, obraId: string, d: DadosNc, ori
      values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) returning id`,
     [a.orgaoId, obraId, d.area ?? "qualidade", limpo(d.titulo), limpo(d.descricao), limpo(d.local), d.itemServicoId || null, d.gravidade,
       !!d.impeditiva, limpo(d.responsavel), d.prazo || somarDias(hoje(), PRAZO_PADRAO[g]), origem.tipo, origem.inspecaoId ?? null])).rows[0].id as string;
+}
+
+/** Não conformidade aberta por um ponto da vistoria, na mesma transação do ponto. */
+export async function abrirNcDaVistoria(c: PoolClient, a: Ator, obraId: string, d: DadosNc): Promise<string> {
+  validarNc(d);
+  return inserirNc(c, a, obraId, { ...d, area: "qualidade" }, { tipo: "vistoria" });
 }
 
 export async function abrirNc(a: Ator, obraId: string, d: DadosNc): Promise<string> {

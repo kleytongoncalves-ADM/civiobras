@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ComoFunciona } from "@/componentes/ComoFunciona";
 import Link from "@/componentes/Ligacao";
 import { EtiquetaMedicao, EtiquetaPagamento } from "@/componentes/Etiquetas";
 import { dataCurta, mesAno, moeda, numero } from "@/lib/formato";
@@ -34,6 +35,7 @@ export default async function Medicoes({ searchParams }: { searchParams: Promise
           <h1 className="titulo">Medições</h1>
         </div>
       </div>
+      <ComoFunciona area="medicoes" />
 
       <div className="indicadores">
         <div className="indicador surgir" style={{ "--i": 0 } as React.CSSProperties}><span>Em elaboração</span><b className="num">{p.elaboracao}</b></div>

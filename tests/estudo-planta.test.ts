@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { cargaDemonstracao } from "./dados/base-de-teste";
-import { fecharPool, pool } from "../src/lib/db";
+import { comContexto, fecharPool, pool } from "../src/lib/db";
 import { gravarCargaSinapi } from "../src/servicos/importador-sinapi";
-import type { Ator } from "../src/servicos/obras";
+import { criarObra, type Ator } from "../src/servicos/obras";
+import { aplicarImportacao, listarImportacoes, obterImportacao, lerParteDoPdf, importacaoDoPrefixo } from "../src/servicos/plantas-importadas";
 import { adicionarComposicao, aprovarOrcamento, editarItem, etapaPeloNome, obterOrcamento, salvarCronograma, salvarDadosGerais } from "../src/servicos/orcamentos";
 import { criarEstudo, gerarOrcamento, obterEstudo, planoDeGeracao, precosDoEstudo, salvarGeometria } from "../src/servicos/estudos-planta";
 import { buscarComposicoes } from "../src/servicos/precos";
@@ -19,6 +20,9 @@ beforeAll(async () => {
   carga.analitico.push({ composicao: "103328", tipo: "composicao", item: "D-1104", coeficiente: "1" });
   carga.composicoes.set("91332", { descricao: "KIT DE PORTA DE MADEIRA 80X210 CM", unidade: "UN", grupo: "Esquadrias" });
   carga.analitico.push({ composicao: "91332", tipo: "insumo", item: "D-0201", coeficiente: "20" });
+  // Verga sobre o vão da porta (o vão mais 30 cm de apoio de cada lado).
+  carga.composicoes.set("105024", { descricao: "VERGA PRÉ-MOLDADA PARA PORTAS", unidade: "M", grupo: "Alvenaria" });
+  carga.analitico.push({ composicao: "105024", tipo: "insumo", item: "D-0201", coeficiente: "1" });
   const c = await pool().connect();
   try {
     await c.query("begin");
@@ -35,11 +39,11 @@ afterAll(fecharPool);
 
 const desenho = (comprimento: number): Geometria => ({
   versao: 1, terreno: { largura: 20, profundidade: 30 }, manuais: [],
-  // Só alvenaria e porta: a estrutura automática fica desligada para o teste olhar dois códigos.
+  // Só alvenaria, porta (sem fechadura) e a verga dela: a estrutura automática fica desligada.
   config: { estrutura: { ligada: false, soleira: 0 } },
   elementos: [
     { id: "p1", item: "parede", situacao: "executar", pontos: [[0, 0], [comprimento, 0]], props: { revestir: "0" } },
-    { id: "d1", item: "porta", situacao: "executar", hospedeiro: "p1", posicao: 2, props: {} },
+    { id: "d1", item: "porta", situacao: "executar", hospedeiro: "p1", posicao: 2, props: { fechadura: "nenhuma" } },
   ],
 });
 
@@ -55,10 +59,10 @@ describe("estudo de planta levado ao orçamento", () => {
     expect(precos["103328"].unitario).toBeGreaterThan(0);
 
     const plano = await planoDeGeracao(eng, id);
-    expect(plano.acoes.filter((x) => x.tipo === "criar").map((x) => x.codigo).sort()).toEqual(["103328", "91332"]);
+    expect(plano.acoes.filter((x) => x.tipo === "criar").map((x) => x.codigo).sort()).toEqual(["103328", "105024", "91332"]);
 
     const r1 = await gerarOrcamento(eng, id);
-    expect(r1).toMatchObject({ criados: 2, atualizados: 0, removidos: 0 });
+    expect(r1).toMatchObject({ criados: 3, atualizados: 0, removidos: 0 });
     let o = await obterOrcamento(eng, r1.orcamentoId);
     const itens = () => o.etapas.flatMap((x) => x.itens);
     expect(itens().find((i) => i.codigo === "103328")!.quantidade).toBe("9.5200"); // 4 × 2,80 − 0,80 × 2,10
@@ -69,7 +73,7 @@ describe("estudo de planta levado ao orçamento", () => {
     const r2 = await gerarOrcamento(eng, id);
     expect(r2).toMatchObject({ criados: 0, atualizados: 0, removidos: 0, orcamentoId: r1.orcamentoId, obraId: r1.obraId });
     o = await obterOrcamento(eng, r1.orcamentoId);
-    expect(itens()).toHaveLength(2);
+    expect(itens()).toHaveLength(3);
 
     // Estender a parede para 4,50 m atualiza só a alvenaria.
     e = await obterEstudo(eng, id);
@@ -115,7 +119,7 @@ describe("estudo de planta levado ao orçamento", () => {
     expect(r2.orcamentoId).not.toBe(r1.orcamentoId);
     expect(r2).toMatchObject({ criados: 0, atualizados: 1 });
     const o2 = await obterOrcamento(direcao, r2.orcamentoId);
-    expect(o2.etapas.flatMap((x) => x.itens)).toHaveLength(2);
+    expect(o2.etapas.flatMap((x) => x.itens)).toHaveLength(3);
   });
 
   it("outro órgão não vê o estudo e a revisão antiga não sobrescreve a nova", async () => {
@@ -123,5 +127,38 @@ describe("estudo de planta levado ao orçamento", () => {
     await expect(obterEstudo(outro, id)).rejects.toThrow(/não encontrado/);
     await salvarGeometria(eng, id, desenho(3), 1);
     await expect(salvarGeometria(eng, id, desenho(2), 1)).rejects.toThrow(/outra janela/);
+  });
+
+  it("planta anexada segue o acesso do estudo: quem não é da obra não lê nem aplica o arquivo", async () => {
+    const obra = await criarObra(eng, { codigo: `OB-PL-${Date.now() % 100000}`, nome: "Obra com planta", tipo: "edificacao", formaExecucao: "contratada" });
+    const id = await criarEstudo(eng, { nome: "Planta da obra", tipo: "edificacao", tabelaId: tabela, largura: 12, profundidade: 10, obraId: obra });
+    const orgaoId = eng.orgaoId;
+    const hash = "ab".repeat(32);
+    const imp = await comContexto({ usuarioId: eng.id, orgaoId }, async (c) => (await c.query(
+      `insert into planta_importada (orgao_id, estudo_id, arquivo, hash, tamanho, paginas, versao_leitor, leitura)
+       values ($1, $2, 'planta.pdf', $3, 1000, 1, '1', '{"folhas":[]}') returning id`, [orgaoId, id, hash])).rows[0].id as string);
+    const colega = await novoUsuario(orgaoId, "engenheiro");
+
+    // Quem criou a obra está vinculado e alcança a planta; a direção vê todas.
+    expect(await listarImportacoes(eng, id)).toHaveLength(1);
+    expect((await obterImportacao(direcao, imp)).arquivo).toBe("planta.pdf");
+
+    // Engenheiro do mesmo órgão, sem vínculo com a obra: nada do estudo nem do arquivo.
+    await expect(obterEstudo(colega, id)).rejects.toThrow(/não encontrado/);
+    await expect(listarImportacoes(colega, id)).rejects.toThrow(/não encontrado/);
+    await expect(obterImportacao(colega, imp)).rejects.toThrow(/não encontrada/);
+    await expect(aplicarImportacao(colega, imp, { revisao: 1 })).rejects.toThrow(/não encontrada/);
+    await expect(importacaoDoPrefixo(colega, id, `p${hash.slice(0, 7)}`)).rejects.toThrow(/não encontrado/);
+    expect(await lerParteDoPdf(colega, imp, 0)).toBeNull();
+  });
+
+  it("exemplo abre com o desenho pronto e abrir de novo leva ao mesmo estudo", async () => {
+    const id = await criarEstudo(eng, { exemplo: "predio", nome: "", tipo: "", tabelaId: tabela, largura: 0, profundidade: 0 });
+    const e = await obterEstudo(eng, id);
+    expect(e.nome).toBe("Prédio de 4 pavimentos com 8 apartamentos");
+    expect(e.tipo).toBe("edificacao");
+    expect(e.geometria.pavimentos).toHaveLength(4);
+    expect(await criarEstudo(eng, { exemplo: "predio", nome: "", tipo: "", tabelaId: tabela, largura: 0, profundidade: 0 })).toBe(id);
+    await expect(criarEstudo(eng, { exemplo: "nao-existe", nome: "", tipo: "", tabelaId: tabela, largura: 0, profundidade: 0 })).rejects.toThrow(/Exemplo/);
   });
 });

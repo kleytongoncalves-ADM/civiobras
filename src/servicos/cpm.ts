@@ -190,7 +190,7 @@ export function periodos(inicio: string, termino: string, unidade: "semana" | "m
   return lista;
 }
 
-export type AtividadeCurva = { id: string; inicio: string; fim: string; duracao: number; valor: number; avancos: { data: string; percentual: number }[] };
+export type AtividadeCurva = { id: string; inicio: string; fim: string; duracao: number; valor: number; avancos: { data: string; percentual: number; recuo?: boolean }[] };
 
 /** Valor planejado da atividade até a data: distribuído igualmente pelos dias de trabalho. */
 export function planejadoAte(a: AtividadeCurva, iso: string, cal: Calendario) {
@@ -202,9 +202,10 @@ export function planejadoAte(a: AtividadeCurva, iso: string, cal: Calendario) {
 }
 
 /** Percentual físico acumulado da atividade até a data, pelo último avanço registrado. */
-export function avancoAte(a: AtividadeCurva, iso: string) {
+export function avancoAte(a: Pick<AtividadeCurva, "avancos">, iso: string) {
   let p = 0;
-  for (const v of a.avancos) if (v.data <= iso && v.percentual >= p) p = v.percentual;
+  // Na ordem dos registros, o avanço só sobe; diminui apenas no recuo justificado, que passa a valer dali em diante.
+  for (const v of a.avancos) if (v.data <= iso && (v.percentual >= p || v.recuo)) p = v.percentual;
   return p;
 }
 

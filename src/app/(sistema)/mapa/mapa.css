@@ -1,0 +1,15 @@
+@media print {
+  body.imprimindo-deslocamento * {
+    visibility: hidden !important;
+  }
+
+  body.imprimindo-deslocamento .mapa-deslocamento,
+  body.imprimindo-deslocamento .mapa-deslocamento * {
+    visibility: visible !important;
+  }
+
+  body.imprimindo-deslocamento .mapa-deslocamento {
+    position: fixed;
+    inset: 16mm 16mm auto;
+  }
+}

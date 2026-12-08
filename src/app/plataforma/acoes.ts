@@ -162,3 +162,12 @@ export async function acaoPrepararDemonstracao(orgaoId: string, _: { erro?: stri
     throw e;
   }
 }
+
+export async function acaoMarcarErro(f: FormData) {
+  await exigirDono();
+  const id = Number(f.get("id"));
+  if (!Number.isInteger(id) || id <= 0) return;
+  const { marcarErroResolvido } = await import("@/servicos/erros");
+  await marcarErroResolvido(id, f.get("resolvido") === "sim");
+  revalidatePath("/plataforma/erros");
+}

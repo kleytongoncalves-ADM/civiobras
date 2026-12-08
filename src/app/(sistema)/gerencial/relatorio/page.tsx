@@ -16,7 +16,7 @@ export const metadata: Metadata = { title: "Relatório gerencial de obras" };
 const ROTULO_NIVEL: Record<Nivel, string> = { vermelho: "Crítica", amarelo: "Atenção", verde: "Em dia" };
 const COR_NIVEL: Record<Nivel, string> = { vermelho: "#d23c3c", amarelo: "#e59a1c", verde: "#2a9d63" };
 
-export default async function RelatorioGerencial({ searchParams }: { searchParams: Promise<{ tipo?: string; unidade?: string; situacao?: string }> }) {
+export default async function RelatorioGerencial({ searchParams }: { searchParams: Promise<{ tipo?: string; intervencao?: string; unidade?: string; situacao?: string }> }) {
   const u = await exigirUsuario();
   const ator = comoAtor(u);
   if (!pode(ator, "gerencial.ver")) notFound();

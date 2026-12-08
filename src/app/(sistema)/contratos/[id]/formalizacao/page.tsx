@@ -88,7 +88,7 @@ export default async function Formalizacao({ params }: { params: Promise<{ id: s
           </FormAcao>
         </details>
       )}
-      {reunioes.length === 0 ? <div className="cartao vazio nao-imprimir"><b>Nenhuma reunião registrada</b>A reunião é opcional. Use para registrar participantes, ata e pendências antes do início.</div> : (
+      {reunioes.length === 0 ? <div className="cartao vazio nao-imprimir"><b>Nenhuma reunião registrada</b><span>A reunião é opcional. Use para registrar participantes, ata e pendências antes do início.{k.contratacaoId && pode(ator, "orcamento.ver") ? <> A data com o fornecedor é marcada em <Link href={`/orcamentos/${k.orcamentoId}/contratacao#reuniao`} className="botao-texto">Contratação</Link>.</> : null}</span></div> : (
         <div className="grade">
           {reunioes.map((r) => (
             <section key={r.id} className="cartao">

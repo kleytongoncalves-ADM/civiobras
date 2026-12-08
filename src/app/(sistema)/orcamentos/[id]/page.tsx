@@ -5,7 +5,7 @@ import { FotoOuIcone } from "@/componentes/IconeAssunto";
 import { fotoDoServico } from "@/lib/fotos-obra";
 import { pool } from "@/lib/db";
 import { NavPassos, ResumoOrcamento } from "./ResumoOrcamento";
-import { acoesFinais, itensARevisar, ListaContratos, RodapeOrcamento } from "./AcoesOrcamento";
+import { acoesFinais, itensARevisar, ListaContratos } from "./AcoesOrcamento";
 import { PainelFicha } from "@/componentes/PainelFicha";
 import { EtiquetaOrcamento } from "@/componentes/EtiquetaOrcamento";
 import { recortarQuadro, tarefasDaObra, ultimasMovimentacoes } from "@/servicos/tarefas-obra";
@@ -44,9 +44,9 @@ export default async function Planilha({ params, searchParams }: { params: Promi
   const icones = await iconesDosAssuntos();
   const insumos = o.etapas.some((e) => e.itens.length) ? await insumosDoOrcamento(ator, id) : new Map();
   const acoes = await acoesFinais(ator, o);
-  const quadroObra = await tarefasDaObra(ator, o.obraId).catch(() => null);
+  const quadroObra = o.obraId ? await tarefasDaObra(ator, o.obraId).catch(() => null) : null;
   const recorte = quadroObra ? recortarQuadro(quadroObra, (t) => t.registroId === id || t.area === "cotacao" || t.area === "contratacao" || t.chave === "orcamento:escolher") : null;
-  const historico = recorte ? await ultimasMovimentacoes(ator, o.obraId, [id], 4).catch(() => []) : [];
+  const historico = recorte && o.obraId ? await ultimasMovimentacoes(ator, o.obraId, [id], 4).catch(() => []) : [];
   const revisar = o.situacao === "rascunho" ? itensARevisar(o) : [];
   return (
     <div className="assistente assistente-revisao">
@@ -82,7 +82,7 @@ export default async function Planilha({ params, searchParams }: { params: Promi
             <b>Falta para aprovar:</b>
             <ul className="pendencias-lista">
               {o.pendencias.map((p) => {
-                const destino = p.startsWith("Cronograma") ? ["/cronograma", "Abrir cronograma"]
+                const destino = p.startsWith("Vincule") ? ["/dados", "Vincular a uma obra"] : p.startsWith("Cronograma") ? ["/cronograma", "Abrir cronograma"]
                   : p.startsWith("Responsável") ? ["/dados", "Informar em Dados e BDI"]
                     : p.includes("sem preço") || p.includes("cotações") ? ["", "Ver os itens abaixo"]
                       : p.startsWith("Nenhum item") ? ["/montar", "Incluir serviços"] : null;
@@ -307,7 +307,6 @@ export default async function Planilha({ params, searchParams }: { params: Promi
         </section>
       )}
       {o.etapas.some((e) => e.itens.length > 0) && <NavPassos voltar={editavel ? `/orcamentos/${id}/montar` : undefined} rotuloVoltar="Incluir mais serviços" proximo={`/orcamentos/${id}/planilhas`} rotuloProximo="Ver as planilhas" />}
-      {o.etapas.some((e) => e.itens.length > 0) && <RodapeOrcamento o={o} acoes={acoes} />}
     </div>
     <ResumoOrcamento o={o} acoes={acoes} detalhe={false} />
     </div>
@@ -343,7 +342,7 @@ function ComposicaoDoItem({ item, insumos }: { item: Item; insumos: InsumoDoItem
         {materiais.length > 0 && (
           <span className="rev-materiais">
             {materiais.map((l) => (
-              <span key={l.codigo} className="chip"><b className="num">{fmtQ(l.total)} {unidadeMedida(l.unidade)}</b>{emEmbalagem(l.descricao, l.unidade, l.total) && <em className="num"> (≈ {emEmbalagem(l.descricao, l.unidade, l.total)})</em>} {nomeLegivel(l.descricao)}</span>
+              <span key={l.chave} className="chip"><b className="num">{fmtQ(l.total)} {unidadeMedida(l.unidade)}</b>{emEmbalagem(l.descricao, l.unidade, l.total) && <em className="num"> (≈ {emEmbalagem(l.descricao, l.unidade, l.total)})</em>} {nomeLegivel(l.descricao)}</span>
             ))}
           </span>
         )}
@@ -363,7 +362,7 @@ function ComposicaoDoItem({ item, insumos }: { item: Item; insumos: InsumoDoItem
               {linhas.filter((l) => l.tipo === t).map((l) => {
                 const emb = emEmbalagem(l.descricao, l.unidade, l.total);
                 return (
-                  <tr key={`${l.fonte}-${l.codigo}-${l.unidade}`}>
+                  <tr key={l.chave}>
                     <td>
                       <span title={l.descricao}>{nomeLegivel(l.descricao)}</span>
                       <small className="fraco rev-origem num">{l.fonte ? ROTULO_FONTE[l.fonte] : "Cotação"} {l.codigo}</small>

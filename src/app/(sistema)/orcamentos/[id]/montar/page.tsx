@@ -1,12 +1,15 @@
 import type { Metadata } from "next";
 import Link from "@/componentes/Ligacao";
-import { ArrowRight, Calculator, Ruler, ChevronRight, CircleCheck, LayoutGrid, Package, Plus, Search, SearchCode, Zap } from "lucide-react";
+import { ArrowRight, Calculator, Ruler, ChevronRight, CircleCheck, LayoutGrid, Package, Plus, Search, SearchCode, Users, Zap } from "lucide-react";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
 import { FotoOuIcone } from "@/componentes/IconeAssunto";
 import { fotoDoAssunto, fotoDoServico, fotoTela } from "@/lib/fotos-obra";
 import { mesAno, moeda, nomeLegivel, resumir, unidadeMedida } from "@/lib/formato";
-import { buscarMateriais, buscarServicos, fichaDoServico, gruposDoAssunto, listarAssuntos, type ServicoComCusto } from "@/servicos/assistente";
+import { alternativasComPreco, buscarMateriais, buscarServicos, fichaDoServico, gruposDoAssunto, listarAssuntos, materiaisDoAssunto, type ServicoComCusto } from "@/servicos/assistente";
+import { motivoSemPreco } from "@/lib/sem-preco";
 import { basesDisponiveis, medidasDaObra } from "@/servicos/orcamentos";
+import { filtroDoContexto } from "@/servicos/planta/contextos";
+import { categoriaObra, tipoObra } from "@/servicos/planta/tipos-obra";
 import { MEDIDAS_OBRA, medidasDerivadas, pacoteDoAssunto } from "@/servicos/pacotes";
 import { ROTULO_FONTE, ROTULO_REGIME, ROTULO_TIPO_INSUMO, type TipoInsumo } from "@/servicos/precos";
 import { acaoIncluirDoAssistente, acaoMedidasDaObra, acaoMontagem } from "../../acoes";
@@ -14,11 +17,13 @@ import { carregarOrcamento } from "../carregar";
 import { NavPassos, ResumoOrcamento } from "../ResumoOrcamento";
 import { acoesFinais } from "../AcoesOrcamento";
 import { FichaServico } from "./FichaServico";
+import { FichaNaTela } from "./FichaNaTela";
 import { PacoteAssunto } from "./PacoteAssunto";
+import { MateriaisDoAssunto } from "./MateriaisDoAssunto";
 
 export const metadata: Metadata = { title: "Montar orçamento" };
 
-type Busca = { calc?: string; escolher?: string; obra?: string; assunto?: string; grupo?: string; busca?: string; servico?: string; tabela?: string; ver?: string; tipo?: string; medidas?: string };
+type Busca = { calc?: string; escolher?: string; obra?: string; assunto?: string; grupo?: string; busca?: string; servico?: string; tabela?: string; ver?: string; tipo?: string; medidas?: string; familia?: string; tamanho?: string; filtro?: string; todas?: string; aba?: string; incluido?: string };
 
 export default async function Montar({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Busca> }) {
   const { id } = await params;
@@ -143,10 +148,13 @@ export default async function Montar({ params, searchParams }: { params: Promise
   const porAssunto = o.modoMontagem !== "livre";
   // Os cartões grandes ajudam na primeira escolha; depois do primeiro serviço vira uma barra discreta.
   const temItens = o.etapas.some((e) => e.itens.length > 0);
-  const assuntos = porAssunto ? await listarAssuntos(ator, tabelaIds) : [];
-  const comServicos = assuntos.filter((s) => s.servicos > 0);
+  const assuntos = await listarAssuntos(ator, tabelaIds);
+  const tipoObraOrcada = tipoObra(o.tipoConstrucao);
+  const assuntosSugeridos = new Set(filtroDoContexto(tipoObraOrcada?.contexto ?? null)?.assuntos ?? []);
+  const comServicos = assuntos.filter((s) => s.servicos > 0)
+    .sort((a, b) => Number(assuntosSugeridos.has(b.id)) - Number(assuntosSugeridos.has(a.id)));
   const assunto = comServicos.find((s) => s.id === q.assunto) ?? null;
-  const grupos = assunto ? await gruposDoAssunto(ator, assunto.id, tabelaIds) : [];
+  const grupos = assunto && porAssunto ? await gruposDoAssunto(ator, assunto.id, tabelaIds) : [];
   const grupo = grupos.find((g) => g.chave === q.grupo) ?? null;
   const pacote = pacoteDoAssunto(assunto?.id);
   // Livre: a busca traz serviços e materiais juntos; os chips filtram um ou outro.
@@ -155,17 +163,23 @@ export default async function Montar({ params, searchParams }: { params: Promise
   const termo = q.busca?.trim() ?? "";
   // Por assunto: os cartões aparecem ao escolher o tipo de serviço ou ao procurar. Assunto com um tipo só já mostra os serviços.
   // Por assunto: a busca sem assunto escolhido procura em todos (quem sabe o código não precisa navegar).
-  const listarServicos = porAssunto ? (!!assunto && (!!grupo || !!termo || grupos.length <= 1)) || (!assunto && !!termo) : !!termo && verServicos;
+  // Livre com assunto: escolhe o material pelo tipo e pelo tamanho; a aba ao lado traz os serviços prontos do assunto.
+  const livreNoAssunto = !porAssunto && !!assunto && !termo;
+  const abaServicos = livreNoAssunto && q.aba === "servicos";
+  const listarServicos = porAssunto ? (!!assunto && (!!grupo || !!termo || grupos.length <= 1)) || (!assunto && !!termo) : (!!termo && verServicos) || abaServicos;
   const servicos: ServicoComCusto[] = listarServicos
-    ? await buscarServicos(ator, { tabelaIds, assuntoId: assunto?.id, grupo: grupo?.chave, busca: termo, regra: o.arredondamento, limite: porAssunto || q.ver ? 48 : 24 })
+    ? await buscarServicos(ator, { tabelaIds, assuntoId: porAssunto || abaServicos ? assunto?.id : null, grupo: grupo?.chave, busca: termo, regra: o.arredondamento, limite: porAssunto || q.ver || abaServicos ? 48 : 24 })
     : [];
+  // Serviço sem preço: procura o equivalente com preço nas outras bases liberadas (só para oferecer a consulta).
+  const alternativas = servicos.some((k) => k.motivo) ? await alternativasComPreco(ator, servicos, bases, o.arredondamento) : {};
+  const familias = livreNoAssunto && !abaServicos ? await materiaisDoAssunto(ator, assunto.id, tabelaIds) : [];
   const materiais = verMateriais && termo ? await buscarMateriais(ator, { tabelaIds, busca: termo, tipo: (q.tipo || "") as TipoInsumo | "", limite: q.ver ? 48 : 24 }) : [];
   const ficha = q.servico && q.tabela && tabelaIds.includes(q.tabela) ? await fichaDoServico(ator, q.servico, q.tabela).catch(() => null) : null;
   const baseFicha = ficha ? escolhidas.find((b) => b.tabelaId === q.tabela) ?? null : null;
 
   const link = (mudar: Partial<Busca>) => {
     const p = new URLSearchParams();
-    const v: Partial<Busca> = { assunto: q.assunto, grupo: q.grupo, busca: q.busca, ver: q.ver, tipo: q.tipo, ...mudar };
+    const v: Partial<Busca> = { assunto: q.assunto, grupo: q.grupo, busca: q.busca, ver: q.ver, tipo: q.tipo, familia: q.familia, tamanho: q.tamanho, aba: q.aba, ...mudar };
     for (const [k, x] of Object.entries(v)) if (x) p.set(k, x);
     const s = p.toString();
     return s ? `${base}?${s}` : base;
@@ -177,11 +191,17 @@ export default async function Montar({ params, searchParams }: { params: Promise
   const icone = (assuntoId: string | null | undefined) => assuntos.find((s) => s.id === assuntoId)?.icone ?? "Layers";
   // Serviços que já estão no orçamento: avisa na ficha e no cartão, para não incluir duas vezes sem querer.
   const noOrcamento = new Map<string, { numero: string; quantidade: string; unidade: string }[]>();
-  for (const e of o.etapas) for (const i of e.itens) if (i.composicaoId) noOrcamento.set(i.composicaoId, [...(noOrcamento.get(i.composicaoId) ?? []), { numero: i.numero, quantidade: i.quantidade, unidade: i.unidade }]);
+  const insumosNoOrcamento = new Map<string, string[]>();
+  for (const e of o.etapas) for (const i of e.itens) {
+    if (i.composicaoId) noOrcamento.set(i.composicaoId, [...(noOrcamento.get(i.composicaoId) ?? []), { numero: i.numero, quantidade: i.quantidade, unidade: i.unidade }]);
+    if (i.insumoId) insumosNoOrcamento.set(i.insumoId, [...(insumosNoOrcamento.get(i.insumoId) ?? []), i.numero]);
+  }
 
   return (
     <div className="assistente">
       <div className="assistente-principal">
+        <FichaNaTela aberta={ficha && baseFicha ? `${ficha.id}:${q.tabela}` : null}
+          fechar={ficha ? `${link({})}${link({}).includes("?") ? "&" : "?"}incluido=${ficha.id}` : link({})} />
         {ficha && baseFicha && (
           <FichaServico orcamentoId={id} ficha={ficha} tabelaId={q.tabela!} icone={icone(ficha.assunto?.id ?? assunto?.id)} fechar={link({})}
             base={baseFicha} principal={{ mes: o.mes, regime: o.regime }} etapas={o.etapas} etapaPadrao={etapaPadrao}
@@ -232,34 +252,35 @@ export default async function Montar({ params, searchParams }: { params: Promise
             <span className="passo-icone"><Package /></span>
             <div style={{ flex: 1 }}>
               <h2 className="cartao-titulo">Selecione os serviços</h2>
-              <p className="cartao-sub">{porAssunto ? "Escolha o assunto à esquerda, depois o tipo de serviço. Clique em Selecionar para ver a ficha e informar a quantidade." : "Procure pelo nome ou pelo código. Clique em Selecionar para ver a ficha e informar a quantidade."}</p>
+              <p className="cartao-sub">{porAssunto ? "Escolha o assunto à esquerda, depois o tipo de serviço. Clique em Selecionar para ver a ficha e informar a quantidade." : "Procure pelo nome ou pelo código, ou escolha um assunto à esquerda para escolher o material pelo tipo e pelo tamanho."}</p>
             </div>
             <Link href={`${base}?obra=1`} className="botao botao-texto botao-pequeno"><Ruler /> Medidas da obra{qtdMedidas > 0 && <small className="num"> ({qtdMedidas})</small>}</Link>
+            <Link href={`/orcamentos/${id}/equipe`} className="botao botao-texto botao-pequeno"><Users /> Equipe técnica</Link>
             <Link href={`${base}?escolher=1`} className="botao botao-texto botao-pequeno">Bases de preços</Link>
           </div>
 
-          <div className={porAssunto ? "servicos-colunas" : ""}>
-            {porAssunto && (
-              <nav className="assuntos-coluna" aria-label="Assuntos">
-                <form action={base} className="busca-campo">
+          <div className="servicos-colunas">
+            <nav className="assuntos-coluna" aria-label="Assuntos">
+                {porAssunto && <form action={base} className="busca-campo">
                   <Search />
                   {assunto && <input type="hidden" name="assunto" value={assunto.id} />}
                   <input name="busca" type="search" defaultValue={q.busca} placeholder={assunto ? `Buscar em ${assunto.nome.toLowerCase()}` : "Buscar em todos os assuntos"} aria-label="Buscar" />
-                </form>
+                </form>}
+                {!porAssunto && <p className="assuntos-titulo">Materiais por assunto</p>}
+                {tipoObraOrcada && <p className="cartao-sub">{categoriaObra(tipoObraOrcada.categoria)?.nome} · {tipoObraOrcada.nome}</p>}
                 <ul>
                   {comServicos.map((s) => (
                     <li key={s.id}>
-                      <Link href={link({ assunto: s.id, grupo: undefined, busca: undefined, calc: undefined })} className={s.id === assunto?.id ? "assunto-ativo" : ""} aria-current={s.id === assunto?.id ? "true" : undefined}>
+                      <Link href={link({ assunto: s.id, grupo: undefined, busca: undefined, calc: undefined, familia: undefined, tamanho: undefined, aba: undefined, ver: porAssunto ? q.ver : undefined })} className={s.id === assunto?.id ? "assunto-ativo" : ""} aria-current={s.id === assunto?.id ? "true" : undefined}>
                         <FotoOuIcone className="assunto-miniatura" src={fotoDoAssunto(s.id)} icone={s.icone} alt="" />
-                        <span>{s.nome}</span>
-                        <small className="num">{s.servicos.toLocaleString("pt-BR")}</small>
+                        <span>{s.nome}{assuntosSugeridos.has(s.id) && <small> · Sugerido</small>}</span>
+                        {porAssunto && <small className="num">{s.servicos.toLocaleString("pt-BR")}</small>}
                       </Link>
                     </li>
                   ))}
                 </ul>
                 {comServicos.length === 0 && <p className="cartao-sub">As bases escolhidas ainda não têm serviços ligados aos assuntos.</p>}
-              </nav>
-            )}
+            </nav>
 
             <div className="servicos-area">
               {porAssunto && !assunto && !termo && (
@@ -274,7 +295,44 @@ export default async function Montar({ params, searchParams }: { params: Promise
                 <p className="cartao-sub">Resultado em todos os assuntos para “{termo}”. Escolha um assunto à esquerda para procurar só nele.</p>
               )}
 
-              {assunto && (
+              {!porAssunto && (
+                <>
+                  {!livreNoAssunto && <div className="chips" style={{ marginBottom: 12 }}>
+                    <Link href={link({ ver: undefined, tipo: undefined })} className={`chip ${!q.ver ? "chip-ativo" : ""}`}>Tudo</Link>
+                    <Link href={link({ ver: "servicos", tipo: undefined })} className={`chip ${q.ver === "servicos" ? "chip-ativo" : ""}`}>Serviços prontos</Link>
+                    <Link href={link({ ver: "materiais" })} className={`chip ${q.ver === "materiais" ? "chip-ativo" : ""}`}>Materiais e insumos</Link>
+                    <Link href={`/orcamentos/${id}?incluir=cotacao`} className="chip">Item por cotação</Link>
+                  </div>}
+                  <form className="form-linha" action={base}>
+                    {q.ver && <input type="hidden" name="ver" value={q.ver} />}
+                    <div className="busca-campo">
+                      <Search />
+                      <input name="busca" type="search" defaultValue={q.busca} autoFocus={!ficha} placeholder={q.ver === "materiais" ? "Nome ou código do material" : q.ver === "servicos" ? "Nome ou código do serviço" : "Serviço ou material, pelo nome ou código"} aria-label="Procurar" />
+                    </div>
+                    {q.ver === "materiais" && (
+                      <select name="tipo" className="entrada-texto" defaultValue={q.tipo ?? ""} aria-label="Tipo" style={{ width: 170 }}>
+                        <option value="">Todos os tipos</option>
+                        {(Object.keys(ROTULO_TIPO_INSUMO) as TipoInsumo[]).map((t) => <option key={t} value={t}>{ROTULO_TIPO_INSUMO[t]}</option>)}
+                      </select>
+                    )}
+                    <button className="botao botao-neutro">Procurar</button>
+                  </form>
+                  {!termo && !assunto && (
+                    <div className="vazio-guia">
+                      <SearchCode />
+                      <b>Procure o que precisa</b>
+                      <span>Serviços prontos já trazem material, mão de obra e equipamento. Materiais entram sozinhos, pelo preço da base. A busca olha todas as bases escolhidas.</span>
+                      <div className="chips sugestoes">
+                        {["Tijolo cerâmico", "Cimento", "Areia", "Concreto", "Alvenaria", "Pintura acrílica", "Piso cerâmico"].map((t) => (
+                          <Link key={t} href={link({ busca: t })} className="chip">{t}</Link>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
+
+              {assunto && (porAssunto || !termo) && (
                 <>
                   <div className="assunto-cabecalho">
                     <FotoOuIcone className="assunto-foto" src={fotoDoAssunto(assunto.id)} icone={assunto.icone} alt={assunto.nome} />
@@ -284,14 +342,30 @@ export default async function Montar({ params, searchParams }: { params: Promise
                     </div>
                   </div>
 
-                  {pacote && (
+                  {livreNoAssunto && (
+                    <>
+                      <div className="chips mat-abas" role="tablist">
+                        <Link href={link({ aba: undefined, familia: undefined, tamanho: undefined })} className={`chip ${!abaServicos ? "chip-ativo" : ""}`} role="tab" aria-selected={!abaServicos}>Materiais</Link>
+                        <Link href={link({ aba: "servicos", familia: undefined, tamanho: undefined })} className={`chip ${abaServicos ? "chip-ativo" : ""}`} role="tab" aria-selected={abaServicos}>Serviços prontos</Link>
+                      </div>
+                      {!abaServicos && (
+                        <MateriaisDoAssunto orcamentoId={id} assunto={assunto} familias={familias} familia={q.familia} tamanho={q.tamanho} filtro={q.filtro ?? ""} todas={q.todas === "1"}
+                          etapas={o.etapas} etapaPadrao={o.etapas.find((e) => e.nome.toLowerCase() === assunto.nome.toLowerCase())?.id ?? "nova"} noOrcamento={insumosNoOrcamento}
+                          link={link} acaoGet={base} />
+                      )}
+                    </>
+                  )}
+                  {porAssunto && pacote && (
                     <details className="pacote-caixa" open={q.calc === "1" || q.medidas === "1"}>
                       <summary><Calculator /> Calcular pelas medidas <small>{pacote.resumo}</small></summary>
                       <PacoteAssunto ator={ator} orcamentoId={id} pacote={pacote} assuntoId={assunto.id} assuntoNome={assunto.nome} regra={o.arredondamento}
                         bases={escolhidas} etapas={o.etapas} valores={q as Record<string, string | undefined>} acaoGet={base} medidasObra={medidasObra} />
                     </details>
                   )}
-                  {assunto.id === "alvenaria" && (
+                  {assunto.id === "administracao" && (
+                    <p className="cartao-sub">Engenheiro, mestre, encarregado e demais funções da obra: monte a equipe pelo porte da obra na <Link href={`/orcamentos/${id}/equipe`} className="botao-texto">equipe técnica</Link>, com salário e encargos do SINAPI pelo prazo.</p>
+                  )}
+                  {porAssunto && assunto.id === "alvenaria" && (
                     <p className="cartao-sub">Muro de divisa? O <Link href={`/orcamentos/${id}/muro`} className="botao-texto">assistente de muro</Link> calcula fundação, pilaretes, alvenaria e revestimento juntos.</p>
                   )}
 
@@ -321,43 +395,6 @@ export default async function Montar({ params, searchParams }: { params: Promise
                 </>
               )}
 
-              {!porAssunto && (
-                <>
-                  <div className="chips" style={{ marginBottom: 12 }}>
-                    <Link href={link({ ver: undefined, tipo: undefined })} className={`chip ${!q.ver ? "chip-ativo" : ""}`}>Tudo</Link>
-                    <Link href={link({ ver: "servicos", tipo: undefined })} className={`chip ${q.ver === "servicos" ? "chip-ativo" : ""}`}>Serviços prontos</Link>
-                    <Link href={link({ ver: "materiais" })} className={`chip ${q.ver === "materiais" ? "chip-ativo" : ""}`}>Materiais e insumos</Link>
-                    <Link href={`/orcamentos/${id}?incluir=cotacao`} className="chip">Item por cotação</Link>
-                  </div>
-                  <form className="form-linha" action={base}>
-                    {q.ver && <input type="hidden" name="ver" value={q.ver} />}
-                    <div className="busca-campo">
-                      <Search />
-                      <input name="busca" type="search" defaultValue={q.busca} autoFocus={!ficha} placeholder={q.ver === "materiais" ? "Nome ou código do material" : q.ver === "servicos" ? "Nome ou código do serviço" : "Serviço ou material, pelo nome ou código"} aria-label="Procurar" />
-                    </div>
-                    {q.ver === "materiais" && (
-                      <select name="tipo" className="entrada-texto" defaultValue={q.tipo ?? ""} aria-label="Tipo" style={{ width: 170 }}>
-                        <option value="">Todos os tipos</option>
-                        {(Object.keys(ROTULO_TIPO_INSUMO) as TipoInsumo[]).map((t) => <option key={t} value={t}>{ROTULO_TIPO_INSUMO[t]}</option>)}
-                      </select>
-                    )}
-                    <button className="botao botao-neutro">Procurar</button>
-                  </form>
-                  {!termo && (
-                    <div className="vazio-guia">
-                      <SearchCode />
-                      <b>Procure o que precisa</b>
-                      <span>Serviços prontos já trazem material, mão de obra e equipamento. Materiais entram sozinhos, pelo preço da base. A busca olha todas as bases escolhidas.</span>
-                      <div className="chips sugestoes">
-                        {["Tijolo cerâmico", "Cimento", "Areia", "Concreto", "Alvenaria", "Pintura acrílica", "Piso cerâmico"].map((t) => (
-                          <Link key={t} href={link({ busca: t })} className="chip">{t}</Link>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </>
-              )}
-
               {!porAssunto && !q.ver && termo && <h4 className="lista-titulo">Serviços prontos <small>composições com material, mão de obra e equipamento</small></h4>}
               {listarServicos && (servicos.length === 0
                 ? <p className="cartao-sub" style={{ marginTop: 12 }}>Nenhum serviço encontrado{termo ? ` para “${termo}”` : ""}.</p>
@@ -366,12 +403,23 @@ export default async function Montar({ params, searchParams }: { params: Promise
                     {servicos.map((k) => {
                       const ativo = q.servico === k.id && q.tabela === k.tabelaId;
                       return (
-                        <article key={`${k.id}-${k.tabelaId}`} className={`servico-cartao ${ativo ? "servico-ativo" : ""}`}>
+                        <article key={`${k.id}-${k.tabelaId}`} className={`servico-cartao ${ativo ? "servico-ativo" : ""}${!ativo && q.incluido === k.id && noOrcamento.has(k.id) ? " servico-recem" : ""}`}>
                           <FotoOuIcone className="servico-foto" src={fotoDoServico(k.descricao, k.assuntoId ?? assunto?.id)} icone={icone(k.assuntoId ?? assunto?.id)} alt="" />
                           <b className="servico-nome" title={k.descricao}>{nomeLegivel(k.descricao)}</b>
                           <span className="servico-origem num">{ROTULO_FONTE[k.fonte]} | {k.codigo}<em>{unidadeMedida(k.unidade)}</em></span>
-                          <span className="servico-valor num">{k.custo ? <>{moeda(k.custo)}<small> /{unidadeMedida(k.unidade)}</small></> : <span className="etiqueta et-vermelha">Sem preço</span>}</span>
-                          {noOrcamento.has(k.id) && <span className="etiqueta et-verde etiqueta-mini servico-no-orcamento">No orçamento: item {noOrcamento.get(k.id)!.map((x) => x.numero).join(", ")}</span>}
+                          <span className="servico-valor num">{k.custo && !k.motivo ? <>{moeda(k.custo)}<small> /{unidadeMedida(k.unidade)}</small></> : <span className="etiqueta et-vermelha">Sem preço</span>}</span>
+                          {k.motivo && (() => {
+                            const alt = alternativas[`${k.id}-${k.tabelaId}`];
+                            return (
+                              <span className="servico-motivo">
+                                {k.motivo}.
+                                {alt && <span className="servico-outra-base"><Link href={tabelaIds.includes(alt.tabelaId) ? linkFicha(alt) : `/precos/composicoes/${alt.id}?tabela=${alt.tabelaId}`} className="botao-texto"
+                                  title={`${ROTULO_FONTE[alt.fonte]} ${alt.codigo} · ${mesAno(alt.mes)} · ${moeda(alt.custo)} /${unidadeMedida(alt.unidade)} · ${nomeLegivel(alt.descricao)}`}>Ver em outra base</Link>
+                                  <small className="num"> {ROTULO_FONTE[alt.fonte]} {alt.codigo} · {moeda(alt.custo)}</small></span>}
+                              </span>
+                            );
+                          })()}
+                          {noOrcamento.has(k.id) && <span className="etiqueta et-verde etiqueta-mini servico-no-orcamento" role={q.incluido === k.id ? "status" : undefined}>{q.incluido === k.id ? "Incluído agora" : "No orçamento"}: item {noOrcamento.get(k.id)!.map((x) => x.numero).join(", ")}</span>}
                           {ativo ? <span className="botao botao-neutro botao-pequeno servico-selecionar" aria-current="true">Aberto acima</span>
                             : <Link href={linkFicha(k)} className="botao botao-neutro botao-pequeno servico-selecionar"><Plus /> Selecionar</Link>}
                         </article>
@@ -390,7 +438,7 @@ export default async function Montar({ params, searchParams }: { params: Promise
                         <span className="forte">{nomeLegivel(i.descricao)}</span>
                         <span className="fraco num">{ROTULO_FONTE[i.fonte]} {i.codigo} · {mesAno(i.mes)} · {unidadeMedida(i.unidade)} · {ROTULO_TIPO_INSUMO[i.tipo]}</span>
                       </div>
-                      <b className="num resultado-preco">{i.preco ? moeda(i.preco) : <span className="etiqueta et-vermelha">Sem preço</span>}</b>
+                      <b className="num resultado-preco">{i.preco && Number(i.preco) > 0 ? moeda(i.preco) : <span className="etiqueta et-vermelha" title={motivoSemPreco({ tipo: "insumo", valor: i.preco }) ?? undefined}>Sem preço</span>}{!(i.preco && Number(i.preco) > 0) && <small className="servico-motivo">{motivoSemPreco({ tipo: "insumo", valor: i.preco })}.</small>}</b>
                       <FormAcao acao={acaoIncluirDoAssistente.bind(null, id)} className="form-linha" mostrarOk={false}>
                         <input type="hidden" name="tipo" value="insumo" />
                         <input type="hidden" name="refId" value={i.id} />

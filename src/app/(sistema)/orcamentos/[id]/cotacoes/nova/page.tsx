@@ -18,6 +18,7 @@ export default async function NovaSolicitacao({ params }: { params: Promise<{ id
   const { id } = await params;
   const { ator, orcamento: o } = await carregarOrcamento(id);
   if (!pode(ator, "cotacao.solicitar")) return <div className="cartao vazio"><b>Seu perfil não solicita cotações</b></div>;
+  if (!o.obraId) return <div className="cartao vazio"><b>Vincule o orçamento antes de solicitar cotações</b><Link href={`/orcamentos/${id}/dados`} className="botao botao-neutro">Vincular a uma obra</Link></div>;
   const { materiais } = await materiaisDoOrcamento(ator, id);
   if (!materiais.length) return <div className="cartao vazio"><b>Sem materiais para cotar</b>Lance serviços ou materiais na planilha.</div>;
 

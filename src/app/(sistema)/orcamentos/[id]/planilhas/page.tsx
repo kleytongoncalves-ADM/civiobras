@@ -14,7 +14,7 @@ import { ImprimirAoAbrir } from "./ImprimirAoAbrir";
 
 export const metadata: Metadata = { title: "Planilhas do orçamento" };
 
-type Ver = "sintetica" | "analitica" | "ambas" | "materiais";
+type Ver = "sintetica" | "analitica" | "ambas" | "materiais" | "equipe";
 
 /** Bases do orçamento por extenso: "SINAPI RJ out/2026 (desonerado) + SICRO RJ jul/2026". */
 function basesPorExtenso(o: OrcamentoCompleto) {
@@ -25,15 +25,17 @@ function basesPorExtenso(o: OrcamentoCompleto) {
 export default async function Planilhas({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | undefined>> }) {
   const { id } = await params;
   const sp = await searchParams;
-  const ver: Ver = sp.ver === "analitica" || sp.ver === "ambas" || sp.ver === "materiais" ? sp.ver : "sintetica";
+  const ver: Ver = sp.ver === "analitica" || sp.ver === "ambas" || sp.ver === "materiais" || sp.ver === "equipe" ? sp.ver : "sintetica";
   const { ator, usuario, orcamento: o, podeAprovar } = await carregarOrcamento(id);
   const mapaInsumos = ver === "sintetica" ? null : await insumosDoOrcamento(ator, id);
   const analitica = mapaInsumos && (ver === "analitica" || ver === "ambas") ? analiticaDoOrcamento(o, mapaInsumos) : [];
-  const materiais = mapaInsumos && ver === "materiais" ? consumoDoOrcamento(o, mapaInsumos) : [];
+  const consumo = mapaInsumos && (ver === "materiais" || ver === "equipe") ? consumoDoOrcamento(o, mapaInsumos) : [];
+  const equipe = ver === "equipe";
+  const materiais = equipe ? consumo.filter((l) => l.tipo === "mao_de_obra") : consumo;
   const itens = o.etapas.flatMap((e) => e.itens);
   const base = `/orcamentos/${id}`;
   const acoes = await acoesFinais(ator, o);
-  const titulo = ver === "analitica" ? "Planilha analítica" : ver === "ambas" ? "Planilhas sintética e analítica" : ver === "materiais" ? "Lista de materiais e insumos" : "Planilha sintética";
+  const titulo = equipe ? "Mão de obra por profissional" : ver === "analitica" ? "Planilha analítica" : ver === "ambas" ? "Planilhas sintética e analítica" : ver === "materiais" ? "Lista de materiais e insumos" : "Planilha sintética";
 
   return (
     <div className="grade">
@@ -48,12 +50,16 @@ export default async function Planilhas({ params, searchParams }: { params: Prom
             <b>Analítica</b><small>Composição de cada serviço</small>
           </Link>
           <Link href={`${base}/planilhas?ver=materiais`} className={ver === "materiais" ? "ativo" : ""} aria-current={ver === "materiais" ? "page" : undefined}>
-            <b>Materiais</b><small>Quanto comprar de cada insumo</small>
+            <b>Insumos</b><small>Materiais, equipamentos e serviços</small>
+          </Link>
+          <Link href={`${base}/planilhas?ver=equipe`} className={equipe ? "ativo" : ""} aria-current={equipe ? "page" : undefined}>
+            <b>Mão de obra</b><small>Profissões, quantidades e custos</small>
           </Link>
         </nav>
         <div className="form-linha">
           <a href={`${base}/planilhas/excel?tipo=sintetica`} className="botao botao-neutro"><FileSpreadsheet /> Sintética (.xlsx)</a>
           <a href={`${base}/planilhas/excel?tipo=analitica`} className="botao botao-neutro"><FileSpreadsheet /> Analítica (.xlsx)</a>
+          {equipe && <a href={`${base}/planilhas/excel?tipo=equipe`} className="botao botao-neutro"><FileSpreadsheet /> Mão de obra (.xlsx)</a>}
           <BotaoImprimir rotulo="Imprimir ou salvar PDF" />
         </div>
       </div>
@@ -82,7 +88,7 @@ export default async function Planilhas({ params, searchParams }: { params: Prom
           ]}
         />
 
-        {ver === "materiais" && <ListaMateriais linhas={materiais} />}
+        {(ver === "materiais" || equipe) && <ListaMateriais linhas={materiais} equipe={equipe} />}
         {(ver === "sintetica" || ver === "ambas") && <Sintetica o={o} numero={1} />}
         {(ver === "analitica" || ver === "ambas") && <Analitica o={o} itens={analitica} numero={ver === "ambas" ? 2 : 1} quebra={ver === "ambas"} />}
 
@@ -218,11 +224,11 @@ function Analitica({ o, itens, numero, quebra }: { o: OrcamentoCompleto; itens: 
 const TITULO_TIPO: Record<string, string> = { material: "Materiais", mao_de_obra: "Mão de obra", equipamento: "Equipamentos", servico: "Serviços", taxa: "Taxas" };
 
 /** Insumos somados de todos os serviços: quantidade total, embalagem prática e onde cada um é usado. */
-function ListaMateriais({ linhas }: { linhas: ConsumoTotal[] }) {
+function ListaMateriais({ linhas, equipe }: { linhas: ConsumoTotal[]; equipe: boolean }) {
   const tipos = [...new Set(linhas.map((l) => l.tipo))];
   const soma = (t: string) => linhas.filter((l) => l.tipo === t).reduce((s, l) => s + (l.custo ?? 0), 0);
   return (
-    <Secao numero={1} titulo="Lista de materiais e insumos" descricao="Soma de cada insumo em todos os serviços: quantidade lançada do serviço × coeficiente da composição. Custos sem BDI, na data-base de cada item. Use para compra, conferência de entrega e programação de suprimentos.">
+    <Secao numero={1} titulo={equipe ? "Mão de obra por profissional" : "Lista de materiais e insumos"} descricao={equipe ? "Quantidade do serviço × coeficiente da composição. O custo usa o preço da base adotada, com os encargos que ela já incorpora. Valores sem BDI." : "Soma de cada insumo em todos os serviços. Custos sem BDI, na data-base de cada item."}>
       {linhas.length === 0 && <p className="cartao-sub">Sem serviços com composição.</p>}
       <Indicadores itens={tipos.slice(0, 3).map((t) => ({ rotulo: TITULO_TIPO[t] ?? t, valor: moeda(soma(t)) }))} />
       {tipos.map((t) => (
@@ -230,15 +236,15 @@ function ListaMateriais({ linhas }: { linhas: ConsumoTotal[] }) {
           <p><b>{TITULO_TIPO[t] ?? t}</b><span>{linhas.filter((l) => l.tipo === t).length} insumos</span><small>{moeda(soma(t))} sem BDI</small></p>
           <table className="rel-tabela rel-fixa">
             <colgroup><col style={{ width: "12%" }} /><col /><col style={{ width: "6%" }} /><col style={{ width: "12%" }} /><col style={{ width: "14%" }} /><col style={{ width: "10%" }} /><col style={{ width: "11%" }} /><col style={{ width: "10%" }} /></colgroup>
-            <thead><tr><th>Código</th><th>Descrição</th><th>Und.</th><th className="dir">Quantidade</th><th>Para comprar</th><th className="dir">Preço unit.</th><th className="dir">Custo</th><th>Itens</th></tr></thead>
+            <thead><tr><th>Código</th><th>Descrição</th><th>Und.</th><th className="dir">Quantidade</th><th>{equipe ? "Data-base" : "Para comprar"}</th><th className="dir">Preço unit.</th><th className="dir">Custo</th><th>Itens</th></tr></thead>
             <tbody>
               {linhas.filter((l) => l.tipo === t).map((l) => (
-                <tr key={`${l.fonte}-${l.codigo}-${l.unidade}`}>
+                <tr key={l.chave}>
                   <td className="rel-cod">{l.codigo && <b>{l.codigo}</b>}{l.fonte && <small>{ROTULO_FONTE[l.fonte]}</small>}</td>
                   <td>{l.descricao}</td>
                   <td>{unidadeMedida(l.unidade)}</td>
                   <td className="dir num"><b>{valor(l.total)}</b></td>
-                  <td className="fraco">{emEmbalagem(l.descricao, l.unidade, l.total) ?? ""}</td>
+                  <td className="fraco">{equipe && l.mes ? mesAno(l.mes) : emEmbalagem(l.descricao, l.unidade, l.total) ?? ""}</td>
                   <td className="dir num">{l.preco == null ? "—" : valor(l.preco)}</td>
                   <td className="dir num">{l.custo == null ? "—" : valor(l.custo)}</td>
                   <td className="fraco rel-itens">{l.itens.join(", ")}</td>

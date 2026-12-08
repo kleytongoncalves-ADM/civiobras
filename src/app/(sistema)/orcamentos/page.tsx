@@ -42,12 +42,13 @@ export default async function Orcamentos({ searchParams }: { searchParams: Promi
       ) : (
         <div className="tabela-caixa surgir">
           <table className="tabela">
-            <thead><tr><th>Orçamento</th><th>Obra</th><th>Base</th><th>Criado</th><th>Situação</th><th className="dir" title="Soma dos serviços com BDI, nos preços da base e do mês indicados.">Total com BDI ⓘ</th></tr></thead>
+            <thead><tr><th>Orçamento</th><th>Obra e imóvel</th><th>Base</th><th>Criado</th><th>Situação</th><th className="dir" title="Soma dos serviços com BDI, nos preços da base e do mês indicados.">Total com BDI ⓘ</th></tr></thead>
             <tbody>
               {lista.map((o) => (
                 <tr key={o.id}>
                   <td><Link href={`/orcamentos/${o.id}`}><span className="forte">{o.nome}</span><br /><span className="fraco num">{rotuloOrcamento(o)}</span></Link></td>
-                  <td><Link href={`/obras/${o.obraId}`}>{o.obraNome}<br /><span className="fraco num">{o.obraCodigo}</span></Link></td>
+                  <td>{o.obraId ? <Link href={`/obras/${o.obraId}`}>{o.obraNome}<br /><span className="fraco num">{o.obraCodigo}</span></Link> : <span className="fraco">Sem obra vinculada</span>}
+                    {o.imovelId && <><br /><Link href={`/imoveis/${o.imovelId}`} className="fraco">{o.imovelNome}</Link></>}</td>
                   <td>{ROTULO_FONTE[o.fonte]} {o.uf} · data-base {mesAno(o.mes)}<br /><span className="fraco">{ROTULO_REGIME[o.regime]}</span></td>
                   <td className="num">{dataHora(o.criadoEm)}</td>
                   <td><EtiquetaOrcamento situacao={o.situacao} /></td>

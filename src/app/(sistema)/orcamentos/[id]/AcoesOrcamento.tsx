@@ -30,6 +30,10 @@ export async function acoesFinais(a: Ator, o: OrcamentoCompleto): Promise<AcoesF
     { href: `${base}/prazo/excel`, rotulo: "Baixar cronograma estimado", download: true },
   ];
   const continuar: Acao[] = [];
+  if (!o.obraId) {
+    if (pode(a, "orcamento.editar")) continuar.push({ href: `${base}/dados`, rotulo: "Vincular a uma obra", principal: true });
+    return { conferir, baixar, continuar, aviso: "Vincule uma obra para seguir para aprovação, cotação de fornecedores e contratação." };
+  }
   let aviso: string | null = null;
   if (o.situacao === "rascunho") {
     if (pode(a, "orcamento.aprovar")) continuar.push({ href: `${base}/nota`, rotulo: o.pendencias.length ? "Ver o que falta para aprovar" : "Aprovar e emitir a nota", principal: true });

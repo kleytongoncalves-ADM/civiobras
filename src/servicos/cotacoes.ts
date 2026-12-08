@@ -146,6 +146,7 @@ export async function criarSolicitacao(a: Ator, orcamentoId: string, d: DadosSol
   const pesos = lerPesos(d.criterio, d.pesos);
   const validade = lerInteiro(d.validadeMinima, "Validade mínima da proposta", 1, 365);
   const { orcamento: o, materiais } = await materiaisDoOrcamento(a, orcamentoId);
+  if (!o.obraId) throw new ErroDeRegra("Vincule o orçamento a uma obra antes de iniciar uma cotação.");
   if (o.situacao === "cancelado") throw new ErroDeRegra("Orçamento cancelado não gera cotação.");
   const escolhidos = materiais.filter((m) => d.chaves.includes(m.chave));
   if (!escolhidos.length) throw new ErroDeRegra("Escolha ao menos um material.");

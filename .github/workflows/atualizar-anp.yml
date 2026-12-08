@@ -1,0 +1,32 @@
+name: Atualizar pesquisa de gasolina da ANP
+on:
+  push:
+    branches: [claude/elegant-cannon-c2dfry]
+    paths: ['scripts/atualizar-anp.ts']
+  schedule:
+    - cron: '0 12 * * 6'
+  workflow_dispatch:
+  workflow_run:
+    workflows: [Migrar banco de produção]
+    branches: [claude/elegant-cannon-c2dfry]
+    types: [completed]
+permissions:
+  contents: read
+concurrency:
+  group: atualizar-anp
+jobs:
+  atualizar:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      DATABASE_URL: ${{ secrets.SINAPI_DATABASE_URL }}
+      ANP_GASOLINA_CSV_URL: ${{ vars.ANP_GASOLINA_CSV_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: node --import tsx scripts/atualizar-anp.ts

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ComoFunciona } from "@/componentes/ComoFunciona";
 import Link from "@/componentes/Ligacao";
 import { FilePlus2, Truck, UserPlus } from "lucide-react";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
@@ -26,6 +27,7 @@ export default async function Equipes() {
       <div className="cabecalho">
         <div><div className="sobretitulo">Executar</div><h1 className="titulo">Equipes e recursos</h1></div>
       </div>
+      <ComoFunciona area="equipes" />
       <div className="indicadores">
         <div className="indicador surgir"><span>Pessoas ativas</span><b className="num">{ativas.length}</b><small>{ativas.filter((x) => x.obraAtual).length} alocadas em obra</small></div>
         <div className={`indicador surgir${p.pendentes ? " indicador-destaque" : ""}`}><span>ASO ou treinamento vencido</span><b className="num">{p.pendentes}</b><small>{p.vencendo} {p.vencendo === 1 ? "vence" : "vencem"} em 30 dias</small></div>

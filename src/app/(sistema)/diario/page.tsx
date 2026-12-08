@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ComoFunciona } from "@/componentes/ComoFunciona";
 import Link from "@/componentes/Ligacao";
 import { Smartphone, Stamp } from "lucide-react";
 import { dataCurta } from "@/lib/formato";
@@ -15,6 +16,9 @@ export default async function Diarios() {
   const semHoje = p.linhas.filter((l) => l.obra.situacao === "em_execucao" && !l.hoje).length;
   const pend = p.linhas.reduce((s, l) => s + l.pendentes, 0);
   const visto = p.linhas.reduce((s, l) => s + l.semVisto, 0);
+  const calendario = (l: (typeof p.linhas)[number]) => `/obras/${l.obra.id}/diario?mes=${(l.primeiraPendente ?? p.hoje).slice(0, 7)}#calendario`;
+  const comPendencia = p.linhas.filter((l) => l.pendentes > 0);
+  const calendarioUnico = comPendencia.length === 1 ? calendario(comPendencia[0]) : null;
 
   return (
     <>
@@ -25,11 +29,16 @@ export default async function Diarios() {
         </div>
         {p.podeLancar && <a href="/campo" className="botao botao-primario"><Smartphone /> Diário em campo</a>}
       </div>
+      <ComoFunciona area="diario" />
       <div className="indicadores">
         <div className="indicador surgir"><span>Obras em execução</span><b className="num">{p.linhas.length}</b></div>
         <div className="indicador surgir"><span>Sem diário hoje</span><b className="num">{semHoje}</b></div>
-        <div className={`indicador surgir${pend ? " indicador-destaque" : ""}`}><span>Dias úteis sem diário</span><b className="num">{pend}</b></div>
-        <div className="indicador surgir"><span>Aguardando visto do fiscal</span><b className="num">{visto}</b></div>
+        <div className={`indicador surgir${pend ? " indicador-destaque" : ""}`}>
+          <span>Dias úteis sem diário</span>
+          <b className="num">{calendarioUnico ? <Link href={calendarioUnico} title="Ver no calendário da obra">{pend}</Link> : pend ? <a href="#obras" title="Ver por obra">{pend}</a> : pend}</b>
+          <small>Do início de cada obra até ontem, sem fins de semana e feriados.</small>
+        </div>
+        <div className="indicador surgir"><span>Aguardando visto</span><b className="num">{visto}</b></div>
       </div>
       {aVistar.length > 0 && (
         <section className="cartao surgir" id="sem-visto" style={{ marginBottom: 16 }}>
@@ -51,9 +60,9 @@ export default async function Diarios() {
       {p.linhas.length === 0 ? (
         <div className="cartao vazio"><b>Nenhuma obra em execução</b>O diário é aberto nas obras em execução.</div>
       ) : (
-        <div className="tabela-caixa surgir">
+        <div className="tabela-caixa surgir" id="obras">
           <table className="tabela">
-            <thead><tr><th>Obra</th><th>Hoje</th><th>Último diário</th><th className="dir">Dias sem diário</th><th className="dir">Sem visto</th><th /></tr></thead>
+            <thead><tr><th>Obra</th><th>Hoje</th><th>Último diário</th><th className="dir">Dias úteis sem diário</th><th className="dir">Sem visto</th><th /></tr></thead>
             <tbody>
               {p.linhas.map((l) => (
                 <tr key={l.obra.id}>
@@ -61,7 +70,10 @@ export default async function Diarios() {
                   <td>{l.hoje ? <span className={`etiqueta ${l.hoje.situacao === "assinado" ? "et-verde" : "et-laranja"}`}>{l.hoje.situacao === "assinado" ? "Assinado" : "Em elaboração"}</span>
                     : <span className="etiqueta et-neutra">Não aberto</span>}</td>
                   <td className="num">{l.ultimo ? <Link href={`/diario/${l.ultimo.id}`}>nº {l.ultimo.numero} · {dataCurta(l.ultimo.data)}</Link> : "—"}</td>
-                  <td className="dir num">{l.pendentes ? <span className="etiqueta et-vermelha">{l.pendentes}</span> : "0"}</td>
+                  <td className="dir num">
+                    {l.pendentes ? <Link href={calendario(l)} className="etiqueta et-vermelha" title="Ver os dias no calendário da obra">{l.pendentes}</Link> : "0"}
+                    {l.pendentes > 0 && l.obra.inicio && <div className="fraco" style={{ fontSize: 12 }}>desde {dataCurta(l.obra.inicio)}</div>}
+                  </td>
                   <td className="dir num">{l.semVisto}</td>
                   <td className="dir">{l.hoje
                     ? <Link href={`/diario/${l.hoje.id}`} className="botao botao-neutro botao-pequeno">Abrir</Link>

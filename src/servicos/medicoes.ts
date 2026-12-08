@@ -407,7 +407,7 @@ async function lancarAvanco(c: PoolClient, a: Ator, m: CabecalhoMedicao) {
     const pctItem = div(dec(i.medido) * 100n, contratado);
     const ats = (await c.query(
       `select a.id, a.parcela::text,
-              (select max(v.percentual) from avanco v where v.atividade_id = a.id)::text as atual,
+              (select v.percentual from avanco v where v.atividade_id = a.id order by v.data desc, v.criado_em desc limit 1)::text as atual,
               (select to_char(max(v.data), 'YYYY-MM-DD') from avanco v where v.atividade_id = a.id) as ultima
          from atividade a where a.cronograma_id = $1 and a.item_servico_id = $2 order by a.inicio nulls last, a.ordem`, [crono.id, i.id])).rows;
     let antes = ZERO;

@@ -10,7 +10,9 @@ import {
 import { formatarCnpj, listarEmpresas, type Empresa } from "@/servicos/contratos";
 import { pode } from "@/servicos/permissoes";
 import { convitesDaSelecao } from "@/servicos/portal-selecao";
+import { avisoDeReuniaoAutomatico, reunioesDaContratacao } from "@/servicos/reuniao-selecao";
 import { carregarOrcamento } from "../carregar";
+import { ReunioesDaSelecao, type Selecionado } from "./ReunioesDaSelecao";
 import { acaoAutorizar, acaoCancelar, acaoConvidar, acaoIniciar, acaoJulgar, acaoLancarProposta, acaoRemoverProposta, acaoRetirarConvite, acaoSalvarDados } from "./acoes";
 
 export const metadata: Metadata = { title: "Contratação" };
@@ -89,6 +91,12 @@ export default async function Contratacao({ params }: { params: Promise<{ id: st
   const convidaveis = livres.filter((e) => !convites.some((v) => v.empresaId === e.id));
   const semProposta = k.lotes.filter((l) => !l.vencedoraId).length;
   const podeLancar = edita && (!umaSo || k.propostas.length === 0);
+  // Reunião com quem foi selecionado: só depois do resultado autorizado.
+  const selecionados: Selecionado[] = k.situacao !== "autorizada" ? []
+    : porLote ? k.vencedoras.map((v) => ({ propostaId: v.propostaId, empresaId: v.empresaId, empresaNome: v.empresaNome, contratoId: v.contratoId }))
+      : k.vencedora ? [{ propostaId: k.vencedora.id, empresaId: k.vencedora.empresaId, empresaNome: k.vencedora.empresaNome, contratoId: k.contratoId }] : [];
+  const [reunioes, emailAutomatico] = selecionados.length
+    ? await Promise.all([reunioesDaContratacao(ator, k.id), avisoDeReuniaoAutomatico(ator)]) : [[], false];
 
   return (
     <>
@@ -290,7 +298,7 @@ export default async function Contratacao({ params }: { params: Promise<{ id: st
               ))}
             </tbody>
           </table></div>
-          <p className="ajuda" style={{ marginTop: 10 }}>Reunião de formalização (opcional): cadastre o contrato, que fica em rascunho, e registre pauta, participantes, ata e pendências na página Formalização do contrato, antes da assinatura.</p>
+          <p className="ajuda" style={{ marginTop: 10 }}>A reunião é marcada logo abaixo. A ata, com participantes e pendências, é registrada na página Formalização do contrato, depois de cadastrar o contrato, que fica em rascunho até a assinatura.</p>
         </section>
       )}
 
@@ -306,12 +314,16 @@ export default async function Contratacao({ params }: { params: Promise<{ id: st
           </dl>
           <div className="rodape-form" style={{ marginTop: 14 }}>
             {k.contratoId ? <><Link href={`/contratos/${k.contratoId}`} className="botao botao-neutro"><FileSignature /> Abrir contrato {k.contratoNumero}</Link>
-              <Link href={`/contratos/${k.contratoId}/formalizacao`} className="botao botao-texto">Formalização e reunião</Link></>
+              <Link href={`/contratos/${k.contratoId}/formalizacao`} className="botao botao-texto">Formalização e ata</Link></>
               : pode(ator, "contrato.editar") ? <Link href={`/contratos/novo?orcamento=${id}`} className="botao botao-primario"><FileSignature /> Cadastrar contrato</Link>
                 : <span className="fraco">O contrato é cadastrado pela direção, gestor de contrato ou administrativo.</span>}
           </div>
-          <p className="ajuda" style={{ marginTop: 10 }}>Reunião de formalização (opcional): cadastre o contrato, que fica em rascunho, e registre pauta, participantes, ata e pendências na página Formalização do contrato, antes da assinatura.</p>
+          <p className="ajuda" style={{ marginTop: 10 }}>A reunião é marcada logo abaixo. A ata, com participantes e pendências, é registrada na página Formalização do contrato, depois de cadastrar o contrato, que fica em rascunho até a assinatura.</p>
         </section>
+      )}
+
+      {selecionados.length > 0 && (
+        <ReunioesDaSelecao orcamentoId={id} contratacaoId={k.id} selecionados={selecionados} reunioes={reunioes} edita={elabora} emailAutomatico={emailAutomatico} />
       )}
 
       {autoriza && !k.contratoId && (

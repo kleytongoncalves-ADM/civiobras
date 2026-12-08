@@ -1,0 +1,124 @@
+# Testes automáticos: roda em cada pull request e em cada mudança no ramo de produção.
+# Confere os tipos (TypeScript) e roda todos os testes contra um PostgreSQL temporário.
+# O papel do banco não é superusuário, igual à produção, para os testes de isolamento valerem.
+name: Testes
+
+on:
+  pull_request:
+  push:
+    branches: [claude/elegant-cannon-c2dfry]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testes-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  testes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://civiobra:civiobra@localhost:5432/civiobra
+      DATABASE_URL_TESTE: postgres://civiobra:civiobra@localhost:5432/civiobra_test
+      TZ: America/Sao_Paulo
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Preparar banco
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -v ON_ERROR_STOP=1 <<'SQL'
+          create role civiobra login password 'civiobra' nosuperuser createdb;
+          create database civiobra owner civiobra;
+          create database civiobra_test owner civiobra;
+          SQL
+      - run: npm ci
+      - name: Conferir tipos
+        run: npx tsc --noEmit
+      - name: Rodar testes
+        run: npx vitest run
+
+  # Robô de páginas: sobe o sistema com a obra de demonstração e passa por todas as páginas
+  # nos 9 perfis. Falha se alguma página der erro, link quebrado ou texto quebrado na tela.
+  robo-paginas:
+    needs: testes
+    # O navegador do robô (Playwright) ainda não instala no Ubuntu mais novo.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://civiobra:civiobra@localhost:5432/civiobra
+      TZ: America/Sao_Paulo
+      # Senha só deste banco temporário de teste (descartado ao fim da execução).
+      SENHA_DEMO: Demo@123
+      ROBO_SENHA: Demo@123
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Preparar banco
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -v ON_ERROR_STOP=1 <<'SQL'
+          create role civiobra login password 'civiobra' nosuperuser createdb;
+          create database civiobra owner civiobra;
+          SQL
+      - run: npm ci
+      - name: Migrar e carregar a demonstração
+        run: |
+          touch .env # os scripts leem .env; aqui as variáveis vêm do ambiente
+          npm run migrar
+          npm run semear
+          NOME="Dono de teste" EMAIL="dono@teste.civiobras.com.br" SENHA="$SENHA_DEMO" npm run criar-dono
+      - name: Construir e subir o sistema
+        run: |
+          npm run build
+          (npm run start -- -p 3000 > servidor.log 2>&1 &)
+          for i in $(seq 1 60); do curl -sf http://localhost:3000/api/saude && break; sleep 2; done
+      - name: Instalar o navegador do robô
+        run: |
+          npm i --no-save playwright@1.55.0
+          npx playwright install --with-deps chromium
+      - name: Passar por todas as páginas
+        run: node scripts/robo-paginas.mjs "" robo-paginas
+      - name: Guardar relatório e telas
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: robo-paginas
+          path: |
+            robo-paginas/
+            servidor.log
+          retention-days: 14

@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { cargaDemonstracao } from "./dados/base-de-teste";
 import { comContexto, fecharPool, pool } from "../src/lib/db";
+import { botaoDaProposta, planilhaDaProposta } from "../src/servicos/cotacao-proposta-planilha";
 import { apurar, comparar, mediaMediana, totaisMediaMediana, validarPesos, type MaterialC, type PropostaC } from "../src/servicos/cotacao-calculo";
 import { salvarEmpresa } from "../src/servicos/contratos";
 import {
@@ -488,5 +489,71 @@ describe("negociação e anexos", () => {
     await expect(anexoParaEquipe(outro, id, v.anexos[0].id)).rejects.toThrow();
     expect(await anexoParaFornecedor(orgao, s.convites[1].id, v.anexos.find((a) => a.conviteId === s.convites[0].id)!.id)).toBeNull();
     expect(v.eventos.map((e) => e.tipo)).toEqual(expect.arrayContaining(["anexo", "negociacao"]));
+  });
+});
+
+describe("baixar a proposta de cada fornecedor", () => {
+  it("o botão acompanha a situação do convite e a planilha traz itens, preço do fornecedor e referência", async () => {
+    const { id, s, links, cnpjs } = await aberta(3, { criterio: "global" });
+    const ref = s.materiais.map((m) => Number(m.precoReferencia));
+    const p = (f: number) => ref.map((r) => (r * f).toFixed(2).replace(".", ","));
+    const pdf = (nome: string) => ({ nome, conteudo: Buffer.from("%PDF-1.4\n%teste\n") });
+
+    // Ninguém respondeu: todos os cartões aguardam, e não há planilha.
+    let v = await obterSolicitacao(eng, id);
+    expect(v.convites.map((c) => botaoDaProposta(v, c).texto)).toEqual(["Aguardando proposta", "Aguardando proposta", "Aguardando proposta"]);
+    expect(planilhaDaProposta(v, s.convites[0].id)).toBeNull();
+
+    // Chegou a proposta do primeiro: com o sigilo e o prazo aberto, o cartão mostra que chegou, mas os preços seguem fechados.
+    await enviarProposta(links[0], proposta(s, cnpjs[0], [p(0.9)[0], p(1.2)[1], null], { frete: "50" }), null);
+    await anexarDoFornecedor(orgao, s.convites[0].id, pdf("planta-do-fornecedor.pdf"), "Planta");
+    await declinar(links[2], null, null);
+    v = await obterSolicitacao(eng, id);
+    expect(v.convites.map((c) => botaoDaProposta(v, c).estado)).toEqual(["fechada", "aguardando", "declinou"]);
+    expect(planilhaDaProposta(v, s.convites[0].id)).toBeNull();
+
+    // Recebimento encerrado: o botão passa a baixar a planilha.
+    await enviarProposta(links[1], proposta(s, cnpjs[1], p(1.1)), null);
+    await encerrarAntes(eng, id);
+    v = await obterSolicitacao(eng, id);
+    expect(v.convites.map((c) => botaoDaProposta(v, c).estado)).toEqual(["baixar", "baixar", "declinou"]);
+    expect(botaoDaProposta(v, v.convites[0]).texto).toBe("Baixar proposta");
+    const d = planilhaDaProposta(v, s.convites[0].id)!;
+    expect(d.itens).toHaveLength(3);
+    const q = s.materiais.map((m) => Number(m.quantidade));
+    const c2 = (x: number) => Math.round(x * 100) / 100;
+    expect(d.itens[0]).toMatchObject({ item: 1, descricao: s.materiais[0].descricao, quantidade: q[0], refUnitario: ref[0], precoUnitario: Number((ref[0] * 0.9).toFixed(2)), marca: "Marca X" });
+    expect(d.itens[0].total).toBe(c2(q[0] * Number((ref[0] * 0.9).toFixed(2))));
+    expect(d.itens[0].diferenca).toBe(c2(d.itens[0].total! - d.itens[0].refTotal!));
+    expect(d.itens[0].diferenca!).toBeLessThan(0);
+    expect(d.itens[1].diferenca!).toBeGreaterThan(0);
+    expect(d.itens[2]).toMatchObject({ precoUnitario: null, total: null, diferenca: null, situacao: "Indisponível" });
+    // Os totais batem com as linhas; o frete entra à parte.
+    expect(d.totalFornecedor).toBe(c2(d.itens[0].total! + d.itens[1].total!));
+    expect(d.totalReferencia).toBe(c2(d.itens.reduce((t, i) => t + (i.refTotal ?? 0), 0)));
+    expect(d.refCotados).toBe(c2(d.itens[0].refTotal! + d.itens[1].refTotal!));
+    expect(d.diferenca).toBe(c2(d.totalFornecedor - d.refCotados));
+    expect(d.frete).toBe(50);
+    expect(d.totalComFrete).toBe(c2(d.totalFornecedor + 50));
+
+    // O anexo do fornecedor é outro arquivo, ligado ao convite dele; quem não respondeu não tem planilha.
+    expect(v.anexos.filter((a) => a.conviteId === s.convites[0].id).map((a) => a.nome)).toEqual(["planta-do-fornecedor.pdf"]);
+    expect(planilhaDaProposta(v, s.convites[2].id)).toBeNull();
+    // Outro órgão não enxerga a solicitação, logo não baixa nada.
+    await expect(obterSolicitacao(outro, id)).rejects.toThrow();
+  });
+
+  it("sem sigilo, o botão muda assim que a proposta chega, com a cotação ainda aberta", async () => {
+    const { id, s, links, cnpjs } = await aberta(3, { criterio: "global", sigilo: false });
+    const ref = s.materiais.map((m) => Number(m.precoReferencia));
+    let v = await obterSolicitacao(eng, id);
+    expect(v.convites.map((c) => botaoDaProposta(v, c).estado)).toEqual(["aguardando", "aguardando", "aguardando"]);
+    await enviarProposta(links[1], proposta(s, cnpjs[1], ref.map((r) => r.toFixed(2).replace(".", ","))), null);
+    v = await obterSolicitacao(eng, id);
+    expect(v.situacao).toBe("aberta");
+    expect(v.convites.map((c) => botaoDaProposta(v, c).estado)).toEqual(["aguardando", "baixar", "aguardando"]);
+    const d = planilhaDaProposta(v, s.convites[1].id)!;
+    expect(d.diferenca).toBe(0);
+    expect(d.totalFornecedor).toBe(d.refCotados);
   });
 });

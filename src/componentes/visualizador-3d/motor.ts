@@ -1282,6 +1282,8 @@ export class Motor {
     const v = peca.visual;
     const antes = anterior?.pecas.find((p) => p.peca.codigo === peca.codigo)?.peca.visual;
     const modelo = original.clone(true);
+    // Peças alternativas do modelo (laje no lugar da grelha da boca de lobo) ficam fora da vista do orçamento.
+    modelo.traverse((n) => { if (/_s_/.test(n.name)) n.visible = false; });
     prepararSombras(modelo);
 
     if (v.tipo === "monte") {

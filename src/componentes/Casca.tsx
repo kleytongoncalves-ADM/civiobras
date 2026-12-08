@@ -4,7 +4,7 @@ import Link, { ManterRolagem } from "@/componentes/Ligacao";
 import { usePathname } from "next/navigation";
 import { Suspense, useState, useRef } from "react";
 import {
-  BookOpen, Building2, Gauge, Calculator, CalendarRange, ClipboardCheck, FileSignature, FolderOpen, HardHat, History,
+  BookOpen, Building2, Gauge, Landmark, Calculator, CalendarRange, ClipboardCheck, FileSignature, FolderOpen, HardHat, History,
   LayoutDashboard, LogOut, Map as IconeMapa, Menu, MessagesSquare, Moon, PencilRuler, Plus, Ruler, Search, Send, Sun, Tags, Truck, Users, UsersRound, Wallet, X,
   type LucideIcon,
 } from "lucide-react";
@@ -35,6 +35,7 @@ type Props = {
   podeVerEquipes: boolean;
   podeVerDocumentos: boolean;
   podeVerGerencial: boolean;
+  podeVerImoveis?: boolean;
   conversasNaoLidas?: number;
   children: React.ReactNode;
 };
@@ -72,6 +73,7 @@ export function Casca(p: Props) {
   const grupos: { titulo: string; itens: Item[] }[] = [
     { titulo: "Visão geral", itens: [
       { rotulo: "Início", icone: LayoutDashboard, href: "/inicio" },
+      ...(p.podeVerImoveis ? [{ rotulo: "Imóveis", icone: Landmark, href: "/imoveis" }] : []),
       { rotulo: "Obras", icone: Building2, href: "/obras", contagem: p.totalObras },
       { rotulo: "Mapa das obras", icone: IconeMapa, href: "/mapa" },
       ...(p.podeVerGerencial ? [{ rotulo: "Painel gerencial", icone: Gauge, href: "/gerencial" }] : []),
@@ -126,10 +128,8 @@ export function Casca(p: Props) {
           </button>
         </div>
         <nav className="lateral-rolagem" onClick={() => setAberta(false)}>
-          {grupos.filter((g) => g.itens.length).map((g) => (
-            <div key={g.titulo}>
-              <div className="grupo">{g.titulo}</div>
-              {g.itens.map((i) =>
+          {grupos.filter((g) => g.itens.length).map((g) => {
+            const itens = g.itens.map((i) =>
                 i.href ? (
                   <Link key={i.rotulo} href={i.href} className={`item ${ativo(i.href) ? "item-ativo" : ""}`} aria-current={ativo(i.href) ? "page" : undefined}>
                     <i.icone />
@@ -143,9 +143,16 @@ export function Casca(p: Props) {
                     <span className="etiqueta-etapa">Em breve</span>
                   </span>
                 ),
-              )}
-            </div>
-          ))}
+              );
+            // Itens de uso raro (usuários, auditoria) ficam recolhidos; abrem sozinhos quando a página atual está ali.
+            if (g.titulo === "Sistema") return (
+              <details key={g.titulo} className="grupo-recolhido" open={g.itens.some((i) => i.href && ativo(i.href)) || undefined}>
+                <summary className="grupo" onClick={(e) => e.stopPropagation()}>{g.titulo}</summary>
+                {itens}
+              </details>
+            );
+            return <div key={g.titulo}><div className="grupo">{g.titulo}</div>{itens}</div>;
+          })}
         </nav>
       </aside>
 
@@ -157,7 +164,7 @@ export function Casca(p: Props) {
           </button>
           <Form action="/busca" className="busca" role="search">
             <Search />
-            <input name="q" type="search" placeholder="Buscar obra, contrato, orçamento, empresa…" aria-label="Buscar no sistema" />
+            <input name="q" type="search" placeholder={p.podeVerImoveis ? "Buscar obra, imóvel, contrato, orçamento…" : "Buscar obra, contrato, orçamento, empresa…"} aria-label="Buscar no sistema" />
           </Form>
           <span className="espaco" style={{ flex: 1 }} />
           <button className="redondo" onClick={alternarTema} aria-label="Alternar entre tema claro e escuro" title="Tema claro ou escuro">

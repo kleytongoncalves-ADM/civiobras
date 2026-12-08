@@ -71,7 +71,7 @@ export const peso = (o: OrcamentoCompleto, total: string) => (Number(o.totais.to
 
 /** Insumo final consumido por um item do orçamento (somando o que vem de dentro das composições auxiliares). */
 export type ConsumoInsumo = {
-  codigo: string; fonte: Fonte | null; descricao: string; tipo: TipoInsumo; unidade: string;
+  chave: string; mes: string | null; codigo: string; fonte: Fonte | null; descricao: string; tipo: TipoInsumo; unidade: string;
   /** Quanto do insumo vai em uma unidade do serviço. */
   porUnidade: number;
   /** Quanto do insumo vai na quantidade lançada do serviço. */
@@ -91,12 +91,12 @@ export function consumoDoItem(item: Item, insumos: InsumoDoItem[]): ConsumoInsum
   const qtd = Number(item.quantidade) || 0;
   const m = new Map<string, ConsumoInsumo>();
   for (const l of insumos) {
-    const chave = `${l.fonte ?? ""}|${l.codigo}|${l.unidade}`;
     const coef = Number(l.coeficiente) || 0;
     const preco = num(l.preco);
+    const chave = JSON.stringify([l.fonte ?? item.fonte, l.codigo || l.descricao, l.tipo, l.unidade, preco, item.baseMes]);
     let c = m.get(chave);
     if (!c) {
-      c = { codigo: l.codigo, fonte: l.fonte, descricao: l.descricao, tipo: l.tipo, unidade: l.unidade, porUnidade: 0, total: 0, preco, custo: 0, origens: [] };
+      c = { chave, mes: item.baseMes, codigo: l.codigo, fonte: l.fonte, descricao: l.descricao, tipo: l.tipo, unidade: l.unidade, porUnidade: 0, total: 0, preco, custo: 0, origens: [] };
       m.set(chave, c);
     }
     c.porUnidade += coef;
@@ -131,7 +131,7 @@ export function consumoDoOrcamento(o: OrcamentoCompleto, insumos: Map<string, In
   const m = new Map<string, ConsumoTotal>();
   for (const i of o.etapas.flatMap((e) => e.itens)) {
     for (const c of consumoDoItem(i, insumos.get(i.id) ?? [])) {
-      const chave = `${c.fonte ?? ""}|${c.codigo}|${c.unidade}`;
+      const chave = c.chave;
       const t = m.get(chave);
       if (!t) { m.set(chave, { ...c, porUnidade: 0, itens: [i.numero] }); continue; }
       t.total += c.total;

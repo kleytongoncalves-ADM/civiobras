@@ -8,6 +8,7 @@ import { mesAno, moeda, nomeLegivel, unidadeMedida } from "@/lib/formato";
 import type { FichaDoServico } from "@/servicos/assistente";
 import { ROTULO_FONTE, ROTULO_REGIME, ROTULO_TIPO_INSUMO, type Fonte, type Regime } from "@/servicos/precos";
 import { acaoIncluirDoAssistente } from "../../acoes";
+import { EVENTO_SERVICO_INCLUIDO } from "./eventos";
 
 type Props = {
   orcamentoId: string; ficha: FichaDoServico; tabelaId: string; icone: string; fechar: string;
@@ -22,7 +23,7 @@ export function FichaServico({ orcamentoId, ficha, tabelaId, icone, fechar, base
   const total = Number(ficha.custo ?? 0) || 1;
   const parte = (v: string) => `${Math.round((Number(v) / total) * 100)}%`;
   return (
-    <section className="cartao fs-ficha" aria-label="Serviço escolhido">
+    <section className="cartao fs-ficha" id="ficha-servico" aria-label="Serviço escolhido">
       <div className="fs-topo">
         <FotoOuIcone className="fs-icone" src={fotoDoServico(ficha.descricao, assuntoId)} icone={icone} alt="" />
         <div style={{ minWidth: 0, flex: 1 }}>
@@ -44,7 +45,7 @@ export function FichaServico({ orcamentoId, ficha, tabelaId, icone, fechar, base
       {ficha.semPreco > 0 && <div className="aviso aviso-erro"><CircleAlert /><span>{ficha.semPreco === 1 ? "Um insumo está" : `${ficha.semPreco} insumos estão`} sem preço nesta base. O item entra sem preço até ser resolvido.</span></div>}
 
       {jaIncluido.length > 0 && <div className="aviso aviso-info"><CircleAlert /><span>Este serviço já está no orçamento: {jaIncluido.map((x) => `item ${x.numero} (${Number(x.quantidade).toLocaleString("pt-BR", { maximumFractionDigits: 2 })} ${unidadeMedida(x.unidade)})`).join(", ")}. Inclua de novo só se for outro local ou outra etapa.</span></div>}
-      <FormAcao acao={acaoIncluirDoAssistente.bind(null, orcamentoId)} className="fs-incluir" limpar>
+      <FormAcao acao={acaoIncluirDoAssistente.bind(null, orcamentoId)} className="fs-incluir" limpar avisar={EVENTO_SERVICO_INCLUIDO}>
         <input type="hidden" name="tipo" value="composicao" />
         <input type="hidden" name="refId" value={ficha.id} />
         <input type="hidden" name="tabelaId" value={tabelaId} />

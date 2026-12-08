@@ -4,8 +4,15 @@ import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
 import { mesAno, moeda, percentual } from "@/lib/formato";
 import { compararRegimes, predefinidos, responsavelTecnicoDaObra } from "@/servicos/orcamentos";
 import { listarTabelas, ROTULO_FONTE, ROTULO_REGIME } from "@/servicos/precos";
-import { acaoDadosGerais, acaoTrocarBase } from "../../acoes";
+import { listarObras } from "@/servicos/obras";
+import Link from "@/componentes/Ligacao";
+import { acaoDadosGerais, acaoEquipeMensal, acaoImovelDoOrcamento, acaoTrocarBase, acaoVincularOrcamento } from "../../acoes";
+import { FUNCOES_MENSAIS, mesesDoPrazo, type ChaveFuncao } from "@/servicos/equipe-tecnica";
+import { encargosDeMensalista, equipeNoOrcamento, precosDaEquipe } from "@/servicos/equipe-tecnica-orcamento";
+import { imoveisParaEscolher, ROTULO_TIPO_IMOVEL } from "@/servicos/imoveis";
+import { pode } from "@/servicos/permissoes";
 import { carregarOrcamento } from "../carregar";
+import { EquipeMensal, type FuncaoMensal } from "./EquipeMensal";
 import { FormDados } from "./FormDados";
 import { NavPassos } from "../ResumoOrcamento";
 
@@ -15,11 +22,53 @@ export default async function Dados({ params }: { params: Promise<{ id: string }
   const { id } = await params;
   const { ator, orcamento: o, editavel } = await carregarOrcamento(id);
   const [regimes, tabelas] = await Promise.all([compararRegimes(ator, id), editavel ? listarTabelas(ator, { somenteLiberadas: true }) : Promise.resolve([])]);
-  const rt = editavel && !o.responsavelTecnico ? await responsavelTecnicoDaObra(ator, o.obraId).catch(() => null) : null;
+  const rt = editavel && o.obraId && !o.responsavelTecnico ? await responsavelTecnicoDaObra(ator, o.obraId).catch(() => null) : null;
+  const obras = editavel && !o.obraId ? (await listarObras(ator)).filter((obra) => !["concluida", "recebida_provisoriamente", "recebida_definitivamente", "cancelada"].includes(obra.situacao)) : [];
   const outras = tabelas.filter((t) => t.fonte === o.fonte && t.id !== o.tabelaId);
+  const mudaImovel = !o.obraId && pode(ator, "orcamento.editar") && pode(ator, "imovel.ver") && o.situacao !== "cancelado";
+  const imoveis = mudaImovel ? await imoveisParaEscolher(ator) : [];
+  // Equipe técnica mensal: os mesmos itens da tela Equipe técnica, com o preço do SINAPI de cada função.
+  const [equipe, precosEquipe] = await Promise.all([equipeNoOrcamento(ator, o), precosDaEquipe(ator, id, o.arredondamento)]);
+  const funcoesMensais = Object.fromEntries(FUNCOES_MENSAIS.map((f) => {
+    const i = equipe[f.chave];
+    return [f.chave, {
+      sinapi: precosEquipe.precos[f.chave]?.custo ?? null,
+      item: i ? { numero: i.numero, etapa: i.etapa, pessoas: i.pessoas, meses: i.meses, salario: i.salarioInformado ? i.salario : null,
+        alimentacao: i.alimentacao, transporte: i.transporte, epi: i.epi, justificativa: i.justificativa } : null,
+    }];
+  })) as Partial<Record<ChaveFuncao, FuncaoMensal>>;
+  const temEquipeMensal = FUNCOES_MENSAIS.some((f) => equipe[f.chave]);
+  const encargosBase = predefinidos(o.tipoObraBdi, o).encargos;
 
   return (
     <div className="grade">
+      {editavel && !o.obraId && <section className="cartao">
+        <h2 className="cartao-titulo">Vincular a uma obra</h2>
+        <p className="cartao-sub">Vincule este orçamento para aprovar, iniciar cotação de fornecedores e seguir para a contratação.</p>
+        {obras.length ? <FormAcao acao={acaoVincularOrcamento.bind(null, id)} className="form-linha" style={{ marginTop: 12 }} confirmar="Vincular este orçamento à obra selecionada?">
+          <select name="obraId" className="entrada-texto" aria-label="Obra para vincular" defaultValue="" required>
+            <option value="" disabled>Selecione uma obra</option>
+            {obras.map((obra) => <option key={obra.id} value={obra.id}>{obra.codigo} · {obra.nome}{obra.imovelNome ? ` · ${obra.imovelNome}` : ""}</option>)}
+          </select>
+          {o.imovelDireto && <>
+            <label className="caixa-marcar"><input type="checkbox" name="confirmarImovel" value="1" /> Se a obra estiver em outro imóvel, o orçamento passa a aparecer no imóvel da obra</label>
+            <label className="caixa-marcar"><input type="checkbox" name="levarObra" value="1" /> Se a obra não tiver imóvel, vincular a obra a {o.imovelNome}</label>
+          </>}
+          <BotaoEnviar enviando="Vinculando…">Vincular orçamento</BotaoEnviar>
+        </FormAcao> : <Link href="/obras" className="botao botao-neutro">Ver obras</Link>}
+        {o.imovelDireto && <p className="cartao-sub" style={{ marginTop: 8 }}>Com obra, o orçamento segue o imóvel da obra. Hoje ele está em {o.imovelNome}.</p>}
+      </section>}
+      {mudaImovel && <section className="cartao">
+        <h2 className="cartao-titulo">Imóvel</h2>
+        <p className="cartao-sub">{o.imovelDireto ? <>Este orçamento aparece em <Link href={`/imoveis/${o.imovelDireto}`}>{o.imovelNome}</Link>.</> : "Orçamento livre, sem imóvel. Vincule a uma sede, unidade, inspetoria ou posto para ele aparecer na ficha do imóvel."}</p>
+        {imoveis.length ? <FormAcao acao={acaoImovelDoOrcamento.bind(null, id)} className="form-linha" style={{ marginTop: 12 }}>
+          <select name="imovelId" className="entrada-texto" aria-label="Imóvel do orçamento" defaultValue={o.imovelDireto ?? ""}>
+            <option value="">Sem imóvel</option>
+            {imoveis.filter((i) => i.situacao === "ativo" || i.id === o.imovelDireto).map((i) => <option key={i.id} value={i.id}>{i.nome} · {ROTULO_TIPO_IMOVEL[i.tipo]} · {i.municipio}</option>)}
+          </select>
+          <BotaoEnviar enviando="Salvando…">Salvar imóvel</BotaoEnviar>
+        </FormAcao> : <Link href="/imoveis" className="botao botao-neutro" style={{ marginTop: 12 }}>Ver imóveis</Link>}
+      </section>}
       <FormDados
         acao={acaoDadosGerais.bind(null, id)}
         editavel={editavel}
@@ -33,6 +82,16 @@ export default async function Dados({ params }: { params: Promise<{ id: string }
           responsavelTecnico: o.responsavelTecnico ?? rt?.nome ?? "", registroProfissional: o.registroProfissional ?? rt?.registro ?? "", art: o.art ?? rt?.art ?? "",
         }}
       />
+
+      {(editavel || temEquipeMensal) && (precosEquipe.tabelaId
+        ? <EquipeMensal
+            id={id} acao={acaoEquipeMensal.bind(null, id)} editavel={editavel} regra={o.arredondamento}
+            encargosPct={encargosDeMensalista(o)} origemEncargos={encargosBase?.origem ?? `${ROTULO_FONTE[o.fonte]} ${o.uf} ${mesAno(o.mes)}`}
+            bdiObraPct={o.bdiObraPct} mesesPadrao={mesesDoPrazo(o.periodos, o.unidadePeriodo)} funcoes={funcoesMensais} />
+        : <section className="cartao" id="equipe-mensal">
+            <h3 className="cartao-titulo">Equipe técnica mensal</h3>
+            <p className="cartao-sub">As funções da equipe técnica têm preço no SINAPI. Inclua a base em <Link href={`/orcamentos/${id}/montar?escolher=1`} className="botao-texto">Bases de preços</Link>.</p>
+          </section>)}
 
       <section className="cartao">
         <h3 className="cartao-titulo">Data-base e regime</h3>

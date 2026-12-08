@@ -26,9 +26,25 @@ const ESTILO: Record<Peca["tipo"], { fill: string; pena: number }> = {
 /** Margens em metros, à esquerda e à direita, para níveis e folga. */
 export const MARGEM_VISTA = { esq: 0.2, dir: 1.55, sup: 0.4, inf: 1.1 };
 
-export function caixaDaVista(v: Vista): { x: number; y: number; w: number; h: number } {
-  const x = Math.min(v.h0, v.chao[0]) - MARGEM_VISTA.esq, w = Math.max(v.h1, v.chao[1]) - x + MARGEM_VISTA.dir;
-  return { x, y: -v.zMax - MARGEM_VISTA.sup, w, h: v.zMax + MARGEM_VISTA.sup + MARGEM_VISTA.inf };
+export function caixaDaVista(v: Vista, u?: number): { x: number; y: number; w: number; h: number } {
+  // Com a pena (u) conhecida, as margens crescem com o texto: o nível à direita e o título embaixo cabem inteiros.
+  const fs = u ? 7.5 * u : 0;
+  const topoTexto = Math.max(0, ...posicionarNiveis(v.niveis, fs || 7.5 * 0.035).map((x) => x.zt)) - v.zMax;
+  const dir = Math.max(MARGEM_VISTA.dir, 0.8 + fs * 3.5), inf = Math.max(MARGEM_VISTA.inf, 0.35 + fs * 2.3), sup = Math.max(MARGEM_VISTA.sup, topoTexto + fs * 1.2);
+  const x = Math.min(v.h0, v.chao[0]) - MARGEM_VISTA.esq, w = Math.max(v.h1, v.chao[1]) - x + dir;
+  return { x, y: -v.zMax - sup, w, h: v.zMax + sup + inf };
+}
+
+/** Pena da vista na tela: o texto fica do mesmo tamanho em todos os quadros, qualquer que seja a largura da vista. */
+export const penaNaTela = (v: Vista) => (Math.max(v.h1, v.chao[1]) - Math.min(v.h0, v.chao[0]) + 2) / 330;
+
+/** Altura do texto de cada nível: de cima para baixo, sem um rótulo encostar no outro. */
+function posicionarNiveis<T extends { z: number }>(niveis: T[], fs: number): { n: T; zt: number }[] {
+  const ordem = [...niveis].sort((a, b) => a.z - b.z);
+  const out: { n: T; zt: number }[] = [];
+  let ultimo = -Infinity;
+  for (const n of ordem) { const zt = Math.max(n.z, ultimo + fs * 1.15); out.push({ n, zt }); ultimo = zt; }
+  return out;
 }
 
 export function DesenhoVista({ v, u, escala }: { v: Vista; u: number; escala?: number }) {
@@ -50,11 +66,13 @@ export function DesenhoVista({ v, u, escala }: { v: Vista; u: number; escala?: n
       {/* Linha de terra */}
       <line x1={v.chao[0]} y1={0} x2={v.chao[1]} y2={0} stroke="var(--mc-tinta)" strokeWidth={lw(PENA.corte * 1.4)} />
       {/* Níveis */}
-      {v.niveis.map((n) => (
+      {posicionarNiveis(v.niveis, fs).map(({ n, zt }) => (
         <g key={n.z}>
-          <line x1={xn - 0.15} y1={-n.z} x2={xn + 1.3} y2={-n.z} stroke="var(--mc-tinta)" strokeWidth={lw(PENA.fina)} />
+          <line x1={xn - 0.15} y1={-n.z} x2={xn + 0.3} y2={-n.z} stroke="var(--mc-tinta)" strokeWidth={lw(PENA.fina)} />
+          {/* Quando dois níveis ficam perto, o texto sobe e uma perninha liga ao nível certo. */}
+          <polyline points={`${xn + 0.3},${-n.z} ${xn + 0.45},${-zt} ${xn + 0.3 + fs * 3.4},${-zt}`} fill="none" stroke="var(--mc-tinta)" strokeWidth={lw(PENA.fina)} />
           <path d={`M ${xn} ${-n.z} l ${0.14} ${-0.18} l ${-0.28} 0 Z`} fill="var(--mc-tinta)" />
-          <text x={xn + 0.22} y={-n.z - 0.06} fontSize={fs} fill="var(--mc-tinta)">{n.rotulo}</text>
+          <text x={xn + 0.5} y={-zt - 0.06} fontSize={fs} fill="var(--mc-tinta)">{n.rotulo}</text>
         </g>
       ))}
       <text x={(v.h0 + v.h1) / 2} y={0.3 + fs * 1.4} fontSize={fs * 1.35} fontWeight={800} textAnchor="middle" fill="var(--mc-tinta)" letterSpacing="0.04em">
@@ -97,16 +115,16 @@ export function PainelCortes({ geo }: { geo: Geometria }) {
   const { cortes, fachadas } = useMemo(() => cortesEFachadas(geo), [geo]);
   const vistas = [...cortes.map((c) => c.vista), ...fachadas];
   if (!vistas.length) return <div className="mc-cortes vazio"><p>Desenhe as paredes da edificação para ver os cortes e as fachadas.</p></div>;
-  const caixas = vistas.map(caixaDaVista);
-  const maior = Math.max(...caixas.map((c) => c.w));
+  const penas = vistas.map(penaNaTela);
+  const caixas = vistas.map((v, i) => caixaDaVista(v, penas[i]));
   return (
     <div className="mc-cortes">
       {vistas.map((v, i) => {
         const c = caixas[i];
         return (
-          <figure key={v.titulo} className="mc-corte-quadro" style={{ flexBasis: `${Math.max(30, (c.w / maior) * 46)}%` }}>
+          <figure key={v.titulo} className="mc-corte-quadro">
             <svg viewBox={`${c.x} ${c.y} ${c.w} ${c.h}`} role="img" aria-label={v.titulo}>
-              <DesenhoVista v={v} u={maior / 300} />
+              <DesenhoVista v={v} u={penas[i]} />
             </svg>
           </figure>
         );

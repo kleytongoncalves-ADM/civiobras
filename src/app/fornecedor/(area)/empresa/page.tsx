@@ -5,6 +5,8 @@ import { minhaEmpresa, ROTULO_PAPEL, usuariosDaEmpresa } from "@/servicos/fornec
 import { FormAvisos, FormDadosEmpresa, FormExperiencia, FormSenha, ListaExperiencias } from "./Formularios";
 import { Usuarios } from "./Usuarios";
 
+const CONFERENCIA: Record<string, string> = { socio_conferido: "ativo na Receita, responsável no quadro de sócios", cnpj_ativo: "ativo na Receita" };
+
 export const metadata: Metadata = { title: "Minha empresa · Fornecedor" };
 
 export default async function MinhaEmpresa() {
@@ -17,7 +19,7 @@ export default async function MinhaEmpresa() {
       <div>
         <div className="sobretitulo">Área do fornecedor</div>
         <h1 className="titulo">Minha empresa</h1>
-        <p className="subtitulo">CNPJ <b className="num">{formatarCnpj(e.cnpj)}</b> · cadastro desde {new Date(e.desde).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })} · você entra como {ROTULO_PAPEL[f.papel]}</p>
+        <p className="subtitulo">{e.cnpj.length === 11 ? "CPF" : "CNPJ"} <b className="num">{formatarCnpj(e.cnpj)}</b>{CONFERENCIA[e.conferencia] && <> · {CONFERENCIA[e.conferencia]}</>} · cadastro desde {new Date(e.desde).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })} · você entra como {ROTULO_PAPEL[f.papel]}</p>
       </div>
 
       <section className="cartao">

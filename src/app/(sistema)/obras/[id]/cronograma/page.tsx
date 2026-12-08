@@ -1,19 +1,24 @@
 import type { Metadata } from "next";
+import { ComoFunciona } from "@/componentes/ComoFunciona";
 import Link from "@/componentes/Ligacao";
 import { CalendarRange, CircleAlert, CopyPlus, FileSignature, FileSpreadsheet, Lock, Plus, Printer, Save, Trash2, TriangleAlert } from "lucide-react";
+import { acompanhamentoDaSemana } from "@/servicos/acompanhamento-semanal";
+import { semanaDe } from "@/servicos/avanco-semanal";
+import { hoje } from "@/servicos/campo";
 import { CurvaSComparada } from "@/componentes/CurvaSComparada";
 import { EtiquetaCronograma } from "@/componentes/Etiquetas";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
 import { Gantt } from "@/componentes/Gantt";
-import { dataCurta, dataHora, moeda, numero, paraCampo } from "@/lib/formato";
+import { dataCurta, dataHora, moeda, numero, paraCampo, unidadeMedida } from "@/lib/formato";
 import { periodos } from "@/servicos/cpm";
 import { cronogramasDaObra, obterCronograma } from "@/servicos/cronogramas";
 import { tresCronogramas } from "@/servicos/tres-cronogramas";
+import { AcompanhamentoSemanal } from "./AcompanhamentoSemanal";
 import { TresCronogramas } from "./TresCronogramas";
 import { pode } from "@/servicos/permissoes";
 import { CabecalhoObra } from "../CabecalhoObra";
 import { carregarObra } from "../carregar";
-import { acaoAtividade, acaoAvanco, acaoConfiguracao, acaoCriarCronograma, acaoLinhaBase, acaoNovaAtividade, acaoNovaVersao } from "./acoes";
+import { acaoAtividade, acaoAvanco, acaoConfiguracao, acaoCriarCronograma, acaoLinhaBase, acaoNovaAtividade, acaoNovaVersao, acaoRegistrarSemana } from "./acoes";
 
 /** "03/11 a 17/12/2026" quando o ano é o mesmo, para caber no cartão. */
 function periodoCurto(ini: string, fim: string) {
@@ -25,9 +30,9 @@ export const metadata: Metadata = { title: "Cronograma da obra" };
 
 const pct = (v: number | null | undefined, casas = 1) => (v == null ? "—" : `${numero(v, casas)}%`);
 
-export default async function CronogramaDaObra({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ versao?: string }> }) {
+export default async function CronogramaDaObra({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ versao?: string; semana?: string; todas?: string }> }) {
   const { id } = await params;
-  const { versao } = await searchParams;
+  const { versao, semana: semanaPedida, todas } = await searchParams;
   const { ator, obra } = await carregarObra(id);
   const cab = <CabecalhoObra obra={obra} aba="cronograma" podeEditar={pode(ator, "obra.editar")} />;
   if (!pode(ator, "cronograma.ver")) return <>{cab}<div className="cartao vazio"><b>Seu perfil não acessa o cronograma</b></div></>;
@@ -64,6 +69,7 @@ export default async function CronogramaDaObra({ params, searchParams }: { param
     return (
       <>
         {cab}
+        <ComoFunciona area="cronograma" />
         <div className="grade">
           {formCriar || (
             <div className="vazio-guia">
@@ -78,20 +84,25 @@ export default async function CronogramaDaObra({ params, searchParams }: { param
     );
   }
 
-  const c = await obterCronograma(ator, escolhido.id);
+  // Na linha de base, a página mostra a semana escolhida: a atual, com os números de hoje, ou uma semana passada, como estava no domingo dela.
+  const semana = semanaDe(semanaPedida, hoje());
+  const c = await obterCronograma(ator, escolhido.id, escolhido.situacao === "linha_base" ? semana.referencia : undefined);
   const tres = await tresCronogramas(ator, c, lista).catch(() => null);
   const rascunho = c.situacao === "rascunho";
   const base = c.situacao === "linha_base";
+  const acompanhamento = base ? await acompanhamentoDaSemana(ator, c, semana) : null;
+  const naData = c.referencia === c.hoje ? "hoje" : `em ${dataCurta(c.referencia).slice(0, 5)}`;
   const podeEditar = rascunho && editar;
   const lista2 = periodos(c.inicio, [c.termino, c.fimContrato ?? c.termino].sort().at(-1)!, c.unidadePeriodo);
   const estoura = c.fimContrato && c.termino > c.fimContrato;
   const totalItens = c.itensContrato.reduce((s, i) => s + Number(i.total), 0);
   const distribuidoPct = totalItens ? c.itensContrato.reduce((s, i) => s + Number(i.total) * Math.min(100, i.distribuido), 0) / totalItens : 100;
-  const ultimosAvancos = c.atividades.flatMap((a) => a.avancos.map((v) => ({ ...v, codigo: a.codigo, nome: a.nome }))).sort((x, y) => (x.data < y.data ? 1 : -1)).slice(0, 8);
+  const ultimosAvancos = c.atividades.flatMap((a) => a.avancos.map((v) => ({ ...v, codigo: a.codigo, nome: a.nome, unidade: a.itemUnidade }))).sort((x, y) => (x.data < y.data ? 1 : -1)).slice(0, 8);
 
   return (
     <>
       {cab}
+      <ComoFunciona area="cronograma" />
       <div className="grade">
         <div className="barra-acoes">
           <div className="chips">
@@ -122,7 +133,7 @@ export default async function CronogramaDaObra({ params, searchParams }: { param
             <span>Caminho crítico</span><b className="num">{c.criticas} de {c.atividades.length}</b><small>atividades sem folga</small>
           </div>
           <div className="indicador surgir" style={{ "--i": 2 } as React.CSSProperties}>
-            <span>Avanço físico hoje</span><b className="num">{base ? pct(c.indicadores.realizadoPct) : "—"}</b>
+            <span>Avanço físico {naData}</span><b className="num">{base ? pct(c.indicadores.realizadoPct) : "—"}</b>
             <small className="num">{base ? `previsto ${pct(c.indicadores.previstoPct)}` : "após a linha de base"}</small>
           </div>
           <div className={`indicador surgir ${base && c.indicadores.idp != null && c.indicadores.idp < 0.95 ? "" : "indicador-destaque"}`} style={{ "--i": 3 } as React.CSSProperties}>
@@ -136,62 +147,59 @@ export default async function CronogramaDaObra({ params, searchParams }: { param
 
         <nav className="partes-pagina" aria-label="Partes do cronograma">
           {podeEditar && <a href="#montar">Montar: atividades e distribuição</a>}
-          {base && pode(ator, "cronograma.avanco") && <a href="#acompanhar">Registrar avanço</a>}
+          {acompanhamento?.podeRegistrar && <a href="#acompanhar">Registrar avanço da semana</a>}
+          {base && <a href="#andamento">Cronograma x andamento real</a>}
           <a href="#grafico">Gráfico de barras</a>
           <a href="#curva-s">Curva S</a>
           {tres && <a href="#tres-cronogramas">Orçado, contratado e previsto</a>}
         </nav>
 
-        {base && (
-          <div className="grade" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(340px, 100%), 1fr))", alignItems: "start" }}>
-            {pode(ator, "cronograma.avanco") && (
-              <section className="cartao surgir" id="acompanhar">
-                <h2 className="cartao-titulo" id="registrar-avanco">Registrar avanço</h2>
-                <p className="cartao-sub" style={{ marginTop: 4 }}>O avanço lançado no diário de obra já entra aqui sozinho. Use este quadro para conferências e correções.</p>
-                <FormAcao acao={acaoAvanco.bind(null, id, c.id)} className="grade-form" style={{ marginTop: 14 }} limpar>
-                  <div className="campo c12"><label htmlFor="av-at">Atividade</label>
-                    <select id="av-at" name="atividadeId" className="entrada-texto" required>
-                      {c.atividades.filter((a) => a.duracao > 0 && a.avancoAtual < 100).map((a) => (
-                        <option key={a.id} value={a.id}>{a.codigo} · {a.nome} ({numero(a.avancoAtual, 0)}% executado)</option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="campo c6"><label htmlFor="av-data">Data</label><input id="av-data" name="data" type="date" className="entrada-texto" defaultValue={c.hoje} max={c.hoje} required /></div>
-                  <div className="campo c6"><label htmlFor="av-pct">Executado acumulado (%)</label><input id="av-pct" name="percentual" className="entrada-texto num" inputMode="decimal" required /><small className="ajuda">Quanto da atividade já está pronto, somando tudo até a data.</small></div>
-                  <div className="campo c12"><label htmlFor="av-just">Justificativa</label><input id="av-just" name="justificativa" className="entrada-texto" required placeholder="Conferência em campo, boletim, foto" /></div>
-                  <div className="c12 rodape-form"><BotaoEnviar enviando="Registrando…"><Plus /> Registrar</BotaoEnviar></div>
-                </FormAcao>
-              </section>
-            )}
-            <section className="cartao surgir">
-              <h2 className="cartao-titulo">Avanço por atividade</h2>
-              <div className="tabela-caixa tabela-rolavel" tabIndex={0} style={{ marginTop: 12 }}>
-                <table className="tabela tabela-compacta tabela-avanco">
-                  <thead><tr><th>Atividade</th><th className="dir" title="Participação da atividade no valor total do cronograma">Peso</th><th className="dir">Previsto hoje</th><th className="dir">Executado</th></tr></thead>
-                  <tbody>
-                    {c.atividades.filter((a) => a.duracao > 0).map((a) => (
-                      <tr key={a.id}>
-                        <td><span className="num">{a.codigo}</span> · {a.nome}</td>
-                        <td className="dir num">{pct(a.peso, 2)}</td>
-                        <td className="dir num">{pct(a.previstoHoje, 0)}</td>
-                        <td className="dir">{a.atrasada ? <span className="etiqueta et-vermelha">{pct(a.avancoAtual, 0)}</span> : <span className="num">{pct(a.avancoAtual, 0)}</span>}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+        {acompanhamento && (
+          <AcompanhamentoSemanal d={acompanhamento} obraId={id} caminho={`/obras/${id}/cronograma`} parametros={{ versao, semana: semana.atual ? undefined : semana.inicio, todas: todas ? "1" : undefined }}
+            todas={!!todas} acao={acaoRegistrarSemana.bind(null, id, c.id, semana.inicio)} podeVerDiario={pode(ator, "diario.ver")} podeVerMedicao={pode(ator, "medicao.ver")} />
+        )}
+
+        {base && (pode(ator, "cronograma.avanco") || ultimosAvancos.length > 0) && (
+          <details className="cartao as-correcao" id="conferencia">
+            <summary>Conferência e correção do avanço <small>sem passar pelo diário, com justificativa</small></summary>
+            <div className="grade" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(340px, 100%), 1fr))", alignItems: "start", marginTop: 14 }}>
+              {pode(ator, "cronograma.avanco") && (
+                <section>
+                  <h3 className="cartao-titulo" id="registrar-avanco">Lançar avanço direto no cronograma</h3>
+                  <p className="cartao-sub" style={{ marginTop: 4 }}>O registro da semana e o diário de obra já alimentam o cronograma. Use este quadro só para conferências e correções. O valor lançado aqui fica marcado como Informado, e as quantidades dos próximos diários somam sobre ele.</p>
+                  <FormAcao acao={acaoAvanco.bind(null, id, c.id)} className="grade-form" style={{ marginTop: 14 }} limpar>
+                    <div className="campo c12"><label htmlFor="av-at">Atividade</label>
+                      <select id="av-at" name="atividadeId" className="entrada-texto" required>
+                        {c.atividades.filter((a) => a.duracao > 0 && a.avancoAtual < 100).map((a) => (
+                          <option key={a.id} value={a.id}>{a.codigo} · {a.nome} ({numero(a.avancoAtual, 0)}% executado)</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="campo c6"><label htmlFor="av-data">Data</label><input id="av-data" name="data" type="date" className="entrada-texto" defaultValue={c.hoje} max={c.hoje} required /></div>
+                    <div className="campo c6"><label htmlFor="av-pct">Executado acumulado (%)</label><input id="av-pct" name="percentual" className="entrada-texto num" inputMode="decimal" required /><small className="ajuda">Quanto da atividade já está pronto, somando tudo até a data.</small></div>
+                    <div className="campo c12"><label htmlFor="av-just">Justificativa</label><input id="av-just" name="justificativa" className="entrada-texto" required placeholder="Conferência em campo, boletim, foto" /></div>
+                    <div className="c12 rodape-form"><BotaoEnviar className="botao botao-neutro" enviando="Registrando…"><Plus /> Registrar</BotaoEnviar></div>
+                  </FormAcao>
+                </section>
+              )}
               {ultimosAvancos.length > 0 && (
-                <>
-                  <h3 className="cartao-sub" style={{ marginTop: 16, fontWeight: 650 }}>Últimos registros</h3>
+                <section>
+                  <h3 className="cartao-titulo">Últimos avanços no cronograma</h3>
                   <ul className="lista-simples">
                     {ultimosAvancos.map((v, i) => (
-                      <li key={i}><b className="num">{dataCurta(v.data)}</b> · {v.codigo} {v.nome}: {numero(v.percentual, 0)}% · {v.justificativa}{v.por ? ` (${v.por})` : ""}</li>
+                      <li key={i}>
+                        <b className="num">{dataCurta(v.data)}</b> · {v.codigo} {v.nome}: <span className="num">{numero(v.percentual, v.percentual % 1 ? 2 : 0)}%</span>{" "}
+                        <span className={`etiqueta ${v.calculado ? "et-verde" : v.origem === "medicao" ? "et-azul" : "et-laranja"}`}>{v.calculado ? "Calculado" : v.origem === "medicao" ? "Medição" : "Informado"}</span>
+                        {v.calculado && v.quantidadeAcumulada != null && v.quantidadePrevista != null
+                          ? <> · <span className="num">{numero(v.quantidadeAcumulada, 2)} de {numero(v.quantidadePrevista, 2)} {unidadeMedida(v.unidade)}</span></> : null}
+                        {" "}· {v.justificativa}{v.por ? ` (${v.por})` : ""}
+                      </li>
                     ))}
                   </ul>
-                </>
+                </section>
               )}
-            </section>
-          </div>
+            </div>
+          </details>
         )}
         <section className="surgir" id="grafico">
           <div className="barra-acoes" style={{ marginBottom: 10 }}>

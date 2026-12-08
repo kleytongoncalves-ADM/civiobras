@@ -5,19 +5,22 @@
  * e as peças da biblioteca 3D do CiviObras (portas, janelas, portões, louças e caixas).
  * Clique numa peça para selecioná-la; o painel lateral mostra medidas e serviços como na planta.
  */
+import { deslocarLinha, faixaEmVolta, faixasDaVia, pistaDaVia, simplificarLinha, trechosTracejados } from "@/servicos/planta/rua-mapa";
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { GLTFLoader, type GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { amostrarPercurso, arcoDoTrecho, faixasLivres, comprimentoTrecho, maisProximo, pontoNaPosicao, type Ponto, type Trecho } from "@/servicos/planta/geometria";
 import { ALTURA_DO_CORTE, alturaDe, espessuraDe, linhaDaFace, pontasLigadas } from "@/servicos/planta/desenho";
 import { geometriaDoTelhado } from "@/servicos/planta/telhado";
-import { propsDe, trechosDe, vaosDe, type Elemento, type Geometria } from "@/servicos/planta/quantitativos";
+import { acabamentosDasFaces, propsDe, trechosDe, vaosDe, type Elemento, type Geometria } from "@/servicos/planta/quantitativos";
 import { corDaPintura, itemDoCatalogo } from "@/servicos/planta/catalogo";
 import { geometriaDaEscada } from "@/servicos/planta/escada";
 import { geometriaDaRampa } from "@/servicos/planta/rampa";
+import { ANGULO_DA_VISTA, anguloDaCamera, distanciaDoGiro, ELEVACAO_GIRO, enquadrar, normalizarAngulo, ROTULO_DA_VISTA, vistaFixa, type Caixa, type Enquadramento, type VistaFixa } from "@/servicos/planta/vistas-3d";
 
 /** Outro pavimento mostrado junto: desenho (já com o que o sistema gera) e cota. */
 export type Andar = { id: string; geo: Geometria; cota: number };
@@ -29,6 +32,8 @@ type Props = {
   soleira?: number;
   /** Andares visíveis: só o atual, o atual com o de baixo, ou o edifício completo. Controlado pelo modo construção quando informado. */
   vistaAndares?: VistaAndares; aoMudarVistaAndares?: (v: VistaAndares) => void;
+  /** Conteúdo por cima da cena (cartão de custo do elemento clicado). */
+  sobreposto?: React.ReactNode;
 };
 export type VistaAndares = "andar" | "inferior" | "edificio";
 type Visibilidade = { semTelhado: boolean; andares: VistaAndares; verEstrutura: boolean; moveis: boolean };
@@ -60,7 +65,6 @@ const MODELOS: Record<string, { codigo: string; largura: number; altura: number;
   "bacia": { codigo: "HID-LOU-001", largura: 0, altura: 0 },
   "lavatorio:louca": { codigo: "HID-LOU-003", largura: 0, altura: 0 },
   "lavatorio:inox": { codigo: "HID-LOU-007", largura: 0, altura: 0 },
-  "caixa": { codigo: "HID-CXS-005", largura: 0, altura: 0 },
 };
 const MATERIAL_PADRAO: Record<string, string> = { porta: "madeira", janela: "aluminio", portao: "ferro", lavatorio: "louca" };
 
@@ -72,7 +76,75 @@ function modeloDe(el: Elemento) {
     const abertura = String(p.abertura ?? (el.item === "janela" ? "correr" : "abrir"));
     return MODELOS[`${el.item}:${material}:${abertura}`] ?? MODELOS[`${el.item}:${MATERIAL_PADRAO[el.item]}:${abertura}`];
   }
+  if (el.item === "caixa") {
+    const t = String(p.tamanho ?? "0.6");
+    const codigo = (material === "concreto" ? CAIXA_BLOCO : CAIXA_TIJOLO)[t] ?? CAIXA_TIJOLO[t] ?? "HID-DRN-012";
+    return { codigo, largura: 0, altura: 0 };
+  }
+  if (el.item === "bocaDeLobo") return { codigo: BOCA_DE_LOBO[`${material || "premoldado"}:${p.tipo === "dupla" ? "dupla" : "simples"}`] ?? "HID-DRN-005", largura: 0, altura: 0 };
+  if (el.item === "pocoVisita") return { codigo: Number(p.diametro ?? 1.2) > 1.3 ? "HID-DRN-029" : "HID-DRN-006", largura: 0, altura: 0 };
   return MODELOS[`${el.item}:${material}`] ?? MODELOS[el.item];
+}
+/** Bocas de lobo modeladas pelas composições SINAPI 97935 a 97957 (caixa de 0,60 × 1,00 ou 2,20 × 1,20 m). */
+const BOCA_DE_LOBO: Record<string, string> = {
+  "premoldado:simples": "HID-DRN-005", "premoldado:dupla": "HID-DRN-024", "tijolo:simples": "HID-DRN-025",
+  "tijolo:dupla": "HID-DRN-026", "bloco:simples": "HID-DRN-027", "bloco:dupla": "HID-DRN-028",
+};
+/** Meio comprimento da guia chapéu que vem com a boca de lobo (1,70 m na simples e 2,90 m na dupla). */
+const meiaGuiaChapeu = (el: Elemento) => (propsDe(el).tipo === "dupla" ? 1.45 : 0.85);
+/** Caixas de drenagem modeladas no Blender pelas composições SINAPI 99250 a 99264 (dimensões internas). */
+const CAIXA_TIJOLO: Record<string, string> = { "0.3": "HID-DRN-010", "0.4": "HID-DRN-011", "0.6": "HID-DRN-012", "0.8": "HID-DRN-013", "1": "HID-DRN-014" };
+const CAIXA_BLOCO: Record<string, string> = { "0.4": "HID-DRN-015", "0.6": "HID-DRN-016", "0.8": "HID-DRN-017", "1": "HID-DRN-018" };
+/** Tubo de concreto ponta e bolsa da biblioteca para cada diâmetro nominal (mm). */
+const TUBO_CONCRETO: Record<number, string> = { 300: "HID-DRN-019", 400: "HID-DRN-001", 500: "HID-DRN-020", 600: "HID-DRN-002", 700: "HID-DRN-021", 800: "HID-DRN-022", 900: "HID-DRN-023", 1000: "HID-DRN-003" };
+/** Peças enterradas: a tampa fica no nível do chão e a cava mostra as paredes. */
+const ENTERRADOS = new Set(["caixa", "bocaDeLobo", "pocoVisita"]);
+/** Peças da biblioteca para itens de ponto que não dependem de material. */
+const PECAS_NO_CHAO: Record<string, string> = { bocaDeLobo: "HID-DRN-005", pocoVisita: "HID-DRN-006", lixeira: "PAV-MOB-007", arvore: "PAV-PAI-004", placa: "PAV-SIN-001" };
+
+/** Ponto na face da parede do mesmo pavimento mais próxima de q, com a normal apontando para q. */
+function paredeMaisProxima(els: Elemento[], el: Elemento, q: Ponto): { ponto: Ponto; normal: Ponto } | null {
+  let melhor: { ponto: Ponto; normal: Ponto; d: number } | null = null;
+  for (const w of els) {
+    if (w.item !== "parede" || !w.pontos?.length || (w.pavimentoId ?? null) !== (el.pavimentoId ?? null) || w.situacao === "remover") continue;
+    const r = maisProximo(trechosDe(w), q);
+    if (!r) continue;
+    const d = Math.hypot(q[0] - r.ponto[0], q[1] - r.ponto[1]);
+    if (d < 1e-6 || (melhor && d >= melhor.d)) continue;
+    const nrm: Ponto = [(q[0] - r.ponto[0]) / d, (q[1] - r.ponto[1]) / d];
+    const e = espessuraDe(w) / 2;
+    melhor = { ponto: [r.ponto[0] + nrm[0] * e, r.ponto[1] + nrm[1] * e], normal: nrm, d };
+  }
+  return melhor ? { ponto: melhor.ponto, normal: melhor.normal } : null;
+}
+
+/** Placa de sinalização: a peça da biblioteca é a R-1 octogonal; as outras trocam só a chapa, no mesmo poste. */
+function trocarPlaca(o: THREE.Object3D, modelo: string) {
+  if (modelo === "r1") return;
+  let chapa: THREE.Object3D | null = null;
+  o.traverse((n) => { if (/_placa$/.test(n.name)) chapa = n; });
+  if (!chapa) return;
+  o.updateMatrixWorld(true);
+  const bb = new THREE.Box3().setFromObject(chapa);
+  (chapa as THREE.Object3D).visible = false;
+  // Frente refletiva voltada para a pista (+y da planta); o verso é a chapa de alumínio sem pintura.
+  const cor = (c: number) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.5, metalness: 0.3 });
+  const verso = new THREE.MeshStandardMaterial({ color: 0x9a9fa3, roughness: 0.6, metalness: 0.6, side: THREE.BackSide });
+  const g = new THREE.Group();
+  if (modelo === "circular") {
+    g.add(new THREE.Mesh(new THREE.CircleGeometry(0.3, 48), cor(0xb8322a)));
+    const miolo = new THREE.Mesh(new THREE.CircleGeometry(0.24, 48), cor(0xf4f4f2)); miolo.position.z = 0.002; g.add(miolo);
+  } else if (modelo === "advertencia") {
+    const q = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.6), cor(0xf2b705)); q.rotation.z = Math.PI / 4; g.add(q);
+  } else {
+    g.add(new THREE.Mesh(new THREE.PlaneGeometry(1.0, 0.5), cor(0x1f6b3a)));
+  }
+  for (const m of [...g.children] as THREE.Mesh[]) { const v = new THREE.Mesh(m.geometry, verso); v.rotation.copy(m.rotation); v.position.copy(m.position); g.add(v); }
+  const alt = new THREE.Box3().setFromObject(g).getSize(new THREE.Vector3()).y;
+  const c = bb.getCenter(new THREE.Vector3());
+  g.position.set(c.x, bb.max.y - alt / 2, bb.max.z + 0.002);
+  g.traverse((n) => { const m = n as THREE.Mesh; if (m.isMesh) m.castShadow = true; });
+  o.add(g);
 }
 function modeloDoVao(el: Elemento) {
   return modeloDe(el);
@@ -84,6 +156,60 @@ function vaos3D(geo: Geometria, id: string) {
     const [lat, topo] = modeloDoVao(v.el)?.folga ?? [0, 0];
     return { ...v, largura: v.largura + 2 * lat, altura: v.altura + topo };
   });
+}
+
+/** Poste de aço cônico contínuo: fuste afunilado de 0,06 + 0,004·H m de raio na base a 30 mm no topo; curvo com o braço saindo do próprio fuste (raio de 1 m, avanço de 1,5 m), reto com braço de 1,20 m. Luminária LED com relé no fim de cada braço. */
+function posteDeIluminacao(el: Elemento, p: Record<string, number | string>, aoCarregar: () => void) {
+  const g = new THREE.Group();
+  const tipo = String(p.tipo ?? "simples"), flange = p.fixacao === "flangeado";
+  // Curvo duplo começa em 6 m na SINAPI (o orçamento usa a mesma altura).
+  const H = Math.max(6, Number(p.altura ?? 7) || 7);
+  const aco = ACO_ESCADA(), concreto = superficie("mat-concreto", { relevo: 0.6 });
+  const r0 = 0.06 + 0.004 * H, r1 = 0.03;
+  const reto = tipo === "reto", curva = 1.0;
+  const hFuste = reto ? H : H - curva;
+  const add = (m: THREE.Mesh) => { m.castShadow = true; m.receiveShadow = true; m.userData.id = el.id; g.add(m); return m; };
+  const base = flange ? 0.116 : 0;
+  const rTopo = reto ? r1 : r0 + (r1 - r0) * (hFuste / H);
+  add(new THREE.Mesh(new THREE.CylinderGeometry(rTopo, r0, hFuste, 28), aco)).position.y = base + hFuste / 2;
+  if (flange) {
+    // Base de concreto com 10 cm aparentes, chapa de flange 350 x 350 x 16 mm e 4 chumbadores com porca.
+    add(new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.1, 0.6), concreto)).position.y = 0.05;
+    add(new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.016, 0.35), aco)).position.y = 0.108;
+    for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) add(new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.03, 6), aco)).position.set(sx * 0.13, 0.131, sz * 0.13);
+  } else {
+    // Engastado: colar de concreto no pé do poste, rente ao chão.
+    add(new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.22, 0.05, 28), concreto)).position.y = 0.025;
+  }
+  // Braços: curvos saem do fuste em arco; o reto leva braço de 1,50 m preso a 0,3 m do topo.
+  const pontas: { pos: THREE.Vector3; dir: number }[] = [];
+  const lados = tipo === "duplo" ? [0, Math.PI] : [0];
+  for (const ang of lados) {
+    const d = new THREE.Vector3(Math.cos(ang), 0, -Math.sin(ang));
+    let pts: THREE.Vector3[];
+    if (reto) {
+      const y = base + H - 0.3;
+      pts = [new THREE.Vector3(0, y, 0), d.clone().multiplyScalar(0.75).setY(y + 0.12), d.clone().multiplyScalar(1.5).setY(y + 0.18)];
+    } else {
+      const y0 = base + hFuste;
+      pts = [new THREE.Vector3(0, y0, 0), new THREE.Vector3(0, y0 + 0.7, 0), d.clone().multiplyScalar(0.45).setY(y0 + 0.98), d.clone().multiplyScalar(1.5).setY(y0 + curva + 0.08)];
+    }
+    const curvaBraco = new THREE.CatmullRomCurve3(pts, false, "centripetal");
+    add(new THREE.Mesh(new THREE.TubeGeometry(curvaBraco, 48, reto ? 0.024 : r1, 16, false), aco));
+    pontas.push({ pos: pts[pts.length - 1], dir: ang });
+  }
+  if (reto) add(new THREE.Mesh(new THREE.SphereGeometry(r1 * 1.05, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), aco)).position.y = base + H;
+  carregar("ELE-IPU-004").then((gltf) => {
+    for (const pt of pontas) {
+      const o = gltf.scene.clone(true);
+      o.traverse((n) => { const m = n as THREE.Mesh; if (m.isMesh) { m.castShadow = true; m.userData.biblioteca = true; } n.userData = { ...n.userData, id: el.id }; });
+      // Bocal da luminária no fim do braço, inclinada 5° para cima como na instalação usual.
+      o.position.copy(pt.pos); o.rotation.set(0, pt.dir, THREE.MathUtils.degToRad(5));
+      g.add(o);
+    }
+    aoCarregar();
+  }).catch(() => {});
+  return g;
 }
 
 let carregador: GLTFLoader | null = null;
@@ -155,9 +281,11 @@ function tinta(relevoDe: string, acetinado: boolean, cor: string) {
   const chave = `tinta|${relevoDe}|${acetinado}|${cor}`;
   let m = superficies.get(chave);
   if (!m) {
-    m = new THREE.MeshStandardMaterial({ color: cor, roughness: acetinado ? 0.42 : 0.9, normalMap: mapa(relevoDe, "normal") });
-    // Textura acrílica tem grão de verdade (relevo forte); látex sobre reboco fica liso, só com o desempeno.
-    const r = relevoDe === "mat-textura-acrilica" ? 1.4 : relevoDe === "mat-reboco" ? 0.55 : 0.9;
+    // Látex fosco: superfície opaca e lisa, só o leve desempeno do reboco por baixo. Acetinado: um pouco de brilho.
+    // Textura acrílica: grão miúdo e uniforme, sem reflexo (o relevo é dado pelo mapa, não pelo brilho).
+    const textura = relevoDe === "mat-textura-acrilica";
+    m = new THREE.MeshStandardMaterial({ color: cor, roughness: acetinado ? 0.55 : textura ? 1 : 0.95, metalness: 0, envMapIntensity: acetinado ? 0.6 : 0.35, normalMap: mapa(relevoDe, "normal") });
+    const r = textura ? 0.6 : relevoDe === "mat-reboco" ? 0.3 : 0.45;
     m.normalScale.set(r, r);
     superficies.set(chave, m);
   }
@@ -172,15 +300,15 @@ function alvenariaDe(el: Elemento) {
   const esp = espessuraDe(el);
   if (el.item === "parede") return p.material === "drywall" ? "drywall" : "bloco-ceramico-9";
   if (p.material === "tijolo") return esp >= 0.19 ? "tijolo-uma-vez" : "tijolo-meia-vez";
-  if (p.material === "concreto") return "bloco-concreto";
+  if (p.material === "concreto" || p.material === "premoldado") return "bloco-concreto";
   return esp >= 0.14 ? "bloco-ceramico-14" : "bloco-ceramico-9";
 }
 /** Faces com chapisco e massa [face A, face B]. Drywall não leva massa única. */
 function facesRebocadas(el: Elemento): [boolean, boolean] {
   const p = propsDe(el);
   if (el.item === "parede" && p.material === "drywall") return [false, false];
-  const r = String(p.revestir ?? "2");
-  return [r !== "0", r === "2"];
+  const [a, b] = acabamentosDasFaces(el);
+  return [a !== "bruto", b !== "bruto"];
 }
 function dentro(q: Ponto, poli: Ponto[]) {
   let d = false;
@@ -252,7 +380,10 @@ function parede(geo: Geometria, el: Elemento, ligadas: [boolean, boolean], refor
   const bruto = especial ? corpo : superficie(alvenariaDe(el));
   const [fa, fb] = facesRebocadas(el);
   const ponta = fa || fb ? corpo : bruto;
-  const mat = [ponta, ponta, cortar ? TOPO_CORTADO : ponta, bruto, fa ? corpo : bruto, fb ? corpo : bruto];
+  // Muro com pintura escolhida na face: látex ou textura acrílica sobre a massa daquela face.
+  const acab = acabamentosDasFaces(el);
+  const pintada = (i: 0 | 1) => (especial || el.item !== "muro" ? null : acab[i] === "latex" ? tinta("mat-reboco", false, "#f1ece2") : acab[i] === "textura" ? tinta("mat-textura-acrilica", false, "#e9e2d4") : null);
+  const mat = [ponta, ponta, cortar ? TOPO_CORTADO : ponta, bruto, pintada(0) ?? (fa ? corpo : bruto), pintada(1) ?? (fb ? corpo : bruto)];
   // Nas emendas internas da parede curva, as pontas das peças ficam ocultas (senão aparecem como frestas).
   const matEmenda = (ini: boolean, fim: boolean) => (ini || fim ? [fim ? OCULTO : ponta, ini ? OCULTO : ponta, ...mat.slice(2)] : mat);
   // Rodapé só onde há piso com rodapé encostado na face, no material do piso.
@@ -611,11 +742,16 @@ function oitao(pts: THREE.Vector3[], esp: number, mat: THREE.Material, id: strin
   const m = new THREE.Mesh(geo, mat);
   m.position.copy(a);
   m.rotation.y = -Math.atan2(eixo.z, eixo.x);
-  m.castShadow = true; m.receiveShadow = true; m.userData.id = id;
+  m.castShadow = true; m.receiveShadow = true; m.userData.id = id; m.userData.oitao = true;
   return m;
 }
 
+/** Caibros e ripas entre o respaldo da parede e as telhas: a cobertura inteira fica acima do topo das paredes. */
+const FOLGA_ESTRUTURA = 0.06;
+
 const TESTEIRA = new THREE.MeshStandardMaterial({ color: 0xf2f0ec, roughness: 0.7 });
+/** Calha de rincão em chapa galvanizada. */
+const RINCAO = new THREE.MeshStandardMaterial({ color: 0x9aa3a8, roughness: 0.45, metalness: 0.6 });
 /** Forro do beiral, visto por baixo depois que as telhas assentam. */
 const FORRO = new THREE.MeshStandardMaterial({ color: 0xd8c6a8, roughness: 0.85, side: THREE.DoubleSide });
 
@@ -646,7 +782,18 @@ function peca(codigo: string): Promise<Peca> {
       gltf.scene.traverse((n) => {
         const m = n as THREE.Mesh;
         if (!m.isMesh) return;
-        partes.push({ geometria: m.geometry.clone().applyMatrix4(m.matrixWorld), material: Array.isArray(m.material) ? m.material[0] : m.material });
+        const material = Array.isArray(m.material) ? m.material[0] : m.material;
+        const im = m as THREE.InstancedMesh;
+        if (im.isInstancedMesh) {
+          // Peças com instâncias no próprio arquivo (pedras do gabião, telhas): junta todas numa geometria só.
+          const mi = new THREE.Matrix4();
+          const geos: THREE.BufferGeometry[] = [];
+          for (let i = 0; i < im.count; i++) { im.getMatrixAt(i, mi); geos.push(im.geometry.clone().applyMatrix4(mi.clone().premultiply(im.matrixWorld))); }
+          const junta = geos.length ? mergeGeometries(geos) : null;
+          if (junta) partes.push({ geometria: junta, material });
+          return;
+        }
+        partes.push({ geometria: m.geometry.clone().applyMatrix4(m.matrixWorld), material });
       });
       if (!partes.length) throw new Error(codigo);
       const caixaDe = () => { const bb = new THREE.Box3(); for (const q of partes) { q.geometria.computeBoundingBox(); bb.union(q.geometria.boundingBox!); } return bb; };
@@ -784,28 +931,43 @@ function telhado(el: Elemento, aoCarregar: () => void) {
   const uV: Ponto = [uS[1], uS[0]];
   const neg = (q: Ponto): Ponto => [-q[0], -q[1]];
   const esp = 0.15;
-  const comParedes = p.ajuste !== "livre";
+  // Empenas fechadas por oitão de alvenaria: telhado que acompanha as paredes e o telhado automático.
+  const comParedes = p.ajuste !== "livre" || p.oitoes === "sim";
+  // Ponta da cumeeira que morre dentro de outro telhado: sem oitão nem testeira (ficariam por cima do outro telhado).
+  const empenaAberta = (s: number) => p.semEmpena === "ambas" || (s === 0 ? p.semEmpena === "inicio" : p.semEmpena === "fim");
   // Oitões e paredes que sobem até o telhado: com a cor da fachada quando ela é automática.
   const parede = typeof p.corOitao === "string" ? tinta("mat-reboco", false, corDaPintura(p.corOitao)) : materialParede({ id: "", item: "parede", situacao: "executar" } as Elemento, false);
   const planosAgua: THREE.Mesh[] = [];
-  const addAgua = (m: THREE.Mesh) => { planosAgua.push(m); g.add(m); };
+  // As telhas ficam sobre ripas e caibros: um pouco acima do topo da parede, que assim não risca o telhado.
+  const addAgua = (m: THREE.Mesh) => { m.position.y += 0.03; planosAgua.push(m); g.add(m); };
   const testeira = (a: THREE.Vector3, b: THREE.Vector3) => g.add(pecaEntre(a.clone().add(new THREE.Vector3(0, -0.09, 0)), b.clone().add(new THREE.Vector3(0, -0.09, 0)), 0.025, 0.2, TESTEIRA, el.id));
   const aguas: Agua[] = [];
   const cumeeiras: [THREE.Vector3, THREE.Vector3][] = [];
   const espigoes: [THREE.Vector3, THREE.Vector3][] = [];
   const beirais: [THREE.Vector3, THREE.Vector3, Ponto][] = []; // pontas do beiral e direção para fora
   if (t.forma === "duas") {
-    addAgua(agua([P(0, 0), P(L, 0), P(L, V / 2), P(0, V / 2)], [hb, hb, topo, topo], [P(0, 0), P(L, 0)], fator, mat, tx.tw, tx.th, el.id));
-    addAgua(agua([P(0, V), P(0, V / 2), P(L, V / 2), P(L, V)], [hb, topo, topo, hb], [P(0, V), P(L, V)], fator, mat, tx.tw, tx.th, el.id));
-    aguas.push({ pts: [P(0, 0), P(L, 0), P(L, V / 2), P(0, V / 2)], o: P(0, 0), u: uS, w: uV, recortar: [false, true, true, true] });
-    aguas.push({ pts: [P(0, V), P(L, V), P(L, V / 2), P(0, V / 2)], o: P(0, V), u: uS, w: neg(uV), recortar: [false, true, true, true] });
-    cumeeiras.push([V3(0, V / 2, topo), V3(L, V / 2, topo)]);
-    beirais.push([V3(0, 0, hb), V3(L, 0, hb), neg(uV)], [V3(0, V, hb), V3(L, V, hb), uV]);
-    testeira(V3(0, 0, hb), V3(L, 0, hb)); testeira(V3(0, V, hb), V3(L, V, hb));
+    // Ponta que morre em outro telhado: a água termina no rincão (diagonal que sai do beiral do outro telhado),
+    // e não passa por baixo dele até a cumeeira, o que deixava o beiral aparecendo na frente do oitão vizinho.
+    const rec = (v: unknown) => { const n = Number(v); return Number.isFinite(n) && n > V / 2 && n < L ? n : 0; };
+    const e0 = empenaAberta(0) ? rec(p.recuoInicio) : 0, e1 = empenaAberta(L) ? rec(p.recuoFim) : 0;
+    const b0 = e0, b1 = L - e1; // beiral
+    const c0 = e0 ? e0 - V / 2 : 0, c1 = e1 ? L - e1 + V / 2 : L; // cumeeira
+    addAgua(agua([P(b0, 0), P(b1, 0), P(c1, V / 2), P(c0, V / 2)], [hb, hb, topo, topo], [P(b0, 0), P(b1, 0)], fator, mat, tx.tw, tx.th, el.id));
+    addAgua(agua([P(b0, V), P(c0, V / 2), P(c1, V / 2), P(b1, V)], [hb, topo, topo, hb], [P(b0, V), P(b1, V)], fator, mat, tx.tw, tx.th, el.id));
+    aguas.push({ pts: [P(b0, 0), P(b1, 0), P(c1, V / 2), P(c0, V / 2)], o: P(0, 0), u: uS, w: uV, recortar: [false, true, true, true] });
+    aguas.push({ pts: [P(b0, V), P(b1, V), P(c1, V / 2), P(c0, V / 2)], o: P(0, V), u: uS, w: neg(uV), recortar: [false, true, true, true] });
+    cumeeiras.push([V3(c0, V / 2, topo), V3(c1, V / 2, topo)]);
+    beirais.push([V3(b0, 0, hb), V3(b1, 0, hb), neg(uV)], [V3(b0, V, hb), V3(b1, V, hb), uV]);
+    testeira(V3(b0, 0, hb), V3(b1, 0, hb)); testeira(V3(b0, V, hb), V3(b1, V, hb));
+    // Calha de rincão: chapa no encontro das duas águas, do beiral até a cumeeira.
+    const rincao = (a: THREE.Vector3, b: THREE.Vector3) => g.add(pecaEntre(a.add(new THREE.Vector3(0, 0.035, 0)), b.add(new THREE.Vector3(0, 0.035, 0)), 0.3, 0.004, RINCAO, el.id));
+    if (e0) { rincao(V3(b0, 0, hb), V3(c0, V / 2, topo)); rincao(V3(b0, V, hb), V3(c0, V / 2, topo)); }
+    if (e1) { rincao(V3(b1, 0, hb), V3(c1, V / 2, topo)); rincao(V3(b1, V, hb), V3(c1, V / 2, topo)); }
     // Testeiras das empenas, do beiral à cumeeira.
-    for (const s of [0, L]) { testeira(V3(s, 0, hb), V3(s, V / 2, topo)); testeira(V3(s, V, hb), V3(s, V / 2, topo)); }
-    if (comParedes) for (const sg of [bei + esp / 2, L - bei - esp / 2]) {
-      g.add(oitao([V3(sg, bei, t.base), V3(sg, V - bei, t.base), V3(sg, V / 2, topo - 0.02)], esp + 0.012, parede, el.id));
+    for (const s of [0, L]) { if (empenaAberta(s)) continue; testeira(V3(s, 0, hb), V3(s, V / 2, topo)); testeira(V3(s, V, hb), V3(s, V / 2, topo)); }
+    if (comParedes) for (const [s, sg] of [[0, bei + esp / 2], [L, L - bei - esp / 2]]) {
+      if (empenaAberta(s)) continue;
+      g.add(oitao([V3(sg, bei, t.base), V3(sg, V - bei, t.base), V3(sg, V / 2, topo - 0.02 + FOLGA_ESTRUTURA)], esp + 0.012, parede, el.id));
     }
   } else if (t.forma === "quatro") {
     const m = Math.min(V / 2, L / 2);
@@ -841,16 +1003,17 @@ function telhado(el: Elemento, aoCarregar: () => void) {
     if (p.encostado === "sim") {
       // Telhado encostado no andar de cima: o lado alto não tem beiral; as paredes laterais sobem em oitão até a água.
       const altoNaParede = t.base + i * (V - bei);
-      for (const sg of [bei + esp / 2, L - bei - esp / 2]) g.add(oitao([V3m(sg, bei, t.base), V3m(sg, V, t.base), V3m(sg, V, altoNaParede - 0.02)], esp + 0.012, parede, el.id));
+      for (const sg of [bei + esp / 2, L - bei - esp / 2]) g.add(oitao([V3m(sg, bei, t.base), V3m(sg, V, t.base), V3m(sg, V, altoNaParede - 0.02 + FOLGA_ESTRUTURA)], esp + 0.012, parede, el.id));
     } else if (comParedes) {
-      for (const sg of [bei + esp / 2, L - bei - esp / 2]) g.add(oitao([V3m(sg, bei, t.base), V3m(sg, V - bei, t.base), V3m(sg, V - bei, alto - 0.02)], esp + 0.012, parede, el.id));
-      if (alto - t.base > 0.02) g.add(caixa(L - 2 * bei, alto - t.base - 0.02, esp, parede, V3m(bei, V - bei - esp / 2, 0), V3m(L - bei, V - bei - esp / 2, 0), t.base, el.id));
+      for (const sg of [bei + esp / 2, L - bei - esp / 2]) g.add(oitao([V3m(sg, bei, t.base), V3m(sg, V - bei, t.base), V3m(sg, V - bei, alto - 0.02 + FOLGA_ESTRUTURA)], esp + 0.012, parede, el.id));
+      if (alto - t.base > 0.02) { const muro = caixa(L - 2 * bei, alto - t.base - 0.02 + FOLGA_ESTRUTURA, esp, parede, V3m(bei, V - bei - esp / 2, 0), V3m(L - bei, V - bei - esp / 2, 0), t.base, el.id); muro.userData.oitao = true; g.add(muro); }
     }
   }
 
   // Peças da biblioteca: telhas, cumeeira, espigões e, se houver, calhas e condutores.
   const pedidos: Promise<unknown>[] = [];
   const pronto = new THREE.Group();
+  pronto.position.y = 0.03; // mesma folga das ripas e caibros
   pedidos.push(peca(ref.telha).then((pc) => {
     const lotes = aguas.map((a) => telhasNaAgua(a, hb, i, fator, pc, ref));
     if (lotes.some((x) => !x)) return;
@@ -901,6 +1064,9 @@ function telhado(el: Elemento, aoCarregar: () => void) {
       pronto.add(instancias(pc, ms, el.id));
     }));
   }
+  // Tudo o que é cobertura sobe a altura do madeiramento; os oitões ficam apoiados na parede e só crescem até a água.
+  for (const c of g.children) if (!c.userData.oitao) c.position.y += FOLGA_ESTRUTURA;
+  pronto.position.y += FOLGA_ESTRUTURA;
   Promise.allSettled(pedidos).then(() => {
     pronto.traverse((n) => { n.userData.telhado = true; });
     g.add(pronto);
@@ -1049,18 +1215,106 @@ function laje(el: Elemento, aoCarregar: () => void) {
  * exatamente na borda de cada vão.
  */
 /** Guias da biblioteca ao longo dos trechos, enterradas até ficar 15 cm acima do chão. */
-function guiasAoLongo(ts: Trecho[], codigo: string, g: THREE.Group, id: string, aoCarregar: () => void) {
+function guiasAoLongo(ts: Trecho[], codigo: string, g: THREE.Group, id: string, aoCarregar: () => void, recortes: [number, number][] = []) {
   peca(codigo).then((pc) => {
     const matrizes: THREE.Matrix4[] = [];
+    let inicio = 0;
     for (const t of ts) {
       const L = comprimentoTrecho(t);
       if (L < 0.01) continue;
-      const n = Math.max(1, Math.round(L / pc.c));
+      // Onde há boca de lobo a guia comum para: ali entra a guia chapéu da própria boca.
+      for (const [de, ate] of faixasLivres(inicio, inicio + L, recortes)) {
+        if (ate - de < 0.02) continue;
+        const n = Math.max(1, Math.round((ate - de) / pc.c));
+        for (let i = 0; i < n; i++) {
+          const a = pontoNaPosicao(ts, de + ((ate - de) * i) / n)!, b = pontoNaPosicao(ts, de + ((ate - de) * (i + 1)) / n)!;
+          const A = P(a.ponto), B = P(b.ponto);
+          const meio = A.clone().add(B).multiplyScalar(0.5).setY(0.15 - pc.h);
+          matrizes.push(matrizDaPeca(meio, B.clone().sub(A), new THREE.Vector3(0, 1, 0), Math.max(0.01, A.distanceTo(B) - 0.004) / pc.c));
+        }
+      }
+      inicio += L;
+    }
+    if (matrizes.length) { g.add(instanciasDaPeca(pc, matrizes, id)); aoCarregar(); }
+  }).catch(() => {});
+}
+
+/** Sarjeta de concreto moldada no local ao lado da guia, na seção escolhida, com a face 5 mm acima do revestimento da pista. */
+function sarjetaAoLongo(ts: Trecho[], w: number, h: number, lado: 1 | -1, g: THREE.Group, id: string) {
+  const mat = furarRebaixo(superficie("mat-concreto", { cor: 0xd6d2ca }).clone());
+  const afast = 0.075 + w / 2;
+  let inicio = 0;
+  for (const t of ts) {
+    const L = comprimentoTrecho(t);
+    if (L < 0.01) continue;
+    const n = Math.max(1, Math.round(L / 1));
+    for (let i = 0; i < n; i++) {
+      const a = pontoNaPosicao([t], (L * i) / n)!, b = pontoNaPosicao([t], (L * (i + 1)) / n)!;
+      const A = P(a.ponto), B = P(b.ponto);
+      const dir = B.clone().sub(A);
+      const nrm = new THREE.Vector3(-dir.z, 0, dir.x).normalize().multiplyScalar(afast * lado);
+      // Juntas de dilatação a cada metro, como na execução: 5 mm entre os panos.
+      g.add(caixa(Math.max(0.01, A.distanceTo(B) - 0.005), h, w, mat, A.clone().add(nrm), B.clone().add(nrm), 0.055 - h, id, inicio));
+      inicio += A.distanceTo(B);
+    }
+  }
+}
+
+/** Lado da guia onde está a pista (+1 à esquerda do sentido do desenho, -1 à direita); sem pista por perto, +1. */
+function ladoDaPista(els: Elemento[], guia: Elemento): 1 | -1 {
+  const ts = trechosDe(guia);
+  const L = ts.reduce((a, t) => a + comprimentoTrecho(t), 0);
+  const r = pontoNaPosicao(ts, L / 2);
+  if (!r) return 1;
+  const [tx, ty] = r.tangente;
+  const nl = Math.hypot(tx, ty) || 1;
+  const teste = (s: number): Ponto => [r.ponto[0] - (ty / nl) * 0.5 * s, r.ponto[1] + (tx / nl) * 0.5 * s];
+  const pistas = els.filter((e) => e.item === "pista" && (e.pontos?.length ?? 0) > 2);
+  if (pistas.some((e) => dentro(teste(1), e.pontos!))) return 1;
+  if (pistas.some((e) => dentro(teste(-1), e.pontos!))) return -1;
+  return 1;
+}
+
+/** Guia mais próxima da boca de lobo (até 1 m): a boca se encaixa nela, com a grelha do lado da pista. */
+function guiaDaBoca(els: Elemento[], q: Ponto) {
+  let melhor: { guia: Elemento; posicao: number; ponto: Ponto; pista: Ponto; distancia: number } | null = null;
+  for (const e of els) {
+    if (e.item !== "guia" || (e.pontos?.length ?? 0) < 2) continue;
+    const r = maisProximo(trechosDe(e), q);
+    if (!r || r.distancia > 1 || (melhor && r.distancia >= melhor.distancia)) continue;
+    const lado = ladoDaPista(els, e), nl = Math.hypot(r.tangente[0], r.tangente[1]) || 1;
+    melhor = { guia: e, posicao: r.posicao, ponto: r.ponto, pista: [(-r.tangente[1] / nl) * lado, (r.tangente[0] / nl) * lado], distancia: r.distancia };
+  }
+  return melhor;
+}
+/** Trechos da guia ocupados pela guia chapéu das bocas de lobo encaixadas nela. */
+function recortesDasBocas(els: Elemento[], guia: Elemento): [number, number][] {
+  const r: [number, number][] = [];
+  for (const e of els) {
+    if (e.item !== "bocaDeLobo" || !e.pontos?.[0]) continue;
+    const g = guiaDaBoca(els, e.pontos[0]);
+    if (g && g.guia.id === guia.id) r.push([g.posicao - meiaGuiaChapeu(e), g.posicao + meiaGuiaChapeu(e)]);
+  }
+  return r;
+}
+
+/** Muro de gabião: caixas de 2 × 1 × 1 m (FUN-GAB-001) em fiadas até a altura, na espessura do muro. */
+function gabiaoAoLongo(ts: Trecho[], h: number, esp: number, g: THREE.Group, id: string, aoCarregar: () => void) {
+  peca("FUN-GAB-001").then((pc) => {
+    const matrizes: THREE.Matrix4[] = [];
+    const fiadas = Math.max(1, Math.round(h));
+    const hf = h / fiadas;
+    for (const t of ts) {
+      const L = comprimentoTrecho(t);
+      if (L < 0.01) continue;
+      const n = Math.max(1, Math.round(L / 2));
       for (let i = 0; i < n; i++) {
         const a = pontoNaPosicao([t], (L * i) / n)!, b = pontoNaPosicao([t], (L * (i + 1)) / n)!;
         const A = P(a.ponto), B = P(b.ponto);
-        const meio = A.clone().add(B).multiplyScalar(0.5).setY(0.15 - pc.h);
-        matrizes.push(matrizDaPeca(meio, B.clone().sub(A), new THREE.Vector3(0, 1, 0), Math.max(0.01, A.distanceTo(B) - 0.004) / pc.c));
+        for (let k = 0; k < fiadas; k++) {
+          const meio = A.clone().add(B).multiplyScalar(0.5).setY(k * hf);
+          matrizes.push(matrizDaPeca(meio, B.clone().sub(A), new THREE.Vector3(0, 1, 0), Math.max(0.01, A.distanceTo(B) - 0.01) / pc.c).multiply(new THREE.Matrix4().makeScale(1, hf / pc.h, esp / pc.l)));
+        }
       }
     }
     if (matrizes.length) { g.add(instanciasDaPeca(pc, matrizes, id)); aoCarregar(); }
@@ -1143,11 +1397,15 @@ function camadaNaFace(linha: Ponto[], ts: Trecho[], afastamento: number, de: num
   return m;
 }
 
-/** Camadas finas (pintura, revestimento) puxadas para a frente no teste de profundidade: a parede não vaza por elas. */
+/**
+ * Camadas finas (pintura, revestimento) puxadas para a frente no teste de profundidade: a parede não vaza por elas.
+ * Só deslocamento constante: o fator de inclinação crescia com a parede vista de quina (de cima) e a pintura
+ * da fachada atravessava o telhado como uma linha na beira do beiral.
+ */
 const FRENTE = new WeakMap<THREE.Material, THREE.Material>();
 function naFrente(mat: THREE.Material) {
   let m = FRENTE.get(mat);
-  if (!m) { m = mat.clone(); m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -4; FRENTE.set(mat, m); }
+  if (!m) { m = mat.clone(); m.polygonOffset = true; m.polygonOffsetFactor = 0; m.polygonOffsetUnits = -4; FRENTE.set(mat, m); }
   return m;
 }
 
@@ -1156,11 +1414,21 @@ function naFrente(mat: THREE.Material) {
  * por baixo ficam as paredes de terra e o fundo, na profundidade escolhida.
  */
 const MASCARA_DO_CHAO = new THREE.MeshBasicMaterial({
-  colorWrite: false, depthWrite: false, stencilWrite: true, stencilRef: 1, side: THREE.DoubleSide,
+  colorWrite: false, depthWrite: false, stencilWrite: true, stencilRef: 1, stencilWriteMask: 1, side: THREE.DoubleSide,
   stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp,
 });
+/** Segunda máscara (outro bit): abre o asfalto, a base e a sarjeta no rebaixo da boca de lobo, sem mexer no chão. */
+const MASCARA_DO_REBAIXO = new THREE.MeshBasicMaterial({
+  colorWrite: false, depthWrite: false, stencilWrite: true, stencilRef: 2, stencilWriteMask: 2, side: THREE.DoubleSide,
+  stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp,
+});
+function furarRebaixo<M extends THREE.Material>(m: M) {
+  m.stencilWrite = true; m.stencilRef = 2; m.stencilFuncMask = 2; m.stencilWriteMask = 0; m.stencilFunc = THREE.NotEqualStencilFunc;
+  m.stencilFail = THREE.KeepStencilOp; m.stencilZFail = THREE.KeepStencilOp; m.stencilZPass = THREE.KeepStencilOp;
+  return m;
+}
 function furarChao(m: THREE.Material) {
-  m.stencilWrite = true; m.stencilRef = 1; m.stencilFunc = THREE.NotEqualStencilFunc;
+  m.stencilWrite = true; m.stencilRef = 1; m.stencilFuncMask = 1; m.stencilFunc = THREE.NotEqualStencilFunc;
   m.stencilFail = THREE.KeepStencilOp; m.stencilZFail = THREE.KeepStencilOp; m.stencilZPass = THREE.KeepStencilOp;
   return m;
 }
@@ -1408,6 +1676,12 @@ function platibanda3D(el: Elemento) {
   return g;
 }
 
+/** Camadas do chão vistas de longe (rua de centenas de metros): desloca na profundidade para não piscarem. */
+function acimaDoChao(m: THREE.Mesh, nivel: number) {
+  const mat = m.material as THREE.Material;
+  mat.polygonOffset = true; mat.polygonOffsetFactor = -nivel; mat.polygonOffsetUnits = -nivel * 2;
+}
+
 function montar(geo: Geometria, reforma: boolean, cortar: boolean, aoCarregar: () => void, andares?: Andar[], cotaAtual = 0, soleira = 0) {
   avisarTextura = aoCarregar;
   const raiz = new THREE.Group();
@@ -1424,9 +1698,13 @@ function montar(geo: Geometria, reforma: boolean, cortar: boolean, aoCarregar: (
     mesh.receiveShadow = true;
     return mesh;
   };
+  // Lote com contorno ajustado: o polígono da divisa; sem contorno, o retângulo largura × profundidade.
+  const divisaPts = geo.terreno.contorno && geo.terreno.contorno.length >= 3
+    ? geo.terreno.contorno.map((q) => new THREE.Vector2(q[0], q[1])) : contorno(0, 0, TL, TP);
+  const horario = THREE.ShapeUtils.isClockWise(divisaPts);
   const externo = new THREE.Shape(contorno(-160, -160, TL + 320, TP + 320));
-  externo.holes.push(new THREE.Path(contorno(0, 0, TL, TP).reverse()));
-  const areaLote = new THREE.Shape(contorno(0, 0, TL, TP));
+  externo.holes.push(new THREE.Path(horario ? divisaPts : [...divisaPts].reverse()));
+  const areaLote = new THREE.Shape(divisaPts);
   for (const el of piscinas) {
     const f = forma(el);
     if (f && f.getPoints().every((p) => p.x > 0 && p.y > 0 && p.x < TL && p.y < TP)) areaLote.holes.push(new THREE.Path(f.getPoints()));
@@ -1435,12 +1713,44 @@ function montar(geo: Geometria, reforma: boolean, cortar: boolean, aoCarregar: (
   const lote = solo(areaLote, 0xe7e9eb, -0.005);
   raiz.add(entorno, lote);
   const malha: THREE.Vector3[] = [];
-  for (let x = 1; !piscinas.length && x < TL; x++) malha.push(P([x, 0], 0.002), P([x, TP], 0.002));
-  for (let y = 1; !piscinas.length && y < TP; y++) malha.push(P([0, y], 0.002), P([TL, y], 0.002));
+  const comGrade = !piscinas.length && !geo.terreno.contorno && Math.max(TL, TP) <= 150;
+  for (let x = 1; comGrade && x < TL; x++) malha.push(P([x, 0], 0.002), P([x, TP], 0.002));
+  for (let y = 1; comGrade && y < TP; y++) malha.push(P([0, y], 0.002), P([TL, y], 0.002));
   raiz.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(malha), furarChao(new THREE.LineBasicMaterial({ color: 0xd5d8db }))));
-  const divisa = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints([P([0, 0], 0.01), P([TL, 0], 0.01), P([TL, TP], 0.01), P([0, TP], 0.01)]), new THREE.LineDashedMaterial({ color: 0x7d858c, dashSize: 0.6, gapSize: 0.25 }));
+  const divisa = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(divisaPts.map((q) => P([q.x, q.y], 0.01))), new THREE.LineDashedMaterial({ color: 0x7d858c, dashSize: 0.6, gapSize: 0.25 }));
   divisa.computeLineDistances();
   raiz.add(divisa);
+  // Ruas existentes importadas do mapa: pista asfaltada no chão, só como referência (sem custo).
+  const ruas = new THREE.Group();
+  ruas.userData.fundo = true;
+  raiz.add(ruas);
+  for (const r of geo.referencia?.ruas ?? []) {
+    const pista = pistaDaVia(r);
+    if (pista.length < 4) continue;
+    const m = solo(new THREE.Shape(pista.map((q) => new THREE.Vector2(q[0], q[1]))), r.selecionada ? 0x5f6468 : 0x9ea3a7, -0.003);
+    m.position.y -= cotaAtual;
+    m.userData.referencia = r.id;
+    acimaDoChao(m, 2);
+    ruas.add(m);
+    if (!r.selecionada) continue;
+    // Sinalização horizontal: bordos brancos contínuos, divisão de faixas branca tracejada e eixo amarelo.
+    const eixo = simplificarLinha(r.eixo as [number, number][]);
+    const { n, largura: wf } = faixasDaVia(r);
+    const pintar = (d: number, cor: number, larg: number, tracejado: boolean) => {
+      const linha = deslocarLinha(eixo, d);
+      const pedacos = tracejado ? trechosTracejados(linha, cor === 0xf2c230 ? 3 : 2, cor === 0xf2c230 ? 3 : 4) : [linha];
+      for (const pd of pedacos) {
+        const f = faixaEmVolta(pd, larg / 2);
+        if (f.length < 4) continue;
+        const t = solo(new THREE.Shape(f.map((q) => new THREE.Vector2(q[0], q[1]))), cor, -0.001);
+        t.position.y -= cotaAtual;
+        acimaDoChao(t, 4);
+        ruas.add(t);
+      }
+    };
+    if (r.largura > 4) { pintar(r.largura / 2 - 0.3, 0xf4f4f2, 0.1, false); pintar(-(r.largura / 2 - 0.3), 0xf4f4f2, 0.1, false); }
+    for (let i = 1; i < n; i++) { const centro = r.sentidoUnico === false && n % 2 === 0 && i === n / 2; pintar(r.largura / 2 - wf * i, centro ? 0xf2c230 : 0xf4f4f2, centro ? 0.12 : 0.1, true); }
+  }
   // Pavimentos empilhados: o atual fica no nível 0 da cena; o chão e os outros andares descem ou sobem pela cota.
   for (const c of [entorno, lote]) c.position.y -= cotaAtual;
   malha.forEach((v) => (v.y -= cotaAtual));
@@ -1461,7 +1771,8 @@ function montar(geo: Geometria, reforma: boolean, cortar: boolean, aoCarregar: (
 }
 
 /** Itens do terreno: ficam no chão quando a edificação sobe pela soleira. */
-const NO_TERRENO = new Set(["muro", "cerca", "guia", "portao", "calcada", "canteiro", "escavacao", "aterro", "base", "tubo", "caixa", "rampa", "piscina", "deck"]);
+const NO_TERRENO = new Set(["muro", "cerca", "guia", "portao", "calcada", "canteiro", "escavacao", "aterro", "base", "tubo", "caixa", "rampa", "piscina", "deck", "pista",
+  "bocaDeLobo", "pocoVisita", "lixeira", "arvore", "placa", "pisoTatil", "recapeamento", "fresagem", "tapaBuraco", "selagemTrinca", "reparoBorda"]);
 
 function montarElementos(geo: Geometria, reforma: boolean, cortar: boolean, aoCarregar: () => void, soleira = 0, terreo = true) {
   const raiz = new THREE.Group();
@@ -1497,6 +1808,7 @@ function montarElementos(geo: Geometria, reforma: boolean, cortar: boolean, aoCa
     g.userData.id = el.id;
     g.userData.item = el.item;
     if (el.item === "telhado" && el.pontos?.length) g.add(telhado(el, aoCarregar));
+    else if (el.item === "muro" && p.material === "gabiao" && el.pontos?.length) gabiaoAoLongo(trechosDe(el), alturaDe(el), espessuraDe(el), g, el.id, aoCarregar);
     else if ((el.item === "parede" || el.item === "muro") && el.pontos?.length) g.add(parede(geo, el, ligadas.get(el.id) ?? [false, false], reforma, cortar));
     else if (el.item === "piso" && el.pontos?.length) {
       // Contrapiso (3 cm) quando escolhido e a placa por cima, na medida real da peça.
@@ -1528,9 +1840,27 @@ function montarElementos(geo: Geometria, reforma: boolean, cortar: boolean, aoCa
       }
     } else if (el.item === "deck" && el.pontos?.length) {
       g.add(deckEmTabuas(el, p.material === "wpc" ? 0xc4bab0 : 0xffffff));
+    } else if (el.item === "pisoTatil" && el.pontos?.length) {
+      // Placas de concreto podotátil amarelas, 2 cm acima do passeio.
+      const m = placa(el, 0.06, 0.025, superficie("intertravado", { cor: 0xf0b400, rug: 0.8 })); if (m) g.add(m);
     } else if (el.item === "calcada" && el.pontos?.length) {
       const inter = p.material === "intertravado";
       const m = placa(el, 0, inter ? 0.08 : 0.06, superficie(inter ? "intertravado" : "calcada-concreto")); if (m) g.add(m);
+    } else if (el.item === "pista" && el.pontos?.length) {
+      // Pista asfáltica: revestimento rente ao chão e, abaixo dele, base e sub-base com as espessuras do orçamento.
+      const er = Number(p.espRevestimento ?? 0.05), eb = p.base === "nenhuma" ? 0 : Number(p.espBase ?? 0.15), es = p.subbase === "nenhuma" ? 0 : Number(p.espSubbase ?? 0.2);
+      // As três camadas se abrem no rebaixo das bocas de lobo (máscara própria).
+      const rev = placa(el, 0, Math.max(0.01, er), furarRebaixo(superficie("mat-asfalto-liquido", { cor: p.revestimento === "pmf" ? 0x4a4a48 : 0x3a3a3a, rug: 0.95 }).clone())); if (rev) g.add(rev);
+      if (eb > 0) { const m = placa(el, -eb, eb, furarRebaixo(superficie("mat-brita-graduada", { cor: p.base === "bgtc" ? 0xb8b4ac : undefined }).clone())); if (m) g.add(m); }
+      if (es > 0) { const m = placa(el, -eb - es, es, furarRebaixo(superficie(p.subbase === "bgs" ? "mat-brita-graduada" : "mat-solo-compactado").clone())); if (m) g.add(m); }
+    } else if ((el.item === "recapeamento" || el.item === "reparoBorda" || el.item === "selagemTrinca") && el.pontos?.length) {
+      // Camada nova sobre a pista existente: faixa na largura do serviço (a selagem é o traço da trinca).
+      const w = el.item === "selagemTrinca" ? 0.04 : Number(p.largura ?? (el.item === "reparoBorda" ? 0.6 : 3.2));
+      const faixa: Elemento = { ...el, pontos: contornoDaFaixa(amostrarPercurso(trechosDe(el)), w), flechas: undefined, fechado: true };
+      const esp = el.item === "recapeamento" ? Math.max(0.01, Number(p.espRevestimento ?? 0.04)) : 0.012;
+      const m = placa(faixa, 0.002, esp, superficie("mat-asfalto-liquido", { cor: el.item === "selagemTrinca" ? 0x111111 : 0x1f2022, rug: 0.9 }).clone()); if (m) { m.traverse((x) => { if ((x as THREE.Mesh).isMesh) acimaDoChao(x as THREE.Mesh, 8); }); g.add(m); }
+    } else if ((el.item === "fresagem" || el.item === "tapaBuraco") && el.pontos?.length) {
+      const m = placa(el, el.item === "fresagem" ? -0.01 : 0.001, 0.012, superficie("mat-asfalto-liquido", { cor: el.item === "fresagem" ? 0x7a7a75 : 0x242424, rug: 1 }).clone()); if (m) { m.traverse((x) => { if ((x as THREE.Mesh).isMesh) acimaDoChao(x as THREE.Mesh, 8); }); g.add(m); }
     } else if (el.item === "canteiro" && el.pontos?.length) {
       const m = placa(el, 0, 0.1, superficie("mat-grama", { relevo: 1.5 })); if (m) g.add(m);
       // A guia do contorno entra no orçamento (reta e curva); aparece aqui com as mesmas peças.
@@ -1573,7 +1903,9 @@ function montarElementos(geo: Geometria, reforma: boolean, cortar: boolean, aoCa
     } else if (el.item === "guia" && el.pontos?.length) {
       // Peças da biblioteca de 1 m (concreto) ou 0,80 m (granito), enterradas até a metade.
       const codigo = p.material === "granito" ? "PAV-GUI-002" : "PAV-GUI-001";
-      guiasAoLongo(trechosDe(el), codigo, g, el.id, aoCarregar);
+      guiasAoLongo(trechosDe(el), codigo, g, el.id, aoCarregar, recortesDasBocas(els, el));
+      const sj = String(p.sarjeta ?? "nenhuma").match(/^(\d+)x(\d+)$/);
+      if (sj) sarjetaAoLongo(trechosDe(el), Number(sj[1]) / 100, Number(sj[2]) / 100, p.ladoSarjeta === "B" ? -1 : p.ladoSarjeta === "A" ? 1 : ladoDaPista(els, el), g, el.id);
     } else if (el.item === "cerca" && el.pontos?.length) {
       // Alambrado: tela de arame em losango, tubo no topo e mourões da biblioteca a cada 2,5 m.
       const pts = amostrarPercurso(trechosDe(el));
@@ -1602,8 +1934,9 @@ function montarElementos(geo: Geometria, reforma: boolean, cortar: boolean, aoCa
       const terra = superficie("mat-terra-vegetal", { relevo: 1.2 });
       g.add(cava(contornoDaFaixa(pts, Number(p.largura ?? 1)), prof, terra, terra, el.id));
       const pead = p.material === "pead";
-      const codigo = pead ? "HID-DRN-004" : d >= 0.6 ? "HID-DRN-002" : "HID-DRN-001";
-      const raio = pead && d >= 0.6 ? 1.5 : 1;
+      // Concreto: peça modelada no diâmetro escolhido, sem esticar. PEAD: a peça de 400 mm na escala do diâmetro.
+      const codigo = pead ? "HID-DRN-004" : TUBO_CONCRETO[Math.round(d * 1000)] ?? (d >= 0.6 ? "HID-DRN-002" : "HID-DRN-001");
+      const raio = pead ? Math.max(0.5, d / 0.4) : TUBO_CONCRETO[Math.round(d * 1000)] ? 1 : d / (d >= 0.6 ? 0.6 : 0.4);
       const L = ts.reduce((a, t) => a + comprimentoTrecho(t), 0);
       peca(codigo).then((pc) => {
         const n = Math.max(1, Math.round(L / pc.c));
@@ -1638,7 +1971,17 @@ function montarElementos(geo: Geometria, reforma: boolean, cortar: boolean, aoCa
         const vaos = vaos3D(geo, host.id);
         // Mesma linha da planta: cantos em esquadria e pontas até a face da parede vizinha.
         // Camadas na ordem da obra: impermeabilização, pintura e, por cima, a cerâmica.
-        const camada = el.item === "impermeabilizacao" ? 0.003 : el.item === "pintura" ? 0.005 : 0.008;
+        // Duas demãos do mesmo serviço na mesma face (estudos antigos): a mais nova fica por cima, sem disputar
+        // a mesma profundidade (era isso que fazia a tinta aparecer em faixas brancas).
+        const mesmas = els.filter((x) => x.item === el.item && x.hospedeiro === el.hospedeiro && (x.face ?? "A") === (el.face ?? "A"));
+        const ordem = mesmas.indexOf(el);
+        const cobre = (x: Elemento) => {
+          const [a0, a1] = x.intervalo ?? [0, L], q = propsDe(x);
+          return a0 <= i0 + 0.01 && a1 >= i1 - 0.01 && Number(q.de ?? 0) <= de + 0.01 && (Math.min(H, Number(q.ate ?? 0) || H)) >= ate - 0.01;
+        };
+        // A demão de cima esconde a de baixo por inteiro: só a de cima aparece.
+        if (mesmas.slice(ordem + 1).some(cobre)) continue;
+        const camada = (el.item === "impermeabilizacao" ? 0.002 : el.item === "pintura" ? 0.004 : 0.008) + Math.min(3, Math.max(0, ordem)) * 0.0015;
         const linha = linhaDaFace(geo, host, lado * (esp / 2 + camada), [i0, i1]);
         const m = camadaNaFace(linha, ts, esp / 2 + camada, de, ate, vaos, mat, el.id);
         if (m) g.add(m);
@@ -1667,16 +2010,84 @@ function montarElementos(geo: Geometria, reforma: boolean, cortar: boolean, aoCa
           g.remove(prov); g.add(o); aoCarregar();
         }).catch(() => {});
       }
+    } else if (el.item === "poste" && el.pontos?.[0]) {
+      g.position.set(el.pontos[0][0], 0, el.pontos[0][1]);
+      g.rotation.y = -((el.rotacao ?? 0) * Math.PI) / 180;
+      g.add(posteDeIluminacao(el, p, aoCarregar));
     } else if (item.desenho === "ponto" && el.pontos?.[0]) {
       const [x, y] = el.pontos[0];
-      g.position.set(x, el.item === "caixa" ? -0.6 : 0.03, y);
-      g.rotation.y = -((el.rotacao ?? 0) * Math.PI) / 180 + Math.PI;
-      const ref = modeloDe(el);
+      const enterrado = ENTERRADOS.has(el.item);
+      g.position.set(x, enterrado || el.item in PECAS_NO_CHAO ? 0 : 0.03, y);
+      // Louças: a peça da biblioteca já vem de frente para +y da planta (fundo na parede), como o símbolo da planta.
+      g.rotation.y = -((el.rotacao ?? 0) * Math.PI) / 180 + (el.item === "bacia" || el.item === "lavatorio" || el.item === "placa" ? 0 : Math.PI);
+      // Boca de lobo: encaixa na guia mais próxima, com a grelha e o rebaixo do lado da pista.
+      const naGuia = el.item === "bocaDeLobo" ? guiaDaBoca(els, [x, y]) : null;
+      if (naGuia) { g.position.set(naGuia.ponto[0], 0, naGuia.ponto[1]); g.rotation.y = Math.atan2(naGuia.pista[0], naGuia.pista[1]); }
+      let ref = modeloDe(el);
+      if (!ref && PECAS_NO_CHAO[el.item]) ref = { codigo: PECAS_NO_CHAO[el.item], largura: 0, altura: 0 };
+      // Quadro de embutir: vai para a parede mais próxima do centro do cômodo, com o centro a 1,50 m do piso.
+      let naParede: { ponto: Ponto; normal: Ponto } | null = null;
+      if (el.item === "quadro") {
+        naParede = paredeMaisProxima(els, el, [x, y]);
+        if (naParede) {
+          g.position.set(naParede.ponto[0], 1.5, naParede.ponto[1]);
+          g.rotation.y = Math.atan2(naParede.normal[0], naParede.normal[1]);
+        }
+        ref = { codigo: "ELE-QDR-001", largura: 0, altura: 0 };
+      }
       const prov = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.4, 0.5), new THREE.MeshStandardMaterial({ color: 0xf2f4f5 }));
-      prov.position.y = 0.2; prov.userData.id = el.id; g.add(prov);
-      if (ref) carregar(ref.codigo).then((gltf) => {
+      prov.position.y = el.item === "quadro" ? 0 : 0.2; prov.userData.id = el.id;
+      if (el.item !== "quadro" || naParede) g.add(prov);
+      if (ref && (el.item !== "quadro" || naParede)) carregar(ref.codigo).then((gltf) => {
         const o = encaixarModelo(gltf, {});
-        if (el.item === "caixa") o.position.y = 0.6 - new THREE.Box3().setFromObject(o).getSize(new THREE.Vector3()).y + 0.62;
+        const caixaDe = (padrao: RegExp) => {
+          const b = new THREE.Box3();
+          o.updateMatrixWorld(true);
+          o.traverse((n) => { if (padrao.test(n.name)) b.expandByObject(n); });
+          return b;
+        };
+        if (el.item === "bocaDeLobo") {
+          // Com grelha de ferro fundido ou só a abertura na guia chapéu (laje de fechamento no lugar da grelha).
+          const comGrelha = p.grelha === "sim";
+          o.traverse((n) => { if (/_g_/.test(n.name)) n.visible = comGrelha; else if (/_s_/.test(n.name)) n.visible = !comGrelha; });
+          // O eixo da guia chapéu fica sobre o ponto (e sobre a guia desenhada).
+          const guia = caixaDe(/_guia$/);
+          if (!guia.isEmpty()) { const c = guia.getCenter(new THREE.Vector3()); o.position.x -= c.x; o.position.z -= c.z; }
+        }
+        if (enterrado) {
+          // Enterrada como na obra: tampa 1 cm acima do chão (na pista, rente ao asfalto; boca de lobo no nível da guia) e cava 15 cm além das paredes.
+          const tam = new THREE.Box3().setFromObject(o).getSize(new THREE.Vector3());
+          const naPista = el.item === "pocoVisita" && els.some((e) => e.item === "pista" && (e.pontos?.length ?? 0) > 2 && dentro([x, y], e.pontos!));
+          const topo = el.item === "bocaDeLobo" ? 0.15 : naPista ? 0.056 : 0.01;
+          o.position.y = topo - tam.y;
+          // Tubos de entrada e saída avançam na terra; a cava acompanha só o corpo da caixa.
+          const corpo = caixaDe(/_fundo$/);
+          const terra = superficie("mat-terra-vegetal", { relevo: 1.2 });
+          if (corpo.isEmpty()) {
+            const m = tam.z / 2 + 0.15;
+            g.add(cava([[-m, -m], [m, -m], [m, m], [-m, m]], tam.y - topo, terra, terra, el.id));
+          } else {
+            const a = corpo.min, b = corpo.max, f = 0.1;
+            g.add(cava([[a.x - f, a.z - f], [b.x + f, a.z - f], [b.x + f, b.z + f], [a.x - f, b.z + f]], tam.y - topo, terra, terra, el.id));
+          }
+          // Rebaixo da sarjeta: o asfalto, a base e a sarjeta se abrem no contorno do rebaixo que vem com a boca de lobo.
+          const reb = el.item === "bocaDeLobo" ? caixaDe(/_rebaixo$/) : null;
+          if (reb && !reb.isEmpty()) {
+            const fg = new THREE.ShapeGeometry(new THREE.Shape([[reb.min.x, reb.min.z], [reb.max.x, reb.min.z], [reb.max.x, reb.max.z], [reb.min.x, reb.max.z]].map(([u, v]) => new THREE.Vector2(u, v))));
+            fg.rotateX(Math.PI / 2);
+            const mascara = new THREE.Mesh(fg, MASCARA_DO_REBAIXO);
+            mascara.position.y = 0.052; mascara.renderOrder = -10;
+            g.add(mascara);
+          }
+        }
+        if (el.item === "arvore") {
+          // Muda de 2 a 4 m (SINAPI 98511) plantada: o torrão fica abaixo do chão e o coroamento rente a ele.
+          const torrao = caixaDe(/_torrao$/);
+          if (!torrao.isEmpty()) o.position.y = -(torrao.max.y - torrao.min.y);
+        }
+        if (el.item === "placa") trocarPlaca(o, String(p.modelo ?? "r1"));
+        // Quadro de embutir (27,5 cm de altura): caixa dentro da parede, moldura encostada no reboco.
+        if (el.item === "quadro") o.position.set(0, -0.1375, -0.019);
         // Lavatório de inox fica na parede: o sifão começa a 43 cm do piso e a borda fica a 85 cm.
         if (el.item === "lavatorio" && p.material === "inox") o.position.y += 0.43;
         o.traverse((n) => { n.userData = { ...n.userData, id: el.id }; });
@@ -1744,7 +2155,7 @@ function aplicarVisibilidade(modelo: THREE.Group | undefined, o: Visibilidade) {
   });
 }
 
-export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar, compacto, andares, cotaAtual = 0, soleira = 0, vistaAndares: vistaControlada, aoMudarVistaAndares }: Props) {
+export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar, compacto, andares, cotaAtual = 0, soleira = 0, vistaAndares: vistaControlada, aoMudarVistaAndares, sobreposto }: Props) {
   const caixaRef = useRef<HTMLDivElement>(null);
   const motor = useRef<{
     renderer: THREE.WebGLRenderer; cena: THREE.Scene; camera: THREE.PerspectiveCamera; controles: OrbitControls; sol: THREE.DirectionalLight;
@@ -1753,13 +2164,13 @@ export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar, c
   const [apresentacao, setApresentacao] = useState(false);
   const [luzInterior, setLuzInterior] = useState(false);
   const [cortar, setCortar] = useState(false);
-  const [semTelhado, setSemTelhado] = useState(true);
+  const [semTelhado, setSemTelhado] = useState(false);
   const [vistaPropria, setVistaPropria] = useState<VistaAndares>("inferior");
   const vistaAndares = vistaControlada ?? vistaPropria;
   const setVistaAndares = (v: VistaAndares) => { setVistaPropria(v); aoMudarVistaAndares?.(v); };
   const [moveis, setMoveis] = useState(false);
   const [verEstrutura, setVerEstrutura] = useState(false);
-  const visRef = useRef<Visibilidade>({ semTelhado: true, andares: "inferior", verEstrutura: false, moveis: false });
+  const visRef = useRef<Visibilidade>({ semTelhado: false, andares: "inferior", verEstrutura: false, moveis: false });
   const temTelhado = geo.elementos.some((e) => e.item === "telhado");
   const temEstrutura = geo.elementos.some((e) => e.item === "pilar" || e.item === "viga" || e.item === "baldrame");
   const temAcima = !!andares?.some((a) => a.cota > cotaAtual + 1e-6);
@@ -1767,8 +2178,16 @@ export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar, c
   const temMoveis = [...geo.elementos].some((e) => e.item === "piso");
   const [semWebgl] = useState(() => { try { const c = document.createElement("canvas"); return !(c.getContext("webgl2") || c.getContext("webgl")); } catch { return true; } });
   const selRef = useRef<{ sel: string | null; dest: string[] }>({ sel: selecionado, dest: destacados });
+  // Etiqueta de medida da parede selecionada (comprimento · área), presa ao topo da parede na tela.
+  const etiquetaRef = useRef<HTMLDivElement>(null);
+  const alvoEtiqueta = useRef<THREE.Vector3 | null>(null);
+  const [textoEtiqueta, setTextoEtiqueta] = useState("");
   const aoSelecionarRef = useRef(aoSelecionar);
   useEffect(() => { aoSelecionarRef.current = aoSelecionar; }, [aoSelecionar]);
+  // Vistas fixas e giro: ângulo da câmera em volta da obra (0 = frente) e a volta automática em andamento.
+  const [angulo, setAngulo] = useState(0);
+  const [girando, setGirando] = useState(false);
+  const giro = useRef(0);
 
   // Cena, câmera e controles (uma vez)
   useEffect(() => {
@@ -1797,7 +2216,7 @@ export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar, c
     sala.dispose();
     pmrem.dispose();
     cena.environmentIntensity = 0.26;
-    const camera = new THREE.PerspectiveCamera(42, 1, 0.05, 600);
+    const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 600);
     const controles = new OrbitControls(camera, renderer.domElement);
     controles.enableDamping = true;
     controles.dampingFactor = 0.09;
@@ -1805,8 +2224,9 @@ export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar, c
     controles.minDistance = 1.5;
     controles.maxDistance = 250;
     controles.screenSpacePanning = true;
-    // Rodinha: girar aproxima; segurar e arrastar move a vista (como nos programas de desenho).
-    controles.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.PAN };
+    // Botão esquerdo anda com a câmera (arrasta a vista), direito gira o cenário, rodinha aproxima no ponto do cursor.
+    controles.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.ROTATE };
+    controles.zoomToCursor = true;
     cena.add(new THREE.HemisphereLight(0xffffff, 0xb4b8bc, 0.85));
     const sol = new THREE.DirectionalLight(0xfff4e6, 2.7);
     sol.castShadow = true;
@@ -1818,7 +2238,18 @@ export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar, c
     cena.add(sol, sol.target);
 
     let pedido = 0;
-    const desenhar = () => { pedido = 0; const mudou = controles.update(); renderer.render(cena, camera); if (mudou) pedir(); };
+    const posicionarEtiqueta = () => {
+      const d = etiquetaRef.current;
+      if (!d) return;
+      const alvo = alvoEtiqueta.current;
+      if (!alvo) { d.style.visibility = "hidden"; return; }
+      const v = alvo.clone().project(camera);
+      const r = renderer.domElement;
+      const atras = v.z > 1 || Math.abs(v.x) > 1.1 || Math.abs(v.y) > 1.1;
+      d.style.visibility = atras ? "hidden" : "visible";
+      d.style.transform = `translate(${((v.x + 1) / 2) * r.clientWidth}px, ${((1 - v.y) / 2) * r.clientHeight}px) translate(-50%, -100%)`;
+    };
+    const desenhar = () => { pedido = 0; const mudou = controles.update(); renderer.render(cena, camera); posicionarEtiqueta(); if (mudou) pedir(); };
     const pedir = () => { if (!pedido) pedido = requestAnimationFrame(desenhar); };
     controles.addEventListener("change", pedir);
     const ajustar = () => {
@@ -1834,7 +2265,8 @@ export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar, c
 
     // Clique sem arrastar seleciona a peça.
     let inicio: [number, number] | null = null;
-    const apertar = (e: PointerEvent) => { inicio = [e.clientX, e.clientY]; };
+    // Só o botão esquerdo seleciona: o direito é para girar.
+    const apertar = (e: PointerEvent) => { inicio = e.button === 0 ? [e.clientX, e.clientY] : null; };
     const soltar = (e: PointerEvent) => {
       if (!inicio || Math.hypot(e.clientX - inicio[0], e.clientY - inicio[1]) > 5) { inicio = null; return; }
       inicio = null;
@@ -1879,7 +2311,7 @@ export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar, c
       // Enquadra a obra (ou o terreno, se vazio) na primeira montagem.
       if (!m.enquadrado) {
         const bb = new THREE.Box3();
-        novo.children.forEach((c, i) => { if (i > 3) bb.expandByObject(c); });
+        novo.children.forEach((c, i) => { if (i > 3 && !c.userData.fundo) bb.expandByObject(c); });
         if (bb.isEmpty()) bb.set(new THREE.Vector3(0, 0, 0), new THREE.Vector3(L, 0, Pz));
         const c = bb.getCenter(new THREE.Vector3());
         const eixo = new THREE.Vector3(0.75,0.98,1.15).normalize();
@@ -1893,6 +2325,10 @@ export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar, c
         }
         m.controles.target.copy(c);
         m.camera.position.copy(c).addScaledVector(eixo,distancia);
+        // Área grande (rua importada do mapa): o alcance da câmera acompanha o enquadramento.
+        m.camera.far = Math.max(600, distancia * 3); m.camera.near = Math.max(0.1, distancia / 1500); m.camera.updateProjectionMatrix();
+        // A névoa do horizonte começa depois da obra: numa rua de centenas de metros ela não pode apagar a cena.
+        if (m.cena.fog instanceof THREE.Fog) { m.cena.fog.near = Math.max(70, distancia * 1.1); m.cena.fog.far = Math.max(200, distancia * 3); }
         m.enquadrado = true;
       }
       const R = Math.max(L, Pz) * 0.75 + 10;
@@ -1932,10 +2368,106 @@ export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar, c
   }, [cortar, soleira]);
 
   useEffect(() => { selRef.current = { sel: selecionado, dest: destacados }; realcar(motor.current?.modelo, selRef.current); motor.current?.pedir(); }, [selecionado, destacados]);
+  useEffect(() => {
+    // Espera o modelo remontar (a montagem roda logo depois da mudança do desenho).
+    const t = setTimeout(() => {
+      const el = selecionado ? geo.elementos.find((x) => x.id === selecionado) : undefined;
+      const modelo = motor.current?.modelo;
+      if (!el || (el.item !== "parede" && el.item !== "muro") || !modelo) { alvoEtiqueta.current = null; setTextoEtiqueta(""); motor.current?.pedir(); return; }
+      const caixaSel = new THREE.Box3();
+      modelo.traverse((n) => { if ((n as THREE.Mesh).isMesh && n.userData.id === el.id && n.visible) caixaSel.expandByObject(n); });
+      if (caixaSel.isEmpty()) { alvoEtiqueta.current = null; setTextoEtiqueta(""); return; }
+      const L = trechosDe(el).reduce((a, tr) => a + comprimentoTrecho(tr), 0);
+      const H = alturaDe(el);
+      const c = caixaSel.getCenter(new THREE.Vector3());
+      alvoEtiqueta.current = new THREE.Vector3(c.x, caixaSel.max.y + 0.15, c.z);
+      setTextoEtiqueta(`${L.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m · ${(L * H).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m²`);
+      motor.current?.pedir();
+    }, 260);
+    return () => clearTimeout(t);
+  }, [selecionado, geo, cortar, andares]);
+
+  // A régua do giro acompanha a câmera, inclusive quando a pessoa gira com o mouse.
+  useEffect(() => {
+    const m = motor.current;
+    if (!m) return;
+    const acompanhar = () => {
+      const t = m.controles.target, c = m.camera.position;
+      const a = Math.round(anguloDaCamera([c.x, c.y, c.z], [t.x, t.y, t.z]).angulo) % 360;
+      setAngulo((v) => (v === a ? v : a));
+    };
+    m.controles.addEventListener("change", acompanhar);
+    return () => { m.controles.removeEventListener("change", acompanhar); cancelAnimationFrame(giro.current); };
+  }, []);
+
+  /** Volume da obra que está visível (ou o terreno, se ainda não há nada desenhado). */
+  const caixaDaObra = (): Caixa | null => {
+    const m = motor.current;
+    if (!m?.modelo) return null;
+    const bb = new THREE.Box3();
+    m.modelo.children.forEach((c, i) => { if (i > 3 && !c.userData.fundo && c.visible) bb.expandByObject(c); });
+    if (bb.isEmpty()) bb.set(new THREE.Vector3(0, 0, 0), new THREE.Vector3(geo.terreno.largura, 0, geo.terreno.profundidade));
+    return { min: [bb.min.x, bb.min.y, bb.min.z], max: [bb.max.x, bb.max.y, bb.max.z] };
+  };
+  const levarCamera = (e: Enquadramento) => {
+    const m = motor.current;
+    if (!m) return;
+    m.controles.target.set(...e.alvo);
+    m.camera.position.set(...e.posicao);
+    m.camera.far = Math.max(600, e.distancia * 3); m.camera.near = Math.max(0.1, e.distancia / 1500); m.camera.updateProjectionMatrix();
+    if (m.cena.fog instanceof THREE.Fog) { m.cena.fog.near = Math.max(70, e.distancia * 1.1); m.cena.fog.far = Math.max(200, e.distancia * 3); }
+    m.enquadrado = true;
+    m.pedir();
+  };
+  const pararGiro = () => { cancelAnimationFrame(giro.current); giro.current = 0; setGirando(false); };
+  const irParaVista = (v: VistaFixa) => {
+    const m = motor.current, c = caixaDaObra();
+    if (!m || !c) return;
+    pararGiro();
+    levarCamera(vistaFixa(c, v, m.camera.fov, m.camera.aspect));
+    setAngulo(ANGULO_DA_VISTA[v]);
+  };
+  /** Elevação do giro: a que a câmera já tem, dentro de uma faixa em que a obra continua legível. */
+  const elevacaoDoGiro = () => {
+    const m = motor.current;
+    if (!m) return ELEVACAO_GIRO;
+    const t = m.controles.target, c = m.camera.position;
+    const e = anguloDaCamera([c.x, c.y, c.z], [t.x, t.y, t.z]).elevacao;
+    return e > 60 ? ELEVACAO_GIRO : Math.max(8, e);
+  };
+  const girarPara = (graus: number, elevacao = elevacaoDoGiro(), distancia?: number) => {
+    const m = motor.current, c = caixaDaObra();
+    if (!m || !c) return;
+    const d = distancia ?? distanciaDoGiro(c, elevacao, m.camera.fov, m.camera.aspect);
+    levarCamera(enquadrar(c, graus, elevacao, m.camera.fov, m.camera.aspect, d));
+    setAngulo(Math.round(normalizarAngulo(graus)) % 360);
+  };
+  /** Uma volta completa em torno da obra, parando no ângulo em que começou. */
+  const darVolta = () => {
+    const m = motor.current, c = caixaDaObra();
+    if (!m || !c) return;
+    if (girando) { pararGiro(); return; }
+    const elevacao = elevacaoDoGiro();
+    const distancia = distanciaDoGiro(c, elevacao, m.camera.fov, m.camera.aspect);
+    const t = m.controles.target, p = m.camera.position;
+    const de = anguloDaCamera([p.x, p.y, p.z], [t.x, t.y, t.z]).angulo;
+    const duracao = 18000;
+    let inicio = 0;
+    setGirando(true);
+    const passo = (agora: number) => {
+      if (!inicio) inicio = agora;
+      const f = Math.min(1, (agora - inicio) / duracao);
+      girarPara(de + 360 * f, elevacao, distancia);
+      if (f < 1) giro.current = requestAnimationFrame(passo);
+      else { giro.current = 0; setGirando(false); }
+    };
+    giro.current = requestAnimationFrame(passo);
+  };
 
   const vistaDeCima = () => {
     const m = motor.current;
     if (!m) return;
+    pararGiro();
     const t = m.controles.target;
     const d = m.camera.position.distanceTo(t);
     m.camera.position.set(t.x, Math.max(d, 8), t.z + 0.01);
@@ -1944,6 +2476,7 @@ export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar, c
   const perspectiva = () => {
     const m = motor.current;
     if (!m) return;
+    pararGiro();
     m.enquadrado = false;
     const t = m.controles.target, d = Math.max(10, m.camera.position.distanceTo(t));
     m.camera.position.set(t.x + d * 0.5, d * 0.62, t.z + d * 0.75);
@@ -1953,6 +2486,7 @@ export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar, c
   if (semWebgl) return <div className="mc-3d-carregando">Este aparelho não mostra 3D. A planta continua disponível.</div>;
   return (
     <div className="mc-3d" ref={caixaRef}>
+      <div ref={etiquetaRef} className="mc-3d-etiqueta" aria-hidden={!textoEtiqueta} style={{ visibility: "hidden", display: textoEtiqueta ? undefined : "none" }}>{textoEtiqueta}</div>
       <div className="mc-3d-acoes" role="toolbar" aria-label="Vista 3D">
         <button type="button" onClick={perspectiva}>Perspectiva</button>
         <button type="button" onClick={vistaDeCima}>De cima</button>
@@ -1967,7 +2501,21 @@ export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar, c
         <button type="button" aria-pressed={luzInterior} className={luzInterior ? "ativo" : ""} onClick={() => setLuzInterior((v) => !v)}>Luz de interior</button>
         <button type="button" className={cortar ? "ativo" : ""} onClick={() => setCortar((v) => !v)} title="Mostra as paredes cortadas na altura da planta (1,50 m)">Paredes baixas</button>
       </div>
-      {!compacto && <p className="mc-3d-dica">Arraste para girar. Rodinha pressionada move a vista; girar a rodinha aproxima. Clique numa peça para ver os serviços.</p>}
+      <div className={`mc-3d-vistas${compacto ? " compacto" : ""}`} role="group" aria-label="Vistas e giro">
+        <div className="mc-3d-vistas-lados">
+          {(["frente", "fundos", "esquerda", "direita"] as const).map((v) => (
+            <button key={v} type="button" aria-pressed={!girando && angulo === ANGULO_DA_VISTA[v]} className={!girando && angulo === ANGULO_DA_VISTA[v] ? "ativo" : ""} onClick={() => irParaVista(v)}>{ROTULO_DA_VISTA[v]}</button>
+          ))}
+        </div>
+        <label className="mc-3d-giro">
+          <span>Giro <output className="num">{angulo}°</output></span>
+          <input type="range" min={0} max={360} step={5} value={angulo} aria-label="Girar a vista em volta da obra, em graus"
+            onChange={(e) => { pararGiro(); girarPara(Number(e.target.value)); }} />
+        </label>
+        <button type="button" className={`mc-3d-volta${girando ? " ativo" : ""}`} aria-pressed={girando} onClick={darVolta}>{girando ? "Parar" : "Girar 360°"}</button>
+      </div>
+      {!compacto && <p className="mc-3d-dica">Botão esquerdo move a vista, direito gira, rodinha aproxima. Clique numa peça para ver o serviço, a quantidade e o custo.</p>}
+      {sobreposto}
     </div>
   );
 }

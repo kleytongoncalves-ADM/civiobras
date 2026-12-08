@@ -61,7 +61,7 @@ export async function pastaDoPrazoEstimado(p: Prazo, quem: { orgao: string; nome
         ...e.linhas.map((l): Linha => ({ valores: [
           l.numero, ROTULO_FONTE[l.fonte as keyof typeof ROTULO_FONTE] ?? l.fonte, l.codigo ?? "", l.descricao, unidadeMedida(l.unidade), Number(l.quantidade),
           l.oficio?.replace(/ COM ENCARGOS COMPLEMENTARES/i, "") ?? "", l.coeficiente, l.horas || null, l.horas ? l.equipe : null, l.esperaDias || null, l.dias,
-          l.origem === "informada" ? "Informada" : l.origem === "calculada" ? "Calculada" : "Sem mão de obra", l.cabe == null ? "" : l.cabe ? "Sim" : "Não",
+          l.origem === "informada" ? "Informada" : l.origem === "calculada" ? "Calculada" : l.origem === "acompanha_prazo" ? "Todo o prazo" : "Sem mão de obra", l.cabe == null ? "" : l.cabe ? "Sim" : "Não",
         ] })),
       ]),
       { tipo: "total", valores: ["Horas do ofício principal", null, null, null, null, null, null, null, Math.round(comServico.reduce((t, e) => t + e.linhas.reduce((x, l) => x + l.horas, 0), 0) * 10) / 10, null, null, null, null, null] },

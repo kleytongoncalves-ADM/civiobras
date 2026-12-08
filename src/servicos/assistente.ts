@@ -5,9 +5,11 @@
  * grupos do SICRO, categoria > clã > família do SCO-Rio). A classificação original fica sempre visível.
  */
 import { comContexto, type Contexto } from "../lib/db";
+import { compararTamanho, familiaDoMaterial, naoEMaterial, tamanhoDoMaterial } from "../lib/material-familia";
+import { ehEquivalente, motivoSemPreco, palavrasChave, semelhanca } from "../lib/sem-preco";
 import type { Regra } from "../lib/decimal";
 import type { Ator } from "./obras";
-import { custoAjustado, filtroBusca, obterComposicao, type DetalheComposicao, type Fonte, type Regime, type TipoInsumo } from "./precos";
+import { colunasPublicado, custoAjustado, filtroBusca, obterComposicao, type DetalheComposicao, type Fonte, type Regime, type TipoInsumo } from "./precos";
 
 const ctx = (a: Ator): Contexto => ({ usuarioId: a.id, orgaoId: a.orgaoId });
 const uuid = (v: string) => /^[0-9a-f-]{36}$/i.test(v);
@@ -62,6 +64,8 @@ export async function gruposDoAssunto(a: Ator, assuntoId: string, tabelaIds: str
 export type ServicoComCusto = {
   id: string; fonte: Fonte; tabelaId: string; mes: string; regime: Regime; codigo: string; descricao: string; unidade: string;
   classificacao: string | null; assuntoId: string | null; custo: string | null; material: string; maoDeObra: string; equipamento: string; semPreco: number;
+  /** Por que não há preço válido nesta data-base; null quando há. */
+  motivo: string | null;
 };
 
 /**
@@ -90,7 +94,7 @@ export async function buscarServicos(
     const r = await c.query(
       // Primeiro escolhe as linhas da página; o custo (recursivo) é calculado só para elas.
       `select k.id, k.fonte, k.tabela as "tabelaId", to_char(k.mes, 'YYYY-MM') as mes, k.regime, k.codigo, k.descricao, k.unidade,
-              k.classificacao, k.assunto_id as "assuntoId", x.*
+              k.classificacao, k.assunto_id as "assuntoId", x.*, ${colunasPublicado("k", "k.tabela")}
          from (select k.*, t.id as tabela, t.mes, t.regime, nullif(case when cl.codigo = cl.nome then cl.nome else concat_ws(' ', cl.codigo, cl.nome) end, '') as classificacao
                  from composicao k
                  join tabela_preco t on t.id = any($1::uuid[]) and t.fonte = k.fonte
@@ -101,11 +105,56 @@ export async function buscarServicos(
         order by k.descricao, k.fonte`,
       params,
     );
-    return r.rows.map((l) => ({
-      id: l.id, fonte: l.fonte, tabelaId: l.tabelaId, mes: l.mes, regime: l.regime, codigo: l.codigo, descricao: l.descricao, unidade: l.unidade,
-      classificacao: l.classificacao, assuntoId: l.assuntoId, ...custoAjustado(l, f.regra ?? "arredondar"),
-    }));
+    return r.rows.map((l) => {
+      const c = custoAjustado(l, f.regra ?? "arredondar");
+      return {
+        id: l.id, fonte: l.fonte, tabelaId: l.tabelaId, mes: l.mes, regime: l.regime, codigo: l.codigo, descricao: l.descricao, unidade: l.unidade,
+        classificacao: l.classificacao, assuntoId: l.assuntoId, ...c,
+        motivo: motivoSemPreco({ tipo: "composicao", insumos: l.insumos, semPreco: l.sem_preco, valor: c.custo, semPublicado: !l.publicado && !!l.exige_publicado }),
+      };
+    });
   });
+}
+
+export type AlternativaComPreco = {
+  id: string; tabelaId: string; fonte: Fonte; mes: string; regime: Regime; codigo: string; descricao: string; unidade: string; custo: string;
+};
+
+/**
+ * Para cada serviço sem preço, o serviço equivalente com preço válido em outra base liberada (uma por serviço).
+ * Equivalente: mesmo assunto, mesma unidade, mesmas medidas e a maior parte das palavras da descrição.
+ * Só consulta: nada é trocado no orçamento. A chave do resultado é `${id}-${tabelaId}` do serviço sem preço.
+ */
+export async function alternativasComPreco(
+  a: Ator, servicos: ServicoComCusto[], outras: { tabelaId: string; fonte: Fonte }[], regra: Regra = "arredondar",
+): Promise<Record<string, AlternativaComPreco>> {
+  const semPreco = servicos.filter((k) => k.motivo).slice(0, 12);
+  const tabelas = soUuids(outras.map((b) => b.tabelaId));
+  const saida: Record<string, AlternativaComPreco> = {};
+  if (!semPreco.length || !tabelas.length) return saida;
+  for (const k of semPreco) {
+    const { palavras } = palavrasChave(k.descricao);
+    if (!palavras.length) continue;
+    const doutraFonte = outras.filter((b) => b.fonte !== k.fonte).map((b) => b.tabelaId);
+    if (!doutraFonte.length) continue;
+    const candidatos = await comContexto(ctx(a), async (c) => (await c.query(
+      `select k.id, k.codigo, k.descricao, k.unidade, t.id as "tabelaId"
+         from composicao k join tabela_preco t on t.id = any($1::uuid[]) and t.fonte = k.fonte and t.situacao = 'liberada'
+        where k.aprovada and upper(k.unidade) = upper($2) and ($3::text is null or k.assunto_id = $3)
+          and unaccent_simples(k.descricao) ilike unaccent_simples($4)
+        order by k.descricao limit 200`, [doutraFonte, k.unidade, k.assuntoId, `%${palavras[0]}%`])).rows as { id: string; codigo: string; descricao: string; unidade: string; tabelaId: string }[]);
+    const melhores = candidatos.filter((x) => ehEquivalente(k, x))
+      .map((x) => ({ ...x, nota: semelhanca(k.descricao, x.descricao) }))
+      .sort((x, y) => y.nota - x.nota || x.descricao.length - y.descricao.length).slice(0, 4);
+    for (const m of melhores) {
+      const [com] = (await buscarServicos(a, { tabelaIds: [m.tabelaId], codigos: [m.codigo], unidade: m.unidade, limite: 5, regra })).filter((x) => x.id === m.id);
+      if (com?.custo && !com.motivo) {
+        saida[`${k.id}-${k.tabelaId}`] = { id: com.id, tabelaId: com.tabelaId, fonte: com.fonte, mes: com.mes, regime: com.regime, codigo: com.codigo, descricao: com.descricao, unidade: com.unidade, custo: com.custo };
+        break;
+      }
+    }
+  }
+  return saida;
 }
 
 export type MaterialComPreco = {
@@ -131,6 +180,47 @@ export async function buscarMateriais(
         order by (p.preco is null), i.descricao limit ${Math.min(f.limite ?? 40, 100)}`, params);
     return r.rows;
   });
+}
+
+export type MaterialDoAssunto = MaterialComPreco & { familia: string; tamanho: string | null };
+export type FamiliaDeMaterial = { nome: string; itens: MaterialDoAssunto[]; tamanhos: string[]; menor: number | null; maior: number | null; fontes: Fonte[] };
+
+/**
+ * Materiais que as composições de um assunto usam, organizados em família e tamanho
+ * (bloco cerâmico de vedação → 9 × 19 × 39 cm). Preço de cada base escolhida, sem alteração.
+ */
+export async function materiaisDoAssunto(a: Ator, assuntoId: string, tabelaIds: string[]): Promise<FamiliaDeMaterial[]> {
+  const ids = soUuids(tabelaIds);
+  if (!ids.length) return [];
+  const linhas: MaterialComPreco[] = await comContexto(ctx(a), async (c) => (await c.query(
+    `select i.id, i.fonte, t.id as "tabelaId", to_char(t.mes, 'YYYY-MM') as mes, i.codigo, i.descricao, i.unidade, i.tipo, p.preco::text as preco
+       from insumo i
+       join tabela_preco t on t.id = any($1::uuid[]) and t.fonte = i.fonte
+       left join preco_insumo p on p.insumo_id = i.id and p.tabela_id = t.id
+      where i.tipo = 'material'
+        and exists (select 1 from composicao_item ci join composicao k on k.id = ci.composicao_id
+                     where ci.insumo_id = i.id and k.aprovada and k.assunto_id = $2)
+      order by i.descricao limit 4000`, [ids, assuntoId])).rows);
+  const familias = new Map<string, FamiliaDeMaterial>();
+  for (const l of linhas) {
+    if (naoEMaterial(l.descricao)) continue;
+    const item: MaterialDoAssunto = { ...l, familia: familiaDoMaterial(l.descricao), tamanho: tamanhoDoMaterial(l.descricao) };
+    let f = familias.get(item.familia);
+    if (!f) { f = { nome: item.familia, itens: [], tamanhos: [], menor: null, maior: null, fontes: [] }; familias.set(item.familia, f); }
+    f.itens.push(item);
+    if (item.tamanho && !f.tamanhos.includes(item.tamanho)) f.tamanhos.push(item.tamanho);
+    if (!f.fontes.includes(item.fonte)) f.fontes.push(item.fonte);
+    if (l.preco != null) {
+      const v = Number(l.preco);
+      f.menor = f.menor == null ? v : Math.min(f.menor, v);
+      f.maior = f.maior == null ? v : Math.max(f.maior, v);
+    }
+  }
+  for (const f of familias.values()) {
+    f.tamanhos.sort(compararTamanho);
+    f.itens.sort((x, y) => compararTamanho(x.tamanho, y.tamanho) || x.descricao.localeCompare(y.descricao));
+  }
+  return [...familias.values()].sort((x, y) => y.itens.length - x.itens.length || x.nome.localeCompare(y.nome));
 }
 
 export type FichaDoServico = DetalheComposicao & { caminho: string[]; assunto: { id: string; nome: string } | null };

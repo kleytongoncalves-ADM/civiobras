@@ -75,7 +75,13 @@ describe("registro de acessos e limite de tentativas", () => {
     expect(await redeTravada("sistema", rede)).toBe(true);
     expect(await redeTravada("fornecedor", rede)).toBe(false);
     expect(await redeTravada("sistema", `outra-${unico()}`)).toBe(false);
-    expect(await redeTravada("sistema", null)).toBe(false);
+  });
+
+  it("sem endereço de rede o limite vale do mesmo jeito", async () => {
+    expect(await redeTravada("plataforma", null)).toBe(false);
+    for (let i = 0; i < MAX_RECUSAS_POR_REDE; i++) await registrarAcesso("plataforma", "entrada_recusada", { email: `sem${i}@teste.exemplo`, rede: null });
+    expect(await redeTravada("plataforma", null)).toBe(true);
+    expect(await redeTravada("plataforma", `com-${unico()}`)).toBe(false);
   });
 
   it("entradas aceitas não contam para o limite", async () => {

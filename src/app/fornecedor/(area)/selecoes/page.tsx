@@ -3,6 +3,8 @@ import { ArrowRight } from "lucide-react";
 import Link from "@/componentes/Ligacao";
 import { dataCurta, dataHora, moeda } from "@/lib/formato";
 import { exigirFornecedor } from "@/lib/sessao";
+import { ReunioesMarcadas } from "@/componentes/fornecedor/ReunioesMarcadas";
+import { reunioesDoFornecedor } from "@/servicos/reuniao-selecao";
 import { ROTULO_ESTADO_SELECAO, selecoesDoFornecedor, type EstadoDaSelecao } from "@/servicos/portal-selecao";
 
 export const metadata: Metadata = { title: "Seleções de obra · Fornecedor" };
@@ -11,13 +13,14 @@ const COR: Record<EstadoDaSelecao, string> = { aberta: "et-laranja", enviada: "e
 
 export default async function Selecoes() {
   const f = await exigirFornecedor();
-  const lista = await selecoesDoFornecedor(f);
+  const [lista, reunioes] = await Promise.all([selecoesDoFornecedor(f), reunioesDoFornecedor(f)]);
   return (
     <div className="grade">
       <div>
         <div className="sobretitulo">Área do fornecedor</div>
         <h1 className="titulo">Seleções de obra</h1>
       </div>
+      <ReunioesMarcadas reunioes={reunioes} titulo="Reuniões com o órgão" />
       {lista.length === 0 ? (
         <div className="cartao vazio"><b>Nenhum convite para seleção</b>Quando um órgão convidar a sua empresa para executar uma obra, o convite aparece aqui.</div>
       ) : (

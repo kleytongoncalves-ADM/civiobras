@@ -5,15 +5,18 @@ import { redirect } from "next/navigation";
 import { ErroDeRegra } from "@/lib/db";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
 import { lancarMuro, sugerirMuro, type LinhaMuro, type ParametrosMuro } from "@/servicos/assistente-muro";
+import { lancarEquipe, salvarEquipeMensal } from "@/servicos/equipe-tecnica-orcamento";
+import { FUNCOES, FUNCOES_MENSAIS } from "@/servicos/equipe-tecnica";
 import type { TipoObraBdi } from "@/servicos/calculo";
 import {
   adicionarComposicao, adicionarCotacao, adicionarEtapa, adicionarInsumo, adicionarItemCotado, aprovarOrcamento,
-  cancelarOrcamento, criarOrcamento, editarItem, novaVersao, removerCotacao, removerEtapa, removerItem, renomearEtapa, salvarMedidas,
+  cancelarOrcamento, criarOrcamento, vincularOrcamentoAObra, editarItem, novaVersao, removerCotacao, removerEtapa, removerItem, renomearEtapa, salvarMedidas,
   salvarCronograma, salvarDadosGerais, trocarBase, type CriterioCotacao, obterOrcamento,
   configurarMontagem, etapaPeloNome, moverEtapa, moverItem, alterarQuantidade, salvarMedidasDaObra,
 } from "@/servicos/orcamentos";
 import { ehMedidaDaObra } from "@/servicos/pacotes";
-import { obterObra } from "@/servicos/obras";
+import { obterObra, editarObra, DadosInvalidos } from "@/servicos/obras";
+import { vincularOrcamentoAoImovel } from "@/servicos/imoveis";
 import { redistribuir, sugestaoDaObra } from "@/servicos/cronograma-orcamento";
 import { dataCurta } from "@/lib/formato";
 import { lerNumeroBr, texto, numeroDigitado } from "@/lib/decimal";
@@ -28,6 +31,7 @@ const t = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const ator = async () => comoAtor(await exigirUsuario());
 
 function falha(e: unknown): Estado {
+  if (e instanceof DadosInvalidos) return { erro: Object.values(e.erros)[0] ?? "Confira os dados." };
   if (e instanceof ErroDeRegra || e instanceof SemPermissao) return { erro: e.message };
   throw e;
 }
@@ -48,16 +52,41 @@ export async function acaoCriarOrcamento(_: Estado, f: FormData): Promise<Estado
   let id: string;
   try {
     id = await criarOrcamento(a, {
-      obraId: t(f, "obraId"), nome: t(f, "nome"), tabelaId: t(f, "tabelaId"),
-      arredondamento: (t(f, "arredondamento") || null) as Regra | null, tipoObraBdi: t(f, "tipoObraBdi") as TipoObraBdi,
+      obraId: t(f, "obraId") === "livre" ? null : t(f, "obraId"), imovelId: t(f, "imovelId") || null, modo: t(f, "modo") === "livre" ? "livre" : "assunto", nome: t(f, "nome"), tabelaId: t(f, "tabelaId"),
+      tipoConstrucao: t(f, "tipoConstrucao"), arredondamento: (t(f, "arredondamento") || null) as Regra | null, tipoObraBdi: t(f, "tipoObraBdi") as TipoObraBdi,
     });
-    const modo = t(f, "modo");
-    if (modo === "assunto" || modo === "livre") await configurarMontagem(a, id, { modo, tabelasExtras: [] });
   } catch (e) {
     return falha(e);
   }
   revalidatePath("/orcamentos");
   redirect(`/orcamentos/${id}/montar`);
+}
+
+export async function acaoVincularOrcamento(id: string, _: Estado, f: FormData): Promise<Estado> {
+  const a = await ator();
+  const obraId = t(f, "obraId");
+  const levarObra = f.get("levarObra") === "1";
+  const estado = await executar(id, async () => {
+    // Opção de levar a obra (sem imóvel) para o imóvel do orçamento, antes de vincular: assim o orçamento continua no mesmo imóvel.
+    if (levarObra) {
+      const o = await obterOrcamento(a, id);
+      const obra = await obterObra(a, obraId);
+      // Só mexe na obra quando o vínculo vai valer; se não, o vínculo abaixo recusa e a obra fica como estava.
+      const vaiVincular = o.situacao === "rascunho" && !o.obraId && !["concluida", "recebida_provisoriamente", "recebida_definitivamente", "cancelada"].includes(obra.situacao);
+      if (vaiVincular && o.imovelDireto && !obra.imovelId) await editarObra(a, obraId, { ...obra, imovelId: o.imovelDireto });
+    }
+    await vincularOrcamentoAObra(a, id, obraId, { confirmarImovel: f.get("confirmarImovel") === "1" || levarObra });
+  }, "Orçamento vinculado.");
+  if (estado.ok) { revalidatePath("/orcamentos"); revalidatePath("/imoveis", "layout"); }
+  return estado;
+}
+
+export async function acaoImovelDoOrcamento(id: string, _: Estado, f: FormData): Promise<Estado> {
+  const a = await ator();
+  const imovelId = t(f, "imovelId") || null;
+  const estado = await executar(id, () => vincularOrcamentoAoImovel(a, id, imovelId), imovelId ? "Imóvel vinculado." : "Imóvel retirado.");
+  if (estado.ok) { revalidatePath("/orcamentos"); revalidatePath("/imoveis", "layout"); }
+  return estado;
 }
 
 export async function acaoEtapa(id: string, etapaId: string, _: Estado, f: FormData): Promise<Estado> {
@@ -139,11 +168,12 @@ export async function acaoCronograma(id: string, _: Estado, f: FormData): Promis
 }
 
 /** Aplica o prazo do cadastro da obra: redistribui os percentuais de cada etapa mantendo a curva. */
-export async function acaoAplicarSugestaoPrazo(id: string, _: Estado, _f: FormData): Promise<Estado> {
+export async function acaoAplicarSugestaoPrazo(id: string): Promise<Estado> {
   const a = await ator();
   let msg = "";
   return executar(id, async () => {
     const o = await obterOrcamento(a, id);
+    if (!o.obraId) throw new ErroDeRegra("Vincule uma obra para usar suas datas no cronograma.");
     const s = sugestaoDaObra(await obterObra(a, o.obraId));
     if (!s) throw new ErroDeRegra("A obra não tem início e término previstos no cadastro.");
     const de = o.periodos;
@@ -152,6 +182,20 @@ export async function acaoAplicarSugestaoPrazo(id: string, _: Estado, _f: FormDa
     msg = o.unidadePeriodo === "mes"
       ? `Cronograma ajustado para ${s.periodos} meses a partir de ${dataCurta(s.inicio)}. Cada etapa manteve o mesmo formato de curva e a mesma soma.`
       : `Cronograma ajustado para ${s.periodos} meses a partir de ${dataCurta(s.inicio)}. Distribua as etapas na nova grade.`;
+  }).then((r) => (r.erro ? r : { ok: msg }));
+}
+
+/** Aplica ao cronograma do orçamento o prazo recomendado (ou o digitado), mantendo a curva de cada etapa. */
+export async function acaoAplicarPrazo(id: string, _: Estado, f: FormData): Promise<Estado> {
+  const a = await ator();
+  let msg = "";
+  return executar(id, async () => {
+    const periodos = Number(t(f, "periodos"));
+    if (!Number.isInteger(periodos) || periodos < 1 || periodos > 60) throw new ErroDeRegra("Informe o prazo em períodos inteiros, de 1 a 60.");
+    const o = await obterOrcamento(a, id);
+    const percentuais = Object.fromEntries(o.etapas.map((e) => [e.id, redistribuir(e.percentuais, o.periodos, periodos)]));
+    await salvarCronograma(a, id, { periodos, unidadePeriodo: o.unidadePeriodo, inicio: o.inicio, percentuais });
+    msg = `Cronograma ajustado para ${periodos} ${o.unidadePeriodo === "mes" ? (periodos === 1 ? "mês" : "meses") : periodos === 1 ? "semana" : "semanas"}. Cada etapa manteve a mesma curva e a mesma soma.`;
   }).then((r) => (r.erro ? r : { ok: msg }));
 }
 
@@ -232,6 +276,44 @@ export async function acaoLancarMuro(id: string, _: Estado, f: FormData): Promis
   }
   revalidatePath(`/orcamentos/${id}`, "layout");
   redirect(`/orcamentos/${id}`);
+}
+
+/** Equipe técnica e administração local: uma linha por função, pessoas × meses (× horas, nos horistas). */
+export async function acaoLancarEquipe(id: string, _: Estado, f: FormData): Promise<Estado> {
+  const a = await ator();
+  const n = (v: string) => { const x = numeroDigitado(v); return Number.isFinite(x) ? x : 0; };
+  const linhas = FUNCOES.map((x) => ({ chave: x.chave, pessoas: n(t(f, `pessoas_${x.chave}`)), meses: n(t(f, `meses_${x.chave}`)) }));
+  try {
+    const o = await obterOrcamento(a, id);
+    await lancarEquipe(a, id, { nomeEtapa: t(f, "nomeEtapa"), horasMes: n(t(f, "horasMes")), linhas, regra: o.arredondamento });
+  } catch (e) {
+    return falha(e);
+  }
+  revalidatePath(`/orcamentos/${id}`, "layout");
+  redirect(`/orcamentos/${id}`);
+}
+
+/** Bloco "Equipe técnica mensal" de Dados do orçamento: grava nos mesmos itens da tela Equipe técnica. */
+export async function acaoEquipeMensal(id: string, _: Estado, f: FormData): Promise<Estado> {
+  const a = await ator();
+  const n = (v: string) => { const x = numeroDigitado(v); return Number.isFinite(x) ? x : 0; };
+  const linhas = FUNCOES_MENSAIS.map((x) => ({
+    chave: x.chave, pessoas: n(t(f, `pessoas_${x.chave}`)), meses: n(t(f, `meses_${x.chave}`)), salario: t(f, `salario_${x.chave}`),
+    alimentacao: t(f, `alimentacao_${x.chave}`), transporte: t(f, `transporte_${x.chave}`), epi: t(f, `epi_${x.chave}`), justificativa: t(f, `justificativa_${x.chave}`),
+  }));
+  let r: { gravadas: number; retiradas: number };
+  try {
+    r = await salvarEquipeMensal(a, id, linhas);
+  } catch (e) {
+    return falha(e);
+  }
+  revalidatePath(`/orcamentos/${id}`, "layout");
+  if (!r.gravadas && !r.retiradas) return { ok: "A equipe técnica já estava gravada assim." };
+  const partes = [
+    r.gravadas ? `${r.gravadas} ${r.gravadas === 1 ? "função gravada" : "funções gravadas"} na etapa Administração local` : "",
+    r.retiradas ? `${r.retiradas} ${r.retiradas === 1 ? "função retirada" : "funções retiradas"} do orçamento` : "",
+  ].filter(Boolean);
+  return { ok: `${partes.join(" e ")}.` };
 }
 
 const metros = (v: string) => { if (!v) return null; const n = numeroDigitado(v); return Number.isFinite(n) ? n : NaN; };

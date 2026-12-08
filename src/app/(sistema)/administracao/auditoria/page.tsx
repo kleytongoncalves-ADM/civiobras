@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ComoFunciona } from "@/componentes/ComoFunciona";
 import Link from "@/componentes/Ligacao";
 import { SemAcesso } from "@/componentes/SemAcesso";
 import { dataCurta, dataHora } from "@/lib/formato";
@@ -6,18 +7,22 @@ import { comoAtor, exigirUsuario } from "@/lib/sessao";
 import { listarAuditoria } from "@/servicos/auditoria";
 import { pode } from "@/servicos/permissoes";
 import {
-  ROTULO_CAMPO, ROTULO_FORMA, ROTULO_PAPEL, ROTULO_PERFIL, ROTULO_SITUACAO, ROTULO_TABELA, ROTULO_TIPO,
+  ROTULO_CAMPO, ROTULO_FORMA, ROTULO_INTERVENCAO, ROTULO_PAPEL, ROTULO_PERFIL, ROTULO_SITUACAO, ROTULO_TABELA, ROTULO_TIPO,
 } from "@/servicos/rotulos";
 
 export const metadata: Metadata = { title: "Auditoria" };
 
 const TRADUCOES: Record<string, Record<string, string>> = {
   situacao: ROTULO_SITUACAO, tipo: ROTULO_TIPO, forma_execucao: ROTULO_FORMA, perfil: ROTULO_PERFIL, papel: ROTULO_PAPEL,
-  ativo: { true: "Sim", false: "Não" }, administrador: { true: "Sim", false: "Não" },
+  ativo: { true: "Sim", false: "Não" }, administrador: { true: "Sim", false: "Não" }, intervencao: ROTULO_INTERVENCAO,
 };
 const SIM_NAO: Record<string, string> = { true: "Sim", false: "Não" };
 const valor = (campo: string | null, v: string | null) => {
   if (v == null || v === "") return "vazio";
+  // Lista de perfis (quem preenche o diário e quem dá o visto): mostra os nomes, não o texto do banco.
+  if ((campo === "preenchem" || campo === "visto") && /^\[.*\]$/.test(v)) {
+    try { return (JSON.parse(v) as string[]).map((x) => ROTULO_PERFIL[x as keyof typeof ROTULO_PERFIL] ?? x).join(", "); } catch { /* segue como texto */ }
+  }
   const traduzido = campo ? (TRADUCOES[campo] ?? (/^(critica|ativo|administrador)$/.test(campo) ? SIM_NAO : undefined))?.[v] : undefined;
   if (traduzido) return traduzido;
   if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(v)) return dataHora(new Date(v));
@@ -42,6 +47,8 @@ const TABELA: Record<string, string> = {
   contratacao_vencedor: "Vencedora da seleção", contratacao_convite: "Convite para a seleção", posicao_mensal: "Posição mensal do contrato",
   reuniao_formalizacao: "Reunião de início", reuniao_pendencia: "Pendência da reunião", vinculo_obra: "Vínculo com a obra", usuario: "Usuário", obra: "Obra",
   prorrogacao: "Pedido de prorrogação", orcamento_etapa_dependencia: "Sequência das etapas", manutencao: "Manutenção", alocacao_pessoa: "Alocação de pessoa", alocacao_equipamento: "Alocação de equipamento",
+  imovel: "Imóvel", vistoria: "Vistoria", vistoria_ponto: "Ponto da vistoria", obra_diario_perfis: "Perfis do diário de obra",
+  solicitacao_cotacao: "Solicitação de cotação", foto: "Foto",
 };
 const CAMPO: Record<string, string> = {
   ...ROTULO_CAMPO, atestada_por: "Atestada por", atestada_em: "Atestada em", superado_em: "Substituído em", superado_por: "Substituído por",
@@ -58,6 +65,11 @@ const CAMPO: Record<string, string> = {
   autorizado_em: "Autorizado em", autorizado_por: "Autorizado por", custo_mao_obra: "Custo de mão de obra", custo_material: "Custo de material",
   motivo: "Motivo", objeto: "Objeto", observacao: "Observação", resolvida_em: "Resolvida em", resolvida_por: "Resolvida por", vencedora_id: "Proposta vencedora",
   julgamento: "Adjudicação", criterio: "Critério", prazo_propostas: "Prazo para propostas", valor_total: "Valor total", arquivada_em: "Arquivada em",
+  intervencao: "Intervenção", imovel_id: "Imóvel", cep: "CEP", preenchem: "Quem preenche o diário", visto: "Quem dá o visto",
+  apresentacao_data: "Data da apresentação", apresentacao_hora: "Hora da apresentação", apresentacao_local: "Local da apresentação",
+  apresentacao_por: "Apresentação registrada por", concluida_em: "Concluída em", concluida_por: "Concluída por", parecer: "Parecer",
+  respondida_em: "Respondida em", respondida_por: "Respondida por", respondido_em: "Respondido em", respondido_por: "Respondido por",
+  causa: "Causa", solucao: "Solução", retirado_em: "Retirado em", retirado_motivo: "Motivo da retirada", enviada_por: "Enviada por",
 };
 
 export default async function Auditoria({ searchParams }: { searchParams: Promise<{ tabela?: string }> }) {
@@ -76,6 +88,7 @@ export default async function Auditoria({ searchParams }: { searchParams: Promis
           <p className="subtitulo">Últimos <b>{linhas.length}</b> registros.</p>
         </div>
       </div>
+      <ComoFunciona area="auditoria" />
       <div className="chips" style={{ marginBottom: 16 }}>
         <Link href="/administracao/auditoria" className={`chip ${!tabela ? "chip-ativo" : ""}`}>Tudo</Link>
         {Object.entries(ROTULO_TABELA).map(([k, r]) => (

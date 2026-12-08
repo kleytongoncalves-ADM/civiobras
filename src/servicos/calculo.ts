@@ -162,6 +162,17 @@ export function custoUnitario(linhas: LinhaInsumo[], regra: Regra): CustoUnitari
   return { total, ...repartir(total, material, maoDeObra, equipamento), semPreco };
 }
 
+/**
+ * Mesmo custo com o total publicado pela fonte oficial (a Caixa calcula as composições auxiliares pelo custo publicado delas).
+ * Material, mão de obra e equipamento seguem a proporção da analítica.
+ */
+export function comTotalPublicado(cu: CustoUnitario, publicado: Dec): CustoUnitario {
+  const base = cu.material + cu.maoDeObra + cu.equipamento;
+  if (base <= 0n) return { ...cu, total: publicado, ...repartir(publicado, publicado, ZERO, ZERO) };
+  const parte = (v: Dec) => div(mul(v, publicado), base);
+  return { ...cu, total: publicado, ...repartir(publicado, parte(cu.material), parte(cu.maoDeObra), parte(cu.equipamento)) };
+}
+
 function repartir(total: Dec, material: Dec, maoDeObra: Dec, equipamento: Dec) {
   const m = arred(material), o = arred(maoDeObra), e = arred(equipamento);
   const resto = total - m - o - e;

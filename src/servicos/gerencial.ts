@@ -32,7 +32,7 @@ export type PainelGerencial = {
   unidades: { id: string; nome: string }[];
   filtros: FiltrosGerencial;
 };
-export type FiltrosGerencial = { tipo?: string; unidade?: string; situacao?: string };
+export type FiltrosGerencial = { tipo?: string; intervencao?: string; unidade?: string; situacao?: string };
 
 const SITUACOES_PAINEL: Situacao[] = ["licitada", "contratada", "em_execucao", "paralisada", "concluida", "recebida_provisoriamente"];
 const somarDias = (d: string, n: number) => new Date(Date.parse(`${d}T12:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
@@ -84,6 +84,8 @@ export async function painelGerencial(a: Ator, filtros: FiltrosGerencial = {}, o
     const params: unknown[] = [...v.params];
     const cond = [v.sql, `o.situacao = any($${params.push(SITUACOES_PAINEL)}::situacao_obra[])`];
     if (filtros.tipo) cond.push(`o.tipo::text = $${params.push(filtros.tipo)}`);
+    if (filtros.intervencao === "nenhuma") cond.push("o.intervencao is null");
+    else if (filtros.intervencao) cond.push(`o.intervencao = $${params.push(filtros.intervencao)}`);
     if (filtros.unidade) cond.push(`o.unidade_id::text = $${params.push(filtros.unidade)}`);
     if (filtros.situacao) cond.push(`o.situacao::text = $${params.push(filtros.situacao)}`);
     const linhas = (await c.query(

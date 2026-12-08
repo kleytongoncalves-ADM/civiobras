@@ -12,7 +12,7 @@
 import { createHash, randomInt } from "node:crypto";
 import type { PoolClient } from "pg";
 import { comContexto, ErroDeRegra, pool } from "../lib/db";
-import { emailConfigurado, emailDeCodigo, enviarEmail } from "./email";
+import { emailConfigurado, emailDeCodigo, emailDeTeste, enderecoDoSistema, enviarEmail, servicoDeEmail } from "./email";
 import type { Fornecedor } from "./fornecedores";
 import type { Ator } from "./obras";
 import { exigir, pode } from "./permissoes";
@@ -28,7 +28,7 @@ const limpo = (v: string | null | undefined, max = 160) => { const t = (v ?? "")
 // Configuração do órgão
 // ---------------------------------------------------------------------------
 export type ConfigComunicacao = {
-  servicoEmail: boolean;
+  servicoEmail: boolean; servicoChave: boolean; servicoRemetente: boolean;
   emailAutomatico: boolean; emailCorporativo: string | null; emailNome: string | null; emailValidado: boolean; codigoPendente: boolean;
   whatsappAutomatico: boolean; whatsappNumeroId: string | null; whatsappModelo: string | null; whatsappComChave: boolean;
   alteradoEm: Date | null;
@@ -42,7 +42,7 @@ export async function obterConfig(a: Ator): Promise<ConfigComunicacao> {
   exigir(a, "cotacao.ver");
   const l = await comContexto(ctx(a), linhaConfig);
   return {
-    servicoEmail: emailConfigurado(),
+    servicoEmail: emailConfigurado(), servicoChave: servicoDeEmail().chaveResend, servicoRemetente: servicoDeEmail().remetente,
     emailAutomatico: !!l?.email_automatico, emailCorporativo: l?.email_corporativo ?? null, emailNome: l?.email_nome ?? null,
     emailValidado: !!l?.email_validado_em, codigoPendente: !!l?.email_codigo_hash && !l?.email_validado_em && new Date(l.email_codigo_expira) > new Date(),
     whatsappAutomatico: !!l?.whatsapp_automatico, whatsappNumeroId: l?.whatsapp_numero_id ?? null, whatsappModelo: l?.whatsapp_modelo ?? null,
@@ -114,6 +114,26 @@ export async function salvarWhatsapp(a: Ator, d: { numeroId: string; token?: str
   });
 }
 
+/** Envia uma mensagem de teste ao endereço informado, para conferir a chave e o remetente da plataforma. */
+export async function testarEmail(a: Ator, para: string) {
+  exigir(a, "usuario.gerenciar");
+  const email = para.trim().toLowerCase();
+  if (!EMAIL.test(email)) throw new ErroDeRegra("Informe um e-mail válido para o teste.");
+  if (!emailConfigurado()) throw new ErroDeRegra("O serviço de e-mail da plataforma ainda não está ligado: falta a chave do Resend ou o remetente na hospedagem.");
+  const { orgao, pedidoPor, l } = await comContexto(ctx(a), async (c) => ({
+    orgao: (await c.query("select nome from orgao where id = $1", [a.orgaoId])).rows[0].nome as string,
+    pedidoPor: ((await c.query("select nome from usuario where id = $1", [a.id])).rows[0]?.nome as string | undefined) ?? "administrador do órgão",
+    l: await linhaConfig(c),
+  }));
+  const m = emailDeTeste({ orgao, pedidoPor });
+  const validado = !!l?.email_validado_em;
+  const r = await enviarEmail({
+    para: email, assunto: m.assunto, html: m.html, texto: m.texto,
+    nomeRemetente: validado ? ((l?.email_nome as string | null) ?? orgao) : null, responderPara: validado ? (l?.email_corporativo as string) : null,
+  });
+  if (r.situacao !== "enviado") throw new ErroDeRegra(r.situacao === "falhou" ? `O Resend recusou: ${r.erro}` : "O serviço de e-mail não está ligado.");
+}
+
 export async function testarWhatsapp(a: Ator, numero: string) {
   exigir(a, "usuario.gerenciar");
   if (!numeroWhatsapp(numero)) throw new ErroDeRegra("Informe o celular com DDD.");
@@ -122,7 +142,7 @@ export async function testarWhatsapp(a: Ator, numero: string) {
     return { cred: credenciais(l), orgao: (await c.query("select nome from orgao where id = $1", [a.orgaoId])).rows[0].nome as string };
   });
   if (!cred) throw new ErroDeRegra("Preencha o identificador do número, a chave de acesso e o modelo.");
-  const r = await enviarWhatsapp(cred, numero, { orgao, titulo: "Mensagem de teste", prazo: "-", link: "https://civiobras.netlify.app" });
+  const r = await enviarWhatsapp(cred, numero, { orgao, titulo: "Mensagem de teste", prazo: "-", link: enderecoDoSistema() });
   if (r.situacao !== "enviado") throw new ErroDeRegra(r.situacao === "falhou" ? `A Meta recusou: ${r.erro}` : "WhatsApp não configurado.");
 }
 

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ComoFunciona } from "@/componentes/ComoFunciona";
 import Link from "@/componentes/Ligacao";
 import { Clock, FileSpreadsheet, FileText, LogOut, Truck, UserPlus } from "lucide-react";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
@@ -29,6 +30,7 @@ export default async function EquipesDaObra({ params, searchParams }: { params: 
   return (
     <>
       {cab}
+      <ComoFunciona area="equipes" />
       {p.podeApontar && ativas.length > 0 && (
         <div className="acoes-do-dia">
           <a href="#apontamento" className="botao botao-primario"><Clock /> Apontar horas da equipe</a>

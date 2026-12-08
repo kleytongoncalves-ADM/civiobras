@@ -33,6 +33,7 @@ export type Acao =
   | "diario.lancar"
   | "diario.assinar"
   | "diario.visto"
+  | "diario.ajustar_avanco"
   | "qualidade.ver"
   | "qualidade.registrar"
   | "qualidade.corrigir"
@@ -55,7 +56,9 @@ export type Acao =
   | "cotacao.ver"
   | "cotacao.solicitar"
   | "cotacao.apurar"
-  | "cotacao.homologar";
+  | "cotacao.homologar"
+  | "imovel.ver"
+  | "imovel.gerenciar";
 
 export type Quem = { perfil: Perfil; administrador: boolean };
 
@@ -91,6 +94,7 @@ const MATRIZ: Record<Exclude<Acao, "usuario.gerenciar">, Perfil[]> = {
   "diario.lancar": ["direcao", "engenheiro", "fiscal", "campo", "contratada"],
   "diario.assinar": ["direcao", "engenheiro", "contratada"],
   "diario.visto": ["direcao", "gestor_contrato", "fiscal"],
+  "diario.ajustar_avanco": ["direcao", "fiscal"],
   "qualidade.ver": ["direcao", "gestor_contrato", "engenheiro", "fiscal", "administrativo", "campo", "contratada"],
   "qualidade.registrar": ["direcao", "engenheiro", "fiscal"],
   "qualidade.corrigir": ["direcao", "engenheiro", "campo", "contratada"],
@@ -114,6 +118,8 @@ const MATRIZ: Record<Exclude<Acao, "usuario.gerenciar">, Perfil[]> = {
   "cotacao.solicitar": ["direcao", "gestor_contrato", "engenheiro", "administrativo"],
   "cotacao.apurar": ["direcao", "gestor_contrato", "engenheiro"],
   "cotacao.homologar": ["direcao", "gestor_contrato"],
+  "imovel.ver": ["direcao", "gestor_contrato", "engenheiro", "fiscal", "administrativo", "financeiro", "campo"],
+  "imovel.gerenciar": ["direcao", "engenheiro", "administrativo"],
 };
 
 /** O administrador do sistema pode tudo. Os demais seguem a matriz por perfil. */
@@ -121,6 +127,11 @@ export function pode(quem: Quem, acao: Acao): boolean {
   if (quem.administrador) return true;
   if (acao === "usuario.gerenciar") return false;
   return MATRIZ[acao].includes(quem.perfil);
+}
+
+/** Perfis que a matriz libera para a ação, na ordem em que estão cadastrados. Cópia: a matriz não se altera por aqui. */
+export function perfisDe(acao: Exclude<Acao, "usuario.gerenciar">): Perfil[] {
+  return [...MATRIZ[acao]];
 }
 
 /**
@@ -158,5 +169,7 @@ export function podeAbrir(quem: Quem, href: string): boolean {
   if (h.startsWith("/medicoes/") || h.endsWith("/medicoes") || h === "/pagamentos") return pode(quem, "medicao.ver");
   if (h.startsWith("/diario/")) return pode(quem, "diario.ver");
   if (/^\/obras\/[^/]+\/editar$/.test(h)) return pode(quem, "obra.editar");
+  if (h === "/imoveis/novo" || /^\/imoveis\/[^/]+\/editar$/.test(h)) return pode(quem, "imovel.gerenciar");
+  if (h.startsWith("/imoveis")) return pode(quem, "imovel.ver");
   return true;
 }

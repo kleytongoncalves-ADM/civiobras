@@ -4,6 +4,7 @@
  * Tudo roda depois da gravação: uma falha de envio nunca desfaz o convite.
  */
 import type { PoolClient } from "pg";
+import { emailDaMesmaEmpresa } from "../lib/email-empresa";
 import { comContexto, pool } from "../lib/db";
 import { caminhoDoLink, tokenDoConvite } from "./cotacoes";
 import {
@@ -30,6 +31,17 @@ async function contasPorCnpj(cnpjs: string[]): Promise<Map<string, ContaAviso>> 
   return new Map(r.rows.map((l) => [l.cnpj as string, l as ContaAviso]));
 }
 
+/**
+ * O cadastro na área do fornecedor é por CNPJ, sem prova de que a pessoa é da empresa. A conta só recebe o
+ * convite direto quando já é a conta ligada a esta empresa no órgão, ou quando o e-mail dela confere com o
+ * do convite ou da empresa. Nos outros casos o convite segue só pelo link enviado ao e-mail do órgão.
+ */
+function contaConfiavel(conta: ContaAviso | undefined, cv: { email: string | null; emailEmpresa: string | null; contaDaEmpresa: string | null }): ContaAviso | undefined {
+  if (!conta) return undefined;
+  if (cv.contaDaEmpresa) return cv.contaDaEmpresa === conta.id ? conta : undefined;
+  return conta.email && emailDaMesmaEmpresa(conta.email, [cv.email, cv.emailEmpresa]) ? conta : undefined;
+}
+
 /** Liga o convite à conta da empresa, se ela já tem cadastro. Vale para o link e para o painel. */
 export async function ligarConviteAConta(c: PoolClient, orgaoId: string, conviteId: string, empresaId: string, contaId: string) {
   await c.query("insert into convite_da_conta (convite_id, conta_id, orgao_id) values ($1,$2,$3) on conflict (convite_id) do nothing", [conviteId, contaId, orgaoId]);
@@ -48,6 +60,7 @@ export async function avisarConvidados(orgaoId: string, conviteIds: string[]): P
   if (!conviteIds.length) return resultado;
   const convites = await comContexto({ usuarioId: null, orgaoId }, async (c) => (await c.query(
     `select cv.id, cv.serie, cv.email, cv.empresa_id as "empresaId", cv.solicitacao_id as "solicitacaoId", e.cnpj, e.razao_social as fornecedor, s.numero, s.titulo, s.prazo, s.situacao,
+            e.email as "emailEmpresa", e.conta_fornecedor_id as "contaDaEmpresa",
             g.nome as orgao, b.nome as obra, (select count(*)::int from solicitacao_material m where m.solicitacao_id = s.id) as itens
        from convite_cotacao cv join empresa e on e.id = cv.empresa_id join solicitacao_cotacao s on s.id = cv.solicitacao_id
        join orgao g on g.id = s.orgao_id join obra b on b.id = s.obra_id
@@ -58,7 +71,7 @@ export async function avisarConvidados(orgaoId: string, conviteIds: string[]): P
 
   for (const cv of convites) {
     if (cv.situacao !== "aberta") continue;
-    const conta = contas.get(cv.cnpj);
+    const conta = contaConfiavel(contas.get(cv.cnpj), cv);
     const link = `${base}${caminhoDoLink(tokenDoConvite(cv.id, cv.serie))}`;
     const dados: DadosConviteEmail = {
       orgao: cv.orgao, fornecedor: cv.fornecedor, numero: cv.numero, titulo: cv.titulo, obra: cv.obra, itens: cv.itens, prazo: quando(cv.prazo), link, temConta: !!conta,
@@ -127,6 +140,7 @@ export async function enviarLembretes(agora = new Date()) {
   for (const orgaoId of orgaos) {
     const pendentes = await comContexto({ usuarioId: null, orgaoId }, async (c) => (await c.query(
       `select cv.id, cv.serie, cv.email, cv.empresa_id as "empresaId", cv.solicitacao_id as "solicitacaoId", e.cnpj, e.razao_social as fornecedor, s.numero, s.titulo, s.prazo, g.nome as orgao, b.nome as obra,
+              e.email as "emailEmpresa", e.conta_fornecedor_id as "contaDaEmpresa",
               (select count(*)::int from solicitacao_material m where m.solicitacao_id = s.id) as itens
          from convite_cotacao cv join empresa e on e.id = cv.empresa_id join solicitacao_cotacao s on s.id = cv.solicitacao_id
          join orgao g on g.id = s.orgao_id join obra b on b.id = s.obra_id
@@ -136,7 +150,7 @@ export async function enviarLembretes(agora = new Date()) {
     const contas = await contasPorCnpj([...new Set(pendentes.map((x) => x.cnpj as string))]);
     const auto = await comContexto({ usuarioId: null, orgaoId }, envioAutomatico);
     for (const cv of pendentes) {
-      const conta = contas.get(cv.cnpj);
+      const conta = contaConfiavel(contas.get(cv.cnpj), cv);
       const dados: DadosConviteEmail = {
         orgao: cv.orgao, fornecedor: cv.fornecedor, numero: cv.numero, titulo: cv.titulo, obra: cv.obra, itens: cv.itens, prazo: quando(cv.prazo),
         link: `${enderecoDoSistema()}${caminhoDoLink(tokenDoConvite(cv.id, cv.serie))}`, temConta: !!conta,

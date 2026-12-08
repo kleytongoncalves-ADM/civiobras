@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "@/componentes/Ligacao";
-import { ArrowRight, Building2, Calculator, FileSignature, FileText, Ruler, Search, Send, Truck } from "lucide-react";
+import { ArrowRight, Building2, Calculator, Landmark, FileSignature, FileText, Ruler, Search, Send, Truck } from "lucide-react";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
 import { buscaGeral, type Achado, type GrupoBusca } from "@/servicos/busca-geral";
 import { pode } from "@/servicos/permissoes";
@@ -16,6 +16,7 @@ export default async function Busca({ searchParams }: { searchParams: Promise<{ 
   const r = await buscaGeral(ator, termo);
   if (r.direto) redirect(r.direto);
   const grupos: { chave: GrupoBusca; titulo: string; icone: React.ReactNode; itens: Achado[]; mais?: { rotulo: string; href: string } }[] = [
+    { chave: "imoveis", titulo: "Imóveis", icone: <Landmark />, itens: r.imoveis, mais: { rotulo: "Ver na lista de imóveis", href: `/imoveis?busca=${encodeURIComponent(termo)}` } },
     { chave: "obras", titulo: "Obras", icone: <Building2 />, itens: r.obras, mais: { rotulo: "Ver na lista de obras", href: `/obras?busca=${encodeURIComponent(termo)}` } },
     { chave: "orcamentos", titulo: "Orçamentos", icone: <Calculator />, itens: r.orcamentos },
     { chave: "contratos", titulo: "Contratos", icone: <FileSignature />, itens: r.contratos },
@@ -32,7 +33,7 @@ export default async function Busca({ searchParams }: { searchParams: Promise<{ 
         <div>
           <div className="sobretitulo">Busca</div>
           <h1 className="titulo">{termo ? <>Resultados para “{termo}”</> : "Buscar no sistema"}</h1>
-          <p className="subtitulo">Procura em obras, orçamentos, contratos, medições, documentos, cotações e empresas. Cada palavra precisa aparecer no registro, em qualquer ordem; acentos e maiúsculas não importam.</p>
+          <p className="subtitulo">Procura em imóveis, obras, orçamentos, contratos, medições, documentos, cotações e empresas. Cada palavra precisa aparecer no registro, em qualquer ordem; acentos e maiúsculas não importam.</p>
         </div>
       </div>
       <Form className="cartao obras-busca" role="search" action="/busca" scroll={false}>
