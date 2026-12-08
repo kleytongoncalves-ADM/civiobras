@@ -29,6 +29,8 @@ export type TipoObra = {
   id: string;
   nome: string;
   categoria: string;
+  /** Outras categorias em que o tipo também aparece (ex.: muro de contenção em Estruturas especiais). */
+  tambemEm?: string[];
   resumo: string;
   /** Família antiga do estudo (coluna `tipo`): BDI, convenção de reforma e compatibilidade. */
   familia: TipoEstudo;
@@ -57,7 +59,7 @@ export const CATEGORIAS_OBRA: CategoriaObra[] = [
   { id: "urbanizacao", nome: "Urbanização e áreas externas", resumo: "Praças, parques, estacionamentos e lazer.", foto: "paisagismo" },
   { id: "saneamento", nome: "Saneamento e drenagem", resumo: "Água, esgoto, drenagem de lote e reservatórios.", foto: "tubo-pvc" },
   { id: "terraplenagem", nome: "Terraplenagem e contenções", resumo: "Preparo do terreno, corte, aterro e muros de contenção.", foto: "escavacao" },
-  { id: "especiais", nome: "Estruturas especiais", resumo: "Pontes, passarelas e travessias.", foto: "ponte" },
+  { id: "especiais", nome: "Estruturas especiais", resumo: "Pontes, passarelas, travessias e contenções.", foto: "ponte" },
 ];
 
 const G = (nome: string, foto: string, itens: string[]): CategoriaCatalogo => ({ nome, foto, itens });
@@ -211,7 +213,7 @@ export const TIPOS_OBRA: TipoObra[] = [
   T({ id: "preparo-terreno", nome: "Preparo do terreno, corte e aterro", categoria: "terraplenagem", resumo: "Escavação, aterro compactado e base.",
     familia: "urbanizacao", cadastro: "outro", bdi: "edificacoes", inicios: ["terreno", "area", "salva", "pdf"], andares: false, contexto: "urbanizacao",
     grupos: [TERRENO, G("Fechamento", "cerca", ["cerca", "muro"])] }),
-  T({ id: "contencao", nome: "Muro de contenção", categoria: "terraplenagem", resumo: "Gabião, blocos segmentais, alvenaria estrutural e drenagem.",
+  T({ id: "contencao", nome: "Muro de contenção", categoria: "terraplenagem", tambemEm: ["especiais"], resumo: "Gabião, blocos segmentais, alvenaria estrutural e drenagem.",
     familia: "urbanizacao", cadastro: "outro", bdi: "edificacoes", inicios: ["terreno", "area", "salva", "pdf"], andares: false, contexto: "urbanizacao",
     grupos: [G("Muros", "bloco-concreto", ["muro"]), G("Drenagem", "drenagem", ["tubo", "caixa"]), TERRENO] }),
   T({ id: "taludes", nome: "Taludes e erosão", categoria: "terraplenagem", resumo: "Corte, aterro, proteção vegetal, drenagem superficial e contenção.", familia: "urbanizacao", cadastro: "outro", bdi: "edificacoes", inicios: ["terreno", "area", "salva", "pdf"], andares: false, contexto: "urbanizacao",
@@ -229,7 +231,7 @@ export const TIPOS_OBRA: TipoObra[] = [
 export const tipoObra = (id: string | undefined | null) => TIPOS_OBRA.find((t) => t.id === id);
 /** Tipo com catálogo próprio liberado (abre no modo construção). */
 export const liberado = (t: TipoObra) => t.grupos.length > 0 && t.inicios.length > 0;
-export const tiposDaCategoria = (c: string) => TIPOS_OBRA.filter((t) => t.categoria === c);
+export const tiposDaCategoria = (c: string) => TIPOS_OBRA.filter((t) => t.categoria === c || t.tambemEm?.includes(c));
 export const categoriaObra = (id: string) => CATEGORIAS_OBRA.find((c) => c.id === id);
 
 /** Grupos do catálogo do tipo, só com itens existentes e desenháveis. */

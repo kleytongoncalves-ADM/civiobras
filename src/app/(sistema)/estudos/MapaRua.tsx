@@ -7,6 +7,7 @@ import type { LatLng, LayerGroup, Map as MapaLeaflet, Rectangle } from "leaflet"
 import type { AreaReferencia } from "@/servicos/planta/quantitativos";
 import { comprimentoLinha, contornoRetangular, montarReferencia, type LatLon, type ViaOsm } from "@/servicos/planta/rua-mapa";
 import { numeroDigitado } from "@/lib/decimal";
+import { linkSemMapa } from "@/servicos/planta/roteiro-tipo";
 import { buscarViasOverpass, conferirCaixa, type RespostaVias } from "@/servicos/planta/overpass";
 import { acaoBuscarEndereco, acaoViasDaArea } from "./acoes";
 
@@ -40,7 +41,7 @@ const fmt = (n: number, c = 1) => n.toLocaleString("pt-BR", { minimumFractionDig
  * nesse elemento, e o React, ao trocar o className, apagava todas. Sem `.leaflet-container img { max-width: none }`
  * as imagens encolhiam e o mapa ficava todo escuro ao escolher o recorte.
  */
-export function MapaRua({ aoImportar, importada }: { aoImportar: (r: AreaReferencia | null) => void; importada: AreaReferencia | null }) {
+export function MapaRua({ aoImportar, importada, tipo, obraId }: { aoImportar: (r: AreaReferencia | null) => void; importada: AreaReferencia | null; tipo: string; obraId?: string | null }) {
   const caixa = useRef<HTMLDivElement>(null);
   const mapa = useRef<MapaLeaflet | null>(null);
   const L = useRef<typeof import("leaflet") | null>(null);
@@ -58,6 +59,7 @@ export function MapaRua({ aoImportar, importada }: { aoImportar: (r: AreaReferen
   const [desmarcadas, setDesmarcadas] = useState<Set<string>>(new Set());
   const [avisoFundo, setAvisoFundo] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
+  const [local, setLocal] = useState("");
   const [ocupado, iniciar] = useTransition();
   const clique = useRef<(p: LatLon) => void>(() => {});
   const gestoRecorte = useRef<{ ativo: boolean; concluir: (a: LatLon, b: LatLon) => void }>({ ativo: false, concluir: () => {} });
@@ -233,6 +235,7 @@ export function MapaRua({ aoImportar, importada }: { aoImportar: (r: AreaReferen
     const m = mapa.current; if (!m) return;
     recomecar();
     setEnderecos(null);
+    setLocal(e.nome.split(",")[0].trim());
     m.setView([e.lat, e.lon], 17);
   }
 
@@ -253,6 +256,8 @@ export function MapaRua({ aoImportar, importada }: { aoImportar: (r: AreaReferen
   }, [pronto, vias, pontos, fechada, final]);
 
   const comp = (r: AreaReferencia["ruas"][number]) => comprimentoLinha(r.eixo);
+  const semMapa = linkSemMapa({ tipo, obraId, local, ruas: (final ?? importada)?.ruas.filter((r) => r.selecionada).map((r) => ({ nome: r.nome, comprimento: comp(r), largura: r.largura })) ?? [] });
+  const falhou = !!(erro || previa.erro || avisoFundo);
   const aviso = importada ? null
     : zoom < ZOOM_RUAS ? "Procure o endereço ou aproxime o mapa até ver as quadras."
     : fechada ? null
@@ -287,6 +292,10 @@ export function MapaRua({ aoImportar, importada }: { aoImportar: (r: AreaReferen
       </div>
       {erro && <p className="erro-campo" role="alert">{erro}</p>}
       {previa.erro && <p className="erro-campo" role="alert">{previa.erro}</p>}
+      <p className={falhou ? "nv-sem-mapa destaque" : "nv-sem-mapa"}>
+        {falhou ? "O mapa não é obrigatório para orçar." : "Prefere digitar as medidas?"}{" "}
+        <a href={semMapa}>Orçar sem o mapa</a>{final || importada ? ", com as ruas marcadas como trechos." : "."}
+      </p>
 
       {final && !importada && (
         <div className="nv-ruas">
