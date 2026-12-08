@@ -124,12 +124,12 @@ function validar(d: DadosOS) {
 const idOuNulo = (v: string | null | undefined) => (uuid(v) ? v : null);
 
 async function conferirAcessoObra(c: import("pg").PoolClient, a: Ator, obraId: string | null, contratoId: string | null) {
-  const ob = obraVisivel(a, "b", 1);
-  if (obraId && !(await c.query(`select 1 from obra b where b.id = $${ob.params.length + 1} and ${ob.sql}`, [...ob.params, obraId])).rowCount) {
+  const ob = obraVisivel(a, "b", 2);
+  if (obraId && !(await c.query(`select 1 from obra b where b.id = $1 and ${ob.sql}`, [obraId, ...ob.params])).rowCount) {
     throw new ErroDeRegra("Obra fora do seu acesso.");
   }
   if (contratoId) {
-    const k = (await c.query(`select k.situacao from contrato k join obra b on b.id = k.obra_id where k.id = $${ob.params.length + 1} and ${ob.sql}`, [...ob.params, contratoId])).rows[0];
+    const k = (await c.query(`select k.situacao from contrato k join obra b on b.id = k.obra_id where k.id = $1 and ${ob.sql}`, [contratoId, ...ob.params])).rows[0];
     if (!k) throw new ErroDeRegra("Contrato fora do seu acesso.");
     if (k.situacao !== "vigente") throw new ErroDeRegra("Escolha um contrato vigente.");
   }

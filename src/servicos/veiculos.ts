@@ -124,6 +124,7 @@ export async function obterVeiculo(a: Ator, id: string): Promise<Veiculo & { lot
 
 function traduzir(e: unknown): never {
   const m = e as { code?: string; constraint?: string };
+  if (m instanceof ErroDeRegra && /placa/.test(m.message)) throw new VeiculoInvalido({ placa: m.message });
   if (m?.code === "23505" && m.constraint === "veiculo_placa_unica") throw new VeiculoInvalido({ placa: "Já existe um veículo com esta placa." });
   if (m?.code === "23505" && m.constraint === "veiculo_lotacao_vigente") throw new ErroDeRegra("O veículo já tem lotação vigente. Encerre-a antes.");
   throw e;

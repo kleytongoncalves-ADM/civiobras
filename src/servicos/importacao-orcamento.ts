@@ -311,12 +311,29 @@ const fonteEnum = (t: string | null): string | null => {
   return null;
 };
 
-function linhasDoItem(i: ItemSintetico, k: Composicao | null, custoSintetico: string): LinhaGravada[] {
+const custoDasLinhas = (linhas: LinhaGravada[], regra: Regra) =>
+  custoUnitario(linhas.map((l) => ({ coeficiente: dec(l.coeficiente), preco: l.preco == null ? null : dec(l.preco), tipo: l.tipo })), regra);
+
+/**
+ * Linhas do item. Com a analítica, as linhas dela; se a soma ficar abaixo do custo da sintética por arredondamento
+ * feito linha a linha na planilha, entra uma linha de ajuste visível, para o item valer exatamente o que a planilha diz.
+ * Se ficar acima, vale a sintética em linha única (a analítica continua registrada na origem do item).
+ */
+function linhasDoItem(i: ItemSintetico, k: Composicao | null, custoSintetico: string, regra: Regra): LinhaGravada[] {
   if (k) {
-    return k.linhas.map((l, n) => ({
+    const linhas: LinhaGravada[] = k.linhas.map((l, n) => ({
       codigo: (l.codigo || "-").slice(0, 60), descricao: l.descricao.slice(0, 500), unidade: (l.unidade || "UN").slice(0, 20), tipo: l.tipo,
       coeficiente: texto(dec(l.coeficiente), 7), preco: l.preco == null ? null : texto(dec(l.preco), 2), fonte: fonteEnum(l.fonteTexto) ?? k.fonte, ordem: n,
     }));
+    const cu = custoDasLinhas(linhas, regra);
+    const diferenca = cu.semPreco ? 0n : dec(custoSintetico) - cu.total;
+    if (diferenca === 0n) return linhas;
+    if (diferenca > 0n) {
+      return [...linhas, {
+        codigo: "AJUSTE", descricao: "Diferença de arredondamento da planilha", unidade: "UN", tipo: "servico",
+        coeficiente: "1.0000000", preco: texto(diferenca, 2), fonte: k.fonte, ordem: linhas.length,
+      }];
+    }
   }
   return [{ codigo: (i.codigo ?? "IMP").slice(0, 60), descricao: i.descricao.slice(0, 500), unidade: i.unidade || "UN", tipo: "servico", coeficiente: "1.0000000", preco: custoSintetico, fonte: i.fonte, ordem: 0 }];
 }
@@ -385,8 +402,8 @@ export async function concluirImportacao(a: Ator, id: string, d: DadosConclusao)
       ordemNaEtapa.set(etapaId, ordem);
       const k = ic.composicao != null ? m.leitura.composicoes[ic.composicao] : null;
       const usarAnalitica = k != null && (ic.situacao === "ok" || ic.situacao === "arredondamento" || ic.usa === "analitica");
-      const linhas = linhasDoItem(i, usarAnalitica ? k : null, ic.custoAdotado ?? "0");
-      const cu = custoUnitario(linhas.map((l) => ({ coeficiente: dec(l.coeficiente), preco: l.preco == null ? null : dec(l.preco), tipo: l.tipo })), conf.regra);
+      const linhas = linhasDoItem(i, usarAnalitica ? k : null, ic.custoAdotado ?? "0", conf.regra);
+      const cu = custoDasLinhas(linhas, conf.regra);
       const origem = {
         arquivo: i.origem.arquivo, aba: i.origem.aba, linha: i.origem.linha, item: i.item, base: i.fonteTexto,
         custoUnitario: i.custoUnitario, precoUnitario: i.precoUnitario, total: i.totalArquivo,
