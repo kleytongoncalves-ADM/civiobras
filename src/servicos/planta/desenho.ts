@@ -53,6 +53,44 @@ export function pontasLigadas(geo: Geometria): Map<string, [boolean, boolean]> {
   return r;
 }
 
+/**
+ * Quanto cada ponta de parede aberta avança (+) ou recua (−) no 3D para o encontro ficar como na obra:
+ * no canto em L uma parede passa até a face externa da outra e a outra encosta nela (junta de topo);
+ * no encontro em T a parede encosta na face da que continua. Assim nenhuma peça entra na outra e não
+ * sobra face no mesmo plano (topo, cabeça da parede), que é o que fazia o 3D piscar nas paredes baixas e nos muros.
+ */
+export function encontrosDasPontas(geo: Geometria): Map<string, [number, number]> {
+  const paredes = geo.elementos.filter((e) => (e.item === "parede" || e.item === "muro") && e.pontos?.length);
+  const r = new Map<string, [number, number]>();
+  const pontas = (o: Elemento): Ponto[] => (ehFechado(o) || !o.pontos ? [] : [o.pontos[0], o.pontos[o.pontos.length - 1]]);
+  for (const e of paredes) {
+    if (ehFechado(e) || !e.pontos) continue;
+    const pts = e.pontos, ts = trechosDe(e), L = comprimento(ts);
+    const encontro = (p: Ponto, fim: boolean): number => {
+      const esp = espessuraDe(e);
+      for (const o of paredes) {
+        if (o.id === e.id) continue;
+        const m = maisProximo(trechosDe(o), p);
+        const eo = espessuraDe(o);
+        if (!m || m.distancia > eo / 2 + 0.02) continue;
+        // Canto em L (as duas terminam no mesmo ponto): a de id menor passa, a outra encosta.
+        const emL = pontas(o).some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) <= Math.max(esp, eo) / 2 + 0.02);
+        if (emL && e.id < o.id) return eo / 2;
+        // Encosta na face da outra; se recuar deixaria fresta (parede que segue na mesma direção), passa como antes.
+        const r0 = pontoNaPosicao(ts, fim ? Math.max(0, L - eo / 2) : Math.min(L, eo / 2));
+        if (L > eo + 0.05 && r0) {
+          const d = maisProximo(trechosDe(o), r0.ponto)?.distancia ?? 0;
+          if (Math.abs(d - eo / 2) <= 0.01) return -eo / 2;
+        }
+        return esp / 2;
+      }
+      return 0;
+    };
+    r.set(e.id, [encontro(pts[0], false), encontro(pts[pts.length - 1], true)]);
+  }
+  return r;
+}
+
 /** Percurso amostrado com as pontas prolongadas ao longo da tangente. */
 export function percursoProlongado(ts: Trecho[], ini: number, fim: number): Ponto[] {
   const pts = amostrarPercurso(ts);
