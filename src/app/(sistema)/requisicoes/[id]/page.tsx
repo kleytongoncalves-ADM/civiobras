@@ -13,8 +13,10 @@ import { EtiquetaPedido, EtiquetaRequisicao } from "../../suprimentos/Componente
 
 export const metadata: Metadata = { title: "Requisição de material" };
 
-export default async function PaginaRequisicao({ params }: { params: Promise<{ id: string }> }) {
+export default async function PaginaRequisicao({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ fornecedor?: string }> }) {
   const { id } = await params;
+  // Vindo do fornecedor ("Criar pedido"): a cotação já abre com ele escolhido.
+  const { fornecedor } = await searchParams;
   const a = comoAtor(await exigirUsuario());
   let r;
   try {
@@ -90,7 +92,7 @@ export default async function PaginaRequisicao({ params }: { params: Promise<{ i
         </section>
 
         {(r.podeEditar || r.podeDecidir || r.podeCancelar) && (
-          <section className="cartao">
+          <section className="cartao" id="decidir">
             <h2 className="cartao-titulo">Trâmite</h2>
             <div className="form-linha" style={{ marginTop: 10, alignItems: "flex-start" }}>
               {r.podeEditar && (
@@ -114,7 +116,7 @@ export default async function PaginaRequisicao({ params }: { params: Promise<{ i
         )}
 
         {(r.situacao === "aprovada" || r.cotacoes.length > 0) && (
-          <section className="cartao">
+          <section className="cartao" id="cotacoes">
             <h2 className="cartao-titulo">Mapa de cotações</h2>
             {r.cotacoes.length === 0 ? <p className="cartao-sub" style={{ marginTop: 8 }}>Nenhuma cotação registrada.</p> : (
               <div className="tabela-caixa" style={{ marginTop: 10 }}><table className="tabela tabela-compacta mapa-cotacao">
@@ -168,11 +170,11 @@ export default async function PaginaRequisicao({ params }: { params: Promise<{ i
             )}
 
             {r.podeCotar && (
-              <details className="detalhe-acao">
+              <details className="detalhe-acao" open={!!fornecedor || undefined}>
                 <summary>Registrar cotação</summary>
                 <FormAcao acao={acaoCotacao.bind(null, id)} className="grade-form" style={{ marginTop: 10 }} limpar>
                   <div className="campo c6"><label htmlFor="ct-f">Fornecedor</label>
-                    <select id="ct-f" name="empresaId" className="entrada-texto" required defaultValue="">
+                    <select id="ct-f" name="empresaId" className="entrada-texto" required defaultValue={r.fornecedores.some((f) => f.id === fornecedor) ? fornecedor : ""}>
                       <option value="" disabled>Escolha</option>
                       {r.fornecedores.map((f) => <option key={f.id} value={f.id}>{f.razaoSocial}</option>)}
                     </select></div>

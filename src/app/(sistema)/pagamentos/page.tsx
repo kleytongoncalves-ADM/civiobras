@@ -1,20 +1,78 @@
 import type { Metadata } from "next";
-import { Exportar } from "@/componentes/Exportar";
-import { ComoFunciona } from "@/componentes/ComoFunciona";
 import Form from "next/form";
+import { ArrowRight, CalendarCheck, Check, CircleMinus, Clock, CreditCard, Filter, History, Layers, Sigma, Wallet } from "lucide-react";
+import { ComoFunciona } from "@/componentes/ComoFunciona";
+import { Exportar } from "@/componentes/Exportar";
+import { EtiquetaPagamento } from "@/componentes/Etiquetas";
 import Link from "@/componentes/Ligacao";
-import { dataCurta, diaLocal, mesAno, moeda } from "@/lib/formato";
+import { BuscaNaLista } from "@/componentes/lista-painel/BuscaNaLista";
+import { ListaComPainel } from "@/componentes/lista-painel/ListaComPainel";
+import { PainelConta, PainelTopo } from "@/componentes/lista-painel/Painel";
+import { Selecionavel } from "@/componentes/lista-painel/Selecionavel";
+import { endereco } from "@/componentes/lista-painel/url";
+import { dataCurta, mesAno, moeda, paraCampo } from "@/lib/formato";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
-import { hoje, ROTULO_RETENCAO, rotuloMedicao } from "@/servicos/medicoes";
-import { consultaDoRecorte, descreverPeriodo, painelPagamentos, vesperaDoInicio, type MedicaoFinanceira } from "@/servicos/pagamentos";
+import { hoje, obterMedicao, ROTULO_RETENCAO, rotuloMedicao, type MedicaoCompleta, type SituacaoPagamento } from "@/servicos/medicoes";
+import { consultaDoRecorte, descreverPeriodo, painelPagamentos, rotuloMesCurto, type MedicaoFinanceira, type RecortePagamentos } from "@/servicos/pagamentos";
 import { pode } from "@/servicos/permissoes";
+import { AbasPagamentos, RegistrarPagamento } from "./Controles";
 import { Recolher } from "./Recolher";
 
 export const metadata: Metadata = { title: "Pagamentos" };
 
-type Busca = { criterio?: string; de?: string; ate?: string; competencia?: string; obra?: string; contrato?: string; contratada?: string };
+type Busca = { criterio?: string; de?: string; ate?: string; competencia?: string; obra?: string; contrato?: string; contratada?: string; medicao?: string; quitadas?: string };
 
-const soma = (l: MedicaoFinanceira[], k: keyof MedicaoFinanceira) => l.reduce((s, m) => s + Number(m[k]), 0);
+const n = Number;
+const situacaoDe = (m: Pick<MedicaoFinanceira, "liquido" | "pago">): SituacaoPagamento =>
+  n(m.liquido) <= 0 ? "sem_valor" : n(m.pago) <= 0 ? "a_pagar" : n(m.pago) >= n(m.liquido) ? "paga" : "parcial";
+const comNF = (nf: string) => (/^nf\b/i.test(nf) ? nf : `NF ${nf}`);
+const subtituloMedicao = (m: { notaFiscal?: string | null; contratoNumero: string }, nota?: string | null) =>
+  `${(nota ?? m.notaFiscal) ? comNF((nota ?? m.notaFiscal)!) : "Sem nota fiscal"} · Contrato ${m.contratoNumero}`;
+
+/** Conciliação da medição: como o saldo foi calculado, o histórico e a ação de registrar pagamento. */
+function PainelConciliacao({ m, f, r, registra }: { m: MedicaoCompleta; f: MedicaoFinanceira | null; r: RecortePagamentos; registra: boolean }) {
+  const porData = r.criterio === "pagamento" && !!f;
+  // Valores da lista quando a medição está nela (mesma posição da tela); senão, a posição de hoje.
+  const v = f
+    ? { medido: f.medido, glosa: f.glosado, reajuste: f.reajuste, aprovado: f.aprovado, retido: f.retido, liquido: f.liquido, pago: f.pago, falta: f.falta }
+    : { medido: m.bruto, glosa: m.glosa, reajuste: m.reajuste, aprovado: String(n(m.bruto) + n(m.reajuste) - n(m.glosa)), retido: m.retencao, liquido: m.liquido, pago: m.pago, falta: m.aPagar };
+  const partes = [`medido ${moeda(v.medido)}`, n(v.glosa) ? `glosa ${moeda(v.glosa)}` : "", n(v.reajuste) ? `reajuste ${moeda(v.reajuste)}` : ""].filter(Boolean);
+  const nota = m.notas[0]?.numero ?? null;
+  const podePagar = registra && m.situacao === "aprovada" && m.regime !== "direta" && n(m.aPagar) > 0;
+  const historico = [
+    ...m.notas.map((x) => ({ chave: `n${x.id}`, data: x.data, texto: `Nota fiscal ${x.numero}`, valor: moeda(x.valor), detalhe: "" })),
+    ...m.pagamentos.map((p) => ({ chave: `p${p.id}`, data: p.data, texto: "Pagamento", valor: moeda(p.valor), detalhe: [p.empenho ? `Empenho ${p.empenho}` : "", p.ordemBancaria ? `OB ${p.ordemBancaria}` : "", p.por ?? ""].filter(Boolean).join(" · ") })),
+  ].sort((a, b) => b.data.localeCompare(a.data));
+  return (
+    <>
+      <PainelTopo titulo="Conciliação da medição" />
+      <div className="pl-identidade">
+        <b>{rotuloMedicao(m)}</b>
+        <span>{subtituloMedicao({ contratoNumero: m.contratoNumero }, nota)}</span>
+      </div>
+      <div className="pl-contas">
+        <PainelConta icone={Check} rotulo="Aprovado" valor={moeda(v.aprovado)} nota={partes.length > 1 ? partes.join(" · ") : null} />
+        <PainelConta icone={CircleMinus} rotulo="Retido" valor={moeda(v.retido)} />
+        <PainelConta icone={Sigma} rotulo="Líquido" valor={moeda(v.liquido)} nota="aprovado − retido" />
+        <PainelConta icone={CreditCard} rotulo="Pago" valor={moeda(v.pago)} nota={porData ? `até ${dataCurta(r.fim)}` : null} />
+        <PainelConta icone={Clock} rotulo="Falta pagar" valor={moeda(v.falta)} destaque nota="líquido − pago" />
+      </div>
+      {porData && n(v.falta) !== n(m.aPagar) && <p className="pl-texto">Hoje falta pagar {moeda(m.aPagar)}.</p>}
+      {podePagar && (
+        <RegistrarPagamento medicaoId={m.id} temNota={m.notas.length > 0} hoje={m.hoje} sugestaoNota={paraCampo(String(n(m.valorNota).toFixed(2)))}
+          aPagar={paraCampo(m.aPagar)} empenho={m.ultimoEmpenho ?? ""}
+          resumo={`${rotuloMedicao(m)} · contrato ${m.contratoNumero} · falta pagar ${moeda(m.aPagar)}.`} />
+      )}
+      <details className="pl-historico pl-historico-botao">
+        <summary className="botao botao-neutro pl-principal"><History /> Ver histórico</summary>
+        {historico.length === 0 ? <p className="pl-texto">Nenhuma nota fiscal ou pagamento registrado.</p> : (
+          <ul>{historico.map((h) => <li key={h.chave}><b>{h.texto} <span className="num">{h.valor}</span></b><small className="num">{dataCurta(h.data)}{h.detalhe ? ` · ${h.detalhe}` : ""}</small></li>)}</ul>
+        )}
+      </details>
+      <Link href={`/medicoes/${m.id}#pagamento`} className="botao-texto pl-abrir">Abrir medição <ArrowRight /></Link>
+    </>
+  );
+}
 
 export default async function Pagamentos({ searchParams }: { searchParams: Promise<Busca> }) {
   const q = await searchParams;
@@ -23,51 +81,152 @@ export default async function Pagamentos({ searchParams }: { searchParams: Promi
   const p = await painelPagamentos(ator, { criterio: q.criterio, de: q.de, ate: q.ate, competencia: q.competencia, obraId: q.obra, contratoId: q.contrato, empresaId: q.contratada });
   const { totais: t, opcoes, recorte: r } = p;
   const porCompetencia = r.criterio === "competencia";
-  const filtrando = !!(r.de || r.ate || r.obraId || r.contratoId || r.empresaId || !porCompetencia);
+  const filtrando = !!(r.de || r.ate || r.obraId || r.contratoId || r.empresaId);
   const consulta = consultaDoRecorte(r);
   const registra = pode(ator, "pagamento.registrar");
   const hj = hoje();
   const periodo = descreverPeriodo(r);
   const fimTexto = r.fim === hj ? "hoje" : `em ${dataCurta(r.fim)}`;
-  const vespera = vesperaDoInicio(r);
-  const tituloMedicoes = porCompetencia ? (r.de || r.ate ? `Medições da competência ${periodo}` : "Medições aprovadas") : `Medições aprovadas ${r.de || r.ate ? periodo : "no período"}`;
+
+  // Filtros atuais (para manter ao abrir o painel ou trocar a base de data).
+  const atuais: Record<string, string | undefined> = {
+    criterio: porCompetencia ? undefined : "pagamento", de: r.de ?? undefined, ate: r.ate ?? undefined,
+    obra: r.obraId ?? undefined, contrato: r.contratoId ?? undefined, contratada: r.empresaId ?? undefined, medicao: q.medicao, quitadas: q.quitadas,
+  };
+  const fechar = endereco("/pagamentos", atuais, { medicao: null });
+
+  // Lista "A pagar": as medições com saldo e, se pedido, também as quitadas do recorte.
+  const idsAPagar = new Set(p.aPagar.map((m) => m.id));
+  const quitadas = p.medicoes.filter((m) => !idsAPagar.has(m.id));
+  const listaAPagar = q.quitadas ? [...p.aPagar, ...quitadas] : p.aPagar;
+  const variasObras = new Set(p.medicoes.concat(p.aPagar).map((m) => m.obraId)).size > 1;
+  const multiplosMeses = r.de && r.ate && r.de !== r.ate;
+
+  let painel: React.ReactNode = null;
+  if (q.medicao && /^[0-9a-f-]{36}$/i.test(q.medicao)) {
+    const m = await obterMedicao(ator, q.medicao).catch(() => null);
+    if (m && m.situacao === "aprovada") {
+      const f = p.aPagar.find((x) => x.id === m.id) ?? p.medicoes.find((x) => x.id === m.id) ?? null;
+      painel = <PainelConciliacao m={m} f={f} r={r} registra={registra} />;
+    }
+  }
+
+  const aPagarConteudo = (
+    <>
+      <BuscaNaLista alvo="lista-a-pagar" rotulo="Buscar medição, contrato, NF…" />
+      {listaAPagar.length === 0 ? (
+        <div className="vazio"><b>Nada a pagar</b>{filtrando ? <span>Nenhuma medição com saldo neste filtro.</span> : <span>As medições aprovadas com saldo aparecem aqui.</span>}</div>
+      ) : (
+        <div className="pg-lista" id="lista-a-pagar">
+          {listaAPagar.map((m) => {
+            const href = endereco("/pagamentos", atuais, { medicao: m.id });
+            const sel = q.medicao === m.id;
+            return (
+              <Selecionavel key={m.id} como="div" href={href} selecionado={sel} className="pg-item"
+                busca={[rotuloMedicao(m), m.contratoNumero, `contrato ${m.contratoNumero}`, m.notaFiscal ? `NF ${m.notaFiscal}` : "", m.obraCodigo, m.obraNome, m.empresaNome ?? "", mesAno(m.competencia)].join(" ")}>
+                <span className="pg-marca" aria-hidden="true">{sel && <Check />}</span>
+                <span className="pg-item-texto">
+                  <Link href={href} className="forte">{rotuloMedicao(m)}</Link>
+                  <small className="num">{subtituloMedicao(m)}{variasObras ? ` · ${m.obraCodigo}` : ""} · {rotuloMesCurto(m.competencia)}</small>
+                </span>
+                <EtiquetaPagamento situacao={situacaoDe(m)} />
+                <span className="pg-saldo"><small>Saldo</small><b className="num">{moeda(m.falta)}</b></span>
+              </Selecionavel>
+            );
+          })}
+        </div>
+      )}
+      {quitadas.length > 0 && (
+        <p className="pg-rodape">
+          <Link href={endereco("/pagamentos", atuais, { quitadas: q.quitadas ? null : "1" })}>{q.quitadas ? "Mostrar só as medições com saldo" : `Mostrar também as quitadas (${quitadas.length})`}</Link>
+        </p>
+      )}
+    </>
+  );
+
+  const pagamentosConteudo = p.pagamentos.length === 0 ? <div className="vazio"><b>Nenhum pagamento</b>{filtrando && <span>Nada neste filtro.</span>}</div> : (
+    <div className="rolagem-x">
+      <table className="tabela lp-tabela">
+        <thead><tr><th>Data</th><th>Medição</th><th>Contratada</th><th>Empenho</th><th>Ordem bancária</th><th className="dir">Valor</th></tr></thead>
+        <tbody>
+          {p.pagamentos.map((g) => (
+            <Selecionavel key={g.id} href={endereco("/pagamentos", atuais, { medicao: g.medicaoId })} selecionado={q.medicao === g.medicaoId}>
+              <td className="num">{dataCurta(g.data)}</td>
+              <td><Link href={endereco("/pagamentos", atuais, { medicao: g.medicaoId })}>{rotuloMedicao(g)}</Link><br /><span className="fraco num">{mesAno(g.competencia)} · {g.obraCodigo} · contrato {g.contratoNumero}</span></td>
+              <td>{g.empresaNome ?? "—"}</td>
+              <td>{g.empenho ?? "—"}</td>
+              <td>{g.ordemBancaria ?? "—"}</td>
+              <td className="dir num forte">{moeda(g.valor)}</td>
+            </Selecionavel>
+          ))}
+        </tbody>
+        {p.pagamentos.length > 1 && <tfoot><tr><td colSpan={5}>Total</td><td className="dir num">{moeda(p.pagamentos.reduce((s, g) => s + n(g.valor), 0))}</td></tr></tfoot>}
+      </table>
+    </div>
+  );
+
+  const retencoesConteudo = p.retencoes.length === 0 ? <div className="vazio"><b>Nenhuma retenção</b><span>As retenções são lançadas na medição, antes da aprovação.</span></div> : (
+    <div className="rolagem-x">
+      <table className="tabela">
+        <thead><tr><th>Retenção</th><th>Medição</th><th>Contratada</th><th className="dir">Valor</th><th>Situação</th></tr></thead>
+        <tbody>
+          {p.retencoes.map((x) => {
+            const caucao = x.tipo === "caucao";
+            const nome = x.tipo === "outra" && x.descricao ? x.descricao : ROTULO_RETENCAO[x.tipo];
+            const depois = !porCompetencia && x.recolhidaEm && x.recolhidaEm > r.fim;
+            return (
+              <tr key={x.id}>
+                <td className="forte">{nome}</td>
+                <td><Link href={endereco("/pagamentos", atuais, { medicao: x.medicaoId })} className="sem-quebra">{rotuloMedicao(x)}</Link><br /><span className="fraco num">{mesAno(x.competencia)} · {x.obraCodigo} · contrato {x.contratoNumero}</span></td>
+                <td>{x.empresaNome ?? "—"}</td>
+                <td className="dir num">{moeda(x.valor)}</td>
+                <td>
+                  {x.recolhidaEm
+                    ? <span className={`num ${depois ? "fraco" : ""}`}>{depois ? `${caucao ? "Em garantia" : "A recolher"} ${fimTexto}; ${caucao ? "devolvida" : "recolhida"} depois, em ${dataCurta(x.recolhidaEm)}` : `${caucao ? "Devolvida" : "Recolhida"} em ${dataCurta(x.recolhidaEm)}`} · {x.documento}</span>
+                    : registra
+                      ? <Recolher retencaoId={x.id} caucao={caucao} hoje={hj} resumo={`${nome} de ${moeda(x.valor)}, ${rotuloMedicao(x)} da obra ${x.obraCodigo}.`} />
+                      : <span className="fraco">{caucao ? "Em garantia" : "A recolher"}</span>}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
 
   return (
-    <>
+    <ListaComPainel painel={painel} fechar={fechar} rotulo="Conciliação da medição">
       <div className="cabecalho">
         <div>
           <div className="sobretitulo">Contratar e medir</div>
           <h1 className="titulo">Pagamentos</h1>
-          <p className="subtitulo">Medições aprovadas, pagamentos e retenções, pela competência da medição ou pela data do pagamento.</p>
+          <p className="subtitulo">Medições aprovadas, pagamentos e retenções da obra, com controle por competência ou por data do pagamento.</p>
         </div>
         <div className="barra-acoes">
           <Exportar opcoes={[
-            { tipo: "pdf", rotulo: "Relatório de pagamentos", descricao: "Com os filtros aplicados", href: `/pagamentos/relatorio${consulta ? `?${consulta}` : ""}` },
-            { tipo: "excel", rotulo: "Planilha Excel", descricao: "Com os filtros aplicados", href: `/pagamentos/excel${consulta ? `?${consulta}` : ""}` },
+            { tipo: "excel", rotulo: "Excel (.xlsx)", descricao: "Com os filtros aplicados", href: `/pagamentos/excel${consulta ? `?${consulta}` : ""}` },
+            { tipo: "pdf", rotulo: "Relatório (.pdf)", descricao: "Com os filtros aplicados", href: `/pagamentos/relatorio${consulta ? `?${consulta}` : ""}` },
           ]} />
         </div>
       </div>
-      <ComoFunciona area="pagamentos" />
 
-      <Form className="cartao obras-busca" action="/pagamentos" scroll={false}>
-        <div className="campo">
-          <label htmlFor="pg-crit">Ver por</label>
-          <select id="pg-crit" name="criterio" className="entrada-texto" defaultValue={r.criterio}>
-            <option value="competencia">Competência da medição</option>
-            <option value="pagamento">Data do pagamento</option>
-          </select>
+      <div className="pg-base" role="group" aria-label="Base de data">
+        <span>Base de data:</span>
+        <div className="pg-alternar">
+          <Link href={endereco("/pagamentos", atuais, { criterio: null })} className={porCompetencia ? "ativo" : undefined} aria-current={porCompetencia ? "true" : undefined}>{porCompetencia && <Check />} Competência da medição</Link>
+          <Link href={endereco("/pagamentos", atuais, { criterio: "pagamento" })} className={!porCompetencia ? "ativo" : undefined} aria-current={!porCompetencia ? "true" : undefined}>{!porCompetencia && <Check />} Data do pagamento</Link>
         </div>
+      </div>
+
+      <Form className="cartao obras-busca pg-filtros" action="/pagamentos" scroll={false}>
+        {!porCompetencia && <input type="hidden" name="criterio" value="pagamento" />}
         <div className="campo">
-          <label htmlFor="pg-de">De</label>
-          <select id="pg-de" name="de" className="entrada-texto" defaultValue={r.de ?? ""}>
-            <option value="">Início</option>
-            {opcoes.meses.map((c) => <option key={c} value={c}>{mesAno(c)}</option>)}
-          </select>
-        </div>
-        <div className="campo">
-          <label htmlFor="pg-ate">Até</label>
-          <select id="pg-ate" name="ate" className="entrada-texto" defaultValue={r.ate ?? ""}>
-            <option value="">Hoje</option>
+          <label htmlFor="pg-periodo">Período</label>
+          {/* Um mês escolhido vira de = até; um intervalo vindo de link antigo continua aparecendo. */}
+          <select id="pg-periodo" name="competencia" className="entrada-texto" defaultValue={r.de && r.de === r.ate ? r.de : multiplosMeses ? "intervalo" : r.de ?? r.ate ?? ""}>
+            <option value="">Todo o período</option>
+            {multiplosMeses && <option value="intervalo" disabled>{periodo}</option>}
             {opcoes.meses.map((c) => <option key={c} value={c}>{mesAno(c)}</option>)}
           </select>
         </div>
@@ -93,154 +252,27 @@ export default async function Pagamentos({ searchParams }: { searchParams: Promi
           </select>
         </div>
         <div className="filtros-acoes">
-          <button className="botao botao-primario">Filtrar</button>
-          {filtrando && <Link href="/pagamentos" className="botao botao-texto">Limpar</Link>}
+          <button className="botao botao-primario"><Filter /> Filtrar</button>
+          {filtrando && <Link href={endereco("/pagamentos", { criterio: atuais.criterio })} className="botao botao-texto">Limpar</Link>}
         </div>
       </Form>
 
-      {porCompetencia ? (
-        <div className="indicadores">
-          <Link href="#a-pagar" className="indicador indicador-destaque surgir" style={{ "--i": 0 } as React.CSSProperties}><span>A pagar</span><b className="num">{moeda(t.aPagar)}</b>
-            <small className="num">{t.medicoesAPagar} {t.medicoesAPagar === 1 ? "medição aprovada" : "medições aprovadas"} com saldo</small></Link>
-          <Link href="#pagamentos" className="indicador surgir" style={{ "--i": 1 } as React.CSSProperties}><span>Pago por estas medições</span><b className="num">{moeda(t.pago)}</b>
-            <small className="num">de {moeda(t.liquido)} líquidos, em qualquer data</small></Link>
-          <Link href="#medicoes" className="indicador surgir" style={{ "--i": 2 } as React.CSSProperties}><span>Aprovado</span><b className="num">{moeda(t.aprovado)}</b>
-            <small className="num">medido {moeda(t.medido)} · glosado {moeda(t.glosado)}{Number(t.reajuste) ? ` · reajuste ${moeda(t.reajuste)}` : ""}</small></Link>
-          <Link href="#retencoes" className="indicador surgir" style={{ "--i": 3 } as React.CSSProperties}><span>Retido</span><b className="num">{moeda(t.retido)}</b>
-            <small className="num">recolhido {moeda(t.recolhido)} · a recolher {moeda(t.aRecolher)}{Number(t.caucaoEmGarantia) > 0 ? ` · caução ${moeda(t.caucaoEmGarantia)}` : ""}</small></Link>
-        </div>
-      ) : (
-        <div className="indicadores">
-          <Link href="#pagamentos" className="indicador indicador-destaque surgir" style={{ "--i": 0 } as React.CSSProperties}><span>Pago {periodo === "todo o período" ? "" : periodo}</span><b className="num">{moeda(t.pago)}</b>
-            <small className="num">{p.pagamentos.length} {p.pagamentos.length === 1 ? "pagamento" : "pagamentos"}, de qualquer competência</small></Link>
-          <Link href="#retencoes" className="indicador surgir" style={{ "--i": 1 } as React.CSSProperties}><span>Tributos recolhidos</span><b className="num">{moeda(t.recolhido)}</b>
-            <small className="num">a recolher {fimTexto}: {moeda(t.aRecolher)}</small></Link>
-          <Link href="#medicoes" className="indicador surgir" style={{ "--i": 2 } as React.CSSProperties}><span>Aprovado no período</span><b className="num">{moeda(t.aprovado)}</b>
-            <small className="num">medido {moeda(t.medido)} · glosado {moeda(t.glosado)} · líquido {moeda(t.liquido)}</small></Link>
-          <Link href="#a-pagar" className="indicador surgir" style={{ "--i": 3 } as React.CSSProperties}><span>A pagar {fimTexto}</span><b className="num">{moeda(t.aPagar)}</b>
-            <small className="num">{t.medicoesAPagar} {t.medicoesAPagar === 1 ? "medição com saldo" : "medições com saldo"}</small></Link>
-        </div>
-      )}
+      <div className="indicadores pg-indicadores">
+        <div className="indicador indicador-destaque"><span>{porCompetencia ? "A pagar" : `A pagar ${fimTexto}`}</span><b className="num">{moeda(t.aPagar)}</b>
+          <small className="num">{t.medicoesAPagar} {t.medicoesAPagar === 1 ? "medição com saldo" : "medições com saldo"}</small></div>
+        <div className="indicador"><span>{porCompetencia ? "Pago por estas medições" : `Pago ${periodo === "todo o período" ? "no período" : periodo}`}</span><b className="num">{moeda(t.pago)}</b>
+          <small className="num">{porCompetencia ? `de ${moeda(t.liquido)} líquidos` : `${p.pagamentos.length} ${p.pagamentos.length === 1 ? "pagamento" : "pagamentos"}, de qualquer competência`}</small></div>
+        <div className="indicador"><span>Retido</span><b className="num">{moeda(t.retido)}</b>
+          <small className="num">recolhido {moeda(t.recolhido)} · a recolher {moeda(t.aRecolher)}{n(t.caucaoEmGarantia) > 0 ? ` · caução ${moeda(t.caucaoEmGarantia)}` : ""}</small></div>
+      </div>
 
-      <p className="ajuda conferencia-financeira">
-        {porCompetencia
-          ? <>Conferência: aprovado {moeda(t.aprovado)} − retido {moeda(t.retido)} = líquido {moeda(t.liquido)}; líquido − pago {moeda(t.pago)} = a pagar {moeda(t.aPagar)}.</>
-          : <>Conferência: a pagar {vespera ? `em ${dataCurta(vespera)}` : "no início"} {moeda(t.aPagarInicio ?? "0")} + líquido aprovado {moeda(t.liquido)} − pago {moeda(t.pago)} = a pagar {fimTexto} {moeda(t.aPagar)}.</>}
-      </p>
+      <AbasPagamentos abas={[
+        { id: "a-pagar", rotulo: "A pagar", icone: <Wallet aria-hidden="true" />, conteudo: aPagarConteudo },
+        { id: "pagamentos", rotulo: "Pagamentos", icone: <CalendarCheck aria-hidden="true" />, conteudo: pagamentosConteudo },
+        { id: "retencoes", rotulo: "Retenções", icone: <Layers aria-hidden="true" />, conteudo: retencoesConteudo },
+      ]} />
 
-      <section className="surgir" style={{ marginBottom: 18 }} id="medicoes">
-        <h2 className="cartao-titulo" style={{ marginBottom: 10 }}>{tituloMedicoes}</h2>
-        {p.medicoes.length === 0 ? <div className="cartao vazio"><b>Nenhuma medição aprovada</b>{filtrando && <span>Nada neste filtro.</span>}</div> : (
-          <div className="tabela-caixa">
-            <table className="tabela tabela-compacta tabela-financeira">
-              <thead><tr><th>Medição</th><th className="dir">Medido</th><th className="dir">Glosado</th><th className="dir">Aprovado</th>
-                <th className="dir">Retido</th><th className="dir">Líquido</th><th className="dir">{porCompetencia ? "Pago" : `Pago até ${dataCurta(r.fim)}`}</th><th className="dir">Saldo</th></tr></thead>
-              <tbody>
-                {p.medicoes.map((m) => (
-                  <tr key={m.id}>
-                    <td><Link href={`/medicoes/${m.id}`} className="forte sem-quebra">{rotuloMedicao(m)}</Link>
-                      <br /><span className="fraco num">{mesAno(m.competencia)} · {m.obraCodigo} · contrato {m.contratoNumero}</span>
-                      <br /><span className="fraco">{m.empresaNome ? `${m.empresaNome} · ` : ""}aprovada em {dataCurta(diaLocal(m.aprovadaEm))}</span></td>
-                    <td className="dir num">{moeda(m.medido)}</td>
-                    <td className="dir num">{Number(m.glosado) ? moeda(m.glosado) : "—"}</td>
-                    <td className="dir num">{moeda(m.aprovado)}</td>
-                    <td className="dir num">{Number(m.retido) ? moeda(m.retido) : "—"}</td>
-                    <td className="dir num">{moeda(m.liquido)}</td>
-                    <td className="dir num">{moeda(m.pago)}</td>
-                    <td className="dir num forte">{moeda(m.falta)}</td>
-                  </tr>
-                ))}
-              </tbody>
-              {p.medicoes.length > 1 && (
-                <tfoot><tr><td>Total</td><td className="dir num">{moeda(t.medido)}</td><td className="dir num">{moeda(t.glosado)}</td><td className="dir num">{moeda(t.aprovado)}</td>
-                  <td className="dir num">{moeda(t.retido)}</td><td className="dir num">{moeda(t.liquido)}</td><td className="dir num">{moeda(soma(p.medicoes, "pago"))}</td>
-                  <td className="dir num">{moeda(soma(p.medicoes, "falta"))}</td></tr></tfoot>
-              )}
-            </table>
-          </div>
-        )}
-      </section>
-
-      <section className="surgir" style={{ marginBottom: 18 }} id="a-pagar">
-        <h2 className="cartao-titulo" style={{ marginBottom: 10 }}>{porCompetencia ? "Medições a pagar" : `A pagar ${fimTexto}`}</h2>
-        {p.aPagar.length === 0 ? <div className="cartao vazio"><b>Nada a pagar</b>{filtrando && <span>Nenhuma medição com saldo neste filtro.</span>}</div> : (
-          <div className="tabela-caixa">
-            <table className="tabela tabela-compacta tabela-financeira">
-              <thead><tr><th>Medição</th><th>Contratada</th><th>Aprovada em</th><th>Nota fiscal</th><th className="dir">Líquido</th><th className="dir">Pago</th><th className="dir">Falta pagar</th></tr></thead>
-              <tbody>
-                {p.aPagar.map((m) => (
-                  <tr key={m.id}>
-                    <td><Link href={`/medicoes/${m.id}`} className="forte sem-quebra">{rotuloMedicao(m)}</Link><br /><span className="fraco num">{mesAno(m.competencia)} · {m.obraCodigo} · contrato {m.contratoNumero}</span></td>
-                    <td>{m.empresaNome ?? "—"}</td>
-                    <td className="num">{dataCurta(diaLocal(m.aprovadaEm))}</td>
-                    <td>{m.notaFiscal ?? <span className="fraco">Falta registrar</span>}</td>
-                    <td className="dir num">{moeda(m.liquido)}</td>
-                    <td className="dir num">{moeda(m.pago)}</td>
-                    <td className="dir num forte">{moeda(m.falta)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
-
-      <section className="surgir" style={{ marginBottom: 18 }} id="retencoes">
-        <h2 className="cartao-titulo" style={{ marginBottom: 10 }}>{porCompetencia ? "Retenções destas medições" : `Retenções recolhidas no período e pendentes ${fimTexto}`}</h2>
-        {p.retencoes.length === 0 ? <div className="cartao vazio"><b>Nenhuma retenção</b><span>As retenções são lançadas na medição, antes da aprovação.</span></div> : (
-          <div className="tabela-caixa">
-            <table className="tabela">
-              <thead><tr><th>Retenção</th><th>Medição</th><th>Contratada</th><th className="dir">Valor</th><th>Situação</th></tr></thead>
-              <tbody>
-                {p.retencoes.map((x) => {
-                  const caucao = x.tipo === "caucao";
-                  const nome = x.tipo === "outra" && x.descricao ? x.descricao : ROTULO_RETENCAO[x.tipo];
-                  const depois = !porCompetencia && x.recolhidaEm && x.recolhidaEm > r.fim;
-                  return (
-                    <tr key={x.id}>
-                      <td className="forte">{nome}</td>
-                      <td><Link href={`/medicoes/${x.medicaoId}`} className="sem-quebra">{rotuloMedicao(x)}</Link><br /><span className="fraco num">{mesAno(x.competencia)} · {x.obraCodigo} · contrato {x.contratoNumero}</span></td>
-                      <td>{x.empresaNome ?? "—"}</td>
-                      <td className="dir num">{moeda(x.valor)}</td>
-                      <td>
-                        {x.recolhidaEm
-                          ? <span className={`num ${depois ? "fraco" : ""}`}>{depois ? `${caucao ? "Em garantia" : "A recolher"} ${fimTexto}; ${caucao ? "devolvida" : "recolhida"} depois, em ${dataCurta(x.recolhidaEm)}` : `${caucao ? "Devolvida" : "Recolhida"} em ${dataCurta(x.recolhidaEm)}`} · {x.documento}</span>
-                          : registra
-                            ? <Recolher retencaoId={x.id} caucao={caucao} hoje={hj} resumo={`${nome} de ${moeda(x.valor)}, ${rotuloMedicao(x)} da obra ${x.obraCodigo}.`} />
-                            : <span className="fraco">{caucao ? "Em garantia" : "A recolher"}</span>}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
-
-      <section className="surgir" id="pagamentos">
-        <h2 className="cartao-titulo" style={{ marginBottom: 10 }}>{porCompetencia ? "Pagamentos destas medições" : `Pagamentos ${r.de || r.ate ? periodo : "registrados"}`}</h2>
-        {p.pagamentos.length === 0 ? <div className="cartao vazio"><b>Nenhum pagamento</b>{filtrando && <span>Nada neste filtro.</span>}</div> : (
-          <div className="tabela-caixa">
-            <table className="tabela">
-              <thead><tr><th>Data</th><th>Medição</th><th>Contratada</th><th>Empenho</th><th>Ordem bancária</th><th className="dir">Valor</th></tr></thead>
-              <tbody>
-                {p.pagamentos.map((g) => (
-                  <tr key={g.id}>
-                    <td className="num">{dataCurta(g.data)}</td>
-                    <td><Link href={`/medicoes/${g.medicaoId}`}>{rotuloMedicao(g)}</Link><br /><span className="fraco num">{mesAno(g.competencia)} · {g.obraCodigo} · contrato {g.contratoNumero}</span></td>
-                    <td>{g.empresaNome ?? "—"}</td>
-                    <td>{g.empenho ?? "—"}</td>
-                    <td>{g.ordemBancaria ?? "—"}</td>
-                    <td className="dir num forte">{moeda(g.valor)}</td>
-                  </tr>
-                ))}
-              </tbody>
-              {p.pagamentos.length > 1 && <tfoot><tr><td colSpan={5}>Total</td><td className="dir num">{moeda(p.pagamentos.reduce((s, g) => s + Number(g.valor), 0))}</td></tr></tfoot>}
-            </table>
-          </div>
-        )}
-      </section>
-    </>
+      <div style={{ marginTop: 18 }}><ComoFunciona area="pagamentos" /></div>
+    </ListaComPainel>
   );
 }

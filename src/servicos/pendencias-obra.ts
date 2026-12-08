@@ -170,14 +170,14 @@ export async function pendenciasDaObra(a: Ator, obraId: string): Promise<Pendenc
     if (pode(a, "suprimentos.ver")) {
       const estoque = await estoqueDaObra(c, obraId);
       const abaixo = estoque.filter((l) => l.abaixoMinimo).length;
-      if (abaixo) add("suprimentos", { texto: `${plural(abaixo, "material abaixo", "materiais abaixo")} do estoque mínimo`, href: `${base}/suprimentos#estoque`, acao: "Requisitar", grave: false });
+      if (abaixo) add("suprimentos", { texto: `${plural(abaixo, "material abaixo", "materiais abaixo")} do estoque mínimo`, href: `${base}/suprimentos?aba=estoque`, acao: "Requisitar", grave: false });
       const s = (await c.query(
         `select (select count(*)::int from requisicao r where r.obra_id = $1 and r.situacao = 'enviada') as aguardando,
                 (select count(*)::int from requisicao r where r.obra_id = $1 and r.situacao = 'rascunho') as rascunho,
                 (select count(*)::int from pedido p where p.obra_id = $1 and p.situacao in ('emitido', 'parcial') and p.prazo_entrega < hoje_local()) as atrasados`, [obraId])).rows[0];
-      if (s.rascunho && pode(a, "suprimentos.requisitar")) add("suprimentos", { texto: `${plural(s.rascunho, "requisição em rascunho, não enviada", "requisições em rascunho, não enviadas")}`, href: `${base}/suprimentos#requisicoes`, acao: "Ver", grave: false });
-      if (s.aguardando) add("suprimentos", { texto: `${plural(s.aguardando, "requisição aguarda", "requisições aguardam")} aprovação`, href: `${base}/suprimentos#requisicoes`, acao: "Ver", grave: false });
-      if (s.atrasados) add("suprimentos", { texto: `${plural(s.atrasados, "pedido de compra atrasado", "pedidos de compra atrasados")}`, href: `${base}/suprimentos#pedidos`, acao: "Ver", grave: true });
+      if (s.rascunho && pode(a, "suprimentos.requisitar")) add("suprimentos", { texto: `${plural(s.rascunho, "requisição em rascunho, não enviada", "requisições em rascunho, não enviadas")}`, href: `${base}/suprimentos?situacao=rascunho`, acao: "Ver", grave: false });
+      if (s.aguardando) add("suprimentos", { texto: `${plural(s.aguardando, "requisição aguarda", "requisições aguardam")} aprovação`, href: `${base}/suprimentos?situacao=enviada`, acao: "Ver", grave: false });
+      if (s.atrasados) add("suprimentos", { texto: `${plural(s.atrasados, "pedido de compra atrasado", "pedidos de compra atrasados")}`, href: `${base}/suprimentos?aba=pedidos`, acao: "Ver", grave: true });
     }
 
     // Equipes

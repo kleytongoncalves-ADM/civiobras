@@ -102,7 +102,7 @@ export async function importarDoOrcamento(a: Ator, obraId: string): Promise<numb
 // ---------------------------------------------------------------------------
 export type LinhaEstoque = {
   materialId: string; codigo: string | null; descricao: string; unidade: string; perdaPrevista: number;
-  previsto: number; requisitado: number; recebido: number; consumido: number; perdas: number;
+  previsto: number; requisitado: number; emRascunho: number; recebido: number; consumido: number; perdas: number;
   saldo: number; custoMedio: number; valor: number; minimo: number | null; abaixoMinimo: boolean;
 };
 export type ResumoRequisicao = {
@@ -141,15 +141,20 @@ const ESTOQUE_SQL = `
       from movimento_estoque where obra_id = $1 group by material_id),
   req as (
     select i.material_id, sum(i.quantidade) as requisitado from requisicao_item i join requisicao r on r.id = i.requisicao_id
-     where r.obra_id = $1 and r.situacao not in ('recusada', 'cancelada', 'rascunho') group by i.material_id)
+     where r.obra_id = $1 and r.situacao not in ('recusada', 'cancelada', 'rascunho') group by i.material_id),
+  rasc as (
+    select i.material_id, sum(i.quantidade) as q from requisicao_item i join requisicao r on r.id = i.requisicao_id
+     where r.obra_id = $1 and r.situacao = 'rascunho' group by i.material_id)
   select m.id as "materialId", m.codigo, m.descricao, m.unidade, m.perda_prevista::float8 as "perdaPrevista",
          coalesce(prev.previsto, 0)::float8 as previsto, coalesce(req.requisitado, 0)::float8 as requisitado,
+         coalesce(rasc.q, 0)::float8 as "emRascunho",
          coalesce(mov.recebido, 0)::float8 as recebido, coalesce(mov.consumido, 0)::float8 as consumido, coalesce(mov.perdas, 0)::float8 as perdas,
          coalesce(mov.saldo, 0)::float8 as saldo, coalesce(mov.valor, 0)::float8 as valor,
          case when coalesce(mov.saldo, 0) > 0 then (mov.valor / mov.saldo)::float8 else 0 end as "custoMedio",
          em.quantidade::float8 as minimo
     from material m
     left join prev on prev.material_id = m.id left join mov on mov.material_id = m.id left join req on req.material_id = m.id
+    left join rasc on rasc.material_id = m.id
     left join estoque_minimo em on em.material_id = m.id and em.obra_id = $1
    where prev.material_id is not null or mov.material_id is not null or em.id is not null or req.material_id is not null
    order by m.descricao`;
@@ -649,11 +654,16 @@ export async function avaliacaoFornecedores(a: Ator): Promise<AvaliacaoFornecedo
   })));
 }
 
+export type RequisicaoDaObra = ResumoRequisicao & { obraId: string; obraCodigo: string };
 export type PainelModuloSuprimentos = {
   obras: { id: string; codigo: string; nome: string; aguardando: number; atrasados: number; abaixoMinimo: number; valorEstoque: number; consumo: number }[];
-  aguardando: (ResumoRequisicao & { obraId: string; obraCodigo: string })[];
+  aguardando: RequisicaoDaObra[];
   atrasados: (ResumoPedido & { obraId: string; obraCodigo: string })[];
-  podeAprovar: boolean;
+  /** Requisições em elaboração, ainda não enviadas. */
+  rascunhos: RequisicaoDaObra[];
+  /** Requisições aprovadas sem pedido de compra: o próximo passo é cotar e emitir o pedido. */
+  paraComprar: RequisicaoDaObra[];
+  podeAprovar: boolean; podeRequisitar: boolean; podeComprar: boolean;
 };
 
 export async function painelModuloSuprimentos(a: Ator): Promise<PainelModuloSuprimentos> {
@@ -676,7 +686,19 @@ export async function painelModuloSuprimentos(a: Ator): Promise<PainelModuloSupr
          from requisicao r join obra o on o.id = r.obra_id left join usuario u on u.id = r.criado_por
         where r.situacao = 'enviada' and ${v.sql} order by r.necessidade`, v.params)).rows;
     const atrasados = (await pedidosDe(c, `p.situacao in ('emitido', 'parcial') and p.prazo_entrega < hoje_local() and ${v.sql}`, v.params));
-    return { obras, aguardando, atrasados, podeAprovar: pode(a, "suprimentos.aprovar") };
+    const porSituacao = async (filtro: string) => (await c.query(
+      `select r.id, r.numero, to_char(r.data, 'YYYY-MM-DD') as data, to_char(r.necessidade, 'YYYY-MM-DD') as necessidade, r.situacao, u.nome as "criadoPor",
+              (select count(*)::int from requisicao_item i where i.requisicao_id = r.id) as itens, 0 as pedidos, false as atrasada,
+              o.id as "obraId", o.codigo as "obraCodigo"
+         from requisicao r join obra o on o.id = r.obra_id left join usuario u on u.id = r.criado_por
+        where ${filtro} and o.situacao in ('em_execucao', 'paralisada') and ${v.sql} order by r.necessidade`, v.params)).rows as RequisicaoDaObra[];
+    const rascunhos = await porSituacao("r.situacao = 'rascunho'");
+    const paraComprar = await porSituacao(
+      "r.situacao = 'aprovada' and not exists (select 1 from pedido p where p.requisicao_id = r.id and p.situacao <> 'cancelado')");
+    return {
+      obras, aguardando, atrasados, rascunhos, paraComprar,
+      podeAprovar: pode(a, "suprimentos.aprovar"), podeRequisitar: pode(a, "suprimentos.requisitar"), podeComprar: pode(a, "suprimentos.comprar"),
+    };
   });
 }
 
@@ -688,4 +710,73 @@ export async function pendenciasDeSuprimentos(a: Ator) {
     aguardando: p.aguardando.length, atrasados: p.atrasados.length,
     abaixoMinimo: p.obras.reduce((s, o) => s + o.abaixoMinimo, 0), podeAprovar: p.podeAprovar,
   };
+}
+
+// ---------------------------------------------------------------------------
+// Ficha do fornecedor (aba Fornecedores)
+// ---------------------------------------------------------------------------
+export type FichaFornecedor = {
+  id: string; razaoSocial: string; cnpj: string; tipo: string; responsavel: string | null; email: string | null; telefone: string | null; ativa: boolean;
+  pedidos: (ResumoPedido & { obraId: string; obraCodigo: string })[];
+  avaliacoes: { pedidoId: string; pedidoNumero: number; obraCodigo: string; data: string; notaFiscal: string; noPrazo: boolean; notaQualidade: number; notaAtendimento: number; observacao: string | null }[];
+  documentos: { tipo: string; validade: string | null; vencido: boolean }[];
+};
+
+export async function fichaFornecedor(a: Ator, id: string): Promise<FichaFornecedor | null> {
+  exigirVer(a, "suprimentos.ver");
+  if (!uuid(id)) return null;
+  return comContexto(ctxCampo(a), async (c) => {
+    const e = (await c.query(
+      `select id, razao_social as "razaoSocial", cnpj, tipo, responsavel, email, telefone, ativa from empresa where id = $1 and tipo in ('fornecedor', 'contratada')`,
+      [id])).rows[0];
+    if (!e) return null;
+    const v = obrasVisiveis(a, "p.obra_id", 2);
+    const pedidos = await pedidosDe(c, `p.empresa_id = $1 and ${v.sql}`, [id, ...v.params]);
+    const vr = v;
+    const avaliacoes = (await c.query(
+      `select p.id as "pedidoId", p.numero as "pedidoNumero", o.codigo as "obraCodigo", to_char(r.data, 'YYYY-MM-DD') as data, r.nota_fiscal as "notaFiscal",
+              r.no_prazo as "noPrazo", r.nota_qualidade as "notaQualidade", r.nota_atendimento as "notaAtendimento", r.observacao
+         from recebimento r join pedido p on p.id = r.pedido_id join obra o on o.id = p.obra_id
+        where p.empresa_id = $1 and ${vr.sql} order by r.data desc, r.criado_em desc`, [id, ...vr.params])).rows;
+    const documentos = (await c.query(
+      `select distinct on (d.tipo) d.tipo::text as tipo, to_char(d.validade, 'YYYY-MM-DD') as validade, (d.validade < hoje_local()) as vencido
+         from documento_empresa d where d.empresa_id = $1 order by d.tipo, d.validade desc nulls last`, [id])).rows;
+    return { ...e, pedidos, avaliacoes, documentos };
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Lista de compras do orçamento (aba Requisições da obra)
+// ---------------------------------------------------------------------------
+export type LinhaListaCompras = { materialId: string; codigo: string | null; descricao: string; unidade: string; previsto: number; requisitado: number; emRascunho: number; falta: number };
+
+/** Materiais do orçamento aprovado com quantidade ainda não requisitada (rascunhos contam como já pedidos).
+ *  A falta é truncada em 4 casas (precisão do banco): arredondar para cima passaria do previsto e exigiria justificativa. */
+export function listaDeCompras(estoque: LinhaEstoque[]): LinhaListaCompras[] {
+  return estoque
+    .map((l) => ({ materialId: l.materialId, codigo: l.codigo, descricao: l.descricao, unidade: l.unidade, previsto: l.previsto, requisitado: l.requisitado,
+      emRascunho: l.emRascunho, falta: Math.floor((l.previsto - l.requisitado - l.emRascunho) * 10000 + 1e-6) / 10000 }))
+    .filter((l) => l.previsto > 0 && l.falta > 0);
+}
+
+/** Cria uma requisição em elaboração já com os materiais escolhidos da lista de compras. */
+export async function requisicaoDaListaDeCompras(
+  a: Ator, obraId: string, d: { necessidade: string; observacao?: string | null; itens: { materialId: string; quantidade: string }[] },
+): Promise<string> {
+  exigir(a, "suprimentos.requisitar");
+  if (!dataValida(d.necessidade) || d.necessidade < hoje()) throw new ErroDeRegra("Informe a data em que o material é necessário.");
+  const itens = d.itens.filter((i) => uuid(i.materialId)).map((i) => ({ materialId: i.materialId, quantidade: quantidade(i.quantidade) }));
+  if (!itens.length) throw new ErroDeRegra("Marque ao menos um material.");
+  return comContexto(ctxCampo(a), async (c) => {
+    await obraNoAcesso(c, a, obraId);
+    const id = (await c.query("insert into requisicao (orgao_id, obra_id, necessidade, observacao) values ($1,$2,$3,$4) returning id",
+      [a.orgaoId, obraId, d.necessidade, limpo(d.observacao)])).rows[0].id as string;
+    for (const i of itens) {
+      await c.query(
+        `insert into requisicao_item (orgao_id, requisicao_id, material_id, quantidade) values ($1,$2,$3,$4)
+         on conflict (requisicao_id, material_id) do update set quantidade = requisicao_item.quantidade + excluded.quantidade`,
+        [a.orgaoId, id, i.materialId, i.quantidade]);
+    }
+    return id;
+  });
 }
