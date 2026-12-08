@@ -67,7 +67,7 @@ export function PagamentosDoContrato({ contratoId, p, registra }: { contratoId: 
       <section className="cartao surgir">
         <div className="barra-acoes">
           <h2 className="cartao-titulo">Pagamentos registrados</h2>
-          <Link href={`/pagamentos?contrato=${contratoId}`} className="botao-texto sem-quebra" style={{ marginLeft: "auto" }}>Ver na página Pagamentos <ArrowRight /></Link>
+          <Link href={`/pagamentos?contrato=${contratoId}`} className="botao-texto sem-quebra" style={{ marginLeft: "auto" }}>Ver na página Pagamentos</Link>
         </div>
         {p.pagamentos.length === 0 ? <p className="cartao-sub" style={{ marginTop: 8 }}>Nenhum pagamento registrado.</p> : (
           <div className="tabela-caixa" style={{ marginTop: 12 }}>

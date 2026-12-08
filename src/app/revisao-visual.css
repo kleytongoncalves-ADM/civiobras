@@ -1663,6 +1663,8 @@ button.dia-abrir { font: inherit; text-align: left; cursor: pointer; } button.di
   main summary::-webkit-details-marker { display: none; }
   main summary::before { content: "▸"; flex: none; }
   main details[open] > summary::before { content: "▾"; }
+  /* Menus com cara de botão (Exportar, Mais) já têm a seta própria. */
+  main summary.botao::before, main details[open] > summary.botao::before { content: none; }
 }
 
 /* Primeira coluna fixa nas tabelas que rolam para o lado: o item ou a descrição continua à vista. */
@@ -3129,9 +3131,29 @@ a.sf-valor:hover { border-color: var(--destaque); }
 /* Linha de resumo da ficha: no celular vira texto corrido, sem o separador no começo da linha */
 @media (max-width: 640px) {
   .ficha-linha-resumo { display: block; }
-  .ficha-linha-resumo > span { white-space: nowrap; }
+  .ficha-linha-resumo > span { white-space: nowrap; display: inline-block; }
   .ficha-linha-resumo > span + span::before { margin: 0 6px; }
   .sf-faixa { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .sf-valor > b { font-size: 16px; }
   .sf-faixa > .sf-destaque { grid-column: 1 / -1; }
+}
+/* Boletim de medição no celular: cada item vira um cartão, com a quantidade e a memória à mão (sem rolar de lado) */
+@media (max-width: 640px) {
+  .tabela-boletim { min-width: 0; }
+  .tabela-boletim thead { display: none; }
+  .tabela-caixa > .tabela.tabela-boletim, .tabela-boletim tbody { display: block; width: 100%; min-width: 0; }
+  .tabela-boletim tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 10px; padding: 12px; border-bottom: 1px solid var(--linha); width: 100%; box-sizing: border-box; }
+  .tabela-boletim td { display: block; padding: 0 !important; border: 0 !important; text-align: left !important; min-width: 0; }
+  .tabela-boletim td:first-child { grid-column: 1 / 2; }
+  .tabela-boletim td:nth-child(2) { grid-column: 1 / -1; grid-row: 2; }
+  .tabela-boletim td[colspan], .tabela-boletim .bol-nesta, .tabela-boletim .bol-memoria { grid-column: 1 / -1; }
+  .tabela-boletim tr.linha-grupo, .tabela-boletim tr.linha-total { display: flex; justify-content: space-between; }
+  .tabela-boletim td[data-rotulo]::before { content: attr(data-rotulo); display: block; margin-bottom: 3px; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--texto-suave); }
+  .tabela-boletim .entrada-qtd, .tabela-boletim .entrada-memoria { width: 100%; }
+  .tabela-boletim .boletim-descricao { white-space: normal; max-width: none; }
+  .tabela-boletim td, .tabela-boletim th { min-width: 0 !important; max-width: none !important; position: static !important; }
+}
+/* Impressão da tela: sem botões do cabeçalho, sem abas e sem botões de ação nas listas */
+@media print {
+  .cabecalho .barra-acoes, nav.abas[aria-label="Seções do contrato"], .pc-acao, .acao-entrada-linha > .botao, .acao-entrada-linha > button { display: none !important; }
 }

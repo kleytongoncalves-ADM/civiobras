@@ -223,12 +223,12 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
                               <td className="num">{verContrato ? <Link href={`/contratos/${m.contratoId}/itens/${l.itemServicoId}?data=${m.periodoFim}`} title="Histórico e saldo do item" className="link-item">{l.numero}</Link> : l.numero}</td>
                               <td><span className="boletim-descricao" title={l.descricao}>{l.descricao}</span><br /><span className="fraco num fonte-item">{rotuloFonteItem(l.fonte, l.codigo)} · PU {moeda(l.precoUnitario)}</span>{!l.medivel && <><br /><span className="fraco">Equipe própria</span></>}
                                 {l.travadaPor && <><br /><Link href={`/nao-conformidades/${l.travadaPor.id}`} className="etiqueta et-vermelha etiqueta-mini">NC {String(l.travadaPor.numero).padStart(3, "0")} impeditiva</Link></>}</td>
-                              <td>{unidadeMedida(l.unidade)}</td>
-                              <td className="dir num">{quantidade(l.contratado)}
+                              <td data-rotulo="Und.">{unidadeMedida(l.unidade)}</td>
+                              <td className="dir num" data-rotulo="Contratado">{quantidade(l.contratado)}
                                 {l.incluidoPorAditivo ? <small className="sugestao-medicao">Incluído por aditivo</small>
                                   : n(l.contratadoInicial) !== n(l.contratado) && <small className="sugestao-medicao">Original {quantidade(l.contratadoInicial)}</small>}</td>
-                              <td className="dir num">{quantidade(l.anterior)}</td>
-                              <td className="dir num">
+                              <td className="dir num" data-rotulo="Anterior">{quantidade(l.anterior)}</td>
+                              <td className="dir num bol-nesta" data-rotulo="Nesta medição">
                                 {editar && l.medivel && !l.travadaPor ? (
                                   <>
                                     <input type="hidden" name="item" value={l.itemServicoId} />
@@ -242,10 +242,10 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
                                 {l.informado != null && n(l.informado) !== n(l.nesta) && <small className="sugestao-medicao">Informado {quantidade(l.informado)} · aferido {quantidade(l.nesta)}</small>}
                                 {n(l.glosada) > 0 && <small className="sugestao-medicao">Glosado {quantidade(l.glosada)} · aprovado {quantidade(String(n(l.nesta) - n(l.glosada)))}</small>}
                               </td>
-                              <td className="dir num">{quantidade(l.acumulado)}<br /><span className="fraco">{percentual(l.pctAcumulado, 1)}</span></td>
-                              <td className="dir num">{quantidade(l.saldo)}</td>
-                              <td className="dir num forte" data-valor={editar && l.medivel ? l.itemServicoId : undefined}>{tem ? moeda(l.valorNesta) : "—"}</td>
-                              <td>
+                              <td className="dir num" data-rotulo="Acumulado">{quantidade(l.acumulado)}<br /><span className="fraco">{percentual(l.pctAcumulado, 1)}</span></td>
+                              <td className="dir num" data-rotulo="Saldo">{quantidade(l.saldo)}</td>
+                              <td className="dir num forte" data-rotulo="Valor" data-valor={editar && l.medivel ? l.itemServicoId : undefined}>{tem ? moeda(l.valorNesta) : "—"}</td>
+                              <td className="bol-memoria" data-rotulo="Memória de cálculo e local">
                                 {editar && l.medivel ? (
                                   <input name={`m_${l.itemServicoId}`} className="entrada-texto entrada-memoria" defaultValue={l.memoria ?? ""} placeholder="Ex.: 4,00 x 2,50 m"
                                     aria-label={`Memória de cálculo do item ${l.numero}`} />
