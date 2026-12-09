@@ -292,6 +292,7 @@ export async function levantarTarefas(c: PoolClient, obraId: string): Promise<Ta
     }
 
     // Medições: cada uma no seu passo, em paralelo.
+    const termo = (await c.query("select papel from orgao where id = ctx_orgao()")).rows[0]?.papel === "executora" ? "recebimento" : "pagamento";
     const meds = (await c.query(
       `select m.id, m.numero, m.ajuste, m.inicial, m.situacao, m.atestada_por as "atestadaPor",
               to_char(m.periodo_fim, 'YYYY-MM-DD') as fim, to_char(m.periodo_inicio, 'YYYY-MM-DD') as inicio,
@@ -321,7 +322,7 @@ export async function levantarTarefas(c: PoolClient, obraId: string): Promise<Ta
         const parcial = Number(m.pago) > 0;
         t.push({ chave: `pagamento:${m.id}`, area: "pagamento", registroId: m.id, registro: reg,
           // A nota fiscal é opcional: o passo é o pagamento; a nota entra junto, se houver.
-          titulo: parcial ? `Registrar restante do pagamento da ${minuscula(reg)}` : `Registrar pagamento da ${minuscula(reg)}`,
+          titulo: parcial ? `Registrar restante do ${termo} da ${minuscula(reg)}` : `Registrar ${termo} da ${minuscula(reg)}`,
           situacao: parcial ? "paga em parte" : m.temNota ? "aprovada, a pagar" : "aprovada, a pagar, sem nota fiscal", href: `/medicoes/${m.id}#pagamento`,
           acao: "pagamento.registrar", responsavelId: null, responsavel: "financeiro",
           aguardando: `${reg} aprovada, aguardando pagamento pelo financeiro`, competencia: comp, prazo: null, ordem: 18 });

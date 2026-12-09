@@ -50,7 +50,7 @@ export default async function TermoAditivo({ params }: { params: Promise<{ id: s
   const reeq = d.reequilibrioPercentual;
   if (reeq) resumo.push(`Reequilíbrio econômico-financeiro de ${percentual(reeq, 4)} sobre os preços, a partir de ${dataCurta(d.reequilibrioInicio)}.`);
   const fundamentoTermo = [d.fundamento, reeq && d.reequilibrioEvento ? FUNDAMENTO_EVENTO[d.reequilibrioEvento] : null]
-    .filter((x, i, a): x is string => !!x && a.indexOf(x) === i).join("; ") || "Lei 14.133/2021, arts. 124 e 125";
+    .filter((x, i, a): x is string => !!x && a.indexOf(x) === i).join("; ") || (d.limiteLegal ? "Lei 14.133/2021, arts. 124 e 125" : "Cláusulas do contrato");
 
   let clausula = 0;
   const ordinal = ["primeira", "segunda", "terceira", "quarta", "quinta", "sexta", "sétima", "oitava"];
@@ -71,7 +71,7 @@ export default async function TermoAditivo({ params }: { params: Promise<{ id: s
           orgao={usuario.orgaoNome}
           tipo="Termo aditivo"
           titulo={`${rotuloAditivo(d)} · ${rotuloK}`}
-          subtitulo={`${k.obraCodigo} · ${k.obraNome}`}
+          subtitulo={`${k.obraId ? `${k.obraCodigo} · ${k.obraNome}` : "Sem obra"}`}
           selo={{ texto: ROTULO_SITUACAO_ADITIVO[d.situacao], cor: selo[d.situacao] }}
           dados={[
             ["Contratante", usuario.orgaoNome],
@@ -170,19 +170,19 @@ export default async function TermoAditivo({ params }: { params: Promise<{ id: s
           </Secao>
         )}
 
-        <Secao numero={sec()} titulo="Limites legais" descricao="Lei 14.133/2021, art. 125, sobre o valor inicial atualizado pelos reajustes. Acréscimos e supressões são somados separadamente.">
+        <Secao numero={sec()} titulo={d.limiteLegal ? "Limites legais" : "Acréscimos e supressões"} descricao={d.limiteLegal ? "Lei 14.133/2021, art. 125, sobre o valor inicial atualizado pelos reajustes. Acréscimos e supressões são somados separadamente." : "Percentuais sobre o valor inicial atualizado pelos reajustes. Contrato privado, sem limite legal."}>
           <div className="rel-duas">
             <div>
               <table className="rel-tabela">
-                <thead><tr><th>Referência</th><th className="dir">Valor</th><th className="dir">Uso do limite</th></tr></thead>
+                <thead><tr><th>Referência</th><th className="dir">Valor</th><th className="dir">{d.limiteLegal ? "Uso do limite" : ""}</th></tr></thead>
                 <tbody>
                   <tr><td>Valor inicial atualizado</td><td className="dir num">{moeda(d.base)}</td><td /></tr>
                   <tr><td>Acréscimos acumulados</td><td className="dir num">{moeda(d.acrescimoAcumulado)}</td>
-                    <td className="dir"><Participacao pct={d.limiteAcrescimoPct ? (d.acrescimoAcumuladoPct / d.limiteAcrescimoPct) * 100 : 0} cor={COR.maoDeObra} /></td></tr>
-                  <tr><td>Limite de acréscimo ({d.limiteAcrescimoPct}%)</td><td className="dir num">{moeda(d.limiteAcrescimo)}</td><td /></tr>
+                    <td className="dir">{d.limiteLegal && <Participacao pct={d.limiteAcrescimoPct ? (d.acrescimoAcumuladoPct / d.limiteAcrescimoPct) * 100 : 0} cor={COR.maoDeObra} />}</td></tr>
+                  {d.limiteLegal && <tr><td>Limite de acréscimo ({d.limiteAcrescimoPct}%)</td><td className="dir num">{moeda(d.limiteAcrescimo)}</td><td /></tr>}
                   <tr><td>Supressões acumuladas</td><td className="dir num">{moeda(d.supressaoAcumulado)}</td>
-                    <td className="dir"><Participacao pct={(d.supressaoAcumuladoPct / 25) * 100} cor={COR.bdi} /></td></tr>
-                  <tr><td>Limite de supressão (25%)</td><td className="dir num">{moeda(d.limiteSupressao)}</td><td /></tr>
+                    <td className="dir">{d.limiteLegal && <Participacao pct={(d.supressaoAcumuladoPct / 25) * 100} cor={COR.bdi} />}</td></tr>
+                  {d.limiteLegal && <tr><td>Limite de supressão (25%)</td><td className="dir num">{moeda(d.limiteSupressao)}</td><td /></tr>}
                 </tbody>
               </table>
             </div>

@@ -3256,3 +3256,10 @@ a.sf-valor:hover { border-color: var(--destaque); }
   .rel-abas .chip { flex: none; }
 }
 .rel-atencao a { color: var(--destaque); font-weight: 600; margin-left: 4px; }
+.perfil-opcoes { display: grid; gap: 8px; border: 1px solid var(--cartao-borda); }
+.perfil-opcoes legend { padding: 0 4px; }
+.perfil-opcao { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border: 1px solid var(--linha); border-radius: 12px; cursor: pointer; }
+.perfil-opcao:has(input:checked) { border-color: var(--laranja); background: rgba(242, 140, 40, 0.06); }
+.perfil-opcao input { margin-top: 3px; accent-color: var(--laranja-escuro); }
+.perfil-opcao span { display: grid; gap: 3px; }
+.perfil-opcao small { color: var(--texto-suave); font-size: 13.5px; line-height: 1.45; }

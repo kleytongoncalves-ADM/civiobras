@@ -80,7 +80,7 @@ export default async function FichaDoContrato({ params }: { params: Promise<{ id
       <article className="rel">
         <CabecalhoRelatorio orgao={u.orgaoNome} tipo="Ficha do contrato · histórico completo" titulo={k.empresaNome ?? "Execução direta"} subtitulo={`${rotuloContrato(k)} · ${k.obraCodigo} ${k.obraNome}`}
           selo={vigente ? { texto: l.risco === "alto" ? "Risco alto" : l.risco === "medio" ? "Atenção" : "Sem risco", cor: l.risco === "alto" ? "vermelho" : l.risco === "medio" ? "laranja" : "verde" } : { texto: ROTULO_SITUACAO_CONTRATO[k.situacao], cor: "neutro" }}
-          dados={[["Contrato", rotuloContrato(k)], ["Processo", k.processo ?? ""], ["Vigência atual", vigAtual ? `${dataCurta(vigAtual.de)} a ${dataCurta(vigAtual.ate)}` : ""], ["Posição em", dataHora(new Date())], ["Obra", `${k.obraCodigo} · ${k.obraNome}`], ["Emitido por", u.nome]]} />
+          dados={[["Contrato", rotuloContrato(k)], ["Processo", k.processo ?? ""], ["Vigência atual", vigAtual ? `${dataCurta(vigAtual.de)} a ${dataCurta(vigAtual.ate)}` : ""], ["Posição em", dataHora(new Date())], ["Obra", `${k.obraId ? `${k.obraCodigo} · ${k.obraNome}` : "Sem obra"}`], ["Emitido por", u.nome]]} />
 
         <Secao numero={n()} titulo="Resumo executivo">
           <Indicadores itens={[

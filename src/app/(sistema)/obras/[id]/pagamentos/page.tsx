@@ -6,6 +6,7 @@ import { listarContratos, ROTULO_TIPO_CONTRATO, rotuloContrato } from "@/servico
 import { cincoSituacoes, pagamentosDoContrato } from "@/servicos/lancamentos";
 import { referenciaDoPagamento } from "@/servicos/pagamentos";
 import { pode } from "@/servicos/permissoes";
+import { perfilDaEmpresa, vocabulario } from "@/servicos/empresa";
 import { CabecalhoObra } from "../CabecalhoObra";
 import { carregarObra } from "../carregar";
 
@@ -23,6 +24,7 @@ export default async function PagamentosDaObra({ params }: { params: Promise<{ i
   const lancamentos = linhas.flatMap((l) => l.p.lancamentos.map((x) => ({ ...x, contrato: rotuloContrato(l.k), contratoId: l.k.id })))
     .sort((a, b) => b.data.localeCompare(a.data));
   const registra = pode(ator, "pagamento.registrar");
+  const vc = vocabulario(await perfilDaEmpresa(ator));
   const vigentes = contratos.filter((k) => k.situacao === "vigente");
 
   return (
@@ -30,14 +32,14 @@ export default async function PagamentosDaObra({ params }: { params: Promise<{ i
       {cab}
       {registra && vigentes.length > 0 && (
         <div className="barra-acoes" style={{ marginBottom: 12 }}>
-          <Link href={vigentes.length === 1 ? `/pagamentos/registrar?contrato=${vigentes[0].id}` : "/pagamentos/registrar"} className="botao botao-primario" style={{ marginLeft: "auto" }}><Plus /> Registrar pagamento</Link>
+          <Link href={vigentes.length === 1 ? `/pagamentos/registrar?contrato=${vigentes[0].id}` : "/pagamentos/registrar"} className="botao botao-primario" style={{ marginLeft: "auto" }}><Plus /> {vc.registrarPagamento}</Link>
         </div>
       )}
       {linhas.length === 0 ? (
         <div className="vazio-guia">
           <Wallet aria-hidden="true" />
-          <b>Nenhum contrato com pagamento nesta obra</b>
-          <span>Os pagamentos são registrados em cada contrato. Obra por execução direta não tem pagamento à contratada.</span>
+          <b>Nenhum contrato com {vc.pagamento} nesta obra</b>
+          <span>Os {vc.pagamentos.toLowerCase()} são registrados em cada contrato. Obra por execução direta não tem {vc.pagamento} de contrato.</span>
           <Link href={`/obras/${id}/contrato`} className="botao botao-neutro">Ver contratos</Link>
         </div>
       ) : (
@@ -45,14 +47,14 @@ export default async function PagamentosDaObra({ params }: { params: Promise<{ i
           <div className="indicadores">
             <div className="indicador"><span>Valor dos contratos</span><b className="num">{moeda(soma((l) => l.s.valorAtual))}</b></div>
             <div className="indicador"><span>Aprovado</span><b className="num">{moeda(soma((l) => l.s.aprovado))}</b></div>
-            <div className="indicador"><span>Pago</span><b className="num">{moeda(soma((l) => l.s.pago))}</b></div>
-            <div className="indicador indicador-destaque"><span>Devido e não pago</span><b className="num">{moeda(soma((l) => l.s.devido))}</b></div>
+            <div className="indicador"><span>{vc.pago}</span><b className="num">{moeda(soma((l) => l.s.pago))}</b></div>
+            <div className="indicador indicador-destaque"><span>{vc.devido}</span><b className="num">{moeda(soma((l) => l.s.devido))}</b></div>
           </div>
           <section className="cartao surgir">
             <h2 className="cartao-titulo">Por contrato</h2>
             <div className="tabela-caixa" style={{ marginTop: 10 }}>
               <table className="tabela">
-                <thead><tr><th>Contrato</th><th>Tipo</th><th className="dir">Valor atual</th><th className="dir">Aprovado</th><th className="dir">Faturado</th><th className="dir">Pago</th><th className="dir">Devido</th><th className="dir">Saldo a executar</th></tr></thead>
+                <thead><tr><th>Contrato</th><th>Tipo</th><th className="dir">Valor atual</th><th className="dir">Aprovado</th><th className="dir">Faturado</th><th className="dir">{vc.pago}</th><th className="dir">{vc.pagamento === "recebimento" ? "A receber" : "Devido"}</th><th className="dir">Saldo a executar</th></tr></thead>
                 <tbody>
                   {linhas.map(({ k, s }) => (
                     <tr key={k.id}>
@@ -82,7 +84,7 @@ export default async function PagamentosDaObra({ params }: { params: Promise<{ i
             </div>
           </section>
           <section className="cartao surgir">
-            <h2 className="cartao-titulo">Pagamentos registrados</h2>
+            <h2 className="cartao-titulo">{vc.pagamentos} registrados</h2>
             {lancamentos.length === 0 ? <p className="cartao-sub">Nenhum pagamento registrado.</p> : (
               <div className="tabela-caixa" style={{ marginTop: 10 }}>
                 <table className="tabela tabela-compacta">

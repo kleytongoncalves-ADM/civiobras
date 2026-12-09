@@ -13,6 +13,10 @@ export type DadosDoFormPagamento = {
   medicoes: { id: string; numero: number; ajuste: boolean; competencia: string; liquido: string; pago: string; falta: string }[];
   notas: { id: string; numero: string; data: string; valor: string; pago: string }[];
   empenho: string; pago: string; disponivel: string;
+  /** Setor público mostra empenho, liquidação e ordem bancária. */
+  publico?: boolean;
+  /** Empresa executora registra o que recebeu do cliente. */
+  executora?: boolean;
 };
 
 const moeda = (v: string | number) => Number(v).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -33,13 +37,15 @@ export function FormPagamento({ dados, acao, hoje, medicaoInicial, avisar }: {
   const [valor, setValor] = useState(inicial ? campo(inicial.falta) : "");
   const [nota, setNota] = useState("");
   const [referencia, setReferencia] = useState(inicial?.competencia ?? hoje.slice(0, 7));
+  const rec = !!dados.executora;
+  const P = rec ? { nome: "recebimento", feito: "recebido", Feito: "Recebido", falta: "falta receber" } : { nome: "pagamento", feito: "pago", Feito: "Pago", falta: "falta pagar" };
 
   return (
-    <FormAcao acao={acao} className="grade-form" avisar={avisar} confirmar="Registrar o pagamento? Confira data e valor antes de continuar.">
+    <FormAcao acao={acao} className="grade-form" avisar={avisar} confirmar={`Registrar o ${P.nome}? Confira data e valor antes de continuar.`}>
       <dl className="contas-pagamento c12">
         <div><dt>Valor atual do contrato</dt><dd className="num">{moeda(dados.contrato.valorAtual)}</dd></div>
-        <div><dt>Já pago</dt><dd className="num">{moeda(dados.pago)}</dd></div>
-        <div className="destaque"><dt>Ainda pode ser pago</dt><dd className="num">{moeda(dados.disponivel)}</dd></div>
+        <div><dt>Já {P.feito}</dt><dd className="num">{moeda(dados.pago)}</dd></div>
+        <div className="destaque"><dt>Ainda pode ser {P.feito}</dt><dd className="num">{moeda(dados.disponivel)}</dd></div>
       </dl>
 
       <div className="campo c12">
@@ -51,20 +57,20 @@ export function FormPagamento({ dados, acao, hoje, medicaoInicial, avisar }: {
             if (m) { setValor(campo(m.falta)); setReferencia(m.competencia); }
           }}>
           <option value="">Sem medição (adiantamento, parcela, fornecimento ou outro)</option>
-          {dados.medicoes.map((m) => <option key={m.id} value={m.id}>{rotuloMed(m)} · {mes(m.competencia)} · falta pagar {moeda(m.falta)}</option>)}
+          {dados.medicoes.map((m) => <option key={m.id} value={m.id}>{rotuloMed(m)} · {mes(m.competencia)} · {P.falta} {moeda(m.falta)}</option>)}
         </select>
-        <small className="ajuda">{med ? `Líquido ${moeda(med.liquido)}, já pago ${moeda(med.pago)}.` : dados.medicoes.length ? "Se o pagamento quita uma medição aprovada, escolha a medição." : "Nenhuma medição aprovada com valor a pagar neste contrato."}</small>
+        <small className="ajuda">{med ? `Líquido ${moeda(med.liquido)}, já ${P.feito} ${moeda(med.pago)}.` : dados.medicoes.length ? `Se o ${P.nome} quita uma medição aprovada, escolha a medição.` : `Nenhuma medição aprovada com valor a ${rec ? "receber" : "pagar"} neste contrato.`}</small>
       </div>
 
-      <div className="campo c4"><label htmlFor="fp-data">Data do pagamento</label><input id="fp-data" name="data" type="date" className="entrada-texto" required defaultValue={hoje} max={hoje} /></div>
-      <div className="campo c4"><label htmlFor="fp-valor">Valor pago (R$)</label><input id="fp-valor" name="valor" className="entrada-texto num" inputMode="decimal" required value={valor} onChange={(e) => setValor(e.target.value)} /></div>
+      <div className="campo c4"><label htmlFor="fp-data">Data do {P.nome}</label><input id="fp-data" name="data" type="date" className="entrada-texto" required defaultValue={hoje} max={hoje} /></div>
+      <div className="campo c4"><label htmlFor="fp-valor">Valor {P.feito} (R$)</label><input id="fp-valor" name="valor" className="entrada-texto num" inputMode="decimal" required value={valor} onChange={(e) => setValor(e.target.value)} /></div>
       <div className="campo c4"><label htmlFor="fp-ref">Mês de referência</label><input id="fp-ref" name="referencia" type="month" className="entrada-texto" value={referencia} onChange={(e) => setReferencia(e.target.value)} /></div>
 
       <div className="campo c12">
         <label htmlFor="fp-nota">Nota fiscal</label>
         <select id="fp-nota" name="notaFiscalId" className="entrada-texto" value={nota} onChange={(e) => setNota(e.target.value)}>
           <option value="">Sem nota fiscal</option>
-          {dados.notas.map((x) => <option key={x.id} value={x.id}>{/^nf\b/i.test(x.numero) ? x.numero : `NF ${x.numero}`} · {moeda(x.valor)}{Number(x.pago) > 0 ? ` · já pago ${moeda(x.pago)}` : ""}</option>)}
+          {dados.notas.map((x) => <option key={x.id} value={x.id}>{/^nf\b/i.test(x.numero) ? x.numero : `NF ${x.numero}`} · {moeda(x.valor)}{Number(x.pago) > 0 ? ` · já ${P.feito} ${moeda(x.pago)}` : ""}</option>)}
           <option value="nova">Registrar nota fiscal agora</option>
         </select>
       </div>
@@ -76,14 +82,14 @@ export function FormPagamento({ dados, acao, hoje, medicaoInicial, avisar }: {
         </>
       )}
 
-      <details className="detalhe-acao c12">
+      {dados.publico !== false && <details className="detalhe-acao c12">
         <summary>Empenho, liquidação e ordem bancária</summary>
         <div className="grade-form" style={{ marginTop: 8 }}>
           <div className="campo c4"><label htmlFor="fp-empenho">Nota de empenho</label><input id="fp-empenho" name="empenho" className="entrada-texto" defaultValue={dados.empenho} /></div>
           <div className="campo c4"><label htmlFor="fp-liq">Liquidação</label><input id="fp-liq" name="liquidacao" className="entrada-texto" /></div>
           <div className="campo c4"><label htmlFor="fp-ob">Ordem bancária</label><input id="fp-ob" name="ordemBancaria" className="entrada-texto" /></div>
         </div>
-      </details>
+      </details>}
 
       <div className="campo c12"><label htmlFor="fp-obs">Observação</label><textarea id="fp-obs" name="observacao" className="entrada-texto" rows={2} maxLength={500} /></div>
       <div className="campo c12">
@@ -91,7 +97,7 @@ export function FormPagamento({ dados, acao, hoje, medicaoInicial, avisar }: {
         <input id="fp-anexos" name="anexos" type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.xlsx,.xls" className="entrada-texto" />
         <small className="ajuda">Comprovante de transferência, nota fiscal em PDF ou outro documento. Até 4 arquivos de 4 MB.</small>
       </div>
-      <div className="c12 rodape-form"><BotaoEnviar className="botao botao-primario" enviando="Registrando…"><Plus /> Registrar pagamento</BotaoEnviar></div>
+      <div className="c12 rodape-form"><BotaoEnviar className="botao botao-primario" enviando="Registrando…"><Plus /> Registrar {P.nome}</BotaoEnviar></div>
     </FormAcao>
   );
 }
@@ -105,7 +111,7 @@ export function BotaoRegistrarPagamento({ dados, acao, hoje, medicaoInicial, com
   return (
     <>
       <button type="button" className={compacto ? "botao botao-primario botao-pequeno sem-quebra" : "botao botao-primario"} onClick={() => setAberta(true)}><CreditCard /> {rotulo}</button>
-      <Janela titulo="Registrar pagamento" subtitulo={`Contrato ${dados.contrato.numero}${dados.contrato.empresa ? ` · ${dados.contrato.empresa}` : ""}`} aberta={aberta} aoFechar={() => setAberta(false)} largura={640}>
+      <Janela titulo={dados.executora ? "Registrar recebimento" : "Registrar pagamento"} subtitulo={`Contrato ${dados.contrato.numero}${dados.contrato.empresa ? ` · ${dados.contrato.empresa}` : ""}`} aberta={aberta} aoFechar={() => setAberta(false)} largura={640}>
         <Fechar evento={evento} aoFechar={() => setAberta(false)} />
         <FormPagamento dados={dados} acao={acao} hoje={hoje} medicaoInicial={medicaoInicial} avisar={evento} />
       </Janela>

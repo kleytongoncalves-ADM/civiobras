@@ -207,8 +207,10 @@ export async function dadosParaPagar(a: Ator, contratoId: string) {
     const empenho = (await c.query("select empenho from pagamento where contrato_id = $1 and empenho is not null and estorno_de is null order by data desc, criado_em desc limit 1",
       [contratoId])).rows[0]?.empenho as string | undefined;
     const pago = dec((await c.query("select coalesce(sum(valor), 0)::text as v from pagamento where contrato_id = $1", [contratoId])).rows[0].v);
+    const perfil = (await c.query("select setor, papel from orgao where id = $1", [a.orgaoId])).rows[0];
     return {
-      contrato: { id: k.id, numero: k.numero, empresa: k.empresaNome, obra: `${k.obraCodigo} · ${k.obraNome}`, valorAtual: k.valorAtual },
+      publico: perfil?.setor !== "privado", executora: perfil?.papel === "executora",
+      contrato: { id: k.id, numero: k.numero, empresa: k.empresaNome, obra: k.obraId ? `${k.obraId ? `${k.obraCodigo} · ${k.obraNome}` : "Sem obra"}` : "Sem obra", valorAtual: k.valorAtual },
       medicoes, notas: notas.filter((n) => dec(n.pago) < dec(n.valor)), empenho: empenho ?? "",
       pago: texto(pago), disponivel: texto(dec(k.valorAtual) - pago),
     };

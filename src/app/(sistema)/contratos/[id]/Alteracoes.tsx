@@ -34,12 +34,17 @@ export function Alteracoes({ d, rerratificacoes = [], podeDecidir = false, reone
     <section className="cartao surgir" id="aditivos" style={{ minWidth: 0 }}>
       <div className="barra-acoes">
         <h2 className="cartao-titulo">Alterações do contrato</h2>
-        <span className="cartao-sub" style={{ marginLeft: "auto" }}>Base dos limites: valor inicial atualizado {moeda(d.base)}</span>
+        <span className="cartao-sub" style={{ marginLeft: "auto" }}>{d.limiteLegal ? "Base dos limites" : "Base dos percentuais"}: valor inicial atualizado {moeda(d.base)}</span>
       </div>
 
       <div className="limites-aditivo">
-        <Medidor rotulo="Acréscimos" usado={d.acrescimoPct} limite={d.limiteAcrescimoPct} valor={k.acrescimos} saldo={d.saldoAcrescimo} />
-        <Medidor rotulo="Supressões" usado={d.supressaoPct} limite={25} valor={k.supressoes} saldo={d.saldoSupressao} />
+        {d.limiteLegal ? <>
+          <Medidor rotulo="Acréscimos" usado={d.acrescimoPct} limite={d.limiteAcrescimoPct} valor={k.acrescimos} saldo={d.saldoAcrescimo} />
+          <Medidor rotulo="Supressões" usado={d.supressaoPct} limite={25} valor={k.supressoes} saldo={d.saldoSupressao} />
+        </> : <>
+          <div className="medidor-limite"><div className="medidor-topo"><span>Acréscimos</span><b className="num">{percentual(d.acrescimoPct, 2)}</b></div><small className="num">{moeda(k.acrescimos)} · sem limite legal (setor privado)</small></div>
+          <div className="medidor-limite"><div className="medidor-topo"><span>Supressões</span><b className="num">{percentual(d.supressaoPct, 2)}</b></div><small className="num">{moeda(k.supressoes)} · sem limite legal (setor privado)</small></div>
+        </>}
         <div className="medidor-limite">
           <div className="medidor-topo"><span>Reajuste acumulado</span><b className="num">{percentual(d.reajustePct, 2)}</b></div>
           <small className="num">

@@ -41,6 +41,8 @@ type Props = {
   podeVerGerencial: boolean;
   podeVerImoveis?: boolean;
   podeVerRelatorios?: boolean;
+  /** Empresa que executa obras para clientes: vê Recebimentos no lugar de Pagamentos. */
+  executora?: boolean;
   conversasNaoLidas?: number;
   children: React.ReactNode;
 };
@@ -105,7 +107,8 @@ export function Casca(p: Props) {
       ...(p.podeVerContratos && p.podeVerMedicoes ? [{ rotulo: "Medições", href: "/medicoes" }] : []),
     ] }] : []),
     ...(p.podeVerPagamentos ? [{ rotulo: "Controle financeiro", icone: Wallet, href: "/pagamentos", filhos: [
-      { rotulo: "Registrar pagamento", href: "/pagamentos/registrar" },
+      { rotulo: p.executora ? "Recebimentos" : "Pagamentos", href: "/pagamentos" },
+      { rotulo: p.executora ? "Registrar recebimento" : "Registrar pagamento", href: "/pagamentos/registrar" },
     ] }] : []),
     ...(p.podeVerRelatorios ? [{ rotulo: "Relatórios", icone: BarChart3, href: "/relatorios" }] : []),
     { rotulo: "Cadastros", icone: FolderOpen, href: "/cadastros", filhos: [
@@ -116,6 +119,7 @@ export function Casca(p: Props) {
     { rotulo: "Configurações", icone: Settings, href: "/configuracoes", filhos: [
       ...(p.podeGerenciarUsuarios ? [{ rotulo: "Usuários", href: "/administracao/usuarios" }] : []),
       ...(p.podeVerAuditoria ? [{ rotulo: "Auditoria", href: "/administracao/auditoria" }] : []),
+      { rotulo: "Perfil da empresa", href: "/configuracoes/empresa" },
       { rotulo: "Minha conta", href: "/minha-conta" },
     ] },
   ];

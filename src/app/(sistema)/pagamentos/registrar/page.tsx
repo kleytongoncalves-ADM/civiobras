@@ -9,6 +9,7 @@ import { listarContratos } from "@/servicos/contratos";
 import { dadosParaPagar } from "@/servicos/lancamentos";
 import { hoje } from "@/servicos/medicoes";
 import { pode } from "@/servicos/permissoes";
+import { perfilDaEmpresa, vocabulario } from "@/servicos/empresa";
 import { acaoRegistrarPagamento } from "../acoes";
 
 export const metadata: Metadata = { title: "Registrar pagamento" };
@@ -17,6 +18,7 @@ export const metadata: Metadata = { title: "Registrar pagamento" };
 export default async function RegistrarPagamento({ searchParams }: { searchParams: Promise<{ contrato?: string }> }) {
   const { contrato } = await searchParams;
   const ator = comoAtor(await exigirUsuario());
+  const vc = vocabulario(await perfilDaEmpresa(ator));
   if (!pode(ator, "pagamento.registrar")) {
     return <div className="cartao vazio"><b>Seu perfil não registra pagamentos</b>Quem pode: direção, administrativo e financeiro.</div>;
   }
@@ -27,9 +29,9 @@ export default async function RegistrarPagamento({ searchParams }: { searchParam
     <>
       <div className="cabecalho">
         <div>
-          <div className="sobretitulo"><Link href="/pagamentos">Pagamentos</Link><span>/</span><span>Registrar</span></div>
-          <h1 className="titulo">Registrar pagamento</h1>
-          <p className="subtitulo">Informe um pagamento feito nos sistemas da empresa. Medição, nota fiscal e comprovantes são opcionais.</p>
+          <div className="sobretitulo"><Link href="/pagamentos">{vc.pagamentos}</Link><span>/</span><span>Registrar</span></div>
+          <h1 className="titulo">{vc.registrarPagamento}</h1>
+          <p className="subtitulo">{vc.pagamento === "recebimento" ? "Informe um valor recebido do cliente." : "Informe um pagamento feito nos sistemas da empresa."} Medição, nota fiscal e comprovantes são opcionais.</p>
         </div>
       </div>
       {contratos.length === 0 ? (
@@ -42,14 +44,14 @@ export default async function RegistrarPagamento({ searchParams }: { searchParam
               <label htmlFor="rp-contrato">Contrato</label>
               <SelecaoQueNavega id="rp-contrato" parametro="contrato" className="entrada-texto" valor={escolhido?.id ?? ""}
                 opcoes={[{ valor: "", rotulo: "Escolha o contrato" }, ...contratos.map((k) => ({
-                  valor: k.id, rotulo: `${k.numero} · ${k.empresaNome ?? ""} · ${k.obraCodigo} · ${moeda(k.valorAtual)}`,
+                  valor: k.id, rotulo: [k.numero, k.empresaNome, k.obraCodigo ?? "Sem obra", moeda(k.valorAtual)].filter(Boolean).join(" · "),
                 }))]} />
             </div>
           </div>
           {dados && (
             <div style={{ marginTop: 14 }}>
               <FormPagamento key={dados.contrato.id} dados={dados} acao={acaoRegistrarPagamento.bind(null, dados.contrato.id)} hoje={hoje()} />
-              <p className="cartao-sub" style={{ marginTop: 10 }}><Link href={`/contratos/${dados.contrato.id}?aba=pagamentos`}>Ver os pagamentos deste contrato</Link></p>
+              <p className="cartao-sub" style={{ marginTop: 10 }}><Link href={`/contratos/${dados.contrato.id}?aba=pagamentos`}>Ver os {vc.pagamentos.toLowerCase()} deste contrato</Link></p>
             </div>
           )}
         </section>

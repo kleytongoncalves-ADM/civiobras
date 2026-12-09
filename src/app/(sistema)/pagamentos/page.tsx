@@ -15,6 +15,7 @@ import { comoAtor, exigirUsuario } from "@/lib/sessao";
 import { hoje, obterMedicao, ROTULO_RETENCAO, rotuloMedicao, type MedicaoCompleta, type SituacaoPagamento } from "@/servicos/medicoes";
 import { consultaDoRecorte, descreverPeriodo, painelPagamentos, rotuloMesCurto, type MedicaoFinanceira, type RecortePagamentos } from "@/servicos/pagamentos";
 import { pode } from "@/servicos/permissoes";
+import { perfilDaEmpresa, vocabulario } from "@/servicos/empresa";
 import { AbasPagamentos } from "./Controles";
 import { BotaoEstornar, BotaoRegistrarPagamento, type DadosDoFormPagamento } from "@/componentes/contrato/FormPagamento";
 import { dadosParaPagar } from "@/servicos/lancamentos";
@@ -77,6 +78,7 @@ function PainelConciliacao({ m, f, r, dados }: { m: MedicaoCompleta; f: MedicaoF
 export default async function Pagamentos({ searchParams }: { searchParams: Promise<Busca> }) {
   const q = await searchParams;
   const ator = comoAtor(await exigirUsuario());
+  const vc = vocabulario(await perfilDaEmpresa(ator));
   if (!pode(ator, "medicao.ver")) return <div className="cartao vazio"><b>Seu perfil não acessa pagamentos</b></div>;
   const p = await painelPagamentos(ator, { criterio: q.criterio, de: q.de, ate: q.ate, competencia: q.competencia, obraId: q.obra, contratoId: q.contrato, empresaId: q.contratada });
   const { totais: t, opcoes, recorte: r } = p;
@@ -216,12 +218,12 @@ export default async function Pagamentos({ searchParams }: { searchParams: Promi
     <ListaComPainel painel={painel} fechar={fechar} rotulo="Conciliação da medição">
       <div className="cabecalho">
         <div>
-          <div className="sobretitulo">Contratar e medir</div>
-          <h1 className="titulo">Pagamentos</h1>
-          <p className="subtitulo">Pagamentos feitos pela empresa, com ou sem medição, e o que falta pagar nas medições aprovadas.</p>
+          <div className="sobretitulo">Controle financeiro</div>
+          <h1 className="titulo">{vc.pagamentos}</h1>
+          <p className="subtitulo">{vc.pagamento === "recebimento" ? "Recebimentos dos clientes, com ou sem medição, e o que falta receber nas medições aprovadas." : "Pagamentos feitos pela empresa, com ou sem medição, e o que falta pagar nas medições aprovadas."}</p>
         </div>
         <div className="barra-acoes">
-          {registra && <Link href={`/pagamentos/registrar${r.contratoId ? `?contrato=${r.contratoId}` : ""}`} className="botao botao-primario"><CreditCard /> Registrar pagamento</Link>}
+          {registra && <Link href={`/pagamentos/registrar${r.contratoId ? `?contrato=${r.contratoId}` : ""}`} className="botao botao-primario"><CreditCard /> {vc.registrarPagamento}</Link>}
           <Exportar opcoes={[
             { tipo: "excel", rotulo: "Excel (.xlsx)", descricao: "Com os filtros aplicados", href: `/pagamentos/excel${consulta ? `?${consulta}` : ""}` },
             { tipo: "pdf", rotulo: "Relatório (.pdf)", descricao: "Com os filtros aplicados", href: `/pagamentos/relatorio${consulta ? `?${consulta}` : ""}` },

@@ -1,6 +1,7 @@
 import Link from "@/componentes/Ligacao";
 import { ArrowRight, CircleAlert, CircleCheck, Pencil } from "lucide-react";
 import { AbasRolagem } from "@/componentes/AbasRolagem";
+import { perfilDaEmpresa } from "@/servicos/empresa";
 import { EtiquetaSituacao } from "@/componentes/Situacao";
 import type { Obra } from "@/servicos/obras";
 import { ROTULO_FASE, type Fase } from "@/servicos/panorama-obras";
@@ -43,10 +44,11 @@ type ObraCab = Obra & { fase?: { chave: Fase; proximo: { rotulo: string; href: s
 export async function CabecalhoObra({ obra, aba, podeEditar }: { obra: ObraCab; aba: Aba; podeEditar: boolean }) {
   const u = await usuarioAtual();
   const ator = u ? comoAtor(u) : null;
+  const executora = ator ? (await perfilDaEmpresa(ator)).papel === "executora" : false;
   const permitida = (x: { aba: Aba }) => x.aba === aba || !ator || !ACAO_DA_ABA[x.aba] || pode(ator, ACAO_DA_ABA[x.aba]!);
   const sub = ACOMPANHAMENTO.filter(permitida);
   // A aba Acompanhamento abre na primeira sub-aba que a pessoa pode ver.
-  const abas = ABAS.map((x) => (x.aba === "diario" && sub.length ? { ...x, caminho: sub[0].caminho } : x))
+  const abas = ABAS.map((x) => (x.aba === "diario" && sub.length ? { ...x, caminho: sub[0].caminho } : x.aba === "pagamentos" && executora ? { ...x, rotulo: "Recebimentos" } : x))
     .filter((x) => (x.aba === "diario" ? sub.length > 0 : permitida(x)));
   const contagem = contarPorAba(obra.pendencias ?? {});
   const contar = (x: Aba) => {

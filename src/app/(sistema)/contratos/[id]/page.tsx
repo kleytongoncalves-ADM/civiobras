@@ -12,6 +12,7 @@ import { SituacaoFinanceira } from "@/componentes/contrato/SituacaoFinanceira";
 import { documentosDaObra } from "@/servicos/documentos";
 import { extratoDoContrato, sugestaoPeriodo } from "@/servicos/medicoes";
 import { painelPagamentos } from "@/servicos/pagamentos";
+import { perfilDaEmpresa, vocabulario } from "@/servicos/empresa";
 import { cincoSituacoes, dadosParaPagar, pagamentosDoContrato } from "@/servicos/lancamentos";
 import { EtiquetaContrato } from "@/componentes/Etiquetas";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
@@ -47,6 +48,7 @@ export default async function FichaContrato({ params, searchParams }: { params: 
   const { id } = await params;
   const { ver, aba: abaPedida } = await searchParams;
   const ator = comoAtor(await exigirUsuario());
+  const vc = vocabulario(await perfilDaEmpresa(ator));
   let k;
   try {
     k = await obterContrato(ator, id);
@@ -90,7 +92,7 @@ export default async function FichaContrato({ params, searchParams }: { params: 
   const principal = recorte?.minhas[0] ?? null;
   const rotuloAba: Record<Aba, string> = {
     resumo: "Resumo", planilha: "Planilha", medicoes: extrato?.medicoes.length ? `Medições (${extrato.medicoes.length})` : "Medições",
-    pagamentos: "Pagamentos", alteracoes: alteracoes?.aditivos.length ? `Alterações (${alteracoes.aditivos.length})` : "Alterações",
+    pagamentos: vc.pagamentos, alteracoes: alteracoes?.aditivos.length ? `Alterações (${alteracoes.aditivos.length})` : "Alterações",
     documentos: "Documentos", garantias: k.garantias.length ? `Garantias (${k.garantias.length})` : "Garantias",
   };
   const linkAba = (x: Aba) => (x === "resumo" ? `/contratos/${id}` : `/contratos/${id}?aba=${x}`);
@@ -223,7 +225,7 @@ export default async function FichaContrato({ params, searchParams }: { params: 
               <div><dt>Contratada</dt><dd>{k.empresaNome ? <>{k.empresaNome}<br /><span className="fraco num">{formatarCnpj(k.empresaCnpj!)}</span></> : "Equipe própria"}</dd></div>
               <div><dt>Gestor do contrato</dt><dd>{k.gestorNome ?? "A designar"}</dd></div>
               <div><dt>Fiscal</dt><dd>{k.fiscalNome ?? "A designar"}</dd></div>
-              <div><dt>Limite de acréscimo</dt><dd className="num">{k.limiteAditivo}% · {moeda(k.limiteAditivoValor)}{alteracoes && alteracoes.acrescimoPct > 0 && <span className="fraco"> ({percentual(alteracoes.acrescimoPct, 1)} usado)</span>}</dd></div>
+              {alteracoes?.limiteLegal !== false && <div><dt>Limite de acréscimo</dt><dd className="num">{k.limiteAditivo}% · {moeda(k.limiteAditivoValor)}{alteracoes && alteracoes.acrescimoPct > 0 && <span className="fraco"> ({percentual(alteracoes.acrescimoPct, 1)} usado)</span>}</dd></div>}
               <div><dt>Natureza</dt><dd>{ROTULO_NATUREZA[k.natureza]}</dd></div>
               <div><dt>{k.origem === "cadastro" ? "Origem" : "Orçamento de origem"}</dt><dd>{k.orcamentoId ? <><Link href={`/orcamentos/${k.orcamentoId}/nota`} className="num">{k.orcamentoRotulo}</Link> · {k.orcamentoNome}</> : `Contrato já existente · ${ROTULO_TIPO_CONTRATO[k.tipo].toLowerCase()}, ${ROTULO_ACOMPANHAMENTO[k.acompanhamento].toLowerCase()}`}</dd></div>
               {k.assinadoEm && <div><dt>{k.origem === "cadastro" ? "Registrado no sistema" : "Assinado no sistema"}</dt><dd>{k.assinadoPor} · <span className="num">{dataHora(k.assinadoEm)}</span></dd></div>}

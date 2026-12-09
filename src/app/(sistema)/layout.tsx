@@ -3,12 +3,13 @@ import { comoAtor, exigirUsuario } from "@/lib/sessao";
 import { listarObras } from "@/servicos/obras";
 import { naoLidasDoOrgao } from "@/servicos/comunicacao";
 import { pode } from "@/servicos/permissoes";
+import { perfilDaEmpresa } from "@/servicos/empresa";
 import { ROTULO_PERFIL } from "@/servicos/rotulos";
 
 export default async function LayoutSistema({ children }: { children: React.ReactNode }) {
   const u = await exigirUsuario();
   const ator = comoAtor(u);
-  const [obras, conversasNaoLidas] = await Promise.all([listarObras(ator), naoLidasDoOrgao(ator).catch(() => 0)]);
+  const [obras, conversasNaoLidas, perfil] = await Promise.all([listarObras(ator), naoLidasDoOrgao(ator).catch(() => 0), perfilDaEmpresa(ator)]);
   return (
     <Casca
       nome={u.nome}
@@ -34,6 +35,7 @@ export default async function LayoutSistema({ children }: { children: React.Reac
       podeVerOS={pode(ator, "os.ver")}
       podeVerDocumentos={pode(ator, "documentos.ver")}
       podeVerGerencial={pode(ator, "gerencial.ver")}
+      executora={perfil.papel === "executora"}
       podeVerRelatorios={pode(ator, "contrato.ver") || pode(ator, "gerencial.ver")}
       podeVerImoveis={pode(ator, "imovel.ver")}
       podeVerAuditoria={pode(ator, "auditoria.ver")}

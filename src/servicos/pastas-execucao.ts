@@ -16,11 +16,11 @@ const n = (v: string | number | null | undefined) => (v == null ? null : Number(
 export async function pastaDoContrato(k: ContratoCompleto, quem: Quem) {
   const doc = {
     orgao: quem.orgao, titulo: `${rotuloContrato(k)} · planilha contratual`,
-    subtitulo: `${k.obraCodigo} · ${k.obraNome} · ${ROTULO_SITUACAO_CONTRATO[k.situacao]}`, geradoEm: new Date(), geradoPor: quem.nome,
+    subtitulo: `${k.obraId ? `${k.obraCodigo} · ${k.obraNome}` : "Sem obra"} · ${ROTULO_SITUACAO_CONTRATO[k.situacao]}`, geradoEm: new Date(), geradoPor: quem.nome,
   };
   const wb = novaPasta(doc);
   await capa(wb, doc, [
-    ["Obra", `${k.obraCodigo} · ${k.obraNome}`],
+    ["Obra", `${k.obraId ? `${k.obraCodigo} · ${k.obraNome}` : "Sem obra"}`],
     ["Objeto", k.objeto],
     ["Contratada", k.empresaNome ? `${k.empresaNome} · CNPJ ${formatarCnpj(k.empresaCnpj!)}` : "Equipe própria"],
     ["Regime de execução", ROTULO_REGIME_EXECUCAO[k.regime]],

@@ -23,11 +23,11 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
   const rotuloK = rotuloContrato(k);
   const doc = {
     orgao: u.orgaoNome, titulo: `${rotuloAditivo(d)} · ${rotuloK}`,
-    subtitulo: `${k.obraCodigo} · ${k.obraNome} · ${ROTULO_SITUACAO_ADITIVO[d.situacao]}`, geradoEm: new Date(), geradoPor: u.nome,
+    subtitulo: `${k.obraId ? `${k.obraCodigo} · ${k.obraNome}` : "Sem obra"} · ${ROTULO_SITUACAO_ADITIVO[d.situacao]}`, geradoEm: new Date(), geradoPor: u.nome,
   };
   const wb = novaPasta(doc);
   await capa(wb, doc, [
-    ["Obra", `${k.obraCodigo} · ${k.obraNome}`],
+    ["Obra", `${k.obraId ? `${k.obraCodigo} · ${k.obraNome}` : "Sem obra"}`],
     ["Contrato", `${rotuloK}${k.processo ? ` · processo ${k.processo}` : ""}`],
     ["Contratada", k.empresaNome ? `${k.empresaNome} · CNPJ ${formatarCnpj(k.empresaCnpj!)}` : "Equipe própria"],
     ["Objeto do aditivo", d.objeto],
