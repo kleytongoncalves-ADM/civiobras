@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import { armazenamento, caminhoDoArquivo } from "../lib/armazenamento";
 import { comContexto, ErroDeRegra, type Contexto } from "../lib/db";
-import { dec, lerValorBr, texto, ZERO, type Dec } from "../lib/decimal";
+import { ajustar, dec, lerValorBr, mul, texto, ZERO, type Dec } from "../lib/decimal";
 import { lerGuardado } from "./campo";
 import { contratoNaTransacao } from "./contratos";
 import { conferirArquivo, type Arquivo } from "./documentos";
@@ -267,6 +267,8 @@ export type CincoSituacoes = {
   valorAtual: string;
   /** Executado: avanço físico registrado (diário e acompanhamento) × valor de cada item do contrato. Null sem cronograma ligado aos itens. */
   executado: string | null;
+  /** De onde vem o executado: avanço registrado ou o percentual informado no saldo inicial (obra que já estava em andamento). */
+  executadoOrigem: "registros" | "saldo_inicial" | null;
   /** Medido: boletins de medição aprovados (bruto). */
   medido: string;
   /** Aprovado: medido com reajuste e sem glosas. */
@@ -308,11 +310,15 @@ export async function cincoSituacoesNaTransacao(c: PoolClient, a: Ator, contrato
             coalesce((select sum(valor) from pagamento where contrato_id = $1), 0)::text as pago,
             coalesce((select sum(valor) from pagamento where contrato_id = $1 and medicao_id is null), 0)::text as "pagoSemMedicao",
             coalesce((select sum(greatest(m.valor_liquido - coalesce((select sum(p.valor) from pagamento p where p.medicao_id = m.id), 0), 0))
-                        from medicao m where m.contrato_id = $1 and m.situacao = 'aprovada'), 0)::text as devido`, [contratoId])).rows[0];
+                        from medicao m where m.contrato_id = $1 and m.situacao = 'aprovada'), 0)::text as devido,
+            (select executado_pct::text from contrato_saldo_inicial where contrato_id = $1) as "executadoInicial"`, [contratoId])).rows[0];
+  const executadoInicial = v.executado == null && v.executadoInicial != null
+    ? ajustar(mul(dec(k.valorContratual), dec(v.executadoInicial)) / 100n, 2, "arredondar") : null;
   const regime = k.regime;
   return {
     valorAtual: k.valorAtual,
-    executado: v.executado == null ? null : texto(dec(v.executado)),
+    executado: v.executado != null ? texto(dec(v.executado)) : executadoInicial != null ? texto(executadoInicial) : null,
+    executadoOrigem: v.executado != null ? "registros" : executadoInicial != null ? "saldo_inicial" : null,
     medido: texto(dec(v.medido)), aprovado: texto(dec(v.aprovado)), faturado: texto(dec(v.faturado)),
     pago: regime === "direta" ? "0.00" : texto(dec(v.pago)), devido: regime === "direta" ? "0.00" : texto(dec(v.devido)),
     pagoSemMedicao: texto(dec(v.pagoSemMedicao)),

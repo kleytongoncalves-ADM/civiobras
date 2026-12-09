@@ -26,6 +26,8 @@ import { pode, SemPermissao } from "@/servicos/permissoes";
 import { ROTULO_FONTE } from "@/servicos/precos";
 import { ROTULO_PERFIL, type Perfil } from "@/servicos/rotulos";
 import { listarObras } from "@/servicos/obras";
+import { saldoInicialDoContrato } from "@/servicos/saldo-inicial";
+import { FormSaldoInicial } from "@/componentes/contrato/FormSaldoInicial";
 import { acaoAssinar, acaoDesignar, acaoEncerrarContrato, acaoLigarObra, acaoExecutor, acaoGarantia, acaoLiberarGarantia, acaoSalvarContrato } from "../acoes";
 import { situacaoDoEncerramento } from "@/servicos/encerramento";
 import { hoje, medicaoPorEtapa } from "@/servicos/medicoes";
@@ -77,6 +79,8 @@ export default async function FichaContrato({ params, searchParams }: { params: 
   const recorte = quadroObra ? recortarQuadro(quadroObra, (t) => t.contratoId === id || t.registroId === id) : null;
   const historico = k.obraId ? await ultimasMovimentacoes(ator, k.obraId, [id, ...(alteracoes?.aditivos.map((x) => x.id) ?? [])], 4).catch(() => []) : [];
   const assinar = pode(ator, "contrato.assinar");
+  const saldoInicial = aba === "resumo" && !rascunho ? await saldoInicialDoContrato(ator, id).catch(() => null) : null;
+  const podeSaldoInicial = aba === "resumo" && editar && k.situacao === "vigente" && !saldoInicial && Number(k.medido) === 0 && Number(k.pago) === 0;
   const obrasParaLigar = !k.obraId && aba === "resumo" && editar ? await listarObras(ator).catch(() => []) : [];
   // Encerramento: aparece depois da conclusão da obra, ou com o contrato já encerrado.
   const perto = ["concluida", "recebida_provisoriamente", "recebida_definitivamente"].includes(k.obraSituacao ?? "") || !k.obraId || k.tipo !== "obra";
@@ -171,6 +175,19 @@ export default async function FichaContrato({ params, searchParams }: { params: 
                 </FormAcao>
               )}
             </section>
+          )}
+
+          {saldoInicial && (
+            <p className="cartao-sub num" style={{ margin: 0 }}>
+              Saldo inicial em {dataCurta(saldoInicial.dataCorte)}: medido {moeda(saldoInicial.medidoValor)}, pago {moeda(saldoInicial.pagoValor)}{saldoInicial.executadoPct != null ? `, executado ${percentual(saldoInicial.executadoPct, 1)}` : ""}. Registrado por {saldoInicial.criadoPor ?? "—"}.
+            </p>
+          )}
+          {podeSaldoInicial && (
+            <details className="cartao surgir" id="saldo-inicial">
+              <summary className="cartao-titulo" style={{ cursor: "pointer" }}>Contrato já em andamento? Registrar o saldo inicial</summary>
+              <p className="cartao-sub">Informe o que já tinha sido medido e pago até a data de corte. As próximas medições partem desse saldo.</p>
+              <FormSaldoInicial contratoId={id} obraId={k.obraId} dataCorte={hoje()} maximo={hoje()} />
+            </details>
           )}
 
           <SituacaoFinanceira

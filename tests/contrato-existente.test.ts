@@ -36,7 +36,7 @@ describe("contrato já existente, registrado como foi assinado", () => {
     expect(k).toMatchObject({ situacao: "vigente", origem: "cadastro", obraId: null, orcamentoId: null, tipo: "servico", acompanhamento: "global",
       valorInicial: "120000.00", gestorNome: "Maria Souza", fiscalNome: "João Lima" });
     expect(k.itens).toHaveLength(1);
-    expect(k.itens[0]).toMatchObject({ unidade: "VB", quantidade: "1.0000", precoUnitario: "120000.00" });
+    expect(k.itens[0]).toMatchObject({ unidade: "R$", quantidade: "120000.0000", precoUnitario: "1.00" });
     // Financeiro (perfil central) vê; engenheiro sem vínculo não vê contrato sem obra.
     expect((await listarContratos(financeiro)).some((x) => x.id === id)).toBe(true);
     expect((await listarContratos(eng2)).some((x) => x.id === id)).toBe(false);
@@ -82,14 +82,14 @@ describe("contrato já existente, registrado como foi assinado", () => {
       .rejects.toThrow(/não é desta obra/);
   });
 
-  it("mede em fração do valor global, paga, e depois liga o contrato a uma obra uma única vez", async () => {
+  it("mede em reais sobre o valor global, paga, e depois liga o contrato a uma obra uma única vez", async () => {
     const id = await cadastrarContratoExistente(direcao, {
       ...base, tipo: "servico", acompanhamento: "global", empresaId, numero: "CE-05/2026", valor: "10.000,00", fiscalId: fiscal.id,
     });
     const item = (await obterContrato(direcao, id)).itens[0];
     const periodo = { periodoInicio: "2026-03-01", periodoFim: "2026-03-31" };
     const m = await criarMedicao(direcao, id, periodo);
-    await salvarBoletim(direcao, m, { ...periodo, linhas: [{ itemServicoId: item.id, quantidade: "0,25", memoria: "25% do serviço" }] });
+    await salvarBoletim(direcao, m, { ...periodo, linhas: [{ itemServicoId: item.id, quantidade: "2.500,00", memoria: "25% do serviço" }] });
     await atestarMedicao(fiscal, m);
     await aprovarMedicao(direcao, m);
     await registrarPagamentoNoContrato(financeiro, { contratoId: id, medicaoId: m, data: hoje(), valor: "2.500,00" });

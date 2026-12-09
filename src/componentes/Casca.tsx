@@ -22,6 +22,8 @@ type Props = {
   orgao: string;
   totalObras: number;
   podeCriarObra: boolean;
+  /** Alguma das quatro entradas (obra, obra em andamento, orçamento, contrato). */
+  podeComecar: boolean;
   podeGerenciarUsuarios: boolean;
   podeVerAuditoria: boolean;
   podeVerOrcamento: boolean;
@@ -174,8 +176,8 @@ export function Casca(p: Props) {
             <Sun className="so-tema-escuro" />
             <Moon className="so-tema-claro" />
           </button>
-          {p.podeCriarObra && (
-            <Link href="/obras/nova" className="redondo redondo-destaque" aria-label="Nova obra" title="Nova obra">
+          {p.podeComecar && (
+            <Link href="/comecar" className="redondo redondo-destaque" aria-label="Começar: nova obra, obra em andamento, orçamento ou contrato" title="Começar">
               <Plus />
             </Link>
           )}

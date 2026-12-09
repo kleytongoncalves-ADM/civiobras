@@ -40,8 +40,8 @@ export const ROTULO_TRAMITE: Record<string, string> = {
   elaborada: "Elaborada", atestada: "Atestada pelo fiscal", devolvida: "Devolvida para correção", aprovada: "Aprovada", cancelada: "Cancelada",
 };
 
-export const rotuloMedicao = (m: { numero: number; ajuste: boolean }) =>
-  `Medição ${String(m.numero).padStart(2, "0")}${m.ajuste ? " (ajuste)" : ""}`;
+export const rotuloMedicao = (m: { numero: number; ajuste: boolean; inicial?: boolean }) =>
+  m.inicial ? `Medição ${String(m.numero).padStart(2, "0")} (saldo inicial)` : `Medição ${String(m.numero).padStart(2, "0")}${m.ajuste ? " (ajuste)" : ""}`;
 
 // ---------------------------------------------------------------------------
 // Cabeçalho e acesso
@@ -53,7 +53,7 @@ type ContratoDaMedicao = {
 };
 
 export type CabecalhoMedicao = ContratoDaMedicao & {
-  id: string; numero: number; ajuste: boolean; periodoInicio: string; periodoFim: string; observacao: string | null; situacao: SituacaoMedicao;
+  id: string; numero: number; ajuste: boolean; inicial: boolean; periodoInicio: string; periodoFim: string; observacao: string | null; situacao: SituacaoMedicao;
   valorBruto: string | null; valorGlosa: string | null; valorRetencao: string | null; valorLiquido: string | null;
   reajustePct: string; valorReajuste: string;
   atestadaPor: string | null; atestadaPorNome: string | null; atestadaEm: Date | null;
@@ -70,7 +70,7 @@ const COLUNAS_CONTRATO = `k.id as "contratoId", k.numero as "contratoNumero", k.
 const DE_CONTRATO = `contrato k left join obra b on b.id = k.obra_id left join orcamento o on o.id = k.orcamento_id left join empresa e on e.id = k.empresa_id
   left join usuario ug on ug.id = k.gestor_id left join usuario uf on uf.id = k.fiscal_id`;
 
-const COLUNAS = `m.id, m.numero, m.ajuste, to_char(m.periodo_inicio, 'YYYY-MM-DD') as "periodoInicio", to_char(m.periodo_fim, 'YYYY-MM-DD') as "periodoFim",
+const COLUNAS = `m.id, m.numero, m.ajuste, m.inicial, to_char(m.periodo_inicio, 'YYYY-MM-DD') as "periodoInicio", to_char(m.periodo_fim, 'YYYY-MM-DD') as "periodoFim",
   m.observacao, m.situacao, m.valor_bruto::text as "valorBruto", m.valor_glosa::text as "valorGlosa", m.valor_retencao::text as "valorRetencao",
   m.valor_liquido::text as "valorLiquido", m.reajuste_pct::text as "reajustePct", m.valor_reajuste::text as "valorReajuste", m.atestada_por as "atestadaPor", ua.nome as "atestadaPorNome", m.atestada_em as "atestadaEm",
   m.aprovada_por as "aprovadaPor", up.nome as "aprovadaPorNome", m.aprovada_em as "aprovadaEm",
@@ -658,7 +658,7 @@ export async function listarMedicoes(a: Ator, f: { contratoId?: string; obraId?:
     if (f.obraId) { params.push(f.obraId); cond.push(`k.obra_id = $${params.length}`); }
     if (f.situacao && f.situacao !== "a_pagar") { params.push(f.situacao); cond.push(`m.situacao = $${params.length}`); }
     const r = await c.query(
-      `select m.id, m.numero, m.ajuste, to_char(m.periodo_inicio, 'YYYY-MM-DD') as "periodoInicio", to_char(m.periodo_fim, 'YYYY-MM-DD') as "periodoFim",
+      `select m.id, m.numero, m.ajuste, m.inicial, to_char(m.periodo_inicio, 'YYYY-MM-DD') as "periodoInicio", to_char(m.periodo_fim, 'YYYY-MM-DD') as "periodoFim",
               m.situacao, k.id as "contratoId", k.numero as "contratoNumero", k.regime, k.obra_id as "obraId", b.codigo as "obraCodigo", b.nome as "obraNome",
               k.empresa_id as "empresaId", e.razao_social as "empresaNome", m.criado_em as "criadoEm", m.atestada_em as "atestadaEm", m.aprovada_em as "aprovadaEm",
               coalesce(m.valor_bruto, (select sum(valor) from item_medido where medicao_id = m.id), 0)::text as bruto,

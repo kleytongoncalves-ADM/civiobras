@@ -18,8 +18,8 @@ import { SelecaoQueNavega } from "@/componentes/SelecaoQueNavega";
 
 export const metadata: Metadata = { title: "Novo contrato" };
 
-export default async function NovoContrato({ searchParams }: { searchParams: Promise<{ orcamento?: string; proposta?: string; forma?: string; obra?: string }> }) {
-  const { orcamento, proposta, forma, obra } = await searchParams;
+export default async function NovoContrato({ searchParams }: { searchParams: Promise<{ orcamento?: string; proposta?: string; forma?: string; obra?: string; voltar?: string }> }) {
+  const { orcamento, proposta, forma, obra, voltar } = await searchParams;
   const ator = comoAtor(await exigirUsuario());
   if (!pode(ator, "contrato.editar")) {
     return <div className="cartao vazio"><b>Seu perfil não cadastra contratos</b>Quem pode: direção, gestor de contrato e administrativo.</div>;
@@ -59,6 +59,7 @@ export default async function NovoContrato({ searchParams }: { searchParams: Pro
         {abas}
         <FormContratoExistente
           obraInicial={obra}
+          voltar={voltar?.startsWith("/comecar") ? voltar : undefined}
           obras={obras.map((o) => ({ id: o.id, rotulo: `${o.codigo} · ${o.nome}` }))}
           orcamentos={todosOrcamentos.map((o) => ({ id: o.id, obraId: o.obraId, total: o.total, rotulo: `${o.obraCodigo ? `${o.obraCodigo} · ` : ""}${String(o.numero).padStart(3, "0")} v${o.versao} ${o.nome}` }))}
           empresas={empresas.filter((e) => e.ativa).map((e) => ({ id: e.id, razaoSocial: e.razaoSocial, cnpj: e.cnpj }))}

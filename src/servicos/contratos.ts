@@ -622,7 +622,8 @@ async function montarContrato(a: Ator, k: Contrato, itens: ItemServico[], garant
  * Contrato assinado fora do sistema, registrado como ele é. Obra, orçamento e planilha são opcionais:
  * - por itens: copia os itens de um orçamento (de qualquer situação), com o desconto informado;
  * - por etapas: uma linha por etapa, com o valor de cada uma;
- * - pelo valor global: uma linha só, medida em fração do total.
+ * - pelo valor global: uma linha só.
+ * Por etapas e pelo valor global, cada linha é medida em reais (quantidade = valor, preço R$ 1,00).
  * O contrato entra vigente. Gestor e fiscal podem ser usuários do sistema ou só os nomes.
  */
 export type DadosContratoExistente = {
@@ -670,14 +671,15 @@ export async function cadastrarContratoExistente(a: Ator, d: DadosContratoExiste
       const v = lerValorBr(e.valor);
       if (!e.nome.trim()) throw new ErroDeRegra(`Etapa ${n + 1}: informe o nome.`);
       if (v == null || v <= ZERO) throw new ErroDeRegra(`Etapa ${e.nome.trim()}: informe o valor.`);
-      linhas.push({ etapa: `${n + 1}. ${e.nome.trim()}`, numero: `${n + 1}`, fonte: "propria", codigo: null, descricao: e.nome.trim(), unidade: "VB",
-        quantidade: "1", preco: v, total: v, orcamentoItemId: null });
+      // Medido em valor: quantidade = valor da etapa, a R$ 1,00. Assim o serviço executado é registrado em reais, ao centavo.
+      linhas.push({ etapa: `${n + 1}. ${e.nome.trim()}`, numero: `${n + 1}`, fonte: "propria", codigo: null, descricao: e.nome.trim(), unidade: "R$",
+        quantidade: texto(v), preco: UM, total: v, orcamentoItemId: null });
     });
   } else {
     const v = lerValorBr(d.valor ?? "");
     if (v == null || v <= ZERO) throw new ErroDeRegra("Informe o valor do contrato.");
-    linhas.push({ etapa: "1. Objeto do contrato", numero: "1", fonte: "propria", codigo: null, descricao: d.objeto.trim(), unidade: "VB",
-      quantidade: "1", preco: v, total: v, orcamentoItemId: null });
+    linhas.push({ etapa: "1. Objeto do contrato", numero: "1", fonte: "propria", codigo: null, descricao: d.objeto.trim(), unidade: "R$",
+      quantidade: texto(v), preco: UM, total: v, orcamentoItemId: null });
   }
   if (d.orcamentoId && uuid(d.orcamentoId) && !orcamentoId) {
     const o = await obterOrcamento(a, d.orcamentoId);

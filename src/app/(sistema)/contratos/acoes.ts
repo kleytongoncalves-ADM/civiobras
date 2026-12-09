@@ -121,6 +121,8 @@ export async function acaoCadastrarExistente(_: Estado, f: FormData): Promise<Es
   revalidatePath("/contratos");
   const obraId = t(f, "obraId");
   if (obraId) revalidatePath(`/obras/${obraId}`);
+  const voltar = t(f, "voltar");
+  if (voltar.startsWith("/comecar/")) redirect(voltar);
   redirect(`/contratos/${id}`);
 }
 

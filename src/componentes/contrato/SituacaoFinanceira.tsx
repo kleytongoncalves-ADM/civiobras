@@ -71,7 +71,7 @@ export function SituacaoFinanceira({ id, direta, rascunho, valorInicial, valorOr
       </div>
       {situacoes && !rascunho && (
         <ol className="sf-cadeia" aria-label="Executado, medido, aprovado, faturado e pago">
-          <li><span>Executado</span><b className="num">{situacoes.executado == null ? "—" : moeda(situacoes.executado)}</b><small>{situacoes.executado == null ? "Sem cronograma ligado aos itens" : "Avanço registrado no diário"}</small></li>
+          <li><span>Executado</span><b className="num">{situacoes.executado == null ? "—" : moeda(situacoes.executado)}</b><small>{situacoes.executado == null ? "Sem cronograma ligado aos itens" : situacoes.executadoOrigem === "saldo_inicial" ? "Informado no saldo inicial" : "Avanço registrado no diário"}</small></li>
           <li><span>Medido</span><b className="num">{moeda(situacoes.medido)}</b><small className="num">{n(valorContratual) > 0 ? `${percentual((n(situacoes.medido) / n(valorContratual)) * 100, 1)} do contrato` : "Boletins aprovados"}</small></li>
           <li><span>Aprovado</span><b className="num">{moeda(situacoes.aprovado)}</b><small>Com reajuste, sem glosas</small></li>
           {!direta && <li><span>Faturado</span><b className="num">{moeda(situacoes.faturado)}</b><small>Notas fiscais registradas</small></li>}

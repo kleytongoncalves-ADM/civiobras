@@ -16,6 +16,7 @@ export default async function LayoutSistema({ children }: { children: React.Reac
       orgao={u.orgaoNome}
       totalObras={obras.length}
       podeCriarObra={pode(ator, "obra.criar")}
+      podeComecar={pode(ator, "obra.criar") || pode(ator, "orcamento.editar") || pode(ator, "contrato.editar")}
       podeGerenciarUsuarios={pode(ator, "usuario.gerenciar")}
       podeVerOrcamento={pode(ator, "orcamento.ver")}
       podeVerContratos={pode(ator, "contrato.ver")}

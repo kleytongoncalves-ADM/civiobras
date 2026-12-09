@@ -19,8 +19,8 @@ type Empresa = { id: string; razaoSocial: string; cnpj: string };
 const moeda = (v: string | number) => Number(v).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
 /** Cadastro de um contrato já assinado fora do sistema: com ou sem obra, com ou sem orçamento. */
-export function FormContratoExistente({ obras, orcamentos, empresas, pessoas, obraInicial, rotulos }: {
-  rotulos: RotulosContrato; obras: Opcao[]; orcamentos: Orcamento[]; empresas: Empresa[]; pessoas: Pessoa[]; obraInicial?: string;
+export function FormContratoExistente({ obras, orcamentos, empresas, pessoas, obraInicial, rotulos, voltar }: {
+  voltar?: string; rotulos: RotulosContrato; obras: Opcao[]; orcamentos: Orcamento[]; empresas: Empresa[]; pessoas: Pessoa[]; obraInicial?: string;
 }) {
   const [obraId, setObraId] = useState(obraInicial ?? "");
   const [acompanhamento, setAcompanhamento] = useState<Acompanhamento>("global");
@@ -31,6 +31,7 @@ export function FormContratoExistente({ obras, orcamentos, empresas, pessoas, ob
 
   return (
     <FormAcao acao={acaoCadastrarExistente} className="cartao grade-form" style={{ maxWidth: 980 }} rascunho="contrato-existente">
+      {voltar && <input type="hidden" name="voltar" value={voltar} />}
       <div className="campo c6"><label htmlFor="ce-obra">Obra</label>
         <select id="ce-obra" name="obraId" className="entrada-texto" value={obraId} onChange={(e) => setObraId(e.target.value)}>
           <option value="">Sem obra (contrato administrativo ou de fornecimento)</option>
@@ -72,7 +73,7 @@ export function FormContratoExistente({ obras, orcamentos, empresas, pessoas, ob
         {acompanhamento === "global" && (
           <div className="grade-form" style={{ marginTop: 10 }}>
             <div className="campo c4"><label htmlFor="ce-valor">Valor do contrato (R$)</label><input id="ce-valor" name="valor" className="entrada-texto num" inputMode="decimal" required placeholder="0,00" /></div>
-            <p className="c8 ajuda" style={{ alignSelf: "end" }}>Os serviços executados são registrados em percentual do valor total.</p>
+            <p className="c8 ajuda" style={{ alignSelf: "end" }}>Os serviços executados são registrados em reais, até o valor do contrato.</p>
           </div>
         )}
         {acompanhamento === "etapas" && (
@@ -138,7 +139,7 @@ export function FormContratoExistente({ obras, orcamentos, empresas, pessoas, ob
       <div className="campo c6"><label htmlFor="ce-obs">Observação</label><input id="ce-obs" name="observacao" className="entrada-texto" placeholder="Opcional" /></div>
       <p className="c12 ajuda" style={{ margin: 0 }}>O contrato entra vigente, como foi assinado. Mudanças depois são feitas por aditivo ou apostilamento.</p>
       <div className="c12 rodape-form">
-        <Link href="/contratos" className="botao botao-texto">Cancelar</Link>
+        <Link href={voltar ?? "/contratos"} className="botao botao-texto">Cancelar</Link>
         <BotaoEnviar enviando="Registrando…"><Plus /> Registrar contrato</BotaoEnviar>
       </div>
     </FormAcao>
