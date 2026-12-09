@@ -3287,3 +3287,14 @@ a.sf-valor:hover { border-color: var(--destaque); }
 .rel-tabela.rel-densa th, .rel-tabela.rel-densa td { padding-left: 6px; padding-right: 6px; }
 /* Ação de texto na tabela (Estornar) fica com ícone e palavra na mesma linha. */
 .tabela td .botao-texto { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+
+/* Menu lateral: a seta abre e fecha as opções da seção sem sair da página. */
+.casca .secao-menu { position: relative; }
+.casca .secao-menu > .item { padding-right: 40px; }
+.casca .secao-menu > .item .contagem { margin-right: 4px; }
+.casca .seta-secao { position: absolute; top: 4px; right: 4px; width: 30px; height: 30px; display: grid; place-items: center; border: 0; border-radius: 8px; background: transparent; color: rgba(232,243,245,0.7); cursor: pointer; padding: 0; }
+.casca .seta-secao:hover { background: rgba(255,255,255,0.1); color: #fff; }
+.casca .seta-secao:focus-visible { outline: 2px solid var(--laranja); outline-offset: 1px; }
+.casca .seta-secao svg { width: 16px; height: 16px; transition: transform 0.18s; }
+.casca .seta-secao svg[data-aberta="true"] { transform: rotate(180deg); }
+@media (prefers-reduced-motion: reduce) { .casca .seta-secao svg { transition: none; } }
