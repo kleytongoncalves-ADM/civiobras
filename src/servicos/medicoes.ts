@@ -667,7 +667,7 @@ export async function listarMedicoes(a: Ator, f: { contratoId?: string; obraId?:
               coalesce(m.valor_glosa, (select sum(valor) from glosa where medicao_id = m.id), 0)::text as glosa,
               coalesce(m.valor_retencao, (select sum(valor) from retencao where medicao_id = m.id), 0)::text as retencao,
               coalesce((select sum(valor) from pagamento where medicao_id = m.id), 0)::text as pago
-         from medicao m join contrato k on k.id = m.contrato_id join obra b on b.id = k.obra_id left join empresa e on e.id = k.empresa_id
+         from medicao m join contrato k on k.id = m.contrato_id left join obra b on b.id = k.obra_id left join empresa e on e.id = k.empresa_id
         where ${cond.join(" and ")}
         order by (m.situacao in ('rascunho', 'atestada')) desc, m.criado_em desc`, params);
     const agora = Date.now();
@@ -752,7 +752,7 @@ export async function pagamentosRecentes(a: Ator, limite = 50) {
     const r = await c.query(
       `select p.id, to_char(p.data, 'YYYY-MM-DD') as data, p.valor::text, p.empenho, p.ordem_bancaria as "ordemBancaria",
               m.id as "medicaoId", m.numero, m.ajuste, k.numero as "contratoNumero", b.codigo as "obraCodigo", e.razao_social as "empresaNome"
-         from pagamento p left join medicao m on m.id = p.medicao_id join contrato k on k.id = p.contrato_id join obra b on b.id = k.obra_id
+         from pagamento p left join medicao m on m.id = p.medicao_id join contrato k on k.id = p.contrato_id left join obra b on b.id = k.obra_id
          left join empresa e on e.id = k.empresa_id
         where ${v.sql}
         order by p.data desc, p.criado_em desc limit $1`, [limite, ...v.params]);

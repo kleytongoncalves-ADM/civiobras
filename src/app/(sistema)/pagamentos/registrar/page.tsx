@@ -12,7 +12,7 @@ import { pode } from "@/servicos/permissoes";
 import { perfilDaEmpresa, vocabulario } from "@/servicos/empresa";
 import { acaoRegistrarPagamento } from "../acoes";
 
-export const metadata: Metadata = { title: "Registrar pagamento" };
+export const metadata: Metadata = { title: "Registrar lançamento" };
 
 /** Registro de um pagamento feito pela empresa, numa tela só: escolhe o contrato e informa o que foi pago. */
 export default async function RegistrarPagamento({ searchParams }: { searchParams: Promise<{ contrato?: string }> }) {
@@ -35,7 +35,7 @@ export default async function RegistrarPagamento({ searchParams }: { searchParam
         </div>
       </div>
       {contratos.length === 0 ? (
-        <div className="cartao vazio"><b>Nenhum contrato para receber pagamento</b><span>Pagamentos entram em contratos vigentes ou encerrados com contratada.</span>
+        <div className="cartao vazio"><b>Nenhum contrato para registrar {vc.pagamento}</b><span>{vc.pagamentos} entram em contratos vigentes ou encerrados com {vc.empresa.toLowerCase()}.</span>
           <Link href="/contratos" className="botao botao-texto">Ver contratos <ArrowRight /></Link></div>
       ) : (
         <section className="cartao" style={{ maxWidth: 760 }}>

@@ -10,7 +10,7 @@ import { ListaComPainel } from "@/componentes/lista-painel/ListaComPainel";
 import { PainelConta, PainelTopo } from "@/componentes/lista-painel/Painel";
 import { Selecionavel } from "@/componentes/lista-painel/Selecionavel";
 import { endereco } from "@/componentes/lista-painel/url";
-import { dataCurta, mesAno, moeda } from "@/lib/formato";
+import { dataCurta, mesAno, moeda, juntar } from "@/lib/formato";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
 import { hoje, obterMedicao, ROTULO_RETENCAO, rotuloMedicao, type MedicaoCompleta, type SituacaoPagamento } from "@/servicos/medicoes";
 import { consultaDoRecorte, descreverPeriodo, painelPagamentos, rotuloMesCurto, type MedicaoFinanceira, type RecortePagamentos } from "@/servicos/pagamentos";
@@ -35,7 +35,7 @@ const subtituloMedicao = (m: { notaFiscal?: string | null; contratoNumero: strin
   `${(nota ?? m.notaFiscal) ? comNF((nota ?? m.notaFiscal)!) : "Sem nota fiscal"} · Contrato ${m.contratoNumero}`;
 
 /** Conciliação da medição: como o saldo foi calculado, o histórico e a ação de registrar pagamento. */
-function PainelConciliacao({ m, f, r, dados }: { m: MedicaoCompleta; f: MedicaoFinanceira | null; r: RecortePagamentos; dados: DadosDoFormPagamento | null }) {
+function PainelConciliacao({ m, f, r, dados, ex = false }: { m: MedicaoCompleta; f: MedicaoFinanceira | null; r: RecortePagamentos; dados: DadosDoFormPagamento | null; ex?: boolean }) {
   const porData = r.criterio === "pagamento" && !!f;
   // Valores da lista quando a medição está nela (mesma posição da tela); senão, a posição de hoje.
   const v = f
@@ -46,7 +46,7 @@ function PainelConciliacao({ m, f, r, dados }: { m: MedicaoCompleta; f: MedicaoF
   const podePagar = !!dados && m.situacao === "aprovada" && m.regime !== "direta" && n(m.aPagar) > 0;
   const historico = [
     ...m.notas.map((x) => ({ chave: `n${x.id}`, data: x.data, texto: `Nota fiscal ${x.numero}`, valor: moeda(x.valor), detalhe: "" })),
-    ...m.pagamentos.map((p) => ({ chave: `p${p.id}`, data: p.data, texto: "Pagamento", valor: moeda(p.valor), detalhe: [p.empenho ? `Empenho ${p.empenho}` : "", p.ordemBancaria ? `OB ${p.ordemBancaria}` : "", p.por ?? ""].filter(Boolean).join(" · ") })),
+    ...m.pagamentos.map((p) => ({ chave: `p${p.id}`, data: p.data, texto: ex ? "Recebimento" : "Pagamento", valor: moeda(p.valor), detalhe: [p.empenho ? `Empenho ${p.empenho}` : "", p.ordemBancaria ? `OB ${p.ordemBancaria}` : "", p.por ?? ""].filter(Boolean).join(" · ") })),
   ].sort((a, b) => b.data.localeCompare(a.data));
   return (
     <>
@@ -59,14 +59,14 @@ function PainelConciliacao({ m, f, r, dados }: { m: MedicaoCompleta; f: MedicaoF
         <PainelConta icone={Check} rotulo="Aprovado" valor={moeda(v.aprovado)} nota={partes.length > 1 ? partes.join(" · ") : null} />
         <PainelConta icone={CircleMinus} rotulo="Retido" valor={moeda(v.retido)} />
         <PainelConta icone={Sigma} rotulo="Líquido" valor={moeda(v.liquido)} nota="aprovado − retido" />
-        <PainelConta icone={CreditCard} rotulo="Pago" valor={moeda(v.pago)} nota={porData ? `até ${dataCurta(r.fim)}` : null} />
-        <PainelConta icone={Clock} rotulo="Falta pagar" valor={moeda(v.falta)} destaque nota="líquido − pago" />
+        <PainelConta icone={CreditCard} rotulo={ex ? "Recebido" : "Pago"} valor={moeda(v.pago)} nota={porData ? `até ${dataCurta(r.fim)}` : null} />
+        <PainelConta icone={Clock} rotulo={ex ? "Falta receber" : "Falta pagar"} valor={moeda(v.falta)} destaque nota={ex ? "líquido − recebido" : "líquido − pago"} />
       </div>
       {porData && n(v.falta) !== n(m.aPagar) && <p className="pl-texto">Hoje falta pagar {moeda(m.aPagar)}.</p>}
       {podePagar && <BotaoRegistrarPagamento dados={dados!} acao={acaoRegistrarPagamento.bind(null, m.contratoId)} hoje={m.hoje} medicaoInicial={m.id} />}
       <details className="pl-historico pl-historico-botao">
         <summary className="botao botao-neutro pl-principal"><History /> Ver histórico</summary>
-        {historico.length === 0 ? <p className="pl-texto">Nenhuma nota fiscal ou pagamento registrado.</p> : (
+        {historico.length === 0 ? <p className="pl-texto">Nenhuma nota fiscal ou {ex ? "recebimento" : "pagamento"} registrado.</p> : (
           <ul>{historico.map((h) => <li key={h.chave}><b>{h.texto} <span className="num">{h.valor}</span></b><small className="num">{dataCurta(h.data)}{h.detalhe ? ` · ${h.detalhe}` : ""}</small></li>)}</ul>
         )}
       </details>
@@ -79,6 +79,7 @@ export default async function Pagamentos({ searchParams }: { searchParams: Promi
   const q = await searchParams;
   const ator = comoAtor(await exigirUsuario());
   const vc = vocabulario(await perfilDaEmpresa(ator));
+  const ex = vc.pagamento === "recebimento";
   if (!pode(ator, "medicao.ver")) return <div className="cartao vazio"><b>Seu perfil não acessa pagamentos</b></div>;
   const p = await painelPagamentos(ator, { criterio: q.criterio, de: q.de, ate: q.ate, competencia: q.competencia, obraId: q.obra, contratoId: q.contrato, empresaId: q.contratada });
   const { totais: t, opcoes, recorte: r } = p;
@@ -110,7 +111,7 @@ export default async function Pagamentos({ searchParams }: { searchParams: Promi
     if (m && m.situacao === "aprovada") {
       const f = p.aPagar.find((x) => x.id === m.id) ?? p.medicoes.find((x) => x.id === m.id) ?? null;
       const dados = registra ? await dadosParaPagar(ator, m.contratoId).catch(() => null) : null;
-      painel = <PainelConciliacao m={m} f={f} r={r} dados={dados} />;
+      painel = <PainelConciliacao ex={ex} m={m} f={f} r={r} dados={dados} />;
     }
   }
 
@@ -130,7 +131,7 @@ export default async function Pagamentos({ searchParams }: { searchParams: Promi
                 <span className="pg-marca" aria-hidden="true">{sel && <Check />}</span>
                 <span className="pg-item-texto">
                   <Link href={href} className="forte">{rotuloMedicao(m)}</Link>
-                  <small className="num">{subtituloMedicao(m)}{variasObras ? ` · ${m.obraCodigo}` : ""} · {rotuloMesCurto(m.competencia)}</small>
+                  <small className="num">{subtituloMedicao(m)}{variasObras ? ` · ${m.obraCodigo ?? "Sem obra"}` : ""} · {rotuloMesCurto(m.competencia)}</small>
                 </span>
                 <EtiquetaPagamento situacao={situacaoDe(m)} />
                 <span className="pg-saldo"><small>Saldo</small><b className="num">{moeda(m.falta)}</b></span>
@@ -147,10 +148,10 @@ export default async function Pagamentos({ searchParams }: { searchParams: Promi
     </>
   );
 
-  const pagamentosConteudo = p.pagamentos.length === 0 ? <div className="vazio"><b>Nenhum pagamento</b>{filtrando && <span>Nada neste filtro.</span>}</div> : (
+  const pagamentosConteudo = p.pagamentos.length === 0 ? <div className="vazio"><b>Nenhum {vc.pagamento}</b>{filtrando && <span>Nada neste filtro.</span>}</div> : (
     <div className="rolagem-x">
       <table className="tabela lp-tabela">
-        <thead><tr><th>Data</th><th>Referente a</th><th>Contratada</th><th>Empenho</th><th>Ordem bancária</th><th className="dir">Valor</th>{registra && <th><span className="so-leitor">Ações</span></th>}</tr></thead>
+        <thead><tr><th>Data</th><th>Referente a</th><th>{vc.empresa}</th><th>Empenho</th><th>Ordem bancária</th><th className="dir">Valor</th>{registra && <th><span className="so-leitor">Ações</span></th>}</tr></thead>
         <tbody>
           {p.pagamentos.map((g) => {
             const conteudo = (
@@ -161,15 +162,15 @@ export default async function Pagamentos({ searchParams }: { searchParams: Promi
                     : g.medicaoId ? <Link href={endereco("/pagamentos", atuais, { medicao: g.medicaoId })}>{referenciaDoPagamento(g)}</Link>
                       : <Link href={`/contratos/${g.contratoId}?aba=pagamentos#pagamentos`}>{referenciaDoPagamento(g)}</Link>}
                   {g.estornado && <span className="fraco"> · estornado</span>}
-                  <br /><span className="fraco num">{mesAno(g.competencia)} · {g.obraCodigo} · contrato {g.contratoNumero}</span>
+                  <br /><span className="fraco num">{juntar(g.competencia && mesAno(g.competencia), g.obraCodigo, `contrato ${g.contratoNumero}`)}</span>
                 </td>
                 <td>{g.empresaNome ?? "—"}</td>
                 <td>{g.empenho ?? "—"}</td>
                 <td>{g.ordemBancaria ?? "—"}</td>
                 <td className="dir num forte">{moeda(g.valor)}</td>
                 {registra && <td>{!g.estornoDe && !g.estornado && (
-                  <BotaoEstornar acao={acaoEstornarPagamento.bind(null, g.id, g.contratoId)} hoje={hj}
-                    resumo={`Pagamento de ${moeda(g.valor)} em ${dataCurta(g.data)}, contrato ${g.contratoNumero}.`} />
+                  <BotaoEstornar acao={acaoEstornarPagamento.bind(null, g.id, g.contratoId)} hoje={hj} executora={ex}
+                    resumo={`${ex ? "Recebimento" : "Pagamento"} de ${moeda(g.valor)} em ${dataCurta(g.data)}, contrato ${g.contratoNumero}.`} />
                 )}</td>}
               </>
             );
@@ -187,7 +188,7 @@ export default async function Pagamentos({ searchParams }: { searchParams: Promi
   const retencoesConteudo = p.retencoes.length === 0 ? <div className="vazio"><b>Nenhuma retenção</b><span>As retenções são lançadas na medição, antes da aprovação.</span></div> : (
     <div className="rolagem-x">
       <table className="tabela">
-        <thead><tr><th>Retenção</th><th>Medição</th><th>Contratada</th><th className="dir">Valor</th><th>Situação</th></tr></thead>
+        <thead><tr><th>Retenção</th><th>Medição</th><th>{vc.empresa}</th><th className="dir">Valor</th><th>Situação</th></tr></thead>
         <tbody>
           {p.retencoes.map((x) => {
             const caucao = x.tipo === "caucao";
@@ -196,14 +197,14 @@ export default async function Pagamentos({ searchParams }: { searchParams: Promi
             return (
               <tr key={x.id}>
                 <td className="forte">{nome}</td>
-                <td><Link href={endereco("/pagamentos", atuais, { medicao: x.medicaoId })} className="sem-quebra">{rotuloMedicao(x)}</Link><br /><span className="fraco num">{mesAno(x.competencia)} · {x.obraCodigo} · contrato {x.contratoNumero}</span></td>
+                <td><Link href={endereco("/pagamentos", atuais, { medicao: x.medicaoId })} className="sem-quebra">{rotuloMedicao(x)}</Link><br /><span className="fraco num">{juntar(x.competencia && mesAno(x.competencia), x.obraCodigo, `contrato ${x.contratoNumero}`)}</span></td>
                 <td>{x.empresaNome ?? "—"}</td>
                 <td className="dir num">{moeda(x.valor)}</td>
                 <td>
                   {x.recolhidaEm
                     ? <span className={`num ${depois ? "fraco" : ""}`}>{depois ? `${caucao ? "Em garantia" : "A recolher"} ${fimTexto}; ${caucao ? "devolvida" : "recolhida"} depois, em ${dataCurta(x.recolhidaEm)}` : `${caucao ? "Devolvida" : "Recolhida"} em ${dataCurta(x.recolhidaEm)}`} · {x.documento}</span>
                     : registra
-                      ? <Recolher retencaoId={x.id} caucao={caucao} hoje={hj} resumo={`${nome} de ${moeda(x.valor)}, ${rotuloMedicao(x)} da obra ${x.obraCodigo}.`} />
+                      ? <Recolher retencaoId={x.id} caucao={caucao} hoje={hj} resumo={`${nome} de ${moeda(x.valor)}, ${rotuloMedicao(x)}${x.obraCodigo ? ` da obra ${x.obraCodigo}` : ` do contrato ${x.contratoNumero}`}.`} />
                       : <span className="fraco">{caucao ? "Em garantia" : "A recolher"}</span>}
                 </td>
               </tr>
@@ -265,7 +266,7 @@ export default async function Pagamentos({ searchParams }: { searchParams: Promi
           </select>
         </div>
         <div className="campo">
-          <label htmlFor="pg-emp">Contratada</label>
+          <label htmlFor="pg-emp">{vc.empresa}</label>
           <select id="pg-emp" name="contratada" className="entrada-texto" defaultValue={r.empresaId ?? ""}>
             <option value="">Todas</option>
             {opcoes.empresas.map((e) => <option key={e.id} value={e.id}>{e.rotulo}</option>)}
@@ -278,9 +279,9 @@ export default async function Pagamentos({ searchParams }: { searchParams: Promi
       </Form>
 
       <div className="indicadores pg-indicadores">
-        <div className="indicador indicador-destaque"><span>{porCompetencia ? "A pagar" : `A pagar ${fimTexto}`}</span><b className="num">{moeda(t.aPagar)}</b>
+        <div className="indicador indicador-destaque"><span>{(ex ? "A receber" : "A pagar") + (porCompetencia ? "" : ` ${fimTexto}`)}</span><b className="num">{moeda(t.aPagar)}</b>
           <small className="num">{t.medicoesAPagar} {t.medicoesAPagar === 1 ? "medição com saldo" : "medições com saldo"}</small></div>
-        <div className="indicador"><span>{porCompetencia ? "Pago na competência" : `Pago ${periodo === "todo o período" ? "no período" : periodo}`}</span><b className="num">{moeda(t.pago)}</b>
+        <div className="indicador"><span>{porCompetencia ? `${vc.pago} na competência` : `${vc.pago} ${periodo === "todo o período" ? "no período" : periodo}`}</span><b className="num">{moeda(t.pago)}</b>
           <small className="num">{porCompetencia ? `de ${moeda(t.liquido)} líquidos` : `${p.pagamentos.length} ${p.pagamentos.length === 1 ? "lançamento" : "lançamentos"}, de qualquer competência`}{n(t.pagoSemMedicao) ? ` · ${moeda(t.pagoSemMedicao)} sem medição` : ""}</small></div>
         <div className="indicador"><span>Retido</span><b className="num">{moeda(t.retido)}</b>
           <small className="num">recolhido {moeda(t.recolhido)} · a recolher {moeda(t.aRecolher)}{n(t.caucaoEmGarantia) > 0 ? ` · caução ${moeda(t.caucaoEmGarantia)}` : ""}</small></div>

@@ -11,6 +11,7 @@ import {
 import { listarObras } from "@/servicos/obras";
 import { listarOrcamentos } from "@/servicos/orcamentos";
 import { FormContratoExistente } from "./FormContratoExistente";
+import { perfilDaEmpresa, vocabulario } from "@/servicos/empresa";
 import { pode } from "@/servicos/permissoes";
 import { acaoCriarContrato } from "../acoes";
 import { CamposContrato } from "../CamposContrato";
@@ -58,6 +59,7 @@ export default async function NovoContrato({ searchParams }: { searchParams: Pro
         </div>
         {abas}
         <FormContratoExistente
+          rotuloEmpresa={vocabulario(await perfilDaEmpresa(ator)).empresa}
           obraInicial={obra}
           voltar={voltar?.startsWith("/comecar") ? voltar : undefined}
           obras={obras.map((o) => ({ id: o.id, rotulo: `${o.codigo} · ${o.nome}` }))}

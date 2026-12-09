@@ -6,8 +6,9 @@ import { BotaoImprimir } from "@/componentes/BotaoImprimir";
 import { CabecalhoRelatorio, Indicadores, RodapeRelatorio, Secao } from "@/componentes/relatorio/Estrutura";
 import { BarrasHorizontais, ColunasMensais, COR } from "@/componentes/relatorio/Graficos";
 import { SemAcesso } from "@/componentes/SemAcesso";
-import { dataCurta, dataHora, diaLocal, moeda, numero, percentual } from "@/lib/formato";
+import { dataCurta, dataHora, diaLocal, moeda, numero, percentual, juntar, obraRotulo } from "@/lib/formato";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
+import { perfilDaEmpresa } from "@/servicos/empresa";
 import { formatarDocumento } from "@/lib/documento";
 import { fimDaExecucao, rotuloContrato, ROTULO_NATUREZA, ROTULO_REGIME_EXECUCAO, ROTULO_SITUACAO_CONTRATO } from "@/servicos/contratos";
 import { detalheDoContrato, JANELA_RITMO, nomeDoMes } from "@/servicos/painel-contratos";
@@ -26,6 +27,7 @@ export default async function FichaDoContrato({ params }: { params: Promise<{ id
   const { id } = await params;
   const u = await exigirUsuario();
   const ator = comoAtor(u);
+  const ex = (await perfilDaEmpresa(ator)).papel === "executora";
   if (!pode(ator, "contrato.ver")) return <SemAcesso modulo="os contratos" />;
   const d = await detalheDoContrato(ator, id);
   if (!d) notFound();
@@ -78,9 +80,9 @@ export default async function FichaDoContrato({ params }: { params: Promise<{ id
         <BotaoImprimir rotulo="Imprimir ficha do contrato" />
       </div>
       <article className="rel">
-        <CabecalhoRelatorio orgao={u.orgaoNome} tipo="Ficha do contrato · histórico completo" titulo={k.empresaNome ?? "Execução direta"} subtitulo={`${rotuloContrato(k)} · ${k.obraCodigo} ${k.obraNome}`}
+        <CabecalhoRelatorio orgao={u.orgaoNome} tipo="Ficha do contrato · histórico completo" titulo={k.empresaNome ?? "Execução direta"} subtitulo={`${rotuloContrato(k)} · ${obraRotulo(k.obraCodigo, k.obraNome)}`}
           selo={vigente ? { texto: l.risco === "alto" ? "Risco alto" : l.risco === "medio" ? "Atenção" : "Sem risco", cor: l.risco === "alto" ? "vermelho" : l.risco === "medio" ? "laranja" : "verde" } : { texto: ROTULO_SITUACAO_CONTRATO[k.situacao], cor: "neutro" }}
-          dados={[["Contrato", rotuloContrato(k)], ["Processo", k.processo ?? ""], ["Vigência atual", vigAtual ? `${dataCurta(vigAtual.de)} a ${dataCurta(vigAtual.ate)}` : ""], ["Posição em", dataHora(new Date())], ["Obra", `${k.obraId ? `${k.obraCodigo} · ${k.obraNome}` : "Sem obra"}`], ["Emitido por", u.nome]]} />
+          dados={[["Contrato", rotuloContrato(k)], ["Processo", k.processo ?? ""], ["Vigência atual", vigAtual ? `${dataCurta(vigAtual.de)} a ${dataCurta(vigAtual.ate)}` : ""], ["Posição em", dataHora(new Date())], ["Obra", obraRotulo(k.obraCodigo, k.obraNome)], ["Emitido por", u.nome]]} />
 
         <Secao numero={n()} titulo="Resumo executivo">
           <Indicadores itens={[
@@ -96,11 +98,11 @@ export default async function FichaDoContrato({ params }: { params: Promise<{ id
         <Secao numero={n()} titulo="Identificação do contrato">
           <table className="rel-tabela rel-tabela-ficha">
             <tbody>
-              <tr><th>Contratada</th><td>{k.empresaNome ?? "Execução direta"}{k.empresaCnpj ? ` · ${formatarDocumento(k.empresaCnpj)}` : ""}</td></tr>
+              <tr><th>{ex ? "Contratante" : "Contratada"}</th><td>{k.empresaNome ?? "Execução direta"}{k.empresaCnpj ? ` · ${formatarDocumento(k.empresaCnpj)}` : ""}</td></tr>
               <tr><th>Contrato</th><td>{rotuloContrato(k)} · {ROTULO_REGIME_EXECUCAO[k.regime]}</td></tr>
               <tr><th>Processo</th><td>{k.processo ?? "—"}</td></tr>
               <tr><th>Objeto</th><td>{k.objeto}</td></tr>
-              <tr><th>Obra</th><td>{k.obraCodigo} · {k.obraNome} · {ROTULO_NATUREZA[k.natureza]}</td></tr>
+              <tr><th>Obra</th><td>{juntar(obraRotulo(k.obraCodigo, k.obraNome), ROTULO_NATUREZA[k.natureza])}</td></tr>
               <tr><th>Assinatura e ordem de serviço</th><td>{dataCurta(k.dataAssinatura)} · OS em {dataCurta(k.dataOrdemServico)}</td></tr>
               <tr><th>Prazo de execução</th><td>{k.prazoExecucaoDias ? `${k.prazoExecucaoDias} dias, até ${dataCurta(fimDaExecucao(k))}` : "—"}</td></tr>
               <tr><th>Vigência atual</th><td>{vigAtual ? `${dataCurta(vigAtual.de)} a ${dataCurta(vigAtual.ate)} · ${ROTULO_SITUACAO_CONTRATO[k.situacao].toLowerCase()}` : "—"}</td></tr>

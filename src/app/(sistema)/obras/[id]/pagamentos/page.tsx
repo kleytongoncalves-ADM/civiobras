@@ -10,7 +10,7 @@ import { perfilDaEmpresa, vocabulario } from "@/servicos/empresa";
 import { CabecalhoObra } from "../CabecalhoObra";
 import { carregarObra } from "../carregar";
 
-export const metadata: Metadata = { title: "Pagamentos da obra" };
+export const metadata: Metadata = { title: "Financeiro da obra" };
 
 /** Pagamentos da obra: cada contrato com o aprovado, o pago e o devido, e a soma da obra (cada contrato conta uma vez). */
 export default async function PagamentosDaObra({ params }: { params: Promise<{ id: string }> }) {
@@ -85,7 +85,7 @@ export default async function PagamentosDaObra({ params }: { params: Promise<{ i
           </section>
           <section className="cartao surgir">
             <h2 className="cartao-titulo">{vc.pagamentos} registrados</h2>
-            {lancamentos.length === 0 ? <p className="cartao-sub">Nenhum pagamento registrado.</p> : (
+            {lancamentos.length === 0 ? <p className="cartao-sub">Nenhum {vc.pagamento} registrado.</p> : (
               <div className="tabela-caixa" style={{ marginTop: 10 }}>
                 <table className="tabela tabela-compacta">
                   <thead><tr><th>Data</th><th>Contrato</th><th>Referente a</th><th>Observação</th><th className="dir">Valor</th></tr></thead>

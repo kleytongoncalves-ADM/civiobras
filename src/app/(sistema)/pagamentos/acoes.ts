@@ -7,6 +7,7 @@ import { lerValorBr, texto } from "@/lib/decimal";
 import { moeda } from "@/lib/formato";
 import { estornarPagamento, registrarNotaFiscalNoContrato, registrarPagamentoNoContrato } from "@/servicos/lancamentos";
 import { registrarRecolhimento } from "@/servicos/pagamentos";
+import { perfilDaEmpresa } from "@/servicos/empresa";
 import { SemPermissao } from "@/servicos/permissoes";
 
 export type Estado = { erro?: string; ok?: string };
@@ -49,7 +50,8 @@ export async function acaoRegistrarPagamento(contratoId: string, _: Estado, f: F
     });
     revalidar(contratoId);
     const v = lerValorBr(t(f, "valor"));
-    return { ok: `Pagamento${v != null ? ` de ${moeda(texto(v))}` : ""} registrado. Total pago no contrato: ${moeda(r.pagoNoContrato)} de ${moeda(r.valorAtual)}.` };
+    const ex = (await perfilDaEmpresa(a)).papel === "executora";
+    return { ok: `${ex ? "Recebimento" : "Pagamento"}${v != null ? ` de ${moeda(texto(v))}` : ""} registrado. Total ${ex ? "recebido" : "pago"} no contrato: ${moeda(r.pagoNoContrato)} de ${moeda(r.valorAtual)}.` };
   } catch (e) {
     if (e instanceof ErroDeRegra || e instanceof SemPermissao) return { erro: e.message };
     throw e;
@@ -66,7 +68,7 @@ export async function acaoEstornarPagamento(pagamentoId: string, contratoId: str
     throw e;
   }
   revalidar(contratoId);
-  return { ok: "Pagamento estornado." };
+  return { ok: (await perfilDaEmpresa(a)).papel === "executora" ? "Recebimento estornado." : "Pagamento estornado." };
 }
 
 /** Nota fiscal registrada no contrato, com ou sem medição. */

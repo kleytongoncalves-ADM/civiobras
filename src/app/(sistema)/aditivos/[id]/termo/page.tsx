@@ -11,6 +11,7 @@ import { dataCurta, dataHora, moeda, percentual, quantidade, valor, unidadeMedid
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
 import { FUNDAMENTO_EVENTO, obterAditivo, ROTULO_EVENTO, ROTULO_RISCO, ROTULO_SITUACAO_ADITIVO, rotuloAditivo } from "@/servicos/aditivos";
 import { formatarCnpj, ROTULO_NATUREZA, rotuloContrato } from "@/servicos/contratos";
+import { perfilDaEmpresa } from "@/servicos/empresa";
 
 export const metadata: Metadata = { title: "Termo aditivo" };
 
@@ -25,6 +26,9 @@ export default async function TermoAditivo({ params }: { params: Promise<{ id: s
     throw e;
   }
   const k = d.contrato;
+  // Empresa executora: o cliente é o contratante e a própria empresa é a contratada.
+  const ex = (await perfilDaEmpresa(comoAtor(usuario))).papel === "executora";
+  const outraParte = k.empresaNome ? `${k.empresaNome} · CNPJ ${formatarCnpj(k.empresaCnpj!)}` : "Equipe própria";
   const n = Number;
   const rotuloK = rotuloContrato(k);
   const alterados = d.etapas.map((e) => ({ ...e, linhas: e.linhas.filter((l) => n(l.variacao) !== 0) })).filter((e) => e.linhas.length);
@@ -45,7 +49,7 @@ export default async function TermoAditivo({ params }: { params: Promise<{ id: s
     resumo.push(`Planilha: ${partes.join(", ")}.`);
     resumo.push(`Acréscimos acumulados de ${percentual(d.acrescimoAcumuladoPct, 2)} e supressões acumuladas de ${percentual(d.supressaoAcumuladoPct, 2)} do valor inicial atualizado. Limites de ${d.limiteAcrescimoPct}% e 25%.`);
   }
-  if (d.prazoDias > 0) resumo.push(`O prazo de execução passa de ${d.prazoAnterior} para ${d.prazoNovo} dias corridos${d.fimExecucaoNovo ? `, com término em ${dataCurta(d.fimExecucaoNovo)}` : ""}.`);
+  if (d.prazoDias > 0) resumo.push(`${d.prazoAnterior != null && d.prazoNovo != null ? `O prazo de execução passa de ${d.prazoAnterior} para ${d.prazoNovo} dias corridos` : `O prazo de execução fica prorrogado em ${d.prazoDias} dias corridos`}${d.fimExecucaoNovo ? `, com término em ${dataCurta(d.fimExecucaoNovo)}` : ""}.`);
   if (d.novaVigencia) resumo.push(`A vigência passa de ${dataCurta(d.vigenciaAnterior)} para ${dataCurta(d.novaVigencia)}.`);
   const reeq = d.reequilibrioPercentual;
   if (reeq) resumo.push(`Reequilíbrio econômico-financeiro de ${percentual(reeq, 4)} sobre os preços, a partir de ${dataCurta(d.reequilibrioInicio)}.`);
@@ -74,8 +78,8 @@ export default async function TermoAditivo({ params }: { params: Promise<{ id: s
           subtitulo={`${k.obraId ? `${k.obraCodigo} · ${k.obraNome}` : "Sem obra"}`}
           selo={{ texto: ROTULO_SITUACAO_ADITIVO[d.situacao], cor: selo[d.situacao] }}
           dados={[
-            ["Contratante", usuario.orgaoNome],
-            ["Contratada", k.empresaNome ? `${k.empresaNome} · CNPJ ${formatarCnpj(k.empresaCnpj!)}` : "Equipe própria"],
+            ["Contratante", ex ? outraParte : usuario.orgaoNome],
+            ["Contratada", ex ? usuario.orgaoNome : outraParte],
             ["Contrato", `${rotuloK}${k.processo ? ` · processo ${k.processo}` : ""} · assinado em ${dataCurta(k.dataAssinatura)}`],
             ["Objeto do contrato", k.objeto],
             ["Natureza", ROTULO_NATUREZA[k.natureza]],
@@ -106,7 +110,7 @@ export default async function TermoAditivo({ params }: { params: Promise<{ id: s
                 conforme a seção 3, aos preços unitários do contrato{novos.length ? " e, para os serviços novos, aos preços indicados" : ""}. O valor do contrato passa a {moeda(d.valorNovo)}.</p>
             )}
             {(d.prazoDias > 0 || d.novaVigencia) && (
-              <p><b>{proxima()} · Do prazo.</b> {d.prazoDias > 0 ? `O prazo de execução fica prorrogado em ${d.prazoDias} dias corridos, totalizando ${d.prazoNovo} dias${d.fimExecucaoNovo ? `, com término em ${dataCurta(d.fimExecucaoNovo)}` : ""}.` : ""}
+              <p><b>{proxima()} · Do prazo.</b> {d.prazoDias > 0 ? `O prazo de execução fica prorrogado em ${d.prazoDias} dias corridos${d.prazoNovo != null ? `, totalizando ${d.prazoNovo} dias` : ""}${d.fimExecucaoNovo ? `, com término em ${dataCurta(d.fimExecucaoNovo)}` : ""}.` : ""}
                 {d.novaVigencia ? ` A vigência do contrato fica prorrogada até ${dataCurta(d.novaVigencia)}.` : ""}</p>
             )}
             {reeq && (
@@ -209,13 +213,13 @@ export default async function TermoAditivo({ params }: { params: Promise<{ id: s
           <div>
             <span className="rel-linha-assinatura" />
             <b>{k.gestorNome ?? "Gestor do contrato"}</b>
-            <span>Pela contratante · {usuario.orgaoNome}</span>
+            <span>Pela {ex ? "contratada" : "contratante"} · {usuario.orgaoNome}</span>
           </div>
           {k.empresaNome && (
             <div>
               <span className="rel-linha-assinatura" />
               <b>{k.empresaNome}</b>
-              <span>Representante da contratada</span>
+              <span>Representante da {ex ? "contratante" : "contratada"}</span>
             </div>
           )}
           <div>

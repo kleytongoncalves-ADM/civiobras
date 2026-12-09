@@ -10,7 +10,7 @@ type Acao = (estado: Estado, f: FormData) => Promise<Estado>;
 
 export type DadosDoFormPagamento = {
   contrato: { id: string; numero: string; empresa: string | null; obra: string; valorAtual: string };
-  medicoes: { id: string; numero: number; ajuste: boolean; competencia: string; liquido: string; pago: string; falta: string }[];
+  medicoes: { id: string; numero: number; ajuste: boolean; competencia: string; aprovado: string; liquido: string; pago: string; falta: string }[];
   notas: { id: string; numero: string; data: string; valor: string; pago: string }[];
   empenho: string; pago: string; disponivel: string;
   /** Setor público mostra empenho, liquidação e ordem bancária. */
@@ -78,7 +78,7 @@ export function FormPagamento({ dados, acao, hoje, medicaoInicial, avisar }: {
         <>
           <div className="campo c4"><label htmlFor="fp-nf-numero">Número da nota</label><input id="fp-nf-numero" name="notaNumero" className="entrada-texto" required /></div>
           <div className="campo c4"><label htmlFor="fp-nf-data">Data da nota</label><input id="fp-nf-data" name="notaData" type="date" className="entrada-texto" required defaultValue={hoje} max={hoje} /></div>
-          <div className="campo c4"><label htmlFor="fp-nf-valor">Valor da nota (R$)</label><input id="fp-nf-valor" name="notaValor" className="entrada-texto num" inputMode="decimal" required defaultValue={valor} /></div>
+          <div className="campo c4"><label htmlFor="fp-nf-valor">Valor da nota (R$)</label><input id="fp-nf-valor" name="notaValor" className="entrada-texto num" inputMode="decimal" required key={med?.id ?? "sem"} defaultValue={med ? campo(med.aprovado) : valor} /></div>
         </>
       )}
 
@@ -103,14 +103,14 @@ export function FormPagamento({ dados, acao, hoje, medicaoInicial, avisar }: {
 }
 
 /** Botão que abre o formulário de pagamento numa janela. */
-export function BotaoRegistrarPagamento({ dados, acao, hoje, medicaoInicial, compacto = false, rotulo = "Registrar pagamento" }: {
+export function BotaoRegistrarPagamento({ dados, acao, hoje, medicaoInicial, compacto = false, rotulo }: {
   dados: DadosDoFormPagamento; acao: Acao; hoje: string; medicaoInicial?: string | null; compacto?: boolean; rotulo?: string;
 }) {
   const [aberta, setAberta] = useState(false);
   const evento = `pagamento-registrado-${dados.contrato.id}`;
   return (
     <>
-      <button type="button" className={compacto ? "botao botao-primario botao-pequeno sem-quebra" : "botao botao-primario"} onClick={() => setAberta(true)}><CreditCard /> {rotulo}</button>
+      <button type="button" className={compacto ? "botao botao-primario botao-pequeno sem-quebra" : "botao botao-primario"} onClick={() => setAberta(true)}><CreditCard /> {rotulo ?? (dados.executora ? "Registrar recebimento" : "Registrar pagamento")}</button>
       <Janela titulo={dados.executora ? "Registrar recebimento" : "Registrar pagamento"} subtitulo={`Contrato ${dados.contrato.numero}${dados.contrato.empresa ? ` · ${dados.contrato.empresa}` : ""}`} aberta={aberta} aoFechar={() => setAberta(false)} largura={640}>
         <Fechar evento={evento} aoFechar={() => setAberta(false)} />
         <FormPagamento dados={dados} acao={acao} hoje={hoje} medicaoInicial={medicaoInicial} avisar={evento} />
@@ -128,14 +128,15 @@ function Fechar({ evento, aoFechar }: { evento: string; aoFechar: () => void }) 
 }
 
 /** Estorno de um pagamento registrado por engano: lançamento negativo com o motivo. O original fica no histórico. */
-export function BotaoEstornar({ acao, hoje, resumo }: { acao: Acao; hoje: string; resumo: string }) {
+export function BotaoEstornar({ acao, hoje, resumo, executora = false }: { acao: Acao; hoje: string; resumo: string; executora?: boolean }) {
+  const nome = executora ? "recebimento" : "pagamento";
   const [aberta, setAberta] = useState(false);
   return (
     <>
       <button type="button" className="botao-texto sem-quebra" onClick={() => setAberta(true)}><Undo2 /> Estornar</button>
-      <Janela titulo="Estornar pagamento" aberta={aberta} aoFechar={() => setAberta(false)} largura={480}>
+      <Janela titulo={`Estornar ${nome}`} aberta={aberta} aoFechar={() => setAberta(false)} largura={480}>
         <p className="fraco" style={{ marginTop: 0 }}>{resumo}</p>
-        <FormAcao acao={acao} className="grade-form" confirmar="Estornar este pagamento? O estorno fica registrado no histórico e não pode ser desfeito.">
+        <FormAcao acao={acao} className="grade-form" confirmar={`Estornar este ${nome}? O estorno fica registrado no histórico e não pode ser desfeito.`}>
           <div className="campo c4"><label htmlFor="es-data">Data</label><input id="es-data" name="data" type="date" className="entrada-texto" required defaultValue={hoje} max={hoje} /></div>
           <div className="campo c8"><label htmlFor="es-motivo">Motivo</label><input id="es-motivo" name="motivo" className="entrada-texto" required maxLength={500} placeholder="Ex.: valor digitado errado" /></div>
           <div className="c12 rodape-form"><BotaoEnviar className="botao botao-perigo" enviando="Estornando…"><Undo2 /> Estornar</BotaoEnviar></div>

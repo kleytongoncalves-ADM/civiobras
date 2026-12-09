@@ -18,9 +18,12 @@ const situacaoDe = (m: Pick<MedicaoFinanceira, "liquido" | "pago">): SituacaoPag
  * Pagamentos do contrato: o que falta pagar nas medições aprovadas, os pagamentos e estornos registrados (com ou sem medição)
  * e as notas fiscais. O registro é um formulário só; nada aqui transfere dinheiro.
  */
-export function PagamentosDoContrato({ contratoId, p, lancamentos, notas, dados, registra }: {
-  contratoId: string; p: PainelPagamentos; lancamentos: LancamentoPagamento[]; notas: NotaDoContrato[]; dados: DadosDoFormPagamento | null; registra: boolean;
+export function PagamentosDoContrato({ contratoId, p, lancamentos, notas, dados, registra, executora = false }: {
+  contratoId: string; p: PainelPagamentos; lancamentos: LancamentoPagamento[]; notas: NotaDoContrato[]; dados: DadosDoFormPagamento | null; registra: boolean; executora?: boolean;
 }) {
+  const V = executora
+    ? { nome: "recebimento", Pago: "Recebido", jaPago: "Já recebido", devido: "A receber", aPagar: "a receber", total: "Total recebido", pagina: "Recebimentos", aviso: "Registre aqui o que a empresa recebeu do cliente. O CiviObras acompanha os valores; ele não movimenta dinheiro." }
+    : { nome: "pagamento", Pago: "Pago", jaPago: "Já pago", devido: "Devido e não pago", aPagar: "a pagar", total: "Total pago", pagina: "Pagamentos", aviso: "Registre aqui os pagamentos feitos pela empresa nos próprios sistemas. O CiviObras acompanha os valores; ele não transfere dinheiro." };
   const t = p.totais;
   const hj = hoje();
   const aRecolher = p.retencoes.filter((r) => !r.recolhidaEm && r.tipo !== "caucao");
@@ -29,13 +32,13 @@ export function PagamentosDoContrato({ contratoId, p, lancamentos, notas, dados,
   const semMedicao = lancamentos.filter((x) => !x.medicaoId).reduce((s, x) => s + n(x.valor), 0);
   return (
     <div className="grade">
-      <p className="aviso aviso-info"><Info /><span>Registre aqui os pagamentos feitos pela empresa nos próprios sistemas. O CiviObras acompanha os valores; ele não transfere dinheiro.</span></p>
+      <p className="aviso aviso-info"><Info /><span>{V.aviso}</span></p>
 
       <div className="indicadores">
         <div className="indicador"><span>Aprovado</span><b className="num">{moeda(t.aprovado)}</b><small>Medições aprovadas, sem glosas</small></div>
         <div className="indicador"><span>Faturado</span><b className="num">{moeda(faturado)}</b><small>{notas.length === 1 ? "1 nota fiscal" : `${notas.length} notas fiscais`}</small></div>
-        <div className="indicador"><span>Pago</span><b className="num">{moeda(pago)}</b><small>{semMedicao ? `${moeda(semMedicao)} sem medição` : "Já descontados os estornos"}</small></div>
-        <div className="indicador indicador-destaque"><span>Devido e não pago</span><b className="num">{moeda(t.aPagar)}</b><small>{t.medicoesAPagar === 1 ? "1 medição aprovada" : `${t.medicoesAPagar} medições aprovadas`}</small></div>
+        <div className="indicador"><span>{V.Pago}</span><b className="num">{moeda(pago)}</b><small>{semMedicao ? `${moeda(semMedicao)} sem medição` : "Já descontados os estornos"}</small></div>
+        <div className="indicador indicador-destaque"><span>{V.devido}</span><b className="num">{moeda(t.aPagar)}</b><small>{t.medicoesAPagar === 1 ? "1 medição aprovada" : `${t.medicoesAPagar} medições aprovadas`}</small></div>
       </div>
 
       {registra && dados && (
@@ -47,7 +50,7 @@ export function PagamentosDoContrato({ contratoId, p, lancamentos, notas, dados,
 
       {p.aPagar.length > 0 && (
         <section className="cartao surgir" id="a-pagar">
-          <h2 className="cartao-titulo">Medições aprovadas com valor a pagar</h2>
+          <h2 className="cartao-titulo">Medições aprovadas com valor {V.aPagar}</h2>
           <ul className="pc-lista">
             {p.aPagar.map((m) => (
               <li key={m.id} className="pc-item">
@@ -60,8 +63,8 @@ export function PagamentosDoContrato({ contratoId, p, lancamentos, notas, dados,
                   <div><dt>Aprovado</dt><dd className="num">{moeda(m.aprovado)}</dd></div>
                   <div><dt>Retido</dt><dd className="num">− {moeda(m.retido)}</dd></div>
                   <div><dt>Líquido</dt><dd className="num">{moeda(m.liquido)}</dd></div>
-                  <div><dt>Já pago</dt><dd className="num">− {moeda(m.pago)}</dd></div>
-                  <div className="destaque"><dt>Falta pagar</dt><dd className="num">{moeda(m.falta)}</dd></div>
+                  <div><dt>{V.jaPago}</dt><dd className="num">− {moeda(m.pago)}</dd></div>
+                  <div className="destaque"><dt>{executora ? "Falta receber" : "Falta pagar"}</dt><dd className="num">{moeda(m.falta)}</dd></div>
                 </dl>
                 <div className="pc-acao">
                   {registra && dados
@@ -76,10 +79,10 @@ export function PagamentosDoContrato({ contratoId, p, lancamentos, notas, dados,
 
       <section className="cartao surgir" id="pagamentos">
         <div className="barra-acoes">
-          <h2 className="cartao-titulo">Pagamentos registrados</h2>
-          <Link href={`/pagamentos?contrato=${contratoId}#pagamentos`} className="botao-texto sem-quebra" style={{ marginLeft: "auto" }}>Ver na página Pagamentos</Link>
+          <h2 className="cartao-titulo">{V.pagina} registrados</h2>
+          <Link href={`/pagamentos?contrato=${contratoId}#pagamentos`} className="botao-texto sem-quebra" style={{ marginLeft: "auto" }}>Ver na página {V.pagina}</Link>
         </div>
-        {lancamentos.length === 0 ? <p className="cartao-sub" style={{ marginTop: 8 }}>Nenhum pagamento registrado.</p> : (
+        {lancamentos.length === 0 ? <p className="cartao-sub" style={{ marginTop: 8 }}>Nenhum {V.nome} registrado.</p> : (
           <div className="tabela-caixa" style={{ marginTop: 12 }}>
             <table className="tabela tabela-compacta">
               <thead><tr><th>Data</th><th>Referente a</th><th>Nota fiscal</th><th>Empenho · OB</th><th>Comprovantes</th><th className="dir">Valor</th>{registra && <th><span className="so-leitor">Ações</span></th>}</tr></thead>
@@ -99,11 +102,11 @@ export function PagamentosDoContrato({ contratoId, p, lancamentos, notas, dados,
                     <td className="dir num forte">{moeda(x.valor)}</td>
                     {registra && <td>{!x.estornoDe && !x.estornado && (
                       <BotaoEstornar acao={acaoEstornarPagamento.bind(null, x.id, contratoId)} hoje={hj}
-                        resumo={`Pagamento de ${moeda(x.valor)} em ${dataCurta(x.data)}, ${referenciaDoPagamento(x).toLowerCase()}.`} />
+                        executora={executora} resumo={`${executora ? "Recebimento" : "Pagamento"} de ${moeda(x.valor)} em ${dataCurta(x.data)}, ${referenciaDoPagamento(x).toLowerCase()}.`} />
                     )}</td>}
                   </tr>
                 ))}
-                <tr className="linha-total"><td colSpan={5}>Total pago</td><td className="dir num">{moeda(pago)}</td>{registra && <td />}</tr>
+                <tr className="linha-total"><td colSpan={5}>{V.total}</td><td className="dir num">{moeda(pago)}</td>{registra && <td />}</tr>
               </tbody>
             </table>
           </div>
@@ -120,7 +123,7 @@ export function PagamentosDoContrato({ contratoId, p, lancamentos, notas, dados,
         {notas.length === 0 ? <p className="cartao-sub" style={{ marginTop: 8 }}>Nenhuma nota fiscal registrada.</p> : (
           <div className="tabela-caixa" style={{ marginTop: 12 }}>
             <table className="tabela tabela-compacta">
-              <thead><tr><th>Número</th><th>Data</th><th>Medição</th><th className="dir">Valor</th><th className="dir">Pago</th></tr></thead>
+              <thead><tr><th>Número</th><th>Data</th><th>Medição</th><th className="dir">Valor</th><th className="dir">{V.Pago}</th></tr></thead>
               <tbody>
                 {notas.map((x) => (
                   <tr key={x.id}>

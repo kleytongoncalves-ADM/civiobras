@@ -140,7 +140,7 @@ export default async function FichaAditivo({ params }: { params: Promise<{ id: s
                 <div><dt>Objeto</dt><dd>{d.objeto}</dd></div>
                 <div><dt>Fundamento legal</dt><dd>{d.fundamento ?? "—"}</dd></div>
                 <div style={{ gridColumn: "1 / -1" }}><dt>Justificativa técnica</dt><dd style={{ whiteSpace: "pre-wrap" }}>{d.justificativa}</dd></div>
-                <div><dt>Prazo de execução</dt><dd className="num">{d.prazoAnterior} → {d.prazoNovo} dias{d.fimExecucaoNovo ? ` · até ${dataCurta(d.fimExecucaoNovo)}` : ""}</dd></div>
+                <div><dt>Prazo de execução</dt><dd className="num">{d.prazoAnterior != null && d.prazoNovo != null ? `${d.prazoAnterior} → ${d.prazoNovo} dias` : d.prazoDias > 0 ? `+${d.prazoDias} dias corridos` : "Sem prazo no contrato"}{d.fimExecucaoNovo ? ` · até ${dataCurta(d.fimExecucaoNovo)}` : ""}</dd></div>
                 <div><dt>Vigência</dt><dd className="num">{dataCurta(d.vigenciaAnterior)}{d.novaVigencia ? ` → ${dataCurta(d.novaVigencia)}` : " (sem alteração)"}</dd></div>
                 {d.dataAssinatura && <div><dt>Assinatura</dt><dd className="num">{dataCurta(d.dataAssinatura)}{d.assinadoPorNome ? ` · registrado por ${d.assinadoPorNome}` : ""}{d.assinadoEm ? ` em ${dataHora(d.assinadoEm)}` : ""}</dd></div>}
                 {d.dataAssinatura && d.dataEficacia && d.dataEficacia !== d.dataAssinatura && <div><dt>Vale a partir de</dt><dd className="num">{dataCurta(d.dataEficacia)}</dd></div>}

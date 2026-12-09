@@ -19,8 +19,8 @@ type Empresa = { id: string; razaoSocial: string; cnpj: string };
 const moeda = (v: string | number) => Number(v).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
 /** Cadastro de um contrato já assinado fora do sistema: com ou sem obra, com ou sem orçamento. */
-export function FormContratoExistente({ obras, orcamentos, empresas, pessoas, obraInicial, rotulos, voltar }: {
-  voltar?: string; rotulos: RotulosContrato; obras: Opcao[]; orcamentos: Orcamento[]; empresas: Empresa[]; pessoas: Pessoa[]; obraInicial?: string;
+export function FormContratoExistente({ obras, orcamentos, empresas, pessoas, obraInicial, rotulos, voltar, rotuloEmpresa = "Contratada" }: {
+  rotuloEmpresa?: string; voltar?: string; rotulos: RotulosContrato; obras: Opcao[]; orcamentos: Orcamento[]; empresas: Empresa[]; pessoas: Pessoa[]; obraInicial?: string;
 }) {
   const [obraId, setObraId] = useState(obraInicial ?? "");
   const [acompanhamento, setAcompanhamento] = useState<Acompanhamento>("global");
@@ -46,7 +46,7 @@ export function FormContratoExistente({ obras, orcamentos, empresas, pessoas, ob
       </div>
       <div className="campo c3"><label htmlFor="ce-numero">Número do contrato</label><input id="ce-numero" name="numero" className="entrada-texto" required placeholder="012/2026" /></div>
       <div className="campo c12"><label htmlFor="ce-objeto">Objeto</label><input id="ce-objeto" name="objeto" className="entrada-texto" required /></div>
-      <div className="campo c6"><label htmlFor="ce-empresa">Contratada</label>
+      <div className="campo c6"><label htmlFor="ce-empresa">{rotuloEmpresa}</label>
         <select id="ce-empresa" name="empresaId" className="entrada-texto" required={regime !== "direta"} defaultValue="">
           <option value="">{regime === "direta" ? "Nenhuma (execução direta)" : "Escolha a empresa"}</option>
           {empresas.map((e) => <option key={e.id} value={e.id}>{e.razaoSocial} · {formatarDocumento(e.cnpj)}</option>)}
@@ -65,7 +65,7 @@ export function FormContratoExistente({ obras, orcamentos, empresas, pessoas, ob
         <div className="chips" role="radiogroup">
           {(Object.keys(rotulos.acompanhamento) as Acompanhamento[]).map((x) => (
             <label key={x} className={`chip ${acompanhamento === x ? "chip-ativo" : ""}`}>
-              <input type="radio" name="acompanhamento" value={x} checked={acompanhamento === x} onChange={() => setAcompanhamento(x)} className="sr-only" />
+              <input type="radio" name="acompanhamento" value={x} checked={acompanhamento === x} onChange={() => setAcompanhamento(x)} className="so-leitor" />
               {rotulos.acompanhamento[x]}
             </label>
           ))}

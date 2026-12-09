@@ -66,6 +66,7 @@ async function gravarNota(c: PoolClient, a: Ator, contratoId: string, medicaoId:
     if (!m) throw new ErroDeRegra("A medição escolhida não é deste contrato.");
     if (m.situacao !== "aprovada") throw new ErroDeRegra("Só medição aprovada recebe nota fiscal.");
     if (valor !== dec(m.esperado)) throw new ErroDeRegra(`A nota fiscal de uma medição tem o valor aprovado nela (medido com reajuste, sem glosas): R$ ${moedaBr(dec(m.esperado))}.`);
+    if ((await c.query("select 1 from nota_fiscal where medicao_id = $1", [medicaoId])).rowCount) throw new ErroDeRegra("Esta medição já tem nota fiscal registrada.");
   }
   if ((await c.query("select 1 from nota_fiscal where contrato_id = $1 and upper(btrim(numero)) = upper($2)", [contratoId, numero])).rowCount) {
     throw new ErroDeRegra(`A nota fiscal ${numero} já está registrada neste contrato.`);
@@ -183,8 +184,9 @@ export async function estornarPagamento(a: Ator, pagamentoId: string, d: { data:
 // ---------------------------------------------------------------------------
 // Leitura
 // ---------------------------------------------------------------------------
-export type MedicaoParaPagar = { id: string; numero: number; ajuste: boolean; competencia: string; liquido: string; pago: string; falta: string };
-export type NotaDoContrato = { id: string; numero: string; data: string; valor: string; medicaoId: string | null; medicaoNumero: number | null; pago: string };
+export type MedicaoParaPagar = { id: string; numero: number; ajuste: boolean; competencia: string; aprovado: string; liquido: string; pago: string; falta: string };
+/** aQuitar: valor da nota menos as retenções da medição (o que de fato é pago à empresa). */
+export type NotaDoContrato = { id: string; numero: string; data: string; valor: string; medicaoId: string | null; medicaoNumero: number | null; pago: string; aQuitar: string };
 export type LancamentoPagamento = {
   id: string; data: string; valor: string; referencia: string | null; empenho: string | null; liquidacao: string | null; ordemBancaria: string | null;
   observacao: string | null; medicaoId: string | null; medicaoNumero: number | null; medicaoAjuste: boolean;
@@ -198,7 +200,7 @@ export async function dadosParaPagar(a: Ator, contratoId: string) {
   return comContexto(ctx(a), async (c) => {
     const k = await contratoNaTransacao(c, a, contratoId);
     const medicoes = (await c.query(
-      `select m.id, m.numero, m.ajuste, to_char(m.periodo_fim, 'YYYY-MM') as competencia, m.valor_liquido::text as liquido,
+      `select m.id, m.numero, m.ajuste, to_char(m.periodo_fim, 'YYYY-MM') as competencia, (m.valor_bruto + m.valor_reajuste - m.valor_glosa)::text as aprovado, m.valor_liquido::text as liquido,
               coalesce((select sum(p.valor) from pagamento p where p.medicao_id = m.id), 0)::text as pago
          from medicao m where m.contrato_id = $1 and m.situacao = 'aprovada' order by m.numero`, [contratoId])).rows
       .map((m) => ({ ...m, falta: texto(dec(m.liquido) - dec(m.pago)) }) as MedicaoParaPagar)
@@ -210,8 +212,8 @@ export async function dadosParaPagar(a: Ator, contratoId: string) {
     const perfil = (await c.query("select setor, papel from orgao where id = $1", [a.orgaoId])).rows[0];
     return {
       publico: perfil?.setor !== "privado", executora: perfil?.papel === "executora",
-      contrato: { id: k.id, numero: k.numero, empresa: k.empresaNome, obra: k.obraId ? `${k.obraId ? `${k.obraCodigo} · ${k.obraNome}` : "Sem obra"}` : "Sem obra", valorAtual: k.valorAtual },
-      medicoes, notas: notas.filter((n) => dec(n.pago) < dec(n.valor)), empenho: empenho ?? "",
+      contrato: { id: k.id, numero: k.numero, empresa: k.empresaNome, obra: k.obraId ? `${k.obraCodigo} · ${k.obraNome}` : "Sem obra", valorAtual: k.valorAtual },
+      medicoes, notas: notas.filter((n) => dec(n.pago) < dec(n.aQuitar)), empenho: empenho ?? "",
       pago: texto(pago), disponivel: texto(dec(k.valorAtual) - pago),
     };
   });
@@ -220,6 +222,7 @@ export async function dadosParaPagar(a: Ator, contratoId: string) {
 async function notasDoContrato(c: PoolClient, contratoId: string): Promise<NotaDoContrato[]> {
   return (await c.query(
     `select n.id, n.numero, to_char(n.data, 'YYYY-MM-DD') as data, n.valor::text, n.medicao_id as "medicaoId", m.numero as "medicaoNumero",
+            (n.valor - case when n.medicao_id is not null then coalesce(m.valor_retencao, 0) else 0 end)::text as "aQuitar",
             coalesce((select sum(p.valor) from pagamento p where p.nota_fiscal_id = n.id
                        or (p.nota_fiscal_id is null and n.medicao_id is not null and p.medicao_id = n.medicao_id)), 0)::text as pago
        from nota_fiscal n left join medicao m on m.id = n.medicao_id where n.contrato_id = $1 order by n.data, n.numero`, [contratoId])).rows;

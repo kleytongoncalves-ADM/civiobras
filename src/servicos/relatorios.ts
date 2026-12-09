@@ -96,7 +96,7 @@ export async function relatorios(a: Ator, f: FiltrosRelatorio = {}): Promise<Rel
   for (const o of aprovados) {
     const obra = obrasVisiveis.find((x) => x.id === o.obraId)!;
     if (!porObra.has(o.obraId)) {
-      if (f.empresaId) continue;
+      if (f.empresaId || f.situacao) continue;
       porObra.set(o.obraId, { linha: { obraId: o.obraId, codigo: obra.codigo, nome: obra.nome, contratos: 0, orcado: null }, v: VAZIO() });
     }
     try { porObra.get(o.obraId)!.linha.orcado = (await obterOrcamento(a, o.id)).totais.total; } catch { /* orçamento fora do acesso */ }

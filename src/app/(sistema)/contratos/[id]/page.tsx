@@ -353,7 +353,7 @@ export default async function FichaContrato({ params, searchParams }: { params: 
 
       {aba === "pagamentos" && financeiro && (
         <PagamentosDoContrato contratoId={id} p={financeiro} lancamentos={lancamentos?.lancamentos ?? []} notas={lancamentos?.notas ?? []}
-          dados={paraPagar} registra={pode(ator, "pagamento.registrar")} />
+          dados={paraPagar} registra={pode(ator, "pagamento.registrar")} executora={vc.pagamentos === "Recebimentos"} />
       )}
 
       {aba === "alteracoes" && <div className="grade">

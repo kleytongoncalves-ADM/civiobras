@@ -91,8 +91,8 @@ export function SituacaoFinanceira({ id, direta, rascunho, valorInicial, valorOr
         <div className="rolagem-x" tabIndex={0}>
           <table className="tabela tabela-compacta" style={{ marginTop: 8 }}>
             <tbody>
-              {n(desconto) > 0 && <tr><td>Valor orçado</td><td className="dir num">{moeda(valorOrcado)}</td></tr>}
-              {n(desconto) > 0 && <tr><td>Desconto da proposta ({percentual(desconto)})</td><td className="dir num">− {moeda(n(valorOrcado) - n(valorInicial))}</td></tr>}
+              {n(desconto) > 0 && n(valorOrcado) > n(valorInicial) && <tr><td>Valor orçado</td><td className="dir num">{moeda(valorOrcado)}</td></tr>}
+              {n(desconto) > 0 && n(valorOrcado) > n(valorInicial) && <tr><td>Desconto da proposta ({percentual(desconto)})</td><td className="dir num">− {moeda(n(valorOrcado) - n(valorInicial))}</td></tr>}
               <tr className="linha-total"><td>Valor inicial</td><td className="dir num">{moeda(valorInicial)}</td></tr>
               {aditivos.map((a) => {
                 const v = n(a.acrescimo) - n(a.supressao);

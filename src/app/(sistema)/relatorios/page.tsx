@@ -7,6 +7,7 @@ import { endereco } from "@/componentes/lista-painel/url";
 import { dataCurta, mesAno, moeda, percentual } from "@/lib/formato";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
 import { ROTULO_SITUACAO_CONTRATO, ROTULO_TIPO_CONTRATO, rotuloContrato } from "@/servicos/contratos";
+import { perfilDaEmpresa, vocabulario } from "@/servicos/empresa";
 import { pode } from "@/servicos/permissoes";
 import { pct, relatorios, type Valores } from "@/servicos/relatorios";
 
@@ -32,6 +33,10 @@ export default async function Relatorios({ searchParams }: { searchParams: Promi
   if (!pode(ator, "contrato.ver")) {
     return <div className="cartao vazio"><b>Seu perfil não acessa os relatórios de contratos</b>Peça o acesso ao administrador do sistema.</div>;
   }
+  const vc = vocabulario(await perfilDaEmpresa(ator));
+  const ex = vc.pagamento === "recebimento";
+  const devidoCurto = ex ? "A receber" : "Devido";
+  const rotuloRel = (x: (typeof RELATORIOS)[number]) => x.id === "contratos" ? `${vc.pagamentos} por contrato` : x.id === "fornecedores" && ex ? "Clientes" : x.rotulo;
   const r: Id = (RELATORIOS.find((x) => x.id === q.r)?.id ?? "consolidado");
   const atuais = { r: q.r, obra: q.obra, empresa: q.empresa };
   const dados = await relatorios(ator, { obraId: q.obra, empresaId: q.empresa });
@@ -42,7 +47,7 @@ export default async function Relatorios({ searchParams }: { searchParams: Promi
   const consulta = new URLSearchParams(Object.entries({ obra: q.obra, empresa: q.empresa }).filter(([, v]) => v) as [string, string][]).toString();
 
   const cabecalhoValores = (
-    <><th className="dir">Contratado</th><th className="dir">Executado</th><th className="dir">Medido</th><th className="dir">Pago</th><th className="dir">Devido</th><th className="dir">Saldo a executar</th></>
+    <><th className="dir">Contratado</th><th className="dir">Executado</th><th className="dir">Medido</th><th className="dir">{vc.pago}</th><th className="dir">{devidoCurto}</th><th className="dir">Saldo a executar</th></>
   );
   const celulasValores = (v: Valores) => <><Dir v={v.contratado} /><Dir v={v.executado} /><Dir v={v.medido} /><Dir v={v.pago} /><Dir v={v.devido} /><Dir v={v.saldo} /></>;
 
@@ -60,7 +65,7 @@ export default async function Relatorios({ searchParams }: { searchParams: Promi
 
       <div className="chips rel-abas" style={{ marginBottom: 12 }}>
         {RELATORIOS.map((x) => (
-          <Link key={x.id} href={endereco("/relatorios", atuais, { r: x.id === "consolidado" ? null : x.id })} className={`chip ${r === x.id ? "chip-ativo" : ""}`} aria-current={r === x.id ? "page" : undefined}>{x.rotulo}</Link>
+          <Link key={x.id} href={endereco("/relatorios", atuais, { r: x.id === "consolidado" ? null : x.id })} className={`chip ${r === x.id ? "chip-ativo" : ""}`} aria-current={r === x.id ? "page" : undefined}>{rotuloRel(x)}</Link>
         ))}
       </div>
       <div className="lp-filtros">
@@ -84,8 +89,8 @@ export default async function Relatorios({ searchParams }: { searchParams: Promi
                 <div className="indicador"><span>Contratado</span><b className="num">{moeda(t.contratado)}</b><small>{t.contratos} contratos · {t.contratosVigentes} vigentes</small></div>
                 <div className="indicador"><span>Executado</span><b className="num">{moeda(t.executado)}</b><small>{percentual(pct(t.executado, t.contratado) ?? 0, 1)} do contratado</small></div>
                 <div className="indicador"><span>Medido</span><b className="num">{moeda(t.medido)}</b><small>{percentual(pct(t.medido, t.contratado) ?? 0, 1)} do contratado</small></div>
-                <div className="indicador"><span>Pago</span><b className="num">{moeda(t.pago)}</b><small>{percentual(pct(t.pago, t.contratado) ?? 0, 1)} do contratado</small></div>
-                <div className="indicador indicador-destaque"><span>Devido e não pago</span><b className="num">{moeda(t.devido)}</b></div>
+                <div className="indicador"><span>{vc.pago}</span><b className="num">{moeda(t.pago)}</b><small>{percentual(pct(t.pago, t.contratado) ?? 0, 1)} do contratado</small></div>
+                <div className="indicador indicador-destaque"><span>{vc.devido}</span><b className="num">{moeda(t.devido)}</b></div>
               </div>
               <section className="cartao surgir">
                 <h2 className="cartao-titulo">As cinco situações</h2>
@@ -94,7 +99,7 @@ export default async function Relatorios({ searchParams }: { searchParams: Promi
                   <table className="tabela rel-compacta">
                     <thead><tr><th>Situação</th><th className="dir">Valor</th><th className="dir">% do contratado</th></tr></thead>
                     <tbody>
-                      {([["Executado", t.executado], ["Medido", t.medido], ["Medição aprovada", t.aprovado], ["Faturado", t.faturado], ["Pago", t.pago]] as const).map(([n, v]) => (
+                      {([["Executado", t.executado], ["Medido", t.medido], ["Medição aprovada", t.aprovado], ["Faturado", t.faturado], [vc.pago, t.pago]] as const).map(([n, v]) => (
                         <tr key={n}><td>{n}</td><Dir v={v} /><Pct v={pct(v, t.contratado)} /></tr>
                       ))}
                     </tbody>
@@ -106,7 +111,7 @@ export default async function Relatorios({ searchParams }: { searchParams: Promi
                 <ul className="lista-simples rel-atencao" style={{ marginTop: 8 }}>
                   <li>{t.vencendo === 0 ? "Nenhum contrato vigente vence nos próximos 60 dias." : `${t.vencendo} ${t.vencendo === 1 ? "contrato vigente vence" : "contratos vigentes vencem"} nos próximos 60 dias.`} <Link href={endereco("/relatorios", atuais, { r: "aditivos" })}>Ver vigências</Link></li>
                   <li>{t.aditivos === 0 ? "Nenhum aditivo assinado." : <>{t.aditivos} {t.aditivos === 1 ? "aditivo assinado" : "aditivos assinados"}: acréscimos de {moeda(t.acrescimos)} e supressões de {moeda(t.supressoes)}.</>}</li>
-                  <li>Devido e não pago: {moeda(t.devido)} em medições aprovadas. <Link href={endereco("/relatorios", atuais, { r: "contratos" })}>Ver por contrato</Link></li>
+                  <li>{vc.devido}: {moeda(t.devido)} em medições aprovadas. <Link href={endereco("/relatorios", atuais, { r: "contratos" })}>Ver por contrato</Link></li>
                 </ul>
               </section>
             </>
@@ -135,10 +140,10 @@ export default async function Relatorios({ searchParams }: { searchParams: Promi
 
           {r === "contratos" && (
             <section className="cartao surgir">
-              <h2 className="cartao-titulo">Pagamentos por contrato</h2>
+              <h2 className="cartao-titulo">{vc.pagamentos} por contrato</h2>
               <div className="tabela-caixa" style={{ marginTop: 10 }}>
                 <table className="tabela rel-compacta">
-                  <thead><tr><th>Contrato</th><th>Obra</th><th className="dir">Valor atual</th><th className="dir">Aprovado</th><th className="dir">Faturado</th><th className="dir">Pago</th><th className="dir">Pago sem medição</th><th className="dir">Devido</th><th className="dir">% pago</th></tr></thead>
+                  <thead><tr><th>Contrato</th><th>Obra</th><th className="dir">Valor atual</th><th className="dir">Aprovado</th><th className="dir">Faturado</th><th className="dir">{vc.pago}</th><th className="dir">{vc.pago} sem medição</th><th className="dir">{devidoCurto}</th><th className="dir">% {vc.pago.toLowerCase()}</th></tr></thead>
                   <tbody>
                     {dados.contratos.map((k) => (
                       <tr key={k.id}>
@@ -184,7 +189,7 @@ export default async function Relatorios({ searchParams }: { searchParams: Promi
               {dados.meses.length === 0 ? <p className="fraco" style={{ marginTop: 10 }}>Ainda não há medição aprovada nem pagamento registrado.</p> : (
                 <div className="tabela-caixa" style={{ marginTop: 10 }}>
                   <table className="tabela rel-compacta">
-                    <thead><tr><th>Mês</th><th className="dir">Medido no mês</th><th className="dir">Pago no mês</th><th className="dir">Medido acumulado</th><th className="dir">Pago acumulado</th><th className="dir">% medido do contratado</th></tr></thead>
+                    <thead><tr><th>Mês</th><th className="dir">Medido no mês</th><th className="dir">{vc.pago} no mês</th><th className="dir">Medido acumulado</th><th className="dir">{vc.pago} acumulado</th><th className="dir">% medido do contratado</th></tr></thead>
                     <tbody>
                       {dados.meses.map((m) => (
                         <tr key={m.mes}><td className="num">{mesAno(m.mes)}</td><Dir v={m.medido} /><Dir v={m.pago} /><Dir v={m.medidoAcumulado} /><Dir v={m.pagoAcumulado} /><Pct v={pct(m.medidoAcumulado, t.contratado)} /></tr>
@@ -198,7 +203,7 @@ export default async function Relatorios({ searchParams }: { searchParams: Promi
 
           {r === "fornecedores" && (
             <section className="cartao surgir">
-              <h2 className="cartao-titulo">Empresas contratadas</h2>
+              <h2 className="cartao-titulo">{ex ? "Clientes" : "Empresas contratadas"}</h2>
               <div className="tabela-caixa" style={{ marginTop: 10 }}>
                 <table className="tabela rel-compacta">
                   <thead><tr><th>Empresa</th><th className="dir">Contratos</th>{cabecalhoValores}</tr></thead>
@@ -222,7 +227,7 @@ export default async function Relatorios({ searchParams }: { searchParams: Promi
               <p className="rel-nota">Orçado é o total do orçamento aprovado da obra. A relação contratado ÷ orçado considera só as obras que têm orçamento aprovado no sistema.</p>
               <div className="tabela-caixa" style={{ marginTop: 10 }}>
                 <table className="tabela rel-compacta">
-                  <thead><tr><th>Obra</th><th className="dir">Orçado</th><th className="dir">Contratado</th><th className="dir">Contratado ÷ orçado</th><th className="dir">Executado</th><th className="dir">Pago</th><th className="dir">Pago ÷ contratado</th></tr></thead>
+                  <thead><tr><th>Obra</th><th className="dir">Orçado</th><th className="dir">Contratado</th><th className="dir">Contratado ÷ orçado</th><th className="dir">Executado</th><th className="dir">{vc.pago}</th><th className="dir">{vc.pago} ÷ contratado</th></tr></thead>
                   <tbody>
                     {dados.obras.map((o) => (
                       <tr key={o.obraId ?? "sem"}>

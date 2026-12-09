@@ -33,7 +33,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
     ["Objeto do aditivo", d.objeto],
     ["Fundamento legal", d.fundamento ?? ""],
     ["Justificativa", d.justificativa],
-    ["Prazo de execução", d.prazoNovo != null ? `${d.prazoAnterior} → ${d.prazoNovo} dias corridos${d.fimExecucaoNovo ? `, até ${dataCurta(d.fimExecucaoNovo)}` : ""}` : ""],
+    ["Prazo de execução", d.prazoNovo != null && d.prazoAnterior != null ? `${d.prazoAnterior} → ${d.prazoNovo} dias corridos${d.fimExecucaoNovo ? `, até ${dataCurta(d.fimExecucaoNovo)}` : ""}` : d.prazoDias > 0 ? `+${d.prazoDias} dias corridos` : "Sem alteração"],
     ["Vigência", `${dataCurta(d.vigenciaAnterior)}${d.novaVigencia ? ` → ${dataCurta(d.novaVigencia)}` : " (sem alteração)"}`],
     ["Assinatura", d.dataAssinatura ? dataCurta(d.dataAssinatura) : ROTULO_SITUACAO_ADITIVO[d.situacao]],
   ], [
