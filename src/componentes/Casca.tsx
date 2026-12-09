@@ -4,8 +4,7 @@ import Link, { ManterRolagem } from "@/componentes/Ligacao";
 import { usePathname } from "next/navigation";
 import { Suspense, useState, useRef } from "react";
 import {
-  BookOpen, Building2, Gauge, Landmark, Calculator, CalendarRange, ClipboardCheck, FileSignature, FolderOpen, HardHat, History,
-  LayoutDashboard, LogOut, Map as IconeMapa, Menu, MessagesSquare, Moon, PencilRuler, Plus, Ruler, Search, Send, Sun, Tags, Truck, Users, UsersRound, Wallet, Wrench, X, Car,
+  BarChart3, Building2, Calculator, FileSignature, FolderOpen, LayoutDashboard, LogOut, Menu, Moon, Plus, Search, Send, Settings, Sun, Wallet, X,
   type LucideIcon,
 } from "lucide-react";
 import { acaoSair } from "@/app/login/acoes";
@@ -41,11 +40,14 @@ type Props = {
   podeVerDocumentos: boolean;
   podeVerGerencial: boolean;
   podeVerImoveis?: boolean;
+  podeVerRelatorios?: boolean;
   conversasNaoLidas?: number;
   children: React.ReactNode;
 };
 
 type Item = { rotulo: string; icone: LucideIcon; href?: string; etapa?: number; contagem?: number };
+type Filho = { rotulo: string; href: string; contagem?: number };
+type Secao = Item & { href: string; filhos?: Filho[] };
 
 const iniciais = (nome: string) =>
   nome.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]?.toUpperCase()).join("");
@@ -75,46 +77,54 @@ export function Casca(p: Props) {
     try { localStorage.setItem("civiobra-tema", novo ? "escuro" : "claro"); } catch {}
   }
 
-  const grupos: { titulo: string; itens: Item[] }[] = [
-    { titulo: "Visão geral", itens: [
-      { rotulo: "Início", icone: LayoutDashboard, href: "/inicio" },
-      ...(p.podeVerImoveis ? [{ rotulo: "Imóveis", icone: Landmark, href: "/imoveis" }] : []),
-      { rotulo: "Obras", icone: Building2, href: "/obras", contagem: p.totalObras },
-      { rotulo: "Mapa das obras", icone: IconeMapa, href: "/mapa" },
-      ...(p.podeVerGerencial ? [{ rotulo: "Painel gerencial", icone: Gauge, href: "/gerencial" }] : []),
+  // Nove seções. Cada uma abre os seus atalhos quando a página atual está nela.
+  const secoes: Secao[] = [
+    { rotulo: "Visão geral", icone: LayoutDashboard, href: "/inicio", filhos: [
+      ...(p.podeVerGerencial ? [{ rotulo: "Painel gerencial", href: "/gerencial" }] : []),
+      { rotulo: "Mapa das obras", href: "/mapa" },
+      ...(p.podeComecar ? [{ rotulo: "Começar", href: "/comecar" }] : []),
     ] },
-    { titulo: "Orçar", itens: [
-      ...(p.podeVerOrcamento ? [
-        { rotulo: "Orçamentos", icone: Calculator, href: "/orcamentos" },
-        { rotulo: "Modo construção", icone: PencilRuler, href: "/estudos" },
-        { rotulo: "Cotações", icone: Send, href: "/cotacoes" },
-        { rotulo: "Comunicações", icone: MessagesSquare, href: "/comunicacoes", contagem: p.conversasNaoLidas },
-        { rotulo: "Base de preços", icone: Tags, href: "/precos" },
-      ] : []),
+    { rotulo: "Obras", icone: Building2, href: "/obras", contagem: p.totalObras, filhos: [
+      ...(p.podeVerCronograma ? [{ rotulo: "Cronograma", href: "/cronograma" }] : []),
+      ...(p.podeVerDiario ? [{ rotulo: "Diário de obra", href: "/diario" }] : []),
+      ...(p.podeVerSuprimentos ? [{ rotulo: "Suprimentos", href: "/suprimentos" }] : []),
+      ...(p.podeVerEquipes ? [{ rotulo: "Equipes", href: "/equipes" }] : []),
+      ...(p.podeVerQualidade ? [{ rotulo: "Qualidade", href: "/qualidade" }] : []),
+      ...(p.podeVerSeguranca ? [{ rotulo: "Segurança", href: "/seguranca" }] : []),
+      ...(p.podeVerDocumentos ? [{ rotulo: "Documentos", href: "/documentos" }] : []),
+      ...(p.podeVerOS ? [{ rotulo: "Ordens de serviço", href: "/ordens-servico" }] : []),
     ] },
-    { titulo: "Contratar e medir", itens: [
-      ...(p.podeVerContratos ? [{ rotulo: "Contratos", icone: FileSignature, href: "/contratos" }] : []),
-      ...(p.podeVerCronograma ? [{ rotulo: "Cronograma", icone: CalendarRange, href: "/cronograma" }] : []),
-      ...(p.podeVerMedicoes ? [{ rotulo: "Medições", icone: Ruler, href: "/medicoes" }] : []),
-      ...(p.podeVerPagamentos ? [{ rotulo: "Pagamentos", icone: Wallet, href: "/pagamentos" }] : []),
+    ...(p.podeVerOrcamento ? [{ rotulo: "Orçamentos", icone: Calculator, href: "/orcamentos", filhos: [
+      { rotulo: "Modo construção", href: "/estudos" },
+      { rotulo: "Base de preços", href: "/precos" },
+    ] }, { rotulo: "Cotações e fornecedores", icone: Send, href: "/cotacoes", contagem: p.conversasNaoLidas, filhos: [
+      ...(p.podeVerSuprimentos ? [{ rotulo: "Fornecedores", href: "/suprimentos/fornecedores" }] : []),
+      { rotulo: "Comunicações", href: "/comunicacoes", contagem: p.conversasNaoLidas },
+    ] }] : []),
+    ...(p.podeVerContratos || p.podeVerMedicoes ? [{ rotulo: "Contratos", icone: FileSignature, href: p.podeVerContratos ? "/contratos" : "/medicoes", filhos: [
+      ...(p.podeVerContratos && p.podeVerMedicoes ? [{ rotulo: "Medições", href: "/medicoes" }] : []),
+    ] }] : []),
+    ...(p.podeVerPagamentos ? [{ rotulo: "Controle financeiro", icone: Wallet, href: "/pagamentos", filhos: [
+      { rotulo: "Registrar pagamento", href: "/pagamentos/registrar" },
+    ] }] : []),
+    ...(p.podeVerRelatorios ? [{ rotulo: "Relatórios", icone: BarChart3, href: "/relatorios" }] : []),
+    { rotulo: "Cadastros", icone: FolderOpen, href: "/cadastros", filhos: [
+      ...(p.podeVerImoveis ? [{ rotulo: "Imóveis", href: "/imoveis" }] : []),
+      ...(p.podeVerContratos ? [{ rotulo: "Empresas", href: "/contratos/empresas" }] : []),
+      ...(p.podeVerVeiculos ? [{ rotulo: "Veículos", href: "/veiculos" }] : []),
     ] },
-    { titulo: "Executar", itens: [
-      ...(p.podeVerDiario ? [{ rotulo: "Diário de obra", icone: BookOpen, href: "/diario" }] : []),
-      ...(p.podeVerSuprimentos ? [{ rotulo: "Suprimentos", icone: Truck, href: "/suprimentos" }] : []),
-      ...(p.podeVerEquipes ? [{ rotulo: "Equipes", icone: UsersRound, href: "/equipes" }] : []),
-      ...(p.podeVerOS ? [{ rotulo: "Ordens de serviço", icone: Wrench, href: "/ordens-servico" }] : []),
-      ...(p.podeVerVeiculos ? [{ rotulo: "Veículos", icone: Car, href: "/veiculos" }] : []),
-    ] },
-    { titulo: "Controlar", itens: [
-      ...(p.podeVerQualidade ? [{ rotulo: "Qualidade", icone: ClipboardCheck, href: "/qualidade" }] : []),
-      ...(p.podeVerSeguranca ? [{ rotulo: "Segurança", icone: HardHat, href: "/seguranca" }] : []),
-      ...(p.podeVerDocumentos ? [{ rotulo: "Documentos", icone: FolderOpen, href: "/documentos" }] : []),
+    { rotulo: "Configurações", icone: Settings, href: "/configuracoes", filhos: [
+      ...(p.podeGerenciarUsuarios ? [{ rotulo: "Usuários", href: "/administracao/usuarios" }] : []),
+      ...(p.podeVerAuditoria ? [{ rotulo: "Auditoria", href: "/administracao/auditoria" }] : []),
+      { rotulo: "Minha conta", href: "/minha-conta" },
     ] },
   ];
-  const sistema: Item[] = [];
-  if (p.podeGerenciarUsuarios) sistema.push({ rotulo: "Usuários", icone: Users, href: "/administracao/usuarios" });
-  if (p.podeVerAuditoria) sistema.push({ rotulo: "Auditoria", icone: History, href: "/administracao/auditoria" });
-  if (sistema.length) grupos.push({ titulo: "Sistema", itens: sistema });
+  // Páginas que pertencem a uma seção sem estar na lista de atalhos.
+  const DA_SECAO: Record<string, string[]> = {
+    "/obras": ["/campo", "/inspecoes", "/nao-conformidades", "/fotos", "/pedidos", "/requisicoes"],
+    "/contratos": ["/aditivos", "/apostilamentos"],
+    "/cadastros": ["/imoveis", "/contratos/empresas", "/veiculos"],
+  };
 
   const ativo = (href: string) => caminho === href || caminho.startsWith(href + "/");
 
@@ -133,30 +143,34 @@ export function Casca(p: Props) {
           </button>
         </div>
         <nav className="lateral-rolagem" onClick={() => setAberta(false)}>
-          {grupos.filter((g) => g.itens.length).map((g) => {
-            const itens = g.itens.map((i) =>
-                i.href ? (
-                  <Link key={i.rotulo} href={i.href} className={`item ${ativo(i.href) ? "item-ativo" : ""}`} aria-current={ativo(i.href) ? "page" : undefined}>
-                    <i.icone />
-                    {i.rotulo}
-                    {i.contagem != null && i.contagem > 0 && <span className="contagem num">{i.contagem}</span>}
-                  </Link>
-                ) : (
-                  <span key={i.rotulo} className="item item-futuro" title="Em breve">
-                    <i.icone />
-                    {i.rotulo}
-                    <span className="etiqueta-etapa">Em breve</span>
-                  </span>
-                ),
-              );
-            // Itens de uso raro (usuários, auditoria) ficam recolhidos; abrem sozinhos quando a página atual está ali.
-            if (g.titulo === "Sistema") return (
-              <details key={g.titulo} className="grupo-recolhido" open={g.itens.some((i) => i.href && ativo(i.href)) || undefined}>
-                <summary className="grupo" onClick={(e) => e.stopPropagation()}>{g.titulo}</summary>
-                {itens}
-              </details>
+          {secoes.map((sec) => {
+            const filhos = sec.filhos ?? [];
+            // A seção mais específica ganha: /contratos/empresas é de Cadastros, não de Contratos.
+            const casa = (h: string) => ativo(h) && !secoes.some((o) => o !== sec && (o.filhos ?? []).some((f) => f.href.length > h.length && ativo(f.href)));
+            const aberta = casa(sec.href) || filhos.some((f) => ativo(f.href)) || (DA_SECAO[sec.href] ?? []).some((h) => ativo(h));
+            const propria = casa(sec.href) && !filhos.some((f) => ativo(f.href));
+            return (
+              <div key={sec.rotulo}>
+                <Link href={sec.href} className={`item ${propria ? "item-ativo" : aberta ? "item-aberto" : ""}`} aria-current={propria ? "page" : undefined}>
+                  <sec.icone />
+                  {sec.rotulo}
+                  {sec.contagem != null && sec.contagem > 0 && <span className="contagem num">{sec.contagem}</span>}
+                </Link>
+                {aberta && filhos.length > 0 && (
+                  <div className="subitens">
+                    {filhos.map((f) => {
+                      const esta = ativo(f.href) && !filhos.some((g) => g !== f && g.href.length > f.href.length && ativo(g.href));
+                      return (
+                        <Link key={f.href} href={f.href} className={`subitem ${esta ? "subitem-ativo" : ""}`} aria-current={esta ? "page" : undefined}>
+                          {f.rotulo}
+                          {f.contagem != null && f.contagem > 0 && <span className="contagem num">{f.contagem}</span>}
+                        </Link>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
             );
-            return <div key={g.titulo}><div className="grupo">{g.titulo}</div>{itens}</div>;
           })}
         </nav>
       </aside>
@@ -195,7 +209,7 @@ export function Casca(p: Props) {
           </form>
         </header>
         <main className="painel" id="conteudo" tabIndex={-1}>
-          <BotaoVoltar inicio="/inicio" ocultarEm={grupos.flatMap((g) => g.itens.flatMap((i) => (i.href ? [i.href] : [])))} />
+          <BotaoVoltar inicio="/inicio" ocultarEm={secoes.flatMap((x) => [x.href, ...(x.filhos ?? []).map((f) => f.href)])} />
           {p.children}
         </main>
       <Suspense fallback={null}><ManterRolagem /></Suspense>

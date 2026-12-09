@@ -34,6 +34,7 @@ export default async function LayoutSistema({ children }: { children: React.Reac
       podeVerOS={pode(ator, "os.ver")}
       podeVerDocumentos={pode(ator, "documentos.ver")}
       podeVerGerencial={pode(ator, "gerencial.ver")}
+      podeVerRelatorios={pode(ator, "contrato.ver") || pode(ator, "gerencial.ver")}
       podeVerImoveis={pode(ator, "imovel.ver")}
       podeVerAuditoria={pode(ator, "auditoria.ver")}
       conversasNaoLidas={conversasNaoLidas}
