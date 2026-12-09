@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { ComoFunciona } from "@/componentes/ComoFunciona";
 import Link from "@/componentes/Ligacao";
-import { Building, Building2, CalendarDays, CalendarRange, ExternalLink, FileText, Handshake, Plus, Ruler, Wallet } from "lucide-react";
+import { Building2, CalendarDays, CalendarRange, ExternalLink, FileText, Handshake, Plus, Ruler, Wallet } from "lucide-react";
 import { Dica } from "@/componentes/Dica";
 import { EtiquetaContrato } from "@/componentes/Etiquetas";
 import { SelecaoQueNavega } from "@/componentes/SelecaoQueNavega";
@@ -99,7 +99,6 @@ export default async function Contratos({ searchParams }: { searchParams: Promis
           <h1 className="titulo">Contratos</h1>
         </div>
         <div className="barra-acoes">
-          <Link href="/contratos/empresas" className="botao botao-neutro"><Building /> Empresas</Link>
           {pode(ator, "contrato.editar") && <Link href="/contratos/novo" className="botao botao-primario"><Plus /> Novo contrato</Link>}
         </div>
       </div>

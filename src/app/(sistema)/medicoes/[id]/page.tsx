@@ -23,7 +23,7 @@ import { pode, SemPermissao } from "@/servicos/permissoes";
 import { PainelFicha } from "@/componentes/PainelFicha";
 import { recortarQuadro, tarefasDaObra, ultimasMovimentacoes } from "@/servicos/tarefas-obra";
 import {
-  acaoAprovar, acaoAtestar, acaoBoletim, acaoCancelar, acaoDevolver, acaoGlosa, acaoNotaFiscal, acaoPagamento, acaoRemoverGlosa,
+  acaoAprovar, acaoAtestar, acaoBoletim, acaoCancelar, acaoDevolver, acaoGlosa, acaoRemoverGlosa,
   acaoExcluirFotoDaMedicao, acaoRemoverRetencao, acaoRetencao,
 } from "../acoes";
 
@@ -54,7 +54,6 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
   const podeCancelar = aberta && (pode(ator, "medicao.elaborar") || pode(ator, "medicao.aprovar"));
   const n = Number;
   const desvio = m.previstoPeriodo != null ? n(m.bruto) - m.previstoPeriodo : null;
-  const baseNota = n(m.valorNota);
   const reajustado = n(m.reajuste) !== 0;
   const medidos = m.linhas.filter((l) => n(l.nesta) !== 0);
   const quadroObra = m.obraId ? await tarefasDaObra(ator, m.obraId).catch(() => null) : null;
@@ -81,7 +80,7 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
   ];
   // Depois da aprovação: o próximo passo, para quem é e onde fazer.
   const proximoPasso = aprovada && !direta && n(m.aPagar) > 0
-    ? (pagar ? { texto: "Quando a empresa pagar, registre aqui o pagamento.", href: "#pagamento", rotulo: "Registrar pagamento" }
+    ? (pagar ? { texto: "Quando a empresa pagar, registre aqui o pagamento.", href: `/contratos/${m.contratoId}?aba=pagamentos#a-pagar`, rotulo: "Registrar pagamento" }
       : { texto: "O financeiro registra o pagamento quando ele for feito.", href: `/contratos/${m.contratoId}?aba=pagamentos`, rotulo: "Ver pagamentos do contrato" })
     : aprovada ? { texto: direta || n(m.liquido) <= 0 ? "Medição concluída." : "Medição aprovada e quitada.", href: `/contratos/${m.contratoId}?aba=medicoes`, rotulo: "Voltar às medições do contrato" } : null;
 
@@ -475,7 +474,8 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
         {aprovada && !direta && (
           <section className="cartao surgir" id="pagamento">
             <h2 className="cartao-titulo">Nota fiscal e pagamentos</h2>
-            <p className="cartao-sub">Registre aqui o pagamento feito pelo setor financeiro. O CiviObras não transfere dinheiro. A nota fiscal é opcional e pode haver mais de um pagamento por medição.</p>
+            <p className="cartao-sub">Pagamentos e notas fiscais são registrados na aba Pagamentos do contrato. O CiviObras não transfere dinheiro.</p>
+            {pagar && n(m.aPagar) > 0 && <p style={{ marginTop: 10 }}><Link href={`/contratos/${m.contratoId}?aba=pagamentos#a-pagar`} className="botao botao-primario">Registrar no contrato <ArrowRight /></Link></p>}
             <dl className="contas-pagamento contas-em-linha" style={{ marginTop: 12 }}>
               <div><dt>Aprovado</dt><dd className="num">{moeda(m.valorNota)}</dd></div>
               <div><dt>Retenções</dt><dd className="num">− {moeda(m.retencao)}</dd></div>
@@ -489,14 +489,6 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
                 {m.notas.length === 0 ? <p className="cartao-sub">Nenhuma nota fiscal.</p> : (
                   <ul className="lista-simples">{m.notas.map((x) => <li key={x.id} className="num">{/^nf\b/i.test(x.numero) ? x.numero : `NF ${x.numero}`} · {dataCurta(x.data)} · {moeda(x.valor)}</li>)}</ul>
                 )}
-                {pagar && m.notas.length === 0 && (
-                  <FormAcao acao={acaoNotaFiscal.bind(null, id)} className="grade-form" style={{ marginTop: 12 }} limpar confirmar="Registrar a nota fiscal? Confira número, data e valor antes de continuar.">
-                    <div className="campo c4"><label htmlFor="nf-numero">Número</label><input id="nf-numero" name="numero" className="entrada-texto" required /></div>
-                    <div className="campo c4"><label htmlFor="nf-data">Data</label><input id="nf-data" name="data" type="date" className="entrada-texto" required defaultValue={m.hoje} /></div>
-                    <div className="campo c4"><label htmlFor="nf-valor">Valor (R$)</label><input id="nf-valor" name="valor" className="entrada-texto num" inputMode="decimal" required defaultValue={paraCampo(String(baseNota.toFixed(2)))} /></div>
-                    <div className="c12 rodape-form"><BotaoEnviar className="botao botao-neutro" enviando="…"><Plus /> Registrar nota fiscal</BotaoEnviar></div>
-                  </FormAcao>
-                )}
               </div>
               <div>
                 <h3 className="cartao-sub forte">Pagamentos</h3>
@@ -508,16 +500,6 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
                       <tr className="linha-total"><td colSpan={3}>Pago</td><td className="dir num">{moeda(m.pago)}</td></tr>
                     </tbody>
                   </table></div>
-                )}
-                {pagar && n(m.aPagar) > 0 && (
-                  <FormAcao acao={acaoPagamento.bind(null, id)} className="grade-form" style={{ marginTop: 12 }} limpar confirmar="Registrar o pagamento? Confira data e valor antes de continuar.">
-                    <div className="campo c4"><label htmlFor="p-data">Data</label><input id="p-data" name="data" type="date" className="entrada-texto" required defaultValue={m.hoje} max={m.hoje} /></div>
-                    <div className="campo c4"><label htmlFor="p-valor">Valor (R$)</label><input id="p-valor" name="valor" className="entrada-texto num" inputMode="decimal" required defaultValue={paraCampo(m.aPagar)} /></div>
-                    <div className="campo c4"><label htmlFor="p-empenho">Empenho</label><input id="p-empenho" name="empenho" className="entrada-texto" defaultValue={m.ultimoEmpenho ?? ""} /></div>
-                    <div className="campo c6"><label htmlFor="p-liquidacao">Liquidação</label><input id="p-liquidacao" name="liquidacao" className="entrada-texto" /></div>
-                    <div className="campo c6"><label htmlFor="p-ob">Ordem bancária</label><input id="p-ob" name="ordemBancaria" className="entrada-texto" /></div>
-                    <div className="c12 rodape-form"><BotaoEnviar className="botao botao-primario" enviando="Registrando…"><Plus /> Registrar pagamento</BotaoEnviar></div>
-                  </FormAcao>
                 )}
               </div>
             </div>
