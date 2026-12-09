@@ -110,10 +110,17 @@ function cama(nome: string, colchao: number, modelo: string) {
     m.caixa(0, 0, 0, w, 1.0, 0.05, k.madeiraEscura);                 // cabeceira
     pes(m, w, d, 0.12, 0.05, 0.04, k.madeiraEscura);
     m.caixa(0.005, 0.12, 0.05, w - 0.01, 0.2, d - 0.055, k.madeira);   // estrado / caixa
-    m.redonda(0.03, 0.32, 0.07, colchao, 0.24, 1.88, 0.04, k.lencol);   // colchão
-    m.redonda(0.025, 0.5, 0.55, colchao + 0.01, 0.07, d - 0.6, 0.03, k.edredom); // edredom dobrado nos pés
-    const n = colchao > 1 ? 2 : 1, larg = colchao > 1 ? 0.6 : 0.65;
-    for (let i = 0; i < n; i++) m.redonda(0.03 + (colchao - n * larg) / (n + 1) * (i + 1) + larg * i, 0.56, 0.1, larg, 0.12, 0.38, 0.05, k.lencol);
+    m.redonda(0.03, 0.3205, 0.07, colchao, 0.2395, 1.88, 0.04, k.lencol); // colchão sobre o estrado (topo a 0,56 m)
+    // Edredom como manta de 2 cm: tampo sobre o colchão e abas caindo rente às laterais e aos pés (não atravessa o colchão).
+    const e = 0.02, zf = 0.07 + 1.88, z0 = 0.62;
+    m.caixa(0.03 - 0.002 - e, 0.5605, z0, colchao + 2 * (0.002 + e), e, zf + 0.002 + e - z0, k.edredom);
+    m.caixa(0.03 - 0.002 - e, 0.36, z0, e, 0.2005, zf + 0.002 + e - z0, k.edredom);
+    m.caixa(0.03 + colchao + 0.002, 0.36, z0, e, 0.2005, zf + 0.002 + e - z0, k.edredom);
+    m.caixa(0.03 - 0.002, 0.36, zf + 0.002, colchao + 0.004, 0.2005, e, k.edredom);
+    m.redonda(0.03 - 0.002 - e, 0.5605 + e + 0.0005, z0, colchao + 2 * (0.002 + e), 0.04, 0.14, 0.018, k.edredom); // dobra sobre o tampo
+    // Travesseiros deitados no colchão, entre a cabeceira e a dobra do edredom.
+    const n = colchao > 1 ? 2 : 1, larg = colchao > 1 ? 0.6 : 0.62;
+    for (let i = 0; i < n; i++) m.redonda(0.03 + (colchao - n * larg) / (n + 1) * (i + 1) + larg * i, 0.5605, 0.12, larg, 0.12, 0.38, 0.05, k.lencol);
   }, modelo);
 }
 
@@ -148,14 +155,14 @@ export function guardaRoupa(largura: number) {
 /** Sofá de 3 lugares 2,00 × 0,90 m (assento a 42 cm). */
 export const sofa3 = () => peca("Sofá de 3 lugares", 2, 0.9, (m, k) => {
   pes(m, 2, 0.9, 0.1, 0.04, 0.05, k.madeiraEscura);
-  m.redonda(0.01, 0.105, 0.01, 1.98, 0.25, 0.87, 0.03, k.tecido);  // base
+  m.redonda(0.181, 0.1, 0.012, 1.638, 0.26, 0.876, 0.03, k.tecido); // base entre os braços
   m.redonda(0, 0.1, 0, 0.18, 0.55, 0.9, 0.05, k.tecido);          // braço esquerdo
   m.redonda(1.82, 0.1, 0, 0.18, 0.55, 0.9, 0.05, k.tecido);       // braço direito
-  m.redonda(0.17, 0.11, 0.005, 1.66, 0.74, 0.2, 0.05, k.tecido);  // encosto
+  m.redonda(0.181, 0.3605, 0.012, 1.638, 0.4995, 0.188, 0.05, k.tecido); // encosto sobre a base, entre os braços
   for (let i = 0; i < 3; i++) {
     const x = 0.185 + i * 0.545;
-    m.redonda(x, 0.35, 0.21, 0.535, 0.12, 0.66, 0.05, k.almofada);  // assento
-    m.redonda(x, 0.46, 0.18, 0.535, 0.4, 0.15, 0.06, k.almofada);   // almofada do encosto
+    m.redonda(x, 0.3605, 0.205, 0.535, 0.13, 0.689, 0.05, k.almofada); // assento sobre a base
+    m.redonda(x + 0.01, 0.4905, 0.2005, 0.515, 0.37, 0.15, 0.05, k.almofada); // almofada do encosto sobre o assento, contra o encosto
   }
 }, "MOB-REF-007");
 
@@ -218,15 +225,19 @@ export function bancadaComCuba(largura: number) {
     tampo.position.y = alt;
     m.adicionar(tampo);
     // Cuba: paredes e fundo por dentro da abertura, 5 mm afastados do granito e do armário (sem faces no mesmo plano).
-    const fundo = alt - 0.2, e = 0.008, f = 0.005, x0 = cx - cw / 2 + f, z0 = cz + f, w0 = cw - 2 * f, d0 = cd - 2 * f, h0 = 0.185;
+    const fundo = alt - 0.2, e = 0.008, f = 0.005, x0 = cx - cw / 2 + f, z0 = cz + f, w0 = cw - 2 * f, d0 = cd - 2 * f, h0 = alt - fundo;
     m.caixa(x0 + e, fundo, z0 + e, w0 - 2 * e, e, d0 - 2 * e, k.inox, false); // fundo entre as paredes
     m.caixa(x0, fundo, z0, e, h0, d0, k.inox, false);
     m.caixa(x0 + w0 - e, fundo, z0, e, h0, d0, k.inox, false);
     m.caixa(x0 + e, fundo, z0, w0 - 2 * e, h0, e, k.inox, false);
     m.caixa(x0 + e, fundo, z0 + d0 - e, w0 - 2 * e, h0, e, k.inox, false);
     // Torneira de mesa.
-    m.cilindro(cx, alt, cz - 0.04, 0.018, 0.04, k.cromado);
-    m.cilindro(cx, alt + 0.04, cz - 0.04, 0.011, 0.25, k.cromado);
+    // Aba da cuba de embutir (1 mm) apoiada no granito: é ela que segura a cuba; as paredes sobem até ela.
+    const aba = new THREE.Mesh(new THREE.ExtrudeGeometry((() => { const f2 = new THREE.Shape([new THREE.Vector2(cx - cw / 2 - 0.02, cz - 0.02), new THREE.Vector2(cx + cw / 2 + 0.02, cz - 0.02), new THREE.Vector2(cx + cw / 2 + 0.02, cz + cd + 0.02), new THREE.Vector2(cx - cw / 2 - 0.02, cz + cd + 0.02)]); f2.holes.push(new THREE.Path([new THREE.Vector2(x0 + e, z0 + e), new THREE.Vector2(x0 + e, z0 + d0 - e), new THREE.Vector2(x0 + w0 - e, z0 + d0 - e), new THREE.Vector2(x0 + w0 - e, z0 + e)])); return f2; })(), { depth: 0.001, bevelEnabled: false }), k.inox);
+    aba.rotation.x = Math.PI / 2; aba.position.y = alt + 0.001;
+    m.adicionar(aba);
+    m.cilindro(cx, alt + 0.001, cz - 0.04, 0.018, 0.04, k.cromado);
+    m.cilindro(cx, alt + 0.041, cz - 0.04, 0.011, 0.25, k.cromado);
     m.deitado(cx, alt + 0.28, cz + 0.04, 0.011, 0.16, k.cromado, "z");
   }, ...(w <= 1.35 ? ["MOB-REF-011", 1.2] : w <= 1.65 ? ["MOB-REF-012", 1.5] : ["MOB-REF-013", 1.8]) as [string, number]);
 }
@@ -280,16 +291,26 @@ export const maquinaDeLavar = () => peca("Máquina de lavar", 0.6, 0.65, (m, k) 
 
 // ------------------------------------------------------------------ banheiro
 
-/** Box de vidro temperado 8 mm com perfis de alumínio e base de 5 cm. */
+/**
+ * Box de canto em vidro temperado 8 mm: parede no fundo (z = 0, com o chuveiro) e na direita (x = w); vidro na frente
+ * e na esquerda, no perfil sobre a soleira de granito de 2 cm. O piso do box é o do banheiro.
+ * Chuveiro: braço de 30 cm saindo da parede a 2,10 m, chuveiro rosqueado na ponta; registro a 1,10 m.
+ */
 export function boxDeVidro(largura: number, profundidade: number) {
-  const w = largura, d = profundidade;
+  const w = largura, d = profundidade, sb = 0.04, hs = 0.02;
   return peca("Box de vidro", w, d, (m, k) => {
-    m.caixa(0, 0, 0, w, 0.05, d, k.louca);
-    m.caixa(0.01, 0.05, d - 0.012, w - 0.01, 1.9, 0.008, k.vidro, false);
-    m.caixa(0.002, 0.05, 0.01, 0.008, 1.9, d - 0.022, k.vidro, false);
-    m.caixa(0.01, 1.95, d - 0.016, w - 0.01, 0.025, 0.016, k.cromado);   // trilho
-    m.cilindro(w - 0.08, 1.8, 0.08, 0.06, 0.012, k.cromado);              // chuveiro
-    m.cilindro(w - 0.08, 1.812, 0.08, 0.01, 0.3, k.cromado, 8);
+    m.caixa(0, 0, d - sb, w, hs, sb, k.granito);                          // soleira da frente
+    m.caixa(0, 0, 0, sb, hs, d - sb - 0.0005, k.granito);                 // soleira da esquerda
+    m.caixa(0.016, hs, d - 0.024, w - 0.018, 1.93, 0.008, k.vidro, false);
+    m.caixa(0.016, hs, 0.002, 0.008, 1.93, d - 0.032, k.vidro, false);
+    m.caixa(0.012, 1.945, d - 0.028, w - 0.012, 0.025, 0.016, k.cromado); // trilho
+    const xc = w - 0.3;
+    m.deitado(xc, 2.1, 0.004, 0.03, 0.008, k.cromado, "z");               // canopla
+    m.deitado(xc, 2.1, 0.15, 0.01, 0.3, k.cromado, "z");                  // braço
+    m.cilindro(xc, 2.06, 0.29, 0.014, 0.03, k.cromado);                   // rosca
+    m.cilindro(xc, 2.045, 0.29, 0.08, 0.015, k.cromado, 32);              // chuveiro
+    m.deitado(xc, 1.1, 0.004, 0.03, 0.008, k.cromado, "z");               // canopla do registro
+    m.deitado(xc, 1.1, 0.023, 0.012, 0.03, k.cromado, "z");               // registro
   }, Math.abs(w - 0.9) < 0.05 && Math.abs(d - 0.9) < 0.05 ? "MOB-REF-018" : undefined);
 }
 

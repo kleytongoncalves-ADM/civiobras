@@ -73,13 +73,28 @@ def bacia(code, nm):
     p += [T(code, "caixa", -0.185, 0.185, 0.135, 0.31, hs, hs + 0.335, LOU, 0.028, 3), T(code, "tampa_caixa", -0.192, 0.192, 0.128, 0.317, hs + 0.335, hs + 0.372, LOU, 0.013, 3),
           cil(code + "_botao", 0.024, 0.006, CRO, (0, 0.222, hs + 0.372), seg=28, bevel=0.002), T(code, "botao_divisao", -0.0008, 0.0008, 0.199, 0.245, hs + 0.3775, hs + 0.3785, FUR, 0)]
     # assento (anel) abaixado e tampa levantada, com as dobradiças
-    za = hs + 0.004; S = [anel(za, 0.184, 0.27, 0.15, cy, n=44), anel(za + 0.016, 0.18, 0.266, 0.146, cy, n=44), anel(za + 0.018, 0.17, 0.256, 0.136, cy, n=44), anel(za + 0.016, 0.128, 0.205, 0.105, cy, n=44), anel(za, 0.122, 0.198, 0.1, cy, n=44)]
+    za = hs + 0.0008; S = [anel(za, 0.184, 0.27, 0.15, cy, n=44), anel(za + 0.016, 0.18, 0.266, 0.146, cy, n=44), anel(za + 0.018, 0.17, 0.256, 0.136, cy, n=44), anel(za + 0.016, 0.128, 0.205, 0.105, cy, n=44), anel(za, 0.122, 0.198, 0.1, cy, n=44)]
     p.append(loft(code + "_assento", S, PLA, ciclo=True))
     zt = za + 0.019; Tm = [anel(zt, 0.182, 0.268, 0.148, cy, n=44), anel(zt + 0.01, 0.184, 0.27, 0.15, cy, n=44), anel(zt + 0.017, 0.176, 0.262, 0.142, cy, n=44)]
     tp = loft(code + "_tampa_assento", Tm, PLA); yh, zh = cy + 0.152, zt + 0.004
-    gira(tp, Matrix.Translation((0, yh, zh)) @ Matrix.Rotation(math.radians(-91), 4, "X") @ Matrix.Translation((0, -yh, -zh))); p.append(tp)
+    # Tampa levantada: gira na dobradiça até encostar na caixa acoplada (como fica quando alguém a levanta).
+    from mathutils.bvhtree import BVHTree
+    cx_ = [o for o in p if o.name in (code + "_caixa", code + "_tampa_caixa")]
+    def _bvh(o, M=Matrix()):
+        me_ = o.data; mw = o.matrix_world
+        return BVHTree.FromPolygons([M @ (mw @ v.co) for v in me_.vertices], [tuple(f.vertices) for f in me_.polygons])
+    bpy.context.view_layer.update(); b_caixa = [_bvh(o) for o in cx_]
+    giro = lambda a: Matrix.Translation((0, yh, zh)) @ Matrix.Rotation(math.radians(-a), 4, "X") @ Matrix.Translation((0, -yh, -zh))
+    ang = 91.0
+    while ang < 125 and not any(_bvh(tp, giro(ang + 0.25)).overlap(b) for b in b_caixa): ang += 0.25
+    gira(tp, giro(ang)); p.append(tp)
     for s in (-1, 1):
-        p += [cil(f"{code}_dobradica{s}", 0.009, 0.03, CRO, (s * 0.075 - 0.015, yh, zh), axis="X", seg=14), cil(f"{code}_fixacao{s}", 0.011, 0.012, PLA, (s * 0.092, 0.03, 0.036), seg=14, bevel=0.004)]
+        # dobradiça: base parafusada no aro, sob o pino
+        xd = s * 0.075 - 0.015
+        p += [T(code, f"dobradica_base{s}", xd, xd + 0.03, yh - 0.009, yh + 0.009, hs, zh - 0.009, CRO, 0.002),
+              cil(f"{code}_dobradica{s}", 0.009, 0.03, CRO, (xd, yh, zh), axis="X", seg=14),
+              # parafusos de fixação no piso, com capa, ao lado do pé da bacia
+              cil(f"{code}_fixacao{s}", 0.011, 0.012, PLA, (s * 0.131, -0.03, 0.0), seg=14, bevel=0.004)]
     # registro de parede e engate flexível até a caixa
     yw = 0.317
     p += [cil(code + "_canopla", 0.027, 0.006, CRO, (-0.24, yw - 0.006, 0.2), axis="Y", seg=24), cil(code + "_registro", 0.012, 0.04, CRO, (-0.24, yw - 0.046, 0.2), axis="Y", seg=16),
@@ -113,8 +128,10 @@ def lavatorio_inox(code, nm):
     for s in (-1, 1):  # mão-francesa em chapa dobrada, parafusada na parede
         xa = s * 0.2585
         p += [T(code, f"mao_francesa{s}_h", xa - 0.006, xa + 0.006, yw - 0.36, yw, hb - 0.008, hb - 0.004, INX, 0.001), T(code, f"mao_francesa{s}_v", xa - 0.006, xa + 0.006, yw - 0.004, yw, hb - 0.24, hb - 0.008, INX, 0.001)]
-        b = barra(f"{code}_mao_francesa{s}_d", (0, 0, 0), (0.3, 0, 0.2), 0.012, 0.004, "concreto", C); pm(b, INX)
-        gira(b, Matrix.Translation((xa, yw - 0.18, hb - 0.12)) @ Matrix.Rotation(-math.pi / 2, 4, "Z") @ Matrix.Translation((-0.15, 0, -0.1))); p.append(b)
+        # diagonal soldada da chapa da parede (16 mm acima da ponta de baixo) até a chapa de cima (perto da ponta)
+        Ld, Hd = 0.336, 0.222
+        b = barra(f"{code}_mao_francesa{s}_d", (0, 0, 0), (Ld, 0, Hd), 0.012, 0.004, "concreto", C); pm(b, INX)
+        gira(b, Matrix.Translation((xa, yw - 0.004, hb - 0.23)) @ Matrix.Rotation(-math.pi / 2, 4, "Z")); p.append(b)
         for k, zz in enumerate((hb - 0.05, hb - 0.2)): p.append(cil(f"{code}_parafuso{s}{k}", 0.005, 0.003, CRO, (xa, yw - 0.007, zz), axis="Y", seg=8, bevel=0.0005))
     # torneira de parede acima do espelho
     zt = hb + 0.2; o = V((0, yw, zt))
