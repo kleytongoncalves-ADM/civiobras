@@ -53,12 +53,11 @@ export function FormContratoExistente({ obras, orcamentos, empresas, pessoas, ob
         </select>
         {empresas.length === 0 && <small className="ajuda"><Link href="/contratos/empresas">Cadastre a empresa</Link> antes.</small>}
       </div>
-      <div className="campo c3"><label htmlFor="ce-regime">Regime de execução</label>
+      <div className="campo c6"><label htmlFor="ce-regime">Regime de execução</label>
         <select id="ce-regime" name="regime" className="entrada-texto" value={regime} onChange={(e) => setRegime(e.target.value)}>
           {rotulos.regimes.map((r) => <option key={r.id} value={r.id}>{r.rotulo}</option>)}
         </select>
       </div>
-      <div className="campo c3"><label htmlFor="ce-processo">Processo</label><input id="ce-processo" name="processo" className="entrada-texto" placeholder="Opcional" /></div>
 
       <fieldset className="c12 campo-grupo">
         <legend>Como o contrato é acompanhado</legend>
@@ -111,32 +110,38 @@ export function FormContratoExistente({ obras, orcamentos, empresas, pessoas, ob
         )}
       </fieldset>
 
-      <div className="campo c3"><label htmlFor="ce-assinatura">Assinatura</label><input id="ce-assinatura" name="dataAssinatura" type="date" className="entrada-texto" required /></div>
-      <div className="campo c3"><label htmlFor="ce-os">Ordem de serviço</label><input id="ce-os" name="dataOrdemServico" type="date" className="entrada-texto" /></div>
-      <div className="campo c3"><label htmlFor="ce-prazo">Prazo de execução (dias)</label><input id="ce-prazo" name="prazoExecucaoDias" type="number" min={1} className="entrada-texto num" placeholder="Opcional" /></div>
-      <div className="campo c3"><label htmlFor="ce-vigencia">Fim da vigência</label><input id="ce-vigencia" name="vigenciaFim" type="date" className="entrada-texto" required /></div>
-      <div className="campo c3"><label htmlFor="ce-base">Data-base do reajuste</label><input id="ce-base" name="dataBase" type="date" className="entrada-texto" /></div>
-      <div className="campo c3"><label htmlFor="ce-indice">Índice de reajuste</label>
-        <select id="ce-indice" name="indiceReajuste" className="entrada-texto" defaultValue="">
-          <option value="">Sem reajuste</option>
-          {rotulos.indices.map((i) => <option key={i} value={i}>{i}</option>)}
-        </select>
-      </div>
-      <div className="campo c3"><label htmlFor="ce-gestor">Gestor do contrato</label>
-        <select id="ce-gestor" name="gestorId" className="entrada-texto" defaultValue="">
-          <option value="">Não usa o sistema</option>
-          {pessoas.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}
-        </select>
-      </div>
-      <div className="campo c3"><label htmlFor="ce-gestor-nome">Nome do gestor</label><input id="ce-gestor-nome" name="gestorNome" className="entrada-texto" placeholder="Se não usa o sistema" /></div>
-      <div className="campo c3"><label htmlFor="ce-fiscal">Fiscal</label>
-        <select id="ce-fiscal" name="fiscalId" className="entrada-texto" defaultValue="">
-          <option value="">Não usa o sistema</option>
-          {pessoas.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}
-        </select>
-      </div>
-      <div className="campo c3"><label htmlFor="ce-fiscal-nome">Nome do fiscal</label><input id="ce-fiscal-nome" name="fiscalNome" className="entrada-texto" placeholder="Se não usa o sistema" /></div>
-      <div className="campo c6"><label htmlFor="ce-obs">Observação</label><input id="ce-obs" name="observacao" className="entrada-texto" placeholder="Opcional" /></div>
+      <div className="campo c6"><label htmlFor="ce-assinatura">Assinatura</label><input id="ce-assinatura" name="dataAssinatura" type="date" className="entrada-texto" required /></div>
+      <div className="campo c6"><label htmlFor="ce-vigencia">Fim da vigência</label><input id="ce-vigencia" name="vigenciaFim" type="date" className="entrada-texto" required /></div>
+      <details className="c12 mais-detalhes mais-detalhes-embutido">
+        <summary><span className="cartao-titulo">Mais detalhes</span><span className="cartao-sub">Processo, ordem de serviço, prazo, reajuste, gestor, fiscal e observação. Pode completar depois.</span></summary>
+        <div className="grade-form" style={{ marginTop: 12 }}>
+        <div className="campo c3"><label htmlFor="ce-processo">Processo</label><input id="ce-processo" name="processo" className="entrada-texto" placeholder="Opcional" /></div>
+        <div className="campo c3"><label htmlFor="ce-os">Ordem de serviço</label><input id="ce-os" name="dataOrdemServico" type="date" className="entrada-texto" /></div>
+        <div className="campo c3"><label htmlFor="ce-prazo">Prazo de execução (dias)</label><input id="ce-prazo" name="prazoExecucaoDias" type="number" min={1} className="entrada-texto num" placeholder="Opcional" /></div>
+        <div className="campo c3"><label htmlFor="ce-base">Data-base do reajuste</label><input id="ce-base" name="dataBase" type="date" className="entrada-texto" /></div>
+        <div className="campo c3"><label htmlFor="ce-indice">Índice de reajuste</label>
+          <select id="ce-indice" name="indiceReajuste" className="entrada-texto" defaultValue="">
+            <option value="">Sem reajuste</option>
+            {rotulos.indices.map((i) => <option key={i} value={i}>{i}</option>)}
+          </select>
+        </div>
+        <div className="campo c3"><label htmlFor="ce-gestor">Gestor do contrato</label>
+          <select id="ce-gestor" name="gestorId" className="entrada-texto" defaultValue="">
+            <option value="">Não usa o sistema</option>
+            {pessoas.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}
+          </select>
+        </div>
+        <div className="campo c3"><label htmlFor="ce-gestor-nome">Nome do gestor</label><input id="ce-gestor-nome" name="gestorNome" className="entrada-texto" placeholder="Se não usa o sistema" /></div>
+        <div className="campo c3"><label htmlFor="ce-fiscal">Fiscal</label>
+          <select id="ce-fiscal" name="fiscalId" className="entrada-texto" defaultValue="">
+            <option value="">Não usa o sistema</option>
+            {pessoas.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}
+          </select>
+        </div>
+        <div className="campo c3"><label htmlFor="ce-fiscal-nome">Nome do fiscal</label><input id="ce-fiscal-nome" name="fiscalNome" className="entrada-texto" placeholder="Se não usa o sistema" /></div>
+        <div className="campo c6"><label htmlFor="ce-obs">Observação</label><input id="ce-obs" name="observacao" className="entrada-texto" placeholder="Opcional" /></div>
+        </div>
+      </details>
       <p className="c12 ajuda" style={{ margin: 0 }}>O contrato entra vigente, como foi assinado. Mudanças depois são feitas por aditivo ou apostilamento.</p>
       <div className="c12 rodape-form">
         <Link href={voltar ?? "/contratos"} className="botao botao-texto">Cancelar</Link>

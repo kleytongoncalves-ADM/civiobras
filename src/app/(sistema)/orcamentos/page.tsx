@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ComoFunciona } from "@/componentes/ComoFunciona";
 import Link from "@/componentes/Ligacao";
 import { FileSpreadsheet, Plus } from "lucide-react";
 import { EtiquetaOrcamento } from "@/componentes/EtiquetaOrcamento";
@@ -64,6 +65,7 @@ export default async function Orcamentos({ searchParams }: { searchParams: Promi
           </table>
         </div>
       )}
+      <div style={{ marginTop: 18 }}><ComoFunciona area="orcamentos" /></div>
     </>
   );
 }

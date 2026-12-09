@@ -37,19 +37,34 @@ function ordenar(linhas: LinhaContrato[], ordem: OrdemContratos | null, desc: bo
   });
 }
 
-export function QuadroContratos({ linhas, filtro, ordem, desc, ano, aberto }: { linhas: LinhaContrato[]; filtro: FiltroContratos; ordem: OrdemContratos | null; desc: boolean; ano: string; aberto?: string | null }) {
+/** Totais dos contratos: valor vigente, pago no ano, saldo e quantos pedem atenção. */
+export function ResumoContratos({ linhas, ano }: { linhas: LinhaContrato[]; ano: string }) {
+  const vigentes = linhas.filter((l) => l.contrato.situacao === "vigente");
+  const comRisco = vigentes.filter((l) => l.risco === "alto" || l.risco === "medio");
+  const alto = vigentes.filter((l) => l.risco === "alto").length;
+  return (
+    <dl className="qc-resumo">
+      <div className="qc-k qc-k-petroleo"><FileText aria-hidden="true" /><dt>Contratos vigentes</dt><dd>{vigentes.length}</dd></div>
+      <div className="qc-k qc-k-azul"><Wallet aria-hidden="true" /><dt>Valor vigente</dt><dd className="num">{moeda(vigentes.reduce((s, l) => s + l.valor, 0))}</dd></div>
+      <div className="qc-k qc-k-verde"><CircleDollarSign aria-hidden="true" /><dt>Pago em {ano}</dt><dd className="num">{moeda(linhas.reduce((s, l) => s + l.gastoAno, 0))}</dd></div>
+      <div className="qc-k qc-k-ciano"><PiggyBank aria-hidden="true" /><dt>Saldo dos vigentes</dt><dd className="num">{moeda(vigentes.reduce((s, l) => s + l.saldoHoje, 0))}</dd></div>
+      <div className={`qc-k ${alto > 0 ? "qc-k-vermelho" : comRisco.length ? "qc-k-laranja" : "qc-k-verde"}`}><TriangleAlert aria-hidden="true" /><dt>Pedem atenção</dt><dd>{comRisco.length}{alto > 0 && <small> · {alto} com risco alto</small>}</dd></div>
+    </dl>
+  );
+}
+
+export function QuadroContratos({ linhas, filtro, ordem, desc, ano, aberto, semResumo }: { linhas: LinhaContrato[]; filtro: FiltroContratos; ordem: OrdemContratos | null; desc: boolean; ano: string; aberto?: string | null; semResumo?: boolean }) {
   const vigentes = linhas.filter((l) => l.contrato.situacao === "vigente");
   const comRisco = vigentes.filter((l) => l.risco === "alto" || l.risco === "medio");
   const base = filtro === "vigentes" ? vigentes : filtro === "risco" ? comRisco : linhas;
   const lista = ordenar(base, ordem, desc);
   const soma = (f: (l: LinhaContrato) => number) => lista.reduce((s, l) => s + f(l), 0);
   const previstos = lista.filter((l) => l.previsto != null);
-  const alto = vigentes.filter((l) => l.risco === "alto").length;
 
   const link = (q: { filtro?: FiltroContratos; ordem?: OrdemContratos | null; desc?: boolean; contrato?: string }) => {
     const p = new URLSearchParams();
     const f = q.filtro ?? filtro; const o = q.ordem === undefined ? ordem : q.ordem; const d = q.desc ?? desc;
-    if (f !== "todos") p.set("contratos", f);
+    p.set("contratos", f);
     if (o) { p.set("ordem", o); if (d) p.set("dir", "desc"); }
     if (q.contrato) p.set("contrato", q.contrato);
     const s = p.toString();
@@ -72,13 +87,7 @@ export function QuadroContratos({ linhas, filtro, ordem, desc, ano, aberto }: { 
 
   return (
     <>
-      <dl className="qc-resumo">
-        <div className="qc-k qc-k-petroleo"><FileText aria-hidden="true" /><dt>Contratos vigentes</dt><dd>{vigentes.length}</dd></div>
-        <div className="qc-k qc-k-azul"><Wallet aria-hidden="true" /><dt>Valor vigente</dt><dd className="num">{moeda(vigentes.reduce((s, l) => s + l.valor, 0))}</dd></div>
-        <div className="qc-k qc-k-verde"><CircleDollarSign aria-hidden="true" /><dt>Pago em {ano}</dt><dd className="num">{moeda(linhas.reduce((s, l) => s + l.gastoAno, 0))}</dd></div>
-        <div className="qc-k qc-k-ciano"><PiggyBank aria-hidden="true" /><dt>Saldo dos vigentes</dt><dd className="num">{moeda(vigentes.reduce((s, l) => s + l.saldoHoje, 0))}</dd></div>
-        <div className={`qc-k ${alto > 0 ? "qc-k-vermelho" : comRisco.length ? "qc-k-laranja" : "qc-k-verde"}`}><TriangleAlert aria-hidden="true" /><dt>Pedem atenção</dt><dd>{comRisco.length}{alto > 0 && <small> · {alto} com risco alto</small>}</dd></div>
-      </dl>
+      {!semResumo && <ResumoContratos linhas={linhas} ano={ano} />}
 
       <nav className="qc-filtros" aria-label="Filtrar contratos">
         <Link href={link({ filtro: "todos" })} className="chip-filtro" aria-current={filtro === "todos" ? "true" : undefined}>Todos <b>{linhas.length}</b></Link>

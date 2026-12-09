@@ -88,7 +88,7 @@ export function PainelFicha({
       </div>
 
       <dl className="fp-ident" aria-label="Identificação">
-        {identificacao.map((i) => <div key={i.rotulo}><dt>{i.rotulo}</dt><dd>{i.valor || "—"}</dd></div>)}
+        {identificacao.filter((i) => i.valor).map((i) => <div key={i.rotulo}><dt>{i.rotulo}</dt><dd>{i.valor}</dd></div>)}
       </dl>
 
       {pendencias.length > 0 && (

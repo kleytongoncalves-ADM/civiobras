@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ComoFunciona } from "@/componentes/ComoFunciona";
 import Link from "@/componentes/Ligacao";
 import { Building, Building2, CalendarDays, CalendarRange, ExternalLink, FileText, Handshake, Plus, Ruler, Wallet } from "lucide-react";
 import { Dica } from "@/componentes/Dica";
@@ -61,6 +62,7 @@ function PainelContrato({ k }: { k: ResumoContrato }) {
         {k.regime !== "direta" && <PainelAtalho icone={Wallet} rotulo="Pagamentos" href={`/contratos/${k.id}?aba=pagamentos`} />}
         <PainelAtalho icone={FileText} rotulo="Documentos" href={`/contratos/${k.id}?aba=documentos`} />
       </nav>
+      <div style={{ marginTop: 18 }}><ComoFunciona area="contratos" /></div>
     </>
   );
 }

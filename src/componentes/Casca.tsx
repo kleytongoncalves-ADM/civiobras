@@ -4,7 +4,7 @@ import Link, { ManterRolagem } from "@/componentes/Ligacao";
 import { usePathname } from "next/navigation";
 import { Suspense, useState, useRef } from "react";
 import {
-  BarChart3, Building2, Calculator, FileSignature, FolderOpen, LayoutDashboard, LogOut, Menu, Moon, Plus, Search, Send, Settings, Sun, Wallet, X,
+  BarChart3, Building2, Calculator, ChevronDown, FileSignature, FolderOpen, LayoutDashboard, LogOut, Menu, Moon, Plus, Search, Send, Settings, Sun, Wallet, X,
   type LucideIcon,
 } from "lucide-react";
 import { acaoSair } from "@/app/login/acoes";
@@ -58,6 +58,8 @@ const iniciais = (nome: string) =>
 export function Casca(p: Props) {
   const caminho = usePathname();
   const [aberta, setAberta] = useState(false);
+  // Seções abertas ou fechadas pela setinha; sem escolha, abre a seção da página atual.
+  const [escolha, setEscolha] = useState<Record<string, boolean>>({});
 
   // O tema mora no <html>, não no React: assim a tela não pisca ao carregar.
   // Ao sair, o diário de campo guardado no aparelho é limpo; o que ainda não foi enviado fica, com aviso.
@@ -152,17 +154,26 @@ export function Casca(p: Props) {
             const filhos = sec.filhos ?? [];
             // A seção mais específica ganha: /contratos/empresas é de Cadastros, não de Contratos.
             const casa = (h: string) => ativo(h) && !secoes.some((o) => o !== sec && (o.filhos ?? []).some((f) => f.href.length > h.length && ativo(f.href)));
-            const aberta = casa(sec.href) || filhos.some((f) => ativo(f.href)) || (DA_SECAO[sec.href] ?? []).some((h) => ativo(h));
+            const daPagina = casa(sec.href) || filhos.some((f) => ativo(f.href)) || (DA_SECAO[sec.href] ?? []).some((h) => ativo(h));
+            const aberta = escolha[sec.rotulo] ?? daPagina;
             const propria = casa(sec.href) && !filhos.some((f) => ativo(f.href));
+            const idSub = `sub-${sec.href.replace(/\W+/g, "-")}`;
             return (
-              <div key={sec.rotulo}>
-                <Link href={sec.href} className={`item ${propria ? "item-ativo" : aberta ? "item-aberto" : ""}`} aria-current={propria ? "page" : undefined}>
+              <div key={sec.rotulo} className={filhos.length ? "secao-menu" : undefined}>
+                <Link href={sec.href} className={`item ${propria ? "item-ativo" : daPagina ? "item-aberto" : ""}`} aria-current={propria ? "page" : undefined}>
                   <sec.icone />
                   {sec.rotulo}
                   {sec.contagem != null && sec.contagem > 0 && <span className="contagem num">{sec.contagem}</span>}
                 </Link>
+                {filhos.length > 0 && (
+                  <button type="button" className="seta-secao" aria-expanded={aberta} aria-controls={idSub}
+                    aria-label={`${aberta ? "Fechar" : "Abrir"} opções de ${sec.rotulo}`}
+                    onClick={(e) => { e.stopPropagation(); setEscolha((x) => ({ ...x, [sec.rotulo]: !aberta })); }}>
+                    <ChevronDown data-aberta={aberta} />
+                  </button>
+                )}
                 {aberta && filhos.length > 0 && (
-                  <div className="subitens">
+                  <div className="subitens" id={idSub}>
                     {filhos.map((f) => {
                       const esta = ativo(f.href) && !filhos.some((g) => g !== f && g.href.length > f.href.length && ativo(g.href));
                       return (
@@ -196,8 +207,8 @@ export function Casca(p: Props) {
             <Moon className="so-tema-claro" />
           </button>
           {p.podeComecar && (
-            <Link href="/comecar" className="redondo redondo-destaque" aria-label="Começar: nova obra, obra em andamento, orçamento ou contrato" title="Começar">
-              <Plus />
+            <Link href="/comecar" className="redondo redondo-destaque botao-novo" aria-label="Novo: obra, obra em andamento, orçamento ou contrato" title="Nova obra, obra em andamento, orçamento ou contrato">
+              <Plus /><span className="botao-novo-texto">Novo</span>
             </Link>
           )}
           <Link href="/minha-conta" className="pessoa pessoa-link" title="Minha conta: senha e verificação em duas etapas">
