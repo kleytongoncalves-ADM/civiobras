@@ -58,10 +58,12 @@ import {
   FRENTE_PRINCIPAL, TIPOS_OBRA, buscarNoTipo, classificacaoDe, frentesDe, gruposDoTipo, itensDoTipo, liberado, tipoObra, CATEGORIAS_OBRA,
 } from "@/servicos/planta/tipos-obra";
 import { FOTO_FERRAMENTA, FOTO_VARIANTE, fotoDoItem } from "@/servicos/planta/imagens-catalogo";
-import { comprimentoLinha, deslocarLinha, faixasDaVia, pistaDaVia, posicaoNaLinha, simplificarLinha, trechoDaLinha } from "@/servicos/planta/rua-mapa";
+import { comprimentoLinha, deslocarLinha, faixasDaVia, pistaDaVia, pistaEntre as pistaEntreNoEixo, posicaoNaLinha, simplificarLinha, trechoDaLinha } from "@/servicos/planta/rua-mapa";
 
 /** Serviços desenhados ao longo da faixa da rua importada: o traço segue a faixa e pega a largura dela. */
 const PELA_RUA = new Set(["recapeamento", "reparoBorda", "selagemTrinca"]);
+/** Áreas que ocupam a pista inteira: com rua do mapa, nascem entre dois cliques no eixo, na largura da via. */
+const PELA_PISTA = new Set(["pista"]);
 
 type Props = {
   estudo: {
@@ -78,7 +80,7 @@ type Props = {
 };
 
 type ModoLinha = "reta" | "arco" | "composto";
-type ModoArea = "retangulo" | "contorno" | "preencher" | "comodo";
+type ModoArea = "retangulo" | "contorno" | "preencher" | "comodo" | "rua";
 type Ferramenta = { tipo: "selecionar" } | { tipo: "mao" } | { tipo: "medir" } | { tipo: "item"; item: string };
 type Snap = { p: Ponto; tipo: "ponta" | "meio" | "grade" | "angulo" | "livre" | "parede" | "alinhamento"; guia?: GuiaDeAlinhamento; nota?: string };
 type Gesto =
@@ -88,14 +90,15 @@ type Gesto =
   | { tipo: "alca"; id: string; alca: { tipo: "ponto" | "curva" | "lado"; i: number } | { tipo: "mover"; origem: Ponto } | { tipo: "encaixe" } }
   | { tipo: "pan"; tela: [number, number]; vista: Vista }
   | { tipo: "caixa"; a: Ponto; tela: [number, number] }
-  | { tipo: "varios"; ids: string[]; origem: Ponto; tela: [number, number] };
+  | { tipo: "varios"; ids: string[]; origem: Ponto; tela: [number, number] }
+  | { tipo: "pista"; rua: string; s: number; tela: [number, number] };
 type Vista = { x: number; y: number; k: number };
 type Pendente = { geo: Geometria; descricao: string; ids: string[]; ajuste?: { gesto: Extract<Gesto, { tipo: "alca" }>; cursor: Snap; descricao: string } };
 /** Texto digitado ("4,50") para número; vazio ou inválido devolve undefined. */
 const medidaDigitada = (t: string) => { const v = Number(t.replace(",", ".")); return t && v > 0 ? v : undefined; };
 
 const ROTULO_MODO_LINHA: Record<ModoLinha, string> = { reta: "Reta", arco: "Arco", composto: "Traçado composto" };
-const ROTULO_MODO_AREA: Record<ModoArea, string> = { retangulo: "Retângulo", contorno: "Contorno", preencher: "Preencher área fechada", comodo: "Cômodo pronto" };
+const ROTULO_MODO_AREA: Record<ModoArea, string> = { retangulo: "Retângulo", contorno: "Contorno", preencher: "Preencher área fechada", comodo: "Cômodo pronto", rua: "Pela rua" };
 const PASSOS = [0.01, 0.05, 0.1, 0.5];
 let contador = 0;
 const novoId = () => `e${Date.now().toString(36)}${(contador++).toString(36)}`;
@@ -642,6 +645,17 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
     return null;
   }, [ferramenta, ruasDesenho, verReferencia, piso.id]);
 
+  /** Contorno da pista entre duas posições do eixo (metros), na largura da via; curvas da rua incluídas. */
+  const pistaEntre = useCallback((ruaId: string, s1: number, s2: number): Ponto[] | null => {
+    const rua = ruasDesenho.find((x) => x.r.id === ruaId);
+    if (!rua) return null;
+    return pistaEntreNoEixo(rua.eixo, rua.r.largura, s1, s2) as Ponto[] | null;
+  }, [ruasDesenho]);
+  const ruaNoPonto = useCallback((p: Ponto) => {
+    const f = faixaNoPonto(p, 0.5);
+    return f ? { id: f.rua.r.id, s: posicaoNaLinha(f.rua.eixo, p).s, nome: f.rua.r.nome, largura: f.rua.r.largura } : null;
+  }, [faixaNoPonto]);
+
   const ancorar = useCallback((p: Ponto, anterior?: Ponto, semIma = false): Snap => {
     if (semIma || !imanLigado) return { p, tipo: "livre" };
     const tol = 12 * fd / vista.k;
@@ -866,6 +880,10 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
     } else if (gesto?.tipo === "retangulo" && p) {
       const a = gesto.a;
       el = { ...base, id: "previa", pontos: [a, [p[0], a[1]], p, [a[0], p[1]]], fechado: true };
+    } else if (gesto?.tipo === "pista" && p) {
+      const r = ruasDesenho.find((x) => x.r.id === gesto.rua);
+      const pontosP = r ? pistaEntre(gesto.rua, gesto.s, posicaoNaLinha(r.eixo, p).s) : null;
+      if (pontosP) el = { ...base, id: "previa", pontos: pontosP, fechado: true };
     } else if (gesto?.tipo === "face" && p) {
       el = faceAte(gesto, p);
     } else if (!gesto && p) {
@@ -873,7 +891,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
     }
     if (!el) return null;
     return { geo: { ...geo, elementos: [...geo.elementos, el] }, el };
-  }, [cursor, entrada, ferramenta, gesto, geo, giro, hospedeiroPerto, itemFerramenta, passo, pendente, situacao, somenteLeitura, propsFerramenta, seguirFaixa, faixaNoPonto]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [cursor, entrada, ferramenta, gesto, geo, giro, hospedeiroPerto, itemFerramenta, passo, pendente, situacao, somenteLeitura, propsFerramenta, seguirFaixa, faixaNoPonto, pistaEntre, ruasDesenho]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Prévia ao arrastar alças de um elemento selecionado.
   const calcularAlca = (gesto: Gesto | null, cursor: Snap | null, medida?: number): Geometria | null => {
@@ -1206,11 +1224,28 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
       const flechas = [...gesto.flechas, ...novos.map(() => 0)];
       const fechou = pontos.length > 3 && distancia(p, pontos[0]) < 1e-6;
       if (fechou) { finalizarTraco({ ...gesto, pontos, flechas }, true); return; }
+      // Serviço pela faixa: o segundo clique encerra (na mesma faixa, o traço já acompanha as curvas da rua).
+      if (PELA_RUA.has(itemFerramenta.id) && ruasDesenho.length) { finalizarTraco({ ...gesto, pontos, flechas }); setEntrada(""); return; }
       const querArco = (!composto && modoLinha === "arco") || (composto && arcoProximo);
       if (querArco) { setGesto({ ...gesto, pontos, flechas, fase: "curvatura" }); setEntrada(""); return; }
       if (!composto) { finalizarTraco({ ...gesto, pontos, flechas }); return; }
       setGesto({ ...gesto, pontos, flechas });
       setEntrada("");
+      return;
+    }
+    if (d === "area" && modoArea === "rua") {
+      const sob = ruaNoPonto(mundo);
+      if (gesto?.tipo === "pista") {
+        const s2 = sob && sob.id === gesto.rua ? sob.s : (() => { const r = ruasDesenho.find((x) => x.r.id === gesto.rua); return r ? posicaoNaLinha(r.eixo, mundo).s : gesto.s; })();
+        const pontosP = pistaEntre(gesto.rua, gesto.s, s2);
+        if (!pontosP) { setAvisoDesenho("Trecho curto demais. Clique mais adiante na mesma rua."); return; }
+        const el: Elemento = { id: novoId(), item: itemFerramenta.id, situacao, props: propsDaFerramenta(itemFerramenta), pontos: pontosP, fechado: true };
+        registrar({ ...geo, elementos: [...geo.elementos, el] });
+        setGesto(null);
+        return;
+      }
+      if (!sob) { setAvisoDesenho("Clique sobre uma rua do mapa. Para outra forma, use Retângulo ou Contorno."); return; }
+      setGesto({ tipo: "pista", rua: sob.id, s: sob.s, tela });
       return;
     }
     if (d === "area" && (modoArea === "retangulo" || (modoArea === "comodo" && itemFerramenta.id === "piso"))) {
@@ -1333,6 +1368,54 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
       if (id !== sobre) setSobre(id);
     }
   };
+
+  // Cursor perto da borda da planta enquanto desenha, arrasta ou posiciona: a vista corre sozinha para aquele lado.
+  const vistaRef = useRef(vista);
+  useEffect(() => { vistaRef.current = vista; }, [vista]);
+  const posicionando = ferramenta.tipo === "item" && !somenteLeitura;
+  const arrastando = (!!gesto && gesto.tipo !== "pan") || !!arrasteLote;
+  useEffect(() => {
+    const svg = svgRef.current;
+    if (!telaCursor || !svg || (!arrastando && !posicionando)) return;
+    const r = svg.getBoundingClientRect();
+    const M = 40;
+    const lado = (v: number, max: number) => (v < M ? -(M - v) / M : v > max - M ? (v - (max - M)) / M : 0);
+    const fx = Math.max(-1, Math.min(1, lado(telaCursor[0], r.width))), fy = Math.max(-1, Math.min(1, lado(telaCursor[1], r.height)));
+    if (!fx && !fy) return;
+    // Só passando o cursor (sem gesto): espera um instante, para não correr a vista a caminho dos botões.
+    const espera = arrastando ? 0 : 350;
+    let quadro = 0, antes = 0;
+    const passo = (t: number) => {
+      const dt = antes ? Math.min(50, t - antes) : 16;
+      antes = t;
+      const v = vistaRef.current, vel = 0.45 * dt;
+      const nova = { ...v, x: v.x - fx * vel, y: v.y - fy * vel };
+      vistaRef.current = nova;
+      setVista(nova);
+      const mundo: Ponto = [(telaCursor[0] - nova.x) / nova.k, (telaCursor[1] - nova.y) / nova.k];
+      if (arrasteLote || (gesto?.tipo === "alca" && gesto.alca.tipo === "curva") || (gesto?.tipo === "traco" && gesto.fase === "curvatura")) setCursor({ p: mundo, tipo: "livre" });
+      else setCursor(ancorar(mundo, gesto?.tipo === "traco" ? gesto.pontos[gesto.pontos.length - 1] : undefined));
+      quadro = requestAnimationFrame(passo);
+    };
+    const inicio = window.setTimeout(() => { quadro = requestAnimationFrame(passo); }, espera);
+    return () => { window.clearTimeout(inicio); cancelAnimationFrame(quadro); };
+  }, [telaCursor, arrastando, posicionando]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    // Botão solto fora da planta: a vista para de correr.
+    if (!arrastando) return;
+    const soltar = (e: PointerEvent) => { if (!svgRef.current?.contains(e.target as Node)) setTelaCursor(null); };
+    // Fora da planta, só perto da beirada a vista continua correndo; longe dela (painel, catálogo) para.
+    const mover = (e: PointerEvent) => {
+      const svg = svgRef.current;
+      if (!svg || svg.contains(e.target as Node)) return;
+      const r = svg.getBoundingClientRect();
+      const fora = Math.max(r.left - e.clientX, e.clientX - r.right, r.top - e.clientY, e.clientY - r.bottom);
+      setTelaCursor(fora > 80 ? null : [Math.max(0, Math.min(r.width, e.clientX - r.left)), Math.max(0, Math.min(r.height, e.clientY - r.top))]);
+    };
+    window.addEventListener("pointerup", soltar);
+    window.addEventListener("pointermove", mover);
+    return () => { window.removeEventListener("pointerup", soltar); window.removeEventListener("pointermove", mover); };
+  }, [arrastando]);
 
   const aoSoltar = (ev: React.PointerEvent<SVGSVGElement>) => {
     if (ev.pointerType === "touch") {
@@ -1612,6 +1695,10 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
 
   // ------------------------------------------------------------------ teclado
   /** Sai do posicionamento sem criar nada: o desenho, as quantidades e o total ficam como estavam. */
+  /** Traço aberto (linha ou percurso) com ao menos um trecho: Esc e "Concluir" guardam o que já foi desenhado. */
+  function tracoAproveitavel(g: Extract<Gesto, { tipo: "traco" }>) {
+    return !!itemFerramenta && (itemFerramenta.desenho === "linha" || itemFerramenta.desenho === "percurso") && g.pontos.length >= 2;
+  }
   function cancelarColocacao() {
     setGesto(null); setEntrada(""); setAvisoDesenho(""); setMedicao(null);
     setFerramenta({ tipo: "selecionar" });
@@ -1625,6 +1712,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
         if (cotaEditada) setCotaEditada(null);
         else if (pendente) { setPendente(null); setEntrada(""); }
         else if (varios.length) setVarios([]);
+        else if (gesto?.tipo === "traco" && gesto.fase !== "curvatura" && tracoAproveitavel(gesto)) { finalizarTraco(gesto); }
         else if (gesto) { setGesto(null); setEntrada(""); }
         else if (ferramenta.tipo === "medir" && medicao) setMedicao(null);
         else if (ferramenta.tipo !== "selecionar") cancelarColocacao();
@@ -1751,8 +1839,12 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
   const textoDaColocacao = (() => {
     const d = itemFerramenta?.desenho;
     if (gesto?.tipo === "retangulo") return "Clique no canto oposto";
-    if (gesto?.tipo === "traco") return d === "linha" && modoLinha === "reta" ? "Clique no fim ou digite o comprimento" : "Clique o próximo ponto · Enter termina";
+    if (gesto?.tipo === "pista") return "Clique onde a pista termina, na mesma rua";
+    if (d === "area" && modoArea === "rua") return "Clique na rua onde a pista começa";
+    if (gesto?.tipo === "traco" && itemFerramenta && PELA_RUA.has(itemFerramenta.id) && ruasDesenho.length) return "Clique no fim do trecho, na mesma faixa";
+    if (gesto?.tipo === "traco") return d === "linha" && modoLinha === "reta" ? "Clique no fim ou digite o comprimento" : "Clique o próximo ponto · Enter conclui";
     if (d === "area") return modoArea === "preencher" ? (itemFerramenta?.id === "telhado" ? "Clique na planta para cobrir a edificação" : "Clique dentro de um ambiente fechado") : modoArea === "contorno" ? "Clique os cantos e feche no primeiro ponto" : "Clique no primeiro canto";
+    if (itemFerramenta && PELA_RUA.has(itemFerramenta.id) && ruasDesenho.length) return "Clique na faixa onde o serviço começa";
     if (d === "linha" || d === "percurso") return "Clique no início";
     if (d === "encaixe") return "Clique numa parede para encaixar";
     if (d === "face") return "Clique na face da parede";
@@ -1770,8 +1862,11 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
     const d = itemFerramenta?.desenho;
     if (gesto?.tipo === "traco" && gesto.fase === "curvatura") return "Mova o cursor para curvar e clique para confirmar. Digite o raio e Enter.";
     if (d === "linha" || d === "percurso") return modoLinha === "composto" || d === "percurso"
-      ? "Clique ponto a ponto. A alterna o próximo trecho em arco, Backspace volta um trecho, Enter termina, clique no primeiro ponto fecha."
+      ? (itemFerramenta && PELA_RUA.has(itemFerramenta.id) && ruasDesenho.length
+        ? "Clique no início e no fim do trecho: o serviço segue a faixa da rua, com as curvas."
+        : "Clique ponto a ponto. A alterna o próximo trecho em arco, Backspace volta um trecho, Enter ou Esc conclui, clique no primeiro ponto fecha.")
       : "Arraste do início ao fim, ou clique e clique. Digite o comprimento e Enter.";
+    if (d === "area" && modoArea === "rua") return "Clique no início e no fim do trecho: a pista segue o eixo da rua, na largura da via. Esc cancela.";
     if (d === "area" && itemFerramenta?.id === "telhado" && modoArea === "preencher") return "Clique na planta: o telhado cobre a edificação com o beiral.";
     if (d === "area") return modoArea === "preencher" ? "Clique dentro de um ambiente fechado por paredes." : modoArea === "contorno" ? "Clique os cantos e feche no primeiro ponto ou com Enter." : "Arraste de um canto ao outro.";
     if (d === "encaixe") return "Passe sobre uma parede e clique para encaixar.";
@@ -1855,6 +1950,8 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
   const escolherItem = (i: ItemCatalogo) => {
     setFerramenta({ tipo: "item", item: i.id }); setSituacao(situacaoPadrao(i.id));
     if (i.conjunto) setModoArea("retangulo");
+    else if (PELA_PISTA.has(i.id)) setModoArea(ruasDesenho.length ? "rua" : "retangulo");
+    else if (modoArea === "rua") setModoArea("retangulo");
     if (i.id === "telhado" && geo.elementos.some((e) => e.item === "parede" && cortada(e))) setModoArea("preencher");
     setGesto(null); setSelecionado(null); setPainel("elemento"); setEntrada(""); setGaveta(null); setEscolhido(i.id);
     if (modoVista === "3d" || modoVista === "cortes") setModoVista("planta");
@@ -1969,7 +2066,10 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
           {vePlanta && itemFerramenta && !somenteLeitura && (
             <div className="mc-faixa-colocacao" role="status">
               <SquareDashed aria-hidden="true" />
-              <span><b>{textoDaColocacao}</b> · Esc para cancelar</span>
+              <span><b>{textoDaColocacao}</b> · {gesto?.tipo === "traco" && tracoAproveitavel(gesto) ? "Esc conclui" : "Esc para cancelar"}</span>
+              {gesto?.tipo === "traco" && gesto.fase !== "curvatura" && tracoAproveitavel(gesto) && (
+                <button type="button" className="mc-faixa-cancelar mc-faixa-concluir" onClick={() => finalizarTraco(gesto)}><Check aria-hidden="true" /> Concluir</button>
+              )}
               <button type="button" className="mc-faixa-cancelar" onClick={cancelarColocacao}><X aria-hidden="true" /> Cancelar</button>
             </div>
           )}
@@ -1985,10 +2085,10 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
               {itemFerramenta.desenho === "linha" && (["reta", "arco", "composto"] as ModoLinha[]).map((m) => (
                 <button key={m} type="button" className={modoLinha === m ? "ativo" : ""} onClick={() => { setModoLinha(m); setGesto(null); }}>{ROTULO_MODO_LINHA[m]}</button>
               ))}
-              {itemFerramenta.desenho === "area" && ((itemFerramenta.conjunto ? ["retangulo"] : ["retangulo", "contorno", "preencher", ...(itemFerramenta.id === "piso" ? ["comodo" as const] : [])]) as ModoArea[]).map((m) => (
+              {itemFerramenta.desenho === "area" && ((itemFerramenta.conjunto ? ["retangulo"] : PELA_PISTA.has(itemFerramenta.id) ? [...(ruasDesenho.length ? ["rua" as const] : []), "retangulo", "contorno"] : ["retangulo", "contorno", "preencher", ...(itemFerramenta.id === "piso" ? ["comodo" as const] : [])]) as ModoArea[]).map((m) => (
                 <button key={m} type="button" className={modoArea === m ? "ativo" : ""} onClick={() => { setModoArea(m); setGesto(null); }}>{m === "preencher" && itemFerramenta.id === "telhado" ? "Cobrir a edificação" : ROTULO_MODO_AREA[m]}</button>
               ))}
-              {(itemFerramenta.desenho === "percurso" || modoLinha === "composto" || (itemFerramenta.desenho === "area" && modoArea === "contorno")) && (
+              {(itemFerramenta.desenho === "percurso" || modoLinha === "composto" || (itemFerramenta.desenho === "area" && modoArea === "contorno")) && !(PELA_RUA.has(itemFerramenta.id) && ruasDesenho.length) && (
                 <button type="button" className={arcoProximo ? "ativo" : ""} onClick={() => setArcoProximo((v) => !v)}>Próximo trecho em arco (A)</button>
               )}
             </div>
@@ -2009,7 +2109,16 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
               setCursor(null);
               setTelaCursor(null);
               setEntrada("");
-            }} onPointerLeave={(e) => { if (e.pointerType !== "touch") { setCursor(null); setTelaCursor(null); setSobre(null); } }}
+            }} onPointerLeave={(e) => {
+              if (e.pointerType === "touch") return;
+              if (arrastando) {
+                // Saiu pela borda no meio do desenho: o cursor fica preso na beirada e a vista continua correndo.
+                const r = svgRef.current!.getBoundingClientRect();
+                setTelaCursor([Math.max(0, Math.min(r.width, e.clientX - r.left)), Math.max(0, Math.min(r.height, e.clientY - r.top))]);
+                return;
+              }
+              setCursor(null); setTelaCursor(null); setSobre(null);
+            }}
             onWheel={aoRolar} onDoubleClick={() => { if (gesto?.tipo === "traco") finalizarTraco(gesto); }} onContextMenu={aoBotaoDireito}
             role="application" aria-label="Terreno: área de desenho">
             <defs>
@@ -2022,7 +2131,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
               {grade && !colorida && k > 6 && <rect x={0} y={0} width={geo.terreno.largura} height={geo.terreno.profundidade} fill="url(#mc-grade)" />}
               {grade && k > 2.5 && <rect x={0} y={0} width={geo.terreno.largura} height={geo.terreno.profundidade} fill="url(#mc-grade5)" />}
               {/* Divisa do lote: traço e dois pontos */}
-              {geo.terreno.contorno || arrasteLote
+              {projeto.referencia && !editandoLote ? null : geo.terreno.contorno || arrasteLote
                 ? <path d={`M ${contornoLote.map((q) => q.join(" ")).join(" L ")} Z`} className="mc-terreno-borda" strokeWidth={1.2 / k} strokeDasharray={`${14 / k} ${3 / k} ${2 / k} ${3 / k} ${2 / k} ${3 / k}`} />
                 : <rect x={0} y={0} width={geo.terreno.largura} height={geo.terreno.profundidade} className="mc-terreno-borda" strokeWidth={1.2 / k} strokeDasharray={`${14 / k} ${3 / k} ${2 / k} ${3 / k} ${2 / k} ${3 / k}`} />}
               {editandoLote && vePlanta && (
@@ -2045,11 +2154,12 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
                 </g>
               )}
               {/* Embaixo e à direita: em cima e à esquerda ficam as cotas da edificação. */}
-              {!geo.terreno.contorno && !arrasteLote && !editandoLote && <>
+              {/* Rua importada do mapa: o retângulo é só a área de trabalho, não um lote; sem "Divisa". */}
+              {!geo.terreno.contorno && !arrasteLote && !editandoLote && !projeto.referencia && <>
                 <text x={geo.terreno.largura / 2} y={geo.terreno.profundidade + 15 / k} className="mc-divisa-texto" style={{ fontSize: 10 / k }} textAnchor="middle">Divisa {n2(geo.terreno.largura)} m</text>
                 <text x={geo.terreno.largura + 7 / k} y={geo.terreno.profundidade / 2} className="mc-divisa-texto" style={{ fontSize: 10 / k }} textAnchor="middle" transform={`rotate(90 ${geo.terreno.largura + 7 / k} ${geo.terreno.profundidade / 2})`}>Divisa {n2(geo.terreno.profundidade)} m</text>
               </>}
-              {geo.terreno.contorno && !editandoLote && (() => {
+              {geo.terreno.contorno && !editandoLote && !projeto.referencia && (() => {
                 // Lote com contorno: a medida de cada divisa do lado de fora.
                 const cx = contornoLote.reduce((t, q) => t + q[0], 0) / contornoLote.length, cy = contornoLote.reduce((t, q) => t + q[1], 0) / contornoLote.length;
                 return contornoLote.map((a, i) => {
@@ -2066,6 +2176,8 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
               {projeto.referencia && verReferencia && piso.id === TERREO.id && (() => {
                 // Rua existente no padrão real: meio-fio claro, pista asfaltada; a rua sob o cursor do recapeamento fica destacada.
                 const sob = ferramenta.tipo === "item" && PELA_RUA.has(ferramenta.item) && cursor ? faixaNoPonto(cursor.p, 0.5) : null;
+                const ruaPista = ferramenta.tipo === "item" && PELA_PISTA.has(ferramenta.item) && modoArea === "rua" && cursor
+                  ? (gesto?.tipo === "pista" ? ruasDesenho.find((x) => x.r.id === gesto.rua) : faixaNoPonto(cursor.p, 0.5)?.rua) : null;
                 const caminhoL = (l: Ponto[], fechar = false) => `M ${l.map((q) => q.join(" ")).join(" L ")}${fechar ? " Z" : ""}`;
                 return (
                   <g className="mc-referencia" pointerEvents="none" aria-label="Área de referência importada do mapa">
@@ -2076,6 +2188,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
                     {ruasDesenho.map(({ r, pista }) => (
                       <path key={r.id} d={caminhoL(pista, true)} fill={r.selecionada ? "#4f5459" : "#a3a8ad"} fillOpacity={r.selecionada ? (colorida ? 0.92 : 0.78) : 0.35} stroke="none" />
                     ))}
+                    {ruaPista && <path d={caminhoL(ruaPista.pista, true)} fill="none" stroke="#f08c2e" strokeWidth={2 / k} />}
                     {sob && <>
                       <path d={caminhoL(sob.rua.pista, true)} fill="none" stroke="#f08c2e" strokeWidth={2 / k} />
                       <path d={caminhoL(sob.linha)} fill="none" stroke="#f08c2e" strokeOpacity={0.35} strokeWidth={sob.rua.larguraFaixa} strokeLinejoin="round" />
@@ -2102,7 +2215,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
                 const m = principal && principal.valor > 0 ? fmtQ(principal.valor, principal.unidade) : null;
                 return (
                   <g className="mc-contorno-previa" pointerEvents="none" aria-hidden="true">
-                    <path d={d} strokeWidth={2 / k} strokeDasharray={`${7 / k} ${5 / k}`} />
+                    <path d={d} strokeWidth={2 / k} strokeDasharray={`${7 / k} ${5 / k}`} style={fechadoPrevia ? undefined : { fill: "none" }} />
                     {m && <text x={cx} y={cy} fontSize={13 / k} strokeWidth={3 / k} textAnchor="middle" dominantBaseline="middle">{m}</text>}
                   </g>
                 );

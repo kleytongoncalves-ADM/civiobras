@@ -998,6 +998,7 @@ html.mc-aberto, html.mc-aberto body { overflow: hidden; overscroll-behavior: non
 .mc-faixa-colocacao > span { flex: 1; min-width: 0; }
 .mc-faixa-cancelar { display: inline-flex; align-items: center; gap: 6px; border: 1px solid rgba(138,67,16,.35); background: #fff; color: #8a4310; border-radius: 10px; padding: 8px 14px; font: inherit; font-weight: 650; font-size: 14px; cursor: pointer; min-height: 40px; flex: none; }
 .mc-faixa-cancelar svg { width: 16px; height: 16px; }
+.mc-faixa-concluir { background: var(--petroleo); border-color: var(--petroleo); color: #fff; }
 .mc-v2.posicionando .mc-modos { top: 70px; }
 .mc-contorno-previa path { fill: rgba(242,140,40,.14); stroke: #f28c28; }
 .mc-contorno-previa text, .mc-medicao text { fill: #7a3a0c; stroke: #fff; paint-order: stroke; font-weight: 700; }
