@@ -39,7 +39,7 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
     if (e instanceof ErroDeRegra || e instanceof SemPermissao) notFound();
     throw e;
   }
-  const ev = await evidenciasDoPeriodo(ator, m.obraId, m.periodoInicio, m.periodoFim).catch(() => null);
+  const ev = m.obraId ? await evidenciasDoPeriodo(ator, m.obraId, m.periodoInicio, m.periodoFim).catch(() => null) : null;
   const fotos = await fotosDaMedicao(ator, id);
   const rascunho = m.situacao === "rascunho";
   const aberta = rascunho || m.situacao === "atestada";
@@ -57,9 +57,9 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
   const baseNota = n(m.valorNota);
   const reajustado = n(m.reajuste) !== 0;
   const medidos = m.linhas.filter((l) => n(l.nesta) !== 0);
-  const quadroObra = await tarefasDaObra(ator, m.obraId).catch(() => null);
+  const quadroObra = m.obraId ? await tarefasDaObra(ator, m.obraId).catch(() => null) : null;
   const recorte = quadroObra ? recortarQuadro(quadroObra, (t) => t.registroId === id) : null;
-  const historico = await ultimasMovimentacoes(ator, m.obraId, [id], 4).catch(() => []);
+  const historico = m.obraId ? await ultimasMovimentacoes(ator, m.obraId, [id], 4).catch(() => []) : [];
   const fotosPorItem = new Map<string, number>();
   for (const f of fotos) fotosPorItem.set(f.itemServicoId, (fotosPorItem.get(f.itemServicoId) ?? 0) + 1);
   // O que a pessoa logada pode fazer agora e, quando não pode, por quê.
@@ -91,7 +91,7 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
         <div style={{ minWidth: 0 }}>
           <div className="sobretitulo">
             <Link href="/medicoes">Medições</Link><span>/</span>
-            <Link href={`/obras/${m.obraId}/medicoes`} className="num">{m.obraCodigo}</Link><span>/</span>
+            {m.obraId ? <Link href={`/obras/${m.obraId}/medicoes`} className="num">{m.obraCodigo}</Link> : <Link href={`/contratos/${m.contratoId}`} className="num">Contrato {m.contratoNumero}</Link>}<span>/</span>
             <Link href={`/contratos/${m.contratoId}`}>{rotuloContrato({ numero: m.contratoNumero, regime: m.regime })}</Link>
           </div>
           <h1 className="titulo">{rotuloMedicao(m)}</h1>
@@ -257,7 +257,7 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
                                 {tem && (fotosPorItem.get(l.itemServicoId) || (editar && l.medivel)) && (
                                   <span className="evidencia-linha">
                                     {fotosPorItem.get(l.itemServicoId) ? <a href="#fotos-da-medicao" className="fraco">{fotosPorItem.get(l.itemServicoId) === 1 ? "1 foto" : `${fotosPorItem.get(l.itemServicoId)} fotos`}</a> : null}
-                                    {editar && l.medivel && <EnviarFoto obraId={m.obraId} alvo={{ medicaoId: id }} caminho={`/medicoes/${id}`} compacto rotulo="Foto" itens={[{ id: l.itemServicoId, rotulo: l.numero }]} />}
+                                    {editar && l.medivel && m.obraId && <EnviarFoto obraId={m.obraId} alvo={{ medicaoId: id }} caminho={`/medicoes/${id}`} compacto rotulo="Foto" itens={[{ id: l.itemServicoId, rotulo: l.numero }]} />}
                                   </span>
                                 )}
                               </td>
@@ -292,7 +292,7 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
                 </div>
               );
             })}
-            {editar && medidos.length > 0 && (
+            {editar && medidos.length > 0 && m.obraId && (
               <div style={{ marginTop: 14 }}>
                 <EnviarFoto obraId={m.obraId} alvo={{ medicaoId: id }} caminho={`/medicoes/${id}`}
                   itens={medidos.map((l) => ({ id: l.itemServicoId, rotulo: `${l.numero} · ${l.descricao.slice(0, 70)}` }))} />
@@ -305,7 +305,7 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
           <section className="cartao surgir">
             <div className="barra-acoes">
               <h2 className="cartao-titulo">Diário de obra no período</h2>
-              {pode(ator, "diario.ver") && <Link href={`/obras/${m.obraId}/diario/relatorio?de=${m.periodoInicio}&ate=${m.periodoFim}`} className="botao botao-neutro botao-pequeno" style={{ marginLeft: "auto" }}><FileText /> Relatório do período</Link>}
+              {pode(ator, "diario.ver") && m.obraId && <Link href={`/obras/${m.obraId}/diario/relatorio?de=${m.periodoInicio}&ate=${m.periodoFim}`} className="botao botao-neutro botao-pequeno" style={{ marginLeft: "auto" }}><FileText /> Relatório do período</Link>}
             </div>
             <p className="cartao-sub" style={{ marginTop: 6 }}>
               {ev.diarios.length} {ev.diarios.length === 1 ? "diário" : "diários"} · {ev.diarios.filter((d) => d.situacao === "assinado").length} assinados · {ev.diarios.reduce((s, d) => s + d.fotos, 0)} fotos

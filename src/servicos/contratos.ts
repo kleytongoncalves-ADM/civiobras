@@ -5,7 +5,7 @@ import { ajustar, dec, lerNumeroBr, lerValorBr, mul, texto, UM, ZERO, type Dec, 
 import { diasEntre, somarDias } from "./cpm";
 import type { Ator } from "./obras";
 import { obterOrcamento, rotuloOrcamento } from "./orcamentos";
-import { exigir, pode, SemPermissao } from "./permissoes";
+import { acessoAoContrato, exigir, pode, SemPermissao } from "./permissoes";
 import type { Fonte } from "./precos";
 
 const ctx = (a: Ator): Contexto => ({ usuarioId: a.id, orgaoId: a.orgaoId });
@@ -22,9 +22,19 @@ export type SituacaoContrato = "rascunho" | "vigente" | "encerrado" | "rescindid
 export type Executor = "contratada" | "equipe_propria";
 export type Modalidade = "caucao" | "seguro_garantia" | "fianca_bancaria";
 export type Natureza = "obra_nova" | "reforma";
-export type Origem = "orcamento" | "selecao" | "direta" | "externo";
+export type Origem = "orcamento" | "selecao" | "direta" | "externo" | "cadastro";
+export type TipoContrato = "obra" | "projeto" | "fornecimento" | "servico" | "outro";
+export const TIPOS_CONTRATO: TipoContrato[] = ["obra", "projeto", "fornecimento", "servico", "outro"];
+export const ROTULO_TIPO_CONTRATO: Record<TipoContrato, string> = {
+  obra: "Obra", projeto: "Projeto", fornecimento: "Fornecimento", servico: "Serviço", outro: "Outro",
+};
+/** Como o contrato é medido: pelos itens da planilha, por etapas ou pelo valor global. */
+export type Acompanhamento = "itens" | "etapas" | "global";
+export const ROTULO_ACOMPANHAMENTO: Record<Acompanhamento, string> = {
+  itens: "Por itens da planilha", etapas: "Por etapas", global: "Pelo valor global",
+};
 export const ROTULO_ORIGEM: Record<Origem, string> = {
-  orcamento: "Orçamento aprovado", selecao: "Seleção da contratada", direta: "Contratação direta", externo: "Processo externo",
+  orcamento: "Orçamento aprovado", selecao: "Seleção da contratada", direta: "Contratação direta", externo: "Processo externo", cadastro: "Contrato já existente",
 };
 
 export const REGIMES: Regime[] = ["preco_unitario", "preco_global", "integral", "tarefa", "integrada", "semi_integrada", "direta"];
@@ -124,8 +134,9 @@ export type Garantia = {
 };
 
 export type Contrato = {
-  id: string; obraId: string; obraNome: string; obraCodigo: string; obraSituacao: string;
-  orcamentoId: string; orcamentoNome: string; orcamentoRotulo: string; arredondamento: Regra;
+  id: string; obraId: string | null; obraNome: string | null; obraCodigo: string | null; obraSituacao: string | null;
+  orcamentoId: string | null; orcamentoNome: string | null; orcamentoRotulo: string | null; arredondamento: Regra;
+  tipo: TipoContrato; acompanhamento: Acompanhamento; observacao: string | null;
   empresaId: string | null; empresaNome: string | null; empresaCnpj: string | null;
   numero: string; processo: string | null; objeto: string; regime: Regime; natureza: Natureza; desconto: string;
   valorInicial: string; dataAssinatura: string | null; dataOrdemServico: string | null; prazoExecucaoDias: number | null;
@@ -139,7 +150,7 @@ export type Contrato = {
 };
 
 const COLUNAS = `k.id, k.obra_id as "obraId", b.nome as "obraNome", b.codigo as "obraCodigo", b.situacao as "obraSituacao",
-  k.orcamento_id as "orcamentoId", o.nome as "orcamentoNome", lpad(o.numero::text, 3, '0') || ' v' || o.versao as "orcamentoRotulo", o.arredondamento,
+  k.orcamento_id as "orcamentoId", o.nome as "orcamentoNome", lpad(o.numero::text, 3, '0') || ' v' || o.versao as "orcamentoRotulo", coalesce(o.arredondamento, 'arredondar') as arredondamento,
   k.empresa_id as "empresaId", e.razao_social as "empresaNome", e.cnpj as "empresaCnpj",
   k.numero, k.processo, k.objeto, k.regime, k.natureza, k.desconto::text, k.valor_inicial::text as "valorInicial",
   to_char(k.data_assinatura, 'YYYY-MM-DD') as "dataAssinatura", to_char(k.data_ordem_servico, 'YYYY-MM-DD') as "dataOrdemServico",
@@ -154,7 +165,8 @@ const COLUNAS = `k.id, k.obra_id as "obraId", b.nome as "obraNome", b.codigo as 
   (select coalesce(sum(mm.valor_reajuste), 0) from medicao mm where mm.contrato_id = k.id and mm.situacao = 'aprovada')::text as "reajusteMedido",
   fator_revisao(k.id, hoje_local())::text as "fatorRevisao", fator_revisao(k.id, hoje_local(), true)::text as "fatorReajuste",
   to_char(k.data_base, 'YYYY-MM-DD') as "dataBase", k.indice_reajuste as "indiceReajuste",
-  k.gestor_id as "gestorId", ug.nome as "gestorNome", k.fiscal_id as "fiscalId", uf.nome as "fiscalNome",
+  k.gestor_id as "gestorId", coalesce(ug.nome, k.gestor_nome) as "gestorNome", k.fiscal_id as "fiscalId", coalesce(uf.nome, k.fiscal_nome) as "fiscalNome",
+  k.tipo, k.acompanhamento, k.observacao,
   k.origem, k.contratacao_id as "contratacaoId", k.proposta_id as "propostaId", k.justificativa_diferencas as "justificativaDiferencas",
   (select pp.prazo_dias from contratacao_proposta pp where pp.id = k.proposta_id) as "prazoProposta",
   k.situacao, ua.nome as "assinadoPor", k.assinado_em as "assinadoEm", k.criado_em as "criadoEm",
@@ -162,16 +174,14 @@ const COLUNAS = `k.id, k.obra_id as "obraId", b.nome as "obraNome", b.codigo as 
   (select coalesce(sum(p.valor), 0) from pagamento p where p.contrato_id = k.id)::text as "pagoTotal",
   (select count(*)::int from medicao mm where mm.contrato_id = k.id and mm.situacao in ('rascunho', 'atestada')) as "medicoesAbertas"`;
 
-const DE = `from contrato k join obra b on b.id = k.obra_id join orcamento o on o.id = k.orcamento_id
+const DE = `from contrato k left join obra b on b.id = k.obra_id left join orcamento o on o.id = k.orcamento_id
   left join empresa e on e.id = k.empresa_id left join usuario ug on ug.id = k.gestor_id
   left join usuario uf on uf.id = k.fiscal_id left join usuario ua on ua.id = k.assinado_por`;
 
 function visivel(a: Ator, n: number) {
-  if (pode(a, "obra.ver_todas")) return { sql: "true", params: [] as unknown[] };
-  return {
-    sql: `exists (select 1 from vinculo_obra v where v.obra_id = k.obra_id and v.usuario_id = $${n} and (v.fim is null or v.fim >= hoje_local()))`,
-    params: [a.id],
-  };
+  // Obra arquivada some (a junção com a obra volta vazia); contrato sem obra continua.
+  const v = acessoAoContrato(a, n);
+  return { sql: `(k.obra_id is null or b.id is not null) and ${v.sql}`, params: v.params };
 }
 
 function exigirVer(a: Ator) {
@@ -418,6 +428,7 @@ export async function salvarContrato(a: Ator, id: string, d: Omit<DadosContrato,
   exigir(a, "contrato.editar");
   // O orçamento é lido antes, fora da transação, para não segurar duas conexões ao mesmo tempo.
   const orcamentoId = await comContexto(ctx(a), async (c) => (await cabecalho(c, a, id)).orcamentoId);
+  if (!orcamentoId) throw new ErroDeRegra("Contrato registrado já assinado: a mudança é feita por aditivo ou apostilamento.");
   const orc = await obterOrcamento(a, orcamentoId);
   await comContexto(ctx(a), async (c) => {
     const k = await cabecalho(c, a, id);
@@ -427,7 +438,7 @@ export async function salvarContrato(a: Ator, id: string, d: Omit<DadosContrato,
       if (d.regime === "direta") throw new ErroDeRegra("O resultado autorizado tem uma contratada. Escolha outro regime de execução.");
       d = { ...d, empresaId: k.empresaId, desconto: paraBr(k.desconto) };
     }
-    const { prazo, desconto } = validar({ ...d, orcamentoId: k.orcamentoId });
+    const { prazo, desconto } = validar({ ...d, orcamentoId });
     try {
       await c.query(
         `update contrato set empresa_id = $2, numero = $3, processo = $4, objeto = $5, regime = $6, natureza = $7, desconto = $8,
@@ -442,7 +453,7 @@ export async function salvarContrato(a: Ator, id: string, d: Omit<DadosContrato,
     }
     const mudouExecutor = (k.regime === "direta") !== (d.regime === "direta");
     if (dec(k.desconto) !== desconto || mudouExecutor) {
-      const forma = (await c.query("select forma_execucao from obra where id = $1", [k.obraId])).rows[0].forma_execucao as string;
+      const forma = k.obraId ? (await c.query("select forma_execucao from obra where id = $1", [k.obraId])).rows[0].forma_execucao as string : "contratada";
       await gerarPlanilha(c, a, id, orc, desconto, d.regime, forma, await precosDaPropostaAceita(c, k.propostaId), await itensVencidos(c, k.propostaId));
     }
   });
@@ -591,10 +602,10 @@ async function montarContrato(a: Ator, k: Contrato, itens: ItemServico[], garant
     }
   }
   let valorOrcado = ZERO;
-  if (itens.length) {
+  if (itens.length && k.orcamentoId && k.origem !== "cadastro") {
     const o = await obterOrcamento(a, k.orcamentoId);
     valorOrcado = dec(o.totais.total);
-  }
+  } else valorOrcado = dec(k.valorInicial);
   return {
     ...r, itens, etapas, garantias, garantiaTotal: texto(garantiaTotal),
     garantiaPct: base > ZERO ? texto((garantiaTotal * 100n * UM) / base, 2) : "0.00",
@@ -602,4 +613,133 @@ async function montarContrato(a: Ator, k: Contrato, itens: ItemServico[], garant
     valorOrcado: texto(valorOrcado), descontoValor: texto(valorOrcado - dec(k.valorInicial)), limiteAditivo: LIMITE_ADITIVO[k.natureza],
     limiteAditivoValor: texto(ajustar((ajustar(mul(dec(k.valorInicial), dec(k.fatorReajuste)), 2, "arredondar") * BigInt(LIMITE_ADITIVO[k.natureza])) / 100n, 2, "arredondar")),
   };
+}
+
+// ---------------------------------------------------------------------------
+// Contrato já existente
+// ---------------------------------------------------------------------------
+/**
+ * Contrato assinado fora do sistema, registrado como ele é. Obra, orçamento e planilha são opcionais:
+ * - por itens: copia os itens de um orçamento (de qualquer situação), com o desconto informado;
+ * - por etapas: uma linha por etapa, com o valor de cada uma;
+ * - pelo valor global: uma linha só, medida em fração do total.
+ * O contrato entra vigente. Gestor e fiscal podem ser usuários do sistema ou só os nomes.
+ */
+export type DadosContratoExistente = {
+  obraId?: string | null; orcamentoId?: string | null; tipo: TipoContrato; acompanhamento: Acompanhamento;
+  empresaId?: string | null; numero: string; processo?: string | null; objeto: string; regime: Regime; natureza?: Natureza | null;
+  valor?: string | null; desconto?: string | null; etapas?: { nome: string; valor: string }[];
+  dataAssinatura: string; dataOrdemServico?: string | null; prazoExecucaoDias?: string | number | null; vigenciaFim: string;
+  dataBase?: string | null; indiceReajuste?: string | null;
+  gestorId?: string | null; fiscalId?: string | null; gestorNome?: string | null; fiscalNome?: string | null; observacao?: string | null;
+};
+
+type LinhaPlanilha = { etapa: string; numero: string; fonte: Fonte; codigo: string | null; descricao: string; unidade: string; quantidade: string; preco: Dec; total: Dec; orcamentoItemId: string | null };
+
+export async function cadastrarContratoExistente(a: Ator, d: DadosContratoExistente): Promise<string> {
+  exigir(a, "contrato.editar");
+  if (!TIPOS_CONTRATO.includes(d.tipo)) throw new ErroDeRegra("Escolha o tipo de contrato.");
+  if (!(d.acompanhamento in ROTULO_ACOMPANHAMENTO)) throw new ErroDeRegra("Escolha como o contrato é acompanhado.");
+  if (!d.dataAssinatura) throw new ErroDeRegra("Informe a data de assinatura.");
+  if (!d.vigenciaFim) throw new ErroDeRegra("Informe o fim da vigência.");
+  if (d.obraId && !uuid(d.obraId)) throw new ErroDeRegra("Obra não encontrada.");
+  if (d.dataAssinatura > hoje()) throw new ErroDeRegra("A data de assinatura não pode ser futura.");
+  const natureza: Natureza = d.natureza === "reforma" ? "reforma" : "obra_nova";
+  const { prazo, desconto } = validar({ ...d, natureza, orcamentoId: d.orcamentoId ?? "" });
+
+  // Monta a planilha antes da transação (o orçamento é lido com a sua própria conexão).
+  const linhas: LinhaPlanilha[] = [];
+  let regra: Regra = "arredondar";
+  let orcamentoId: string | null = null;
+  if (d.acompanhamento === "itens") {
+    if (!uuid(d.orcamentoId)) throw new ErroDeRegra("Escolha o orçamento de onde vêm os itens.");
+    const o = await obterOrcamento(a, d.orcamentoId!);
+    if (d.obraId && o.obraId && o.obraId !== d.obraId) throw new ErroDeRegra("O orçamento não é desta obra.");
+    orcamentoId = o.id;
+    regra = o.arredondamento;
+    for (const e of o.etapas) for (const i of e.itens) {
+      const preco = precoComDesconto(dec(i.precoUnitario), desconto, regra);
+      linhas.push({ etapa: `${e.ordem}. ${e.nome}`, numero: i.numero, fonte: i.fonte, codigo: i.codigo, descricao: i.descricao, unidade: i.unidade,
+        quantidade: i.quantidade, preco, total: ajustar(mul(dec(i.quantidade), preco), 2, regra), orcamentoItemId: i.id });
+    }
+    if (!linhas.length) throw new ErroDeRegra("O orçamento escolhido não tem itens.");
+  } else if (d.acompanhamento === "etapas") {
+    const etapas = (d.etapas ?? []).filter((e) => e.nome.trim() || e.valor.trim());
+    if (!etapas.length) throw new ErroDeRegra("Informe ao menos uma etapa com o seu valor.");
+    etapas.forEach((e, n) => {
+      const v = lerValorBr(e.valor);
+      if (!e.nome.trim()) throw new ErroDeRegra(`Etapa ${n + 1}: informe o nome.`);
+      if (v == null || v <= ZERO) throw new ErroDeRegra(`Etapa ${e.nome.trim()}: informe o valor.`);
+      linhas.push({ etapa: `${n + 1}. ${e.nome.trim()}`, numero: `${n + 1}`, fonte: "propria", codigo: null, descricao: e.nome.trim(), unidade: "VB",
+        quantidade: "1", preco: v, total: v, orcamentoItemId: null });
+    });
+  } else {
+    const v = lerValorBr(d.valor ?? "");
+    if (v == null || v <= ZERO) throw new ErroDeRegra("Informe o valor do contrato.");
+    linhas.push({ etapa: "1. Objeto do contrato", numero: "1", fonte: "propria", codigo: null, descricao: d.objeto.trim(), unidade: "VB",
+      quantidade: "1", preco: v, total: v, orcamentoItemId: null });
+  }
+  if (d.orcamentoId && uuid(d.orcamentoId) && !orcamentoId) {
+    const o = await obterOrcamento(a, d.orcamentoId);
+    if (d.obraId && o.obraId && o.obraId !== d.obraId) throw new ErroDeRegra("O orçamento não é desta obra.");
+    orcamentoId = o.id;
+  }
+  const total = linhas.reduce((s, l) => s + l.total, ZERO);
+
+  return comContexto(ctx(a), async (c) => {
+    let forma = "contratada";
+    if (d.obraId) {
+      const ob = (await c.query("select id, forma_execucao::text as forma from obra where id = $1", [d.obraId])).rows[0];
+      if (!ob) throw new ErroDeRegra("Obra não encontrada.");
+      if (!pode(a, "obra.ver_todas") && !(await c.query(
+        "select 1 from vinculo_obra where obra_id = $1 and usuario_id = $2 and (fim is null or fim >= hoje_local())", [d.obraId, a.id])).rowCount) {
+        throw new ErroDeRegra("Obra fora do seu acesso.");
+      }
+      forma = ob.forma;
+    }
+    const executor: Executor = d.regime === "direta" || forma === "direta" ? "equipe_propria" : "contratada";
+    let id: string;
+    try {
+      id = (await c.query(
+        `insert into contrato (orgao_id, obra_id, orcamento_id, empresa_id, numero, processo, objeto, regime, natureza, desconto,
+                               data_assinatura, data_ordem_servico, prazo_execucao_dias, vigencia_fim, data_base, indice_reajuste,
+                               gestor_id, fiscal_id, gestor_nome, fiscal_nome, observacao, origem, tipo, acompanhamento)
+         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,'cadastro',$22,$23) returning id`,
+        [a.orgaoId, d.obraId || null, orcamentoId, d.regime === "direta" ? null : d.empresaId, d.numero.trim(), limpo(d.processo), d.objeto.trim(),
+          d.regime, natureza, texto(desconto, 4), d.dataAssinatura, limpo(d.dataOrdemServico), prazo, d.vigenciaFim,
+          limpo(d.dataBase) ?? (limpo(d.indiceReajuste) ? d.dataAssinatura : null), limpo(d.indiceReajuste), uuid(d.gestorId) ? d.gestorId : null, uuid(d.fiscalId) ? d.fiscalId : null,
+          limpo(d.gestorNome), limpo(d.fiscalNome), limpo(d.observacao), d.tipo, d.acompanhamento])).rows[0].id;
+    } catch (e) {
+      if ((e as { constraint?: string }).constraint === "contrato_numero_unico") throw new ErroDeRegra("Já existe um contrato com este número.");
+      throw e;
+    }
+    const planilha = (await c.query("insert into planilha_contratual (orgao_id, contrato_id, versao, origem) values ($1,$2,1,'inicial') returning id", [a.orgaoId, id])).rows[0].id;
+    let ordem = 0;
+    for (const l of linhas) {
+      ordem += 1;
+      await c.query(
+        `insert into item_servico (orgao_id, contrato_id, planilha_id, orcamento_item_id, etapa, numero, ordem, fonte, codigo, descricao, unidade, quantidade, preco_unitario, total, executor)
+         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
+        [a.orgaoId, id, planilha, l.orcamentoItemId, l.etapa, l.numero, ordem, l.fonte, l.codigo, l.descricao, l.unidade, l.quantidade, texto(l.preco), texto(l.total), executor]);
+    }
+    await c.query("update contrato set valor_inicial = $2 where id = $1", [id, texto(total)]);
+    await c.query("update contrato set situacao = 'vigente', assinado_por = $2, assinado_em = now() where id = $1", [id, a.id]);
+    return id;
+  });
+}
+
+/** Liga um contrato sem obra a uma obra. Feito uma vez; depois o contrato fica na obra. */
+export async function ligarContratoAObra(a: Ator, id: string, obraId: string) {
+  exigir(a, "contrato.editar");
+  if (!uuid(obraId)) throw new ErroDeRegra("Escolha a obra.");
+  await comContexto(ctx(a), async (c) => {
+    const k = await cabecalho(c, a, id);
+    if (k.obraId) throw new ErroDeRegra("O contrato já está ligado a uma obra.");
+    if (!(await c.query("select 1 from obra where id = $1", [obraId])).rowCount) throw new ErroDeRegra("Obra não encontrada.");
+    if (k.orcamentoId) {
+      const o = (await c.query("select obra_id from orcamento where id = $1", [k.orcamentoId])).rows[0];
+      if (o?.obra_id && o.obra_id !== obraId) throw new ErroDeRegra("O orçamento deste contrato é de outra obra.");
+    }
+    await c.query("update contrato set obra_id = $2 where id = $1", [id, obraId]);
+  });
 }

@@ -35,7 +35,7 @@ export default async function FichaAditivo({ params }: { params: Promise<{ id: s
     throw e;
   }
   const k = d.contrato;
-  const paradas = d.podeEditar ? await paradasDaObra(ator, k.obraId).catch(() => []) : [];
+  const paradas = d.podeEditar ? k.obraId ? await paradasDaObra(ator, k.obraId).catch(() => []) : [] : [];
   const reoneracao = d.podeEditar ? await baseReoneracao(ator, k.id).catch(() => null) : null;
   const editar = d.podeEditar;
   const novos = d.linhas.filter((l) => l.novo);
@@ -47,7 +47,7 @@ export default async function FichaAditivo({ params }: { params: Promise<{ id: s
         <div style={{ minWidth: 0 }}>
           <div className="sobretitulo">
             <Link href="/contratos">Contratos</Link><span>/</span>
-            <Link href={`/obras/${k.obraId}`} className="num">{k.obraCodigo}</Link><span>/</span>
+            {k.obraId && <><Link href={`/obras/${k.obraId}`} className="num">{k.obraCodigo}</Link><span>/</span></>}
             <Link href={`/contratos/${k.id}#aditivos`}>{rotuloContrato(k)}</Link>
           </div>
           <h1 className="titulo">{rotuloAditivo(d)}</h1>

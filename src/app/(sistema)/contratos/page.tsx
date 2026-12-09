@@ -11,7 +11,7 @@ import { Selecionavel } from "@/componentes/lista-painel/Selecionavel";
 import { endereco } from "@/componentes/lista-painel/url";
 import { dataCurta, moeda, numero } from "@/lib/formato";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
-import { formatarCnpj, listarContratos, ROTULO_SITUACAO_CONTRATO, rotuloContrato, type ResumoContrato, type SituacaoContrato } from "@/servicos/contratos";
+import { formatarCnpj, listarContratos, ROTULO_SITUACAO_CONTRATO, ROTULO_TIPO_CONTRATO, rotuloContrato, type ResumoContrato, type SituacaoContrato } from "@/servicos/contratos";
 import { listarObras } from "@/servicos/obras";
 import { pode } from "@/servicos/permissoes";
 
@@ -39,7 +39,7 @@ function PainelContrato({ k }: { k: ResumoContrato }) {
     <>
       <PainelTopo titulo={rotuloContrato(k)} sub={k.objeto} />
       <div className="pl-dados">
-        <PainelDado icone={Building2} rotulo="Obra" valor={k.obraNome} sub={<span className="num">{k.obraCodigo}</span>} />
+        <PainelDado icone={Building2} rotulo="Obra" valor={k.obraNome ?? "Sem obra"} sub={k.obraCodigo ? <span className="num">{k.obraCodigo}</span> : ROTULO_TIPO_CONTRATO[k.tipo]} />
         <PainelDado icone={Handshake} rotulo="Contratada" valor={k.empresaNome ?? "Equipe própria"} sub={k.empresaCnpj ? <span className="num">{formatarCnpj(k.empresaCnpj)}</span> : null} />
         <PainelDado icone={CalendarDays} rotulo="Vigência" valor={k.vigenciaFim ? `Até ${dataCurta(k.vigenciaFim)}` : "Não informada"} sub={diasTexto(k)} />
       </div>
@@ -56,7 +56,7 @@ function PainelContrato({ k }: { k: ResumoContrato }) {
       </div>
       <Link href={`/contratos/${k.id}`} className="botao botao-primario pl-principal"><ExternalLink /> Abrir contrato</Link>
       <nav className="pl-atalhos" aria-label="Atalhos do contrato">
-        <PainelAtalho icone={CalendarRange} rotulo="Cronograma" href={`/obras/${k.obraId}/cronograma`} />
+        {k.obraId && <PainelAtalho icone={CalendarRange} rotulo="Cronograma" href={`/obras/${k.obraId}/cronograma`} />}
         <PainelAtalho icone={Ruler} rotulo="Medições" href={`/contratos/${k.id}?aba=medicoes`} extra={k.medicoesAbertas ? `${k.medicoesAbertas} em aberto` : null} />
         {k.regime !== "direta" && <PainelAtalho icone={Wallet} rotulo="Pagamentos" href={`/contratos/${k.id}?aba=pagamentos`} />}
         <PainelAtalho icone={FileText} rotulo="Documentos" href={`/contratos/${k.id}?aba=documentos`} />
@@ -74,11 +74,11 @@ export default async function Contratos({ searchParams }: { searchParams: Promis
   const verImoveis = pode(ator, "imovel.ver");
   const [todos, obras] = await Promise.all([listarContratos(ator), verImoveis ? listarObras(ator) : Promise.resolve([])]);
   const imovelDaObra = new Map(obras.filter((o) => o.imovelId).map((o) => [o.id, { id: o.imovelId!, nome: o.imovelNome ?? "Imóvel" }]));
-  const imoveis = [...new Map(todos.flatMap((k) => { const i = imovelDaObra.get(k.obraId); return i ? [[i.id, i.nome] as const] : []; })).entries()]
+  const imoveis = [...new Map(todos.flatMap((k) => { const i = k.obraId ? imovelDaObra.get(k.obraId) : undefined; return i ? [[i.id, i.nome] as const] : []; })).entries()]
     .sort((a, b) => a[1].localeCompare(b[1], "pt-BR"));
 
   const situacao = q.situacao && q.situacao in ROTULO_SITUACAO_CONTRATO ? (q.situacao as SituacaoContrato) : undefined;
-  const doImovel = q.imovel ? todos.filter((k) => imovelDaObra.get(k.obraId)?.id === q.imovel) : todos;
+  const doImovel = q.imovel ? todos.filter((k) => (k.obraId ? imovelDaObra.get(k.obraId)?.id : undefined) === q.imovel) : todos;
   const lista = situacao ? doImovel.filter((k) => k.situacao === situacao) : doImovel;
   const contagem = doImovel.reduce<Record<string, number>>((m, k) => ({ ...m, [k.situacao]: (m[k.situacao] ?? 0) + 1 }), {});
   const vigentes = todos.filter((k) => k.situacao === "vigente");
@@ -135,9 +135,9 @@ export default async function Contratos({ searchParams }: { searchParams: Promis
             <tbody>
               {lista.map((k) => (
                 <Selecionavel key={k.id} href={endereco("/contratos", atuais, { contrato: k.id })} selecionado={aberto?.id === k.id}
-                  busca={[rotuloContrato(k), k.objeto, k.obraNome, k.obraCodigo, k.empresaNome ?? "Equipe própria", k.empresaCnpj ?? "", k.empresaCnpj ? formatarCnpj(k.empresaCnpj) : "", k.processo ?? ""].join(" ")}>
+                  busca={[rotuloContrato(k), k.objeto, k.obraNome ?? "", k.obraCodigo ?? "", k.empresaNome ?? "Equipe própria", k.empresaCnpj ?? "", k.empresaCnpj ? formatarCnpj(k.empresaCnpj) : "", k.processo ?? ""].join(" ")}>
                   <td><Link href={endereco("/contratos", atuais, { contrato: k.id })}><span className="forte">{rotuloContrato(k)}</span></Link><span className="fraco lp-objeto" title={k.objeto}>{k.objeto}</span></td>
-                  <td className="lp-opcional">{k.obraNome}<br /><span className="fraco num">{k.obraCodigo}</span></td>
+                  <td className="lp-opcional">{k.obraId ? <>{k.obraNome}<br /><span className="fraco num">{k.obraCodigo}</span></> : <span className="fraco">Sem obra · {ROTULO_TIPO_CONTRATO[k.tipo].toLowerCase()}</span>}</td>
                   <td className="lp-opcional">{k.empresaNome ? <>{k.empresaNome}<br /><span className="fraco num">{formatarCnpj(k.empresaCnpj!)}</span></> : <span className="fraco">Equipe própria</span>}</td>
                   <td className="num lp-opcional">{dataCurta(k.vigenciaFim)}<br /><Vigencia dias={k.diasParaVencer} situacao={k.situacao} /></td>
                   <td><EtiquetaContrato situacao={k.situacao} /></td>

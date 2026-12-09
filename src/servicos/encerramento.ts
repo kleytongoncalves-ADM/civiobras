@@ -27,7 +27,7 @@ export type PassoEncerramento = {
 };
 
 export type SituacaoEncerramentoContrato = {
-  id: string; numero: string; regime: string; situacao: string; obraId: string; obraSituacao: Situacao; dataAssinatura: string | null;
+  id: string; numero: string; regime: string; situacao: string; obraId: string | null; obraSituacao: Situacao | null; tipo: string; dataAssinatura: string | null;
   saldoItens: number; saldoValor: string;
   medicoesEmAndamento: { id: string; numero: number; situacao: string }[];
   aPagar: { medicoes: number; valor: string };
@@ -41,7 +41,7 @@ export type SituacaoEncerramentoContrato = {
 
 export async function encerramentoNaTransacao(c: PoolClient, contratoId: string): Promise<SituacaoEncerramentoContrato> {
   const k = (await c.query(
-    `select k.id, k.numero, k.regime::text as regime, k.situacao::text as situacao, k.obra_id as "obraId", o.situacao::text as "obraSituacao",
+    `select k.id, k.numero, k.regime::text as regime, k.situacao::text as situacao, k.obra_id as "obraId", o.situacao::text as "obraSituacao", k.tipo,
             to_char(k.data_assinatura, 'YYYY-MM-DD') as "dataAssinatura",
             (select count(*)::int from item_servico i where i.contrato_id = k.id and item_vigente(i.id)
                 and quantidade_vigente(i.id) - coalesce((select sum(n.quantidade) from item_medido n join medicao m on m.id = n.medicao_id
@@ -49,7 +49,7 @@ export async function encerramentoNaTransacao(c: PoolClient, contratoId: string)
             coalesce((select sum(round(greatest(quantidade_vigente(i.id) - coalesce((select sum(n.quantidade) from item_medido n join medicao m on m.id = n.medicao_id
                                                           where n.item_servico_id = i.id and m.situacao = 'aprovada'), 0), 0) * i.preco_unitario, 2))
                         from item_servico i where i.contrato_id = k.id and item_vigente(i.id)), 0)::text as "saldoValor"
-       from contrato k join obra o on o.id = k.obra_id where k.id = $1`, [contratoId])).rows[0];
+       from contrato k left join obra o on o.id = k.obra_id where k.id = $1`, [contratoId])).rows[0];
   if (!k) throw new ErroDeRegra("Contrato não encontrado.");
   const direta = k.regime === "direta";
   const [meds, pagar, trib, cau, gar, termo] = await Promise.all([
@@ -76,7 +76,7 @@ export async function encerramentoNaTransacao(c: PoolClient, contratoId: string)
   };
   if (k.situacao === "vigente") {
     const i = s.impedimentos;
-    if (k.obraSituacao !== "recebida_definitivamente") i.push({ texto: "A obra ainda não tem recebimento definitivo.", href: `/obras/${k.obraId}#encerramento` });
+    if (k.obraId && k.tipo === "obra" && k.obraSituacao !== "recebida_definitivamente") i.push({ texto: "A obra ainda não tem recebimento definitivo.", href: `/obras/${k.obraId}#encerramento` });
     if (s.medicoesEmAndamento.length) i.push({ texto: `Há medição em andamento (${s.medicoesEmAndamento.map((m) => String(m.numero).padStart(2, "0")).join(", ")}).`, href: `/medicoes/${s.medicoesEmAndamento[0].id}` });
     if (s.aPagar.medicoes) i.push({ texto: "Há medição aprovada com saldo a pagar.", href: `/contratos/${k.id}?aba=pagamentos` });
     if (s.tributos.n) i.push({ texto: "Há tributo retido sem recolhimento registrado.", href: `/pagamentos?contrato=${k.id}#retencoes` });

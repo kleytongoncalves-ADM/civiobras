@@ -5,8 +5,8 @@ import { redirect } from "next/navigation";
 import { ErroDeRegra } from "@/lib/db";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
 import {
-  adicionarGarantia, assinarContrato, criarContrato, definirExecutor, designar, justificarDiferencas, salvarContrato, salvarEmpresa,
-  type DadosContrato, type Executor, type Modalidade, type Natureza, type Regime, type TipoEmpresa,
+  adicionarGarantia, assinarContrato, cadastrarContratoExistente, criarContrato, definirExecutor, designar, justificarDiferencas, ligarContratoAObra,
+  salvarContrato, salvarEmpresa, type Acompanhamento, type DadosContrato, type TipoContrato, type Executor, type Modalidade, type Natureza, type Regime, type TipoEmpresa,
 } from "@/servicos/contratos";
 import { adicionarPendenciaDaReuniao, registrarReuniao, resolverPendenciaDaReuniao } from "@/servicos/formalizacao";
 import { SemPermissao } from "@/servicos/permissoes";
@@ -97,7 +97,38 @@ export async function acaoLiberarGarantia(id: string, _: Estado, f: FormData): P
 export async function acaoEncerrarContrato(id: string, obraId: string, _: Estado, f: FormData): Promise<Estado> {
   const a = await ator();
   const r = await executar(id, () => encerrarContrato(a, id, { data: t(f, "data"), documento: t(f, "documento"), observacao: t(f, "observacao") }), "Contrato encerrado.");
-  revalidatePath(`/obras/${obraId}`);
+  if (obraId) revalidatePath(`/obras/${obraId}`);
+  return r;
+}
+
+export async function acaoCadastrarExistente(_: Estado, f: FormData): Promise<Estado> {
+  const a = await ator();
+  const nomes = f.getAll("etapaNome").map((x) => String(x));
+  const valores = f.getAll("etapaValor").map((x) => String(x));
+  let id: string;
+  try {
+    id = await cadastrarContratoExistente(a, {
+      ...lerContrato(f), natureza: (t(f, "natureza") || "obra_nova") as Natureza,
+      obraId: t(f, "obraId") || null, orcamentoId: t(f, "orcamentoId") || null,
+      dataAssinatura: t(f, "dataAssinatura"), vigenciaFim: t(f, "vigenciaFim"),
+      tipo: (t(f, "tipo") || "obra") as TipoContrato, acompanhamento: (t(f, "acompanhamento") || "global") as Acompanhamento,
+      valor: t(f, "valor"), etapas: nomes.map((nome, n) => ({ nome, valor: valores[n] ?? "" })),
+      gestorNome: t(f, "gestorNome"), fiscalNome: t(f, "fiscalNome"), observacao: t(f, "observacao"),
+    });
+  } catch (e) {
+    return falha(e);
+  }
+  revalidatePath("/contratos");
+  const obraId = t(f, "obraId");
+  if (obraId) revalidatePath(`/obras/${obraId}`);
+  redirect(`/contratos/${id}`);
+}
+
+export async function acaoLigarObra(id: string, _: Estado, f: FormData): Promise<Estado> {
+  const a = await ator();
+  const obraId = t(f, "obraId");
+  const r = await executar(id, () => ligarContratoAObra(a, id, obraId), "Contrato ligado à obra.");
+  if (obraId) revalidatePath(`/obras/${obraId}`);
   return r;
 }
 

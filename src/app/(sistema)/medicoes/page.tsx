@@ -143,7 +143,7 @@ export default async function Medicoes({ searchParams }: { searchParams: Promise
 
   // Nova medição: sobre um contrato vigente, na página de medições da obra.
   const vigentes = contratos.filter((k) => k.situacao === "vigente" && (!q.contrato || k.id === q.contrato));
-  const novas = vigentes.map((k) => ({ href: `/obras/${k.obraId}/medicoes`, rotulo: rotuloContrato(k), sub: `${k.obraCodigo} · ${k.empresaNome ?? "Equipe própria"}` }));
+  const novas = vigentes.map((k) => ({ href: k.obraId ? `/obras/${k.obraId}/medicoes` : `/contratos/${k.id}?aba=medicoes`, rotulo: rotuloContrato(k), sub: `${k.obraCodigo ?? "Sem obra"} · ${k.empresaNome ?? "Equipe própria"}` }));
 
   return (
     <ListaComPainel painel={painel} fechar={fechar} rotulo="Resumo da medição">

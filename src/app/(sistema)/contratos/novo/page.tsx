@@ -4,7 +4,13 @@ import { CircleAlert, Plus } from "lucide-react";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
 import { moeda, percentual } from "@/lib/formato";
-import { listarEmpresas, orcamentosParaContratar, pessoasDesignaveis, ROTULO_ORIGEM } from "@/servicos/contratos";
+import {
+  INDICES, listarEmpresas, orcamentosParaContratar, pessoasDesignaveis, REGIMES, ROTULO_ACOMPANHAMENTO, ROTULO_ORIGEM, ROTULO_REGIME_EXECUCAO,
+  ROTULO_TIPO_CONTRATO, TIPOS_CONTRATO,
+} from "@/servicos/contratos";
+import { listarObras } from "@/servicos/obras";
+import { listarOrcamentos } from "@/servicos/orcamentos";
+import { FormContratoExistente } from "./FormContratoExistente";
 import { pode } from "@/servicos/permissoes";
 import { acaoCriarContrato } from "../acoes";
 import { CamposContrato } from "../CamposContrato";
@@ -12,8 +18,8 @@ import { SelecaoQueNavega } from "@/componentes/SelecaoQueNavega";
 
 export const metadata: Metadata = { title: "Novo contrato" };
 
-export default async function NovoContrato({ searchParams }: { searchParams: Promise<{ orcamento?: string; proposta?: string }> }) {
-  const { orcamento, proposta } = await searchParams;
+export default async function NovoContrato({ searchParams }: { searchParams: Promise<{ orcamento?: string; proposta?: string; forma?: string; obra?: string }> }) {
+  const { orcamento, proposta, forma, obra } = await searchParams;
   const ator = comoAtor(await exigirUsuario());
   if (!pode(ator, "contrato.editar")) {
     return <div className="cartao vazio"><b>Seu perfil não cadastra contratos</b>Quem pode: direção, gestor de contrato e administrativo.</div>;
@@ -30,6 +36,42 @@ export default async function NovoContrato({ searchParams }: { searchParams: Pro
       : t;
   const emAnalise = !!t && !aceita;
   const contratada = escolhido?.formaExecucao !== "direta";
+  const existente = forma === "existente" || (forma !== "orcamento" && orcamentos.length === 0);
+  const [obras, todosOrcamentos] = existente
+    ? await Promise.all([listarObras(ator), pode(ator, "orcamento.ver") ? listarOrcamentos(ator) : Promise.resolve([])])
+    : [[], []];
+  const abas = (
+    <nav className="abas" aria-label="Forma de cadastro">
+      <Link href="/contratos/novo?forma=orcamento" className={`aba ${!existente ? "aba-ativa" : ""}`} aria-current={!existente ? "page" : undefined}>Do orçamento aprovado</Link>
+      <Link href={`/contratos/novo?forma=existente${obra ? `&obra=${obra}` : ""}`} className={`aba ${existente ? "aba-ativa" : ""}`} aria-current={existente ? "page" : undefined}>Contrato já existente</Link>
+    </nav>
+  );
+  if (existente) {
+    return (
+      <>
+        <div className="cabecalho">
+          <div>
+            <div className="sobretitulo"><Link href="/contratos">Contratos</Link><span>/</span><span>Novo</span></div>
+            <h1 className="titulo">Novo contrato</h1>
+            <p className="subtitulo">Registre um contrato assinado fora do sistema. Orçamento e planilha são opcionais.</p>
+          </div>
+        </div>
+        {abas}
+        <FormContratoExistente
+          obraInicial={obra}
+          obras={obras.map((o) => ({ id: o.id, rotulo: `${o.codigo} · ${o.nome}` }))}
+          orcamentos={todosOrcamentos.map((o) => ({ id: o.id, obraId: o.obraId, total: o.total, rotulo: `${o.obraCodigo ? `${o.obraCodigo} · ` : ""}${String(o.numero).padStart(3, "0")} v${o.versao} ${o.nome}` }))}
+          empresas={empresas.filter((e) => e.ativa).map((e) => ({ id: e.id, razaoSocial: e.razaoSocial, cnpj: e.cnpj }))}
+          pessoas={pessoas.map((p) => ({ id: p.id, nome: p.nome }))}
+          rotulos={{
+            tipos: TIPOS_CONTRATO.map((t) => ({ id: t, rotulo: ROTULO_TIPO_CONTRATO[t] })),
+            regimes: REGIMES.map((r) => ({ id: r, rotulo: ROTULO_REGIME_EXECUCAO[r] })),
+            indices: INDICES, acompanhamento: ROTULO_ACOMPANHAMENTO,
+          }}
+        />
+      </>
+    );
+  }
 
   return (
     <>
@@ -39,6 +81,7 @@ export default async function NovoContrato({ searchParams }: { searchParams: Pro
           <h1 className="titulo">Novo contrato</h1>
         </div>
       </div>
+      {abas}
       {orcamentos.length === 0 ? (
         <div className="cartao vazio"><b>Nenhum orçamento aprovado sem contrato</b><Link href="/orcamentos" className="botao botao-texto">Ver orçamentos</Link></div>
       ) : (

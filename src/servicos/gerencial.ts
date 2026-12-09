@@ -153,7 +153,7 @@ export async function painelGerencial(a: Ator, filtros: FiltrosGerencial = {}, o
     const ate = somarDias(h, 60);
     const vencimentos: Vencimento[] = [];
     if (pode(a, "contrato.ver")) {
-      for (const k of contratos.filter((k) => k.situacao === "vigente" && k.vigenciaFim && k.vigenciaFim <= ate && ids.includes(k.obraId)))
+      for (const k of contratos.filter((k) => k.situacao === "vigente" && k.vigenciaFim && k.vigenciaFim <= ate && !!k.obraId && ids.includes(k.obraId)))
         vencimentos.push({ data: k.vigenciaFim!, tipo: "Vigência do contrato", descricao: `Contrato ${k.numero} · ${k.empresaNome ?? "execução direta"}`, obraCodigo: k.obraCodigo, href: `/contratos/${k.id}`, vencido: k.vigenciaFim! < h });
       for (const g of (await c.query(
         `select g.id, to_char(g.vencimento, 'YYYY-MM-DD') as data, g.modalidade, k.id as contrato, k.numero, o.codigo

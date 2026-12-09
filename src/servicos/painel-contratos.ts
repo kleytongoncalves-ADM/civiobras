@@ -108,7 +108,7 @@ export async function painelDeContratos(a: Ator): Promise<LinhaContrato[]> {
               coalesce(sum(p.valor) filter (where p.data > $2::date - $3::int), 0)::float8 as janela
          from pagamento p
         where p.contrato_id = any($1::uuid[]) group by 1`, [ids, hoje, JANELA_RITMO])).rows as { id: string; ano: number; janela: number }[];
-    const tipos = (await c.query(`select k.id, b.tipo from contrato k join obra b on b.id = k.obra_id where k.id = any($1::uuid[])`, [ids])).rows as { id: string; tipo: string }[];
+    const tipos = (await c.query(`select k.id, b.tipo from contrato k left join obra b on b.id = k.obra_id where k.id = any($1::uuid[])`, [ids])).rows as { id: string; tipo: string }[];
     const fisico = new Map<string, { previsto: number; realizado: number } | null>();
     for (const k of contratos) if (k.situacao === "vigente") fisico.set(k.id, await fisicoDoContratoEm(c, k.id, hoje));
     return { pag: new Map(pag.map((p) => [p.id, p])), tipo: new Map(tipos.map((t) => [t.id, t.tipo])), fisico };

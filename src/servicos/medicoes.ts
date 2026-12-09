@@ -5,7 +5,7 @@ import { diaLocal } from "../lib/formato";
 import { rotuloContrato, type Regime, type SituacaoContrato } from "./contratos";
 import { planejadoAte, somarDias, type AtividadeCurva, type Calendario } from "./cpm";
 import type { Ator } from "./obras";
-import { exigir, pode, SemPermissao } from "./permissoes";
+import { acessoAoContrato, exigir, pode, SemPermissao } from "./permissoes";
 import { impeditivasDoContrato } from "./qualidade";
 
 const ctx = (a: Ator): Contexto => ({ usuarioId: a.id, orgaoId: a.orgaoId });
@@ -47,7 +47,7 @@ export const rotuloMedicao = (m: { numero: number; ajuste: boolean }) =>
 // Cabeçalho e acesso
 // ---------------------------------------------------------------------------
 type ContratoDaMedicao = {
-  contratoId: string; contratoNumero: string; regime: Regime; contratoSituacao: SituacaoContrato; obraId: string; obraCodigo: string; obraNome: string;
+  contratoId: string; contratoNumero: string; regime: Regime; contratoSituacao: SituacaoContrato; obraId: string | null; obraCodigo: string | null; obraNome: string | null;
   empresaNome: string | null; empresaCnpj: string | null; objeto: string; arredondamento: Regra; gestorId: string | null; fiscalId: string | null;
   gestorNome: string | null; fiscalNome: string | null; dataOrdemServico: string | null; valorInicial: string; valorContratual: string; processo: string | null;
 };
@@ -62,12 +62,12 @@ export type CabecalhoMedicao = ContratoDaMedicao & {
 };
 
 const COLUNAS_CONTRATO = `k.id as "contratoId", k.numero as "contratoNumero", k.regime, k.situacao as "contratoSituacao", k.obra_id as "obraId",
-  b.codigo as "obraCodigo", b.nome as "obraNome", e.razao_social as "empresaNome", e.cnpj as "empresaCnpj", k.objeto, o.arredondamento,
-  k.gestor_id as "gestorId", k.fiscal_id as "fiscalId", ug.nome as "gestorNome", uf.nome as "fiscalNome",
+  b.codigo as "obraCodigo", b.nome as "obraNome", e.razao_social as "empresaNome", e.cnpj as "empresaCnpj", k.objeto, coalesce(o.arredondamento, 'arredondar') as arredondamento,
+  k.gestor_id as "gestorId", k.fiscal_id as "fiscalId", coalesce(ug.nome, k.gestor_nome) as "gestorNome", coalesce(uf.nome, k.fiscal_nome) as "fiscalNome",
   to_char(k.data_ordem_servico, 'YYYY-MM-DD') as "dataOrdemServico", k.valor_inicial::text as "valorInicial", k.processo,
   (k.valor_inicial + coalesce((select sum(ad.valor_acrescimo - ad.valor_supressao) from aditivo ad
                                 where ad.contrato_id = k.id and ad.situacao = 'assinado'), 0))::text as "valorContratual"`;
-const DE_CONTRATO = `contrato k join obra b on b.id = k.obra_id join orcamento o on o.id = k.orcamento_id left join empresa e on e.id = k.empresa_id
+const DE_CONTRATO = `contrato k left join obra b on b.id = k.obra_id left join orcamento o on o.id = k.orcamento_id left join empresa e on e.id = k.empresa_id
   left join usuario ug on ug.id = k.gestor_id left join usuario uf on uf.id = k.fiscal_id`;
 
 const COLUNAS = `m.id, m.numero, m.ajuste, to_char(m.periodo_inicio, 'YYYY-MM-DD') as "periodoInicio", to_char(m.periodo_fim, 'YYYY-MM-DD') as "periodoFim",
@@ -79,11 +79,9 @@ const DE = `from medicao m join ${DE_CONTRATO} on k.id = m.contrato_id
   left join usuario ua on ua.id = m.atestada_por left join usuario up on up.id = m.aprovada_por left join usuario uc on uc.id = m.criado_por`;
 
 function visivel(a: Ator, n: number) {
-  if (pode(a, "obra.ver_todas")) return { sql: "true", params: [] as unknown[] };
-  return {
-    sql: `exists (select 1 from vinculo_obra v where v.obra_id = k.obra_id and v.usuario_id = $${n} and (v.fim is null or v.fim >= hoje_local()))`,
-    params: [a.id],
-  };
+  // Obra arquivada some (a junção com a obra volta vazia); contrato sem obra continua.
+  const v = acessoAoContrato(a, n);
+  return { sql: `(k.obra_id is null or b.id is not null) and ${v.sql}`, params: v.params };
 }
 
 function exigirVer(a: Ator) {
@@ -761,11 +759,11 @@ export async function pagamentosRecentes(a: Ator, limite = 50) {
     const mesAtual = hoje().slice(0, 7);
     const pagoNoMes = (await c.query(
       `select coalesce(sum(p.valor), 0)::text as total
-         from pagamento p join contrato k on k.id = p.contrato_id join obra b on b.id = k.obra_id
+         from pagamento p join contrato k on k.id = p.contrato_id left join obra b on b.id = k.obra_id
         where to_char(p.data, 'YYYY-MM') = $1 and ${visivel(a, 2).sql}`, [mesAtual, ...visivel(a, 2).params])).rows[0].total as string;
     return r.rows.map((l) => ({ ...l, mesAtual, pagoNoMes })) as {
       id: string; data: string; valor: string; empenho: string | null; ordemBancaria: string | null; medicaoId: string | null; numero: number | null; ajuste: boolean | null;
-      contratoNumero: string; obraCodigo: string; empresaNome: string | null; mesAtual: string; pagoNoMes: string;
+      contratoNumero: string; obraCodigo: string | null; empresaNome: string | null; mesAtual: string; pagoNoMes: string;
     }[];
   });
 }

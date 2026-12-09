@@ -69,7 +69,8 @@ export async function pendenciasDaObra(a: Ator, obraId: string): Promise<Pendenc
     // Contrato
     const contratos = pode(a, "contrato.ver") ? (await c.query(
       `select k.id, k.numero, k.situacao, k.regime, to_char(k.data_ordem_servico, 'YYYY-MM-DD') as os, to_char(k.vigencia_fim, 'YYYY-MM-DD') as vigencia,
-              k.fiscal_id is not null as fiscal, k.gestor_id is not null as gestor,
+              (k.fiscal_id is not null or k.fiscal_nome is not null) as fiscal, (k.gestor_id is not null or k.gestor_nome is not null) as gestor,
+              k.origem = 'cadastro' as registrado,
               exists (select 1 from garantia g where g.contrato_id = k.id and g.vencimento >= hoje_local()) as garantia,
               exists (select 1 from cronograma x where x.contrato_id = k.id and x.situacao = 'linha_base') as "linhaBase",
               exists (select 1 from cronograma x where x.contrato_id = k.id) as "temCronograma"
@@ -78,11 +79,12 @@ export async function pendenciasDaObra(a: Ator, obraId: string): Promise<Pendenc
       const href = `/contratos/${k.id}`;
       if (k.situacao === "rascunho") { add("contrato", { texto: `Contrato ${k.numero} em rascunho, falta assinar`, href, acao: "Concluir", grave: false }); continue; }
       const falta: string[] = [];
-      if (!k.os) falta.push("ordem de serviço");
+      // Contrato já existente é registrado como foi assinado: ordem de serviço e garantia não são cobradas aqui.
+      if (!k.os && !k.registrado) falta.push("ordem de serviço");
       if (!k.fiscal) falta.push("fiscal");
       if (!k.gestor) falta.push("gestor");
-      if (!k.garantia && k.regime !== "direta") falta.push("garantia vigente");
-      if (falta.length) add("contrato", { texto: `Contrato ${k.numero} sem ${falta.join(", ")}`, href, acao: "Completar", grave: !k.os });
+      if (!k.garantia && k.regime !== "direta" && !k.registrado) falta.push("garantia vigente");
+      if (falta.length) add("contrato", { texto: `Contrato ${k.numero} sem ${falta.join(", ")}`, href, acao: "Completar", grave: !k.os && !k.registrado });
       if (k.vigencia && k.vigencia <= somarDias(hj, 30)) {
         add("contrato", { texto: k.vigencia < hj ? `Vigência do contrato ${k.numero} terminou em ${dataBr(k.vigencia)}` : `Vigência do contrato ${k.numero} termina em ${dataBr(k.vigencia)}`, href, acao: "Ver aditivos", grave: k.vigencia <= somarDias(hj, 7) });
       }

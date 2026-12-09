@@ -184,3 +184,21 @@ export function podeAbrir(quem: Quem, href: string): boolean {
   if (h.startsWith("/ordens-servico")) return pode(quem, "os.ver");
   return true;
 }
+
+/** Perfis que acompanham os contratos da casa mesmo sem estar ligados a uma obra. */
+const CENTRAIS_DE_CONTRATO: Perfil[] = ["gestor_contrato", "administrativo", "financeiro"];
+
+/**
+ * Filtro SQL de acesso ao contrato (alias k). Quem vê todas as obras vê tudo. Os demais veem os contratos
+ * das obras a que estão ligados; contrato sem obra, os perfis centrais e quem foi designado nele.
+ * Usa um único parâmetro, o id do ator, na posição n.
+ */
+export function acessoAoContrato(a: Quem & { id: string }, n: number) {
+  if (pode(a, "obra.ver_todas")) return { sql: "true", params: [] as unknown[] };
+  const central = a.administrador || CENTRAIS_DE_CONTRATO.includes(a.perfil);
+  return {
+    sql: `(exists (select 1 from vinculo_obra v where v.obra_id = k.obra_id and v.usuario_id = $${n} and (v.fim is null or v.fim >= hoje_local()))
+       or (k.obra_id is null and (${central ? "true" : "false"} or k.gestor_id = $${n} or k.fiscal_id = $${n} or k.criado_por = $${n})))`,
+    params: [a.id] as unknown[],
+  };
+}

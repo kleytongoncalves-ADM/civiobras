@@ -22,7 +22,7 @@ export type EventoItem = {
 };
 
 export type HistoricoItem = {
-  contrato: { id: string; numero: string; obraCodigo: string };
+  contrato: { id: string; numero: string; obraCodigo: string | null };
   item: { id: string; numero: string; descricao: string; unidade: string; precoUnitario: string; inicial: string; vigente: string; incluidoPor: number | null };
   eventos: EventoItem[];
   naData: {
