@@ -364,4 +364,10 @@ export function montarReferencia(sel: Selecao, vias: ViaOsm[], o: { dataOrigem: 
 const arred = (l: P[]): P[] => l.map((p) => [Math.round(p[0] * 1000) / 1000, Math.round(p[1] * 1000) / 1000]);
 
 /** Pista existente como polígono (eixo ± meia largura), para desenhar a rua revisada. */
+/** Pedaço da pista entre duas posições do eixo (metros), na largura da via, com as curvas; null se curto demais. */
+export function pistaEntre(eixo: P[], largura: number, s1: number, s2: number): P[] | null {
+  const t = trechoDaLinha(eixo, s1, s2);
+  if (t.length < 2 || comprimentoLinha(t) < 0.5) return null;
+  return faixaEmVolta(t, largura / 2);
+}
 export const pistaDaVia = (v: Pick<ViaReferencia, "eixo" | "largura">): P[] => faixaEmVolta(simplificarLinha(v.eixo as P[]), v.largura / 2);

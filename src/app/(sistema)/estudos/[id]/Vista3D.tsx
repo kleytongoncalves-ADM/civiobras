@@ -5,7 +5,7 @@
  * e as peças da biblioteca 3D do CiviObras (portas, janelas, portões, louças e caixas).
  * Clique numa peça para selecioná-la; o painel lateral mostra medidas e serviços como na planta.
  */
-import { deslocarLinha, faixaEmVolta, faixasDaVia, pistaDaVia, simplificarLinha, trechosTracejados } from "@/servicos/planta/rua-mapa";
+import { comprimentoLinha, deslocarLinha, faixaEmVolta, faixasDaVia, pistaDaVia, simplificarLinha, trechoDaLinha, trechosTracejados } from "@/servicos/planta/rua-mapa";
 import { useEffect, useRef, useState } from "react";
 import { Box, SlidersHorizontal } from "lucide-react";
 import * as THREE from "three";
@@ -1921,9 +1921,62 @@ function emCamada(mat: THREE.Material, nivel: number) {
 }
 
 /** Camadas do chão vistas de longe (rua de centenas de metros): desloca na profundidade para não piscarem. */
+/** Placa de texto com o nome da rua (sprite): fundo claro, letra escura, altura em metros. */
+function rotuloDaRua(nome: string, altura: number) {
+  const c = document.createElement("canvas");
+  const ctx = c.getContext("2d")!;
+  const fonte = "600 44px system-ui, sans-serif";
+  ctx.font = fonte;
+  const w = Math.ceil(ctx.measureText(nome).width) + 36;
+  c.width = w; c.height = 64;
+  ctx.font = fonte;
+  ctx.fillStyle = "rgba(255,255,255,0.88)";
+  ctx.beginPath(); ctx.roundRect(0, 0, w, 64, 14); ctx.fill();
+  ctx.fillStyle = "#1d3a42"; ctx.textBaseline = "middle"; ctx.fillText(nome, 18, 34);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true }));
+  sp.scale.set(altura * (w / 64), altura, 1);
+  sp.renderOrder = 10;
+  sp.userData.rotulo = true;
+  return sp;
+}
+function naoEscondeAObra(m: THREE.Mesh, ordem: number) {
+  (m.material as THREE.Material).depthWrite = false;
+  m.renderOrder = ordem;
+}
 function acimaDoChao(m: THREE.Mesh, nivel: number) {
   const mat = m.material as THREE.Material;
   mat.polygonOffset = true; mat.polygonOffsetFactor = -nivel; mat.polygonOffsetUnits = -nivel * 2;
+}
+
+/** Caixa das ruas escolhidas do mapa (as outras, se nenhuma foi escolhida): o que enquadrar num estudo de rua ainda vazio. */
+function caixaDasRuas(geo: Geometria): THREE.Box3 | null {
+  const bb = new THREE.Box3();
+  for (const r of ruasUsadas(geo)) for (const q of pistaDaVia(r)) bb.expandByPoint(new THREE.Vector3(q[0], 0, q[1]));
+  return bb.isEmpty() ? null : bb;
+}
+
+function ruasUsadas(geo: Geometria) {
+  const ruas = geo.referencia?.ruas ?? [];
+  return ruas.some((r) => r.selecionada) ? ruas.filter((r) => r.selecionada) : ruas;
+}
+function pontosDasRuas(geo: Geometria) {
+  return ruasUsadas(geo).flatMap((r) => pistaDaVia(r).map((q) => new THREE.Vector3(q[0], 0, q[1])));
+}
+/** Direção da câmera para a rua: perpendicular à rua mais longa, vinda do lado sul da tela, 50° acima do chão. */
+function eixoDasRuas(geo: Geometria) {
+  let melhor: { L: number; d: [number, number] } | null = null;
+  for (const r of ruasUsadas(geo)) {
+    const e = r.eixo, L = comprimentoLinha(e as [number, number][]);
+    if (e.length >= 2 && (!melhor || L > melhor.L)) melhor = { L, d: [e[e.length - 1][0] - e[0][0], e[e.length - 1][1] - e[0][1]] };
+  }
+  const el = THREE.MathUtils.degToRad(50);
+  if (!melhor) return new THREE.Vector3(0.55, 1.5, 0.85).normalize();
+  const n = Math.hypot(melhor.d[0], melhor.d[1]) || 1;
+  let px = -melhor.d[1] / n, pz = melhor.d[0] / n;
+  if (pz < 0) { px = -px; pz = -pz; }
+  return new THREE.Vector3(px * Math.cos(el), Math.sin(el), pz * Math.cos(el)).normalize();
 }
 
 function montar(geo: Geometria, reforma: boolean, cortar: boolean, aoCarregar: () => void, andares?: Andar[], cotaAtual = 0, soleira = 0) {
@@ -1946,35 +1999,65 @@ function montar(geo: Geometria, reforma: boolean, cortar: boolean, aoCarregar: (
   const divisaPts = geo.terreno.contorno && geo.terreno.contorno.length >= 3
     ? geo.terreno.contorno.map((q) => new THREE.Vector2(q[0], q[1])) : contorno(0, 0, TL, TP);
   const horario = THREE.ShapeUtils.isClockWise(divisaPts);
-  const externo = new THREE.Shape(contorno(-160, -160, TL + 320, TP + 320));
-  externo.holes.push(new THREE.Path(horario ? divisaPts : [...divisaPts].reverse()));
+  // Rua importada do mapa: o retângulo do terreno é só a área de trabalho. Chão contínuo, sem lote nem divisa.
+  const deRua = !!geo.referencia?.ruas.length;
+  const folgaChao = deRua ? Math.max(160, Math.max(TL, TP) * 0.6) : 160;
+  const externo = new THREE.Shape(contorno(-folgaChao, -folgaChao, TL + 2 * folgaChao, TP + 2 * folgaChao));
+  if (!deRua) externo.holes.push(new THREE.Path(horario ? divisaPts : [...divisaPts].reverse()));
   const areaLote = new THREE.Shape(divisaPts);
   for (const el of piscinas) {
     const f = forma(el);
     if (f && f.getPoints().every((p) => p.x > 0 && p.y > 0 && p.x < TL && p.y < TP)) areaLote.holes.push(new THREE.Path(f.getPoints()));
   }
-  const entorno = solo(externo, 0xf1f2f3, -0.02);
+  const entorno = solo(externo, deRua ? 0xe4e6e1 : 0xf1f2f3, -0.02);
+  entorno.renderOrder = -2;
   const lote = solo(areaLote, 0xe7e9eb, -0.005);
+  lote.visible = !deRua;
   raiz.add(entorno, lote);
   const malha: THREE.Vector3[] = [];
-  const comGrade = !piscinas.length && !geo.terreno.contorno && Math.max(TL, TP) <= 150;
+  const comGrade = !deRua && !piscinas.length && !geo.terreno.contorno && Math.max(TL, TP) <= 150;
   for (let x = 1; comGrade && x < TL; x++) malha.push(P([x, 0], 0.002), P([x, TP], 0.002));
   for (let y = 1; comGrade && y < TP; y++) malha.push(P([0, y], 0.002), P([TL, y], 0.002));
   raiz.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(malha), furarChao(new THREE.LineBasicMaterial({ color: 0xd5d8db }))));
   const divisa = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(divisaPts.map((q) => P([q.x, q.y], 0.01))), new THREE.LineDashedMaterial({ color: 0x7d858c, dashSize: 0.6, gapSize: 0.25 }));
   divisa.computeLineDistances();
+  divisa.visible = !deRua;
   raiz.add(divisa);
   // Ruas existentes importadas do mapa: pista asfaltada no chão, só como referência (sem custo).
   const ruas = new THREE.Group();
   ruas.userData.fundo = true;
   raiz.add(ruas);
+  // Calçada de referência (2,00 m) e meio-fio nas ruas escolhidas: só para ler a rua no 3D; a pista passa por cima nos cruzamentos.
+  for (const r of geo.referencia?.ruas ?? []) {
+    if (!r.selecionada) continue;
+    const eixoR = simplificarLinha(r.eixo as [number, number][]);
+    for (const [meia, cor, ordem] of [[r.largura / 2 + 2, 0xd3cfc6, -1.9], [r.largura / 2 + 0.15, 0xeceae4, -1.8]] as const) {
+      const f = faixaEmVolta(eixoR, meia);
+      if (f.length < 4) continue;
+      const m = solo(new THREE.Shape(f.map((q) => new THREE.Vector2(q[0], q[1]))), cor, -0.006);
+      m.position.y -= cotaAtual;
+      naoEscondeAObra(m, ordem);
+      ruas.add(m);
+    }
+  }
+  const caixaRuas = caixaDasRuas(geo);
+  const alturaNome = caixaRuas ? Math.min(14, Math.max(3, Math.hypot(caixaRuas.max.x - caixaRuas.min.x, caixaRuas.max.z - caixaRuas.min.z) / 45)) : 4;
   for (const r of geo.referencia?.ruas ?? []) {
     const pista = pistaDaVia(r);
     if (pista.length < 4) continue;
+    if (r.selecionada && r.nome) {
+      // Nome da rua no meio do trecho, sempre legível de cima.
+      const eixoR = simplificarLinha(r.eixo as [number, number][]);
+      const L = comprimentoLinha(eixoR), meio = trechoDaLinha(eixoR, L / 2, L / 2 + 0.01)[0];
+      if (meio) { const nome = rotuloDaRua(r.nome, alturaNome); nome.position.set(meio[0], 0.6 - cotaAtual, meio[1]); ruas.add(nome); }
+    }
     const m = solo(new THREE.Shape(pista.map((q) => new THREE.Vector2(q[0], q[1]))), r.selecionada ? 0x5f6468 : 0x9ea3a7, -0.003);
     m.position.y -= cotaAtual;
     m.userData.referencia = r.id;
     acimaDoChao(m, 2);
+    // A rua existente é fundo: pinta logo depois do chão e não grava profundidade, para a obra nova
+    // (pista, recapeamento, faixa) sempre aparecer por cima, mesmo de longe.
+    naoEscondeAObra(m, -1.5);
     ruas.add(m);
     if (!r.selecionada) continue;
     // Sinalização horizontal: bordos brancos contínuos, divisão de faixas branca tracejada e eixo amarelo.
@@ -1989,6 +2072,7 @@ function montar(geo: Geometria, reforma: boolean, cortar: boolean, aoCarregar: (
         const t = solo(new THREE.Shape(f.map((q) => new THREE.Vector2(q[0], q[1]))), cor, -0.001);
         t.position.y -= cotaAtual;
         acimaDoChao(t, 4);
+        naoEscondeAObra(t, -1);
         ruas.add(t);
       }
     };
@@ -2670,21 +2754,35 @@ export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar, c
       if (!m.enquadrado) {
         const bb = new THREE.Box3();
         novo.children.forEach((c, i) => { if (i > 3 && !c.userData.fundo) bb.expandByObject(c); });
-        if (bb.isEmpty()) bb.set(new THREE.Vector3(0, 0, 0), new THREE.Vector3(L, 0, Pz));
+        const soRuas = bb.isEmpty() ? caixaDasRuas(geo) : null;
+        if (bb.isEmpty()) bb.copy(soRuas ?? new THREE.Box3(new THREE.Vector3(0, 0, 0), new THREE.Vector3(L, 0, Pz)));
         const c = bb.getCenter(new THREE.Vector3());
-        const eixo = new THREE.Vector3(0.75,0.98,1.15).normalize();
+        // Rua: vista de 50° de cima, de frente para a rua mais longa, que corre na largura da tela.
+        const eixo = geo.referencia?.ruas.length ? eixoDasRuas(geo) : new THREE.Vector3(0.75,0.98,1.15).normalize();
         const direita = new THREE.Vector3().crossVectors(m.camera.up,eixo).normalize();
         const cima = new THREE.Vector3().crossVectors(eixo,direita);
         const tangente = Math.tan(THREE.MathUtils.degToRad(m.camera.fov / 2));
         let distancia = 6;
-        for (const x of [bb.min.x,bb.max.x]) for (const y of [bb.min.y,bb.max.y]) for (const z of [bb.min.z,bb.max.z]) {
-          const offset = new THREE.Vector3(x,y,z).sub(c);
-          distancia = Math.max(distancia, offset.dot(eixo) + 1.13 * Math.max(Math.abs(offset.dot(cima))/tangente, Math.abs(offset.dot(direita))/(tangente * m.camera.aspect)));
+        // Estudo de rua vazio: mede pelos cantos das pistas, não pelos cantos vazios da caixa (ruas em diagonal).
+        const pontos = soRuas ? pontosDasRuas(geo) : [];
+        if (pontos.length) {
+          // Centro pelo que aparece na tela (não pelo meio da caixa): sem sobra de um lado e falta do outro.
+          const us = pontos.map((q) => q.clone().sub(c).dot(direita)), vs = pontos.map((q) => q.clone().sub(c).dot(cima));
+          // Desloca no chão: andar t na direção de "cima" projetada sobe |cima no chão| × t na tela.
+          const noChao = new THREE.Vector3(cima.x, 0, cima.z), k = noChao.length() || 1;
+          c.addScaledVector(direita, (Math.min(...us) + Math.max(...us)) / 2).addScaledVector(noChao.normalize(), (Math.min(...vs) + Math.max(...vs)) / 2 / k);
+        }
+        if (!pontos.length) for (const x of [bb.min.x,bb.max.x]) for (const y of [bb.min.y,bb.max.y]) for (const z of [bb.min.z,bb.max.z]) pontos.push(new THREE.Vector3(x, y, z));
+        for (const q of pontos) {
+          const offset = q.clone().sub(c);
+          distancia = Math.max(distancia, offset.dot(eixo) + (soRuas ? 1.05 : 1.13) * Math.max(Math.abs(offset.dot(cima))/tangente, Math.abs(offset.dot(direita))/(tangente * m.camera.aspect)));
         }
         m.controles.target.copy(c);
         m.camera.position.copy(c).addScaledVector(eixo,distancia);
         // Área grande (rua importada do mapa): o alcance da câmera acompanha o enquadramento.
         m.camera.far = Math.max(600, distancia * 3); m.camera.near = Math.max(0.1, distancia / 1500); m.camera.updateProjectionMatrix();
+        // O limite do zoom acompanha a área: numa rua de 400 m a câmera precisa se afastar mais que 250 m.
+        m.controles.maxDistance = Math.max(250, distancia * 2.5);
         // A névoa do horizonte começa depois da obra: numa rua de centenas de metros ela não pode apagar a cena.
         if (m.cena.fog instanceof THREE.Fog) { m.cena.fog.near = Math.max(70, distancia * 1.1); m.cena.fog.far = Math.max(200, distancia * 3); }
         m.enquadrado = true;
@@ -2764,7 +2862,7 @@ export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar, c
     if (!m?.modelo) return null;
     const bb = new THREE.Box3();
     m.modelo.children.forEach((c, i) => { if (i > 3 && !c.userData.fundo && c.visible) bb.expandByObject(c); });
-    if (bb.isEmpty()) bb.set(new THREE.Vector3(0, 0, 0), new THREE.Vector3(geo.terreno.largura, 0, geo.terreno.profundidade));
+    if (bb.isEmpty()) bb.copy(caixaDasRuas(geo) ?? new THREE.Box3(new THREE.Vector3(0, 0, 0), new THREE.Vector3(geo.terreno.largura, 0, geo.terreno.profundidade)));
     return { min: [bb.min.x, bb.min.y, bb.min.z], max: [bb.max.x, bb.max.y, bb.max.z] };
   };
   const levarCamera = (e: Enquadramento) => {
@@ -2773,6 +2871,7 @@ export function Vista3D({ geo, selecionado, destacados, reforma, aoSelecionar, c
     m.controles.target.set(...e.alvo);
     m.camera.position.set(...e.posicao);
     m.camera.far = Math.max(600, e.distancia * 3); m.camera.near = Math.max(0.1, e.distancia / 1500); m.camera.updateProjectionMatrix();
+    m.controles.maxDistance = Math.max(m.controles.maxDistance, e.distancia * 2.5);
     if (m.cena.fog instanceof THREE.Fog) { m.cena.fog.near = Math.max(70, e.distancia * 1.1); m.cena.fog.far = Math.max(200, e.distancia * 3); }
     m.enquadrado = true;
     m.pedir();
