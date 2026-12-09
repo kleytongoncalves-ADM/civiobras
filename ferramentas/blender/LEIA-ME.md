@@ -16,3 +16,4 @@ Scripts que geram as peças de `public/biblioteca-3d/modelos/`. Rodam dentro do 
 - `otimizar.sh`: depois de exportar, gera o GLB do site e o `_lod1` (Draco, WebP 512/256 px) sem juntar nem renomear os nós.
 
 Também roda sem o Blender aberto: `pip install bpy==5.3.1` (Python 3.13) e execute o script com `python`, lendo os materiais da mesma pasta.
+- `detector_apoio.py`: confere cada peça de um GLB: ligada ao chão (ou à parede, nas louças e no box) por contato, peça mole (travesseiro, colchão, edredom, assento do sofá) com a face de baixo apoiada, e nenhuma peça entrando em outra além dos encaixes de fabricação listados. Uso: `python3.13 detector_apoio.py saida.json saida/MOB-REF-001.glb ...`. Rodar antes de exportar móveis e louças novos; o esperado é 0 problemas.

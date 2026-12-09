@@ -10,6 +10,7 @@ import { useEffect, useRef, useState } from "react";
 import { Box, SlidersHorizontal } from "lucide-react";
 import * as THREE from "three";
 import * as M3 from "./moveis3d";
+import { arranjarComodo, transformacao, type Colocacao } from "@/servicos/planta/moveis-layout";
 import { apoio3d, fissura3d, materialDoAco, materialDoConcreto, materialDoReparo, passarela3d, tabuleiro3d } from "./oae3d";
 import { secaoDoTabuleiro } from "@/servicos/planta/oae";
 import { GLTFLoader, type GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
@@ -750,56 +751,48 @@ function modeloDoMovel(p: THREE.Group, aoCarregar?: () => void) {
   }).catch(() => {});
 }
 
-function moveisDeReferencia(el: Elemento, uso: string, base: number, aoCarregar?: () => void) {
+/** Peça montada no código para cada tipo do arranjo (o modelo do Blender a substitui quando carrega). */
+function montarMovel(col: Colocacao): THREE.Group {
+  switch (col.tipo) {
+    case "camaCasal": return M3.camaCasal();
+    case "camaSolteiro": return M3.camaSolteiro();
+    case "criadoMudo": return M3.criadoMudo();
+    case "guardaRoupa": return M3.guardaRoupa(col.largura);
+    case "sofa3": return M3.sofa3();
+    case "mesaCentro": return M3.mesaCentro();
+    case "rackComTv": return M3.rackComTv();
+    case "mesaJantar": return M3.mesaJantar();
+    case "bancadaComCuba": return M3.bancadaComCuba(col.largura);
+    case "fogao4Bocas": return M3.fogao4Bocas();
+    case "geladeira": return M3.geladeira();
+    case "tanque": return M3.tanque();
+    case "maquinaDeLavar": return M3.maquinaDeLavar();
+    case "boxDeVidro": return M3.boxDeVidro(col.largura, col.profundidade);
+    case "carro": return M3.carro();
+  }
+}
+const SOLTOS = new Set(["mesaCentro", "mesaJantar", "carro"]);
+
+/**
+ * Móveis de referência do cômodo, no arranjo de arranjarComodo: encostados nas paredes reais (folga do rodapé),
+ * fora do giro das portas, das janelas (peças altas) e das louças, com a área de uso livre. Só dão escala.
+ */
+function moveisDeReferencia(geo: Geometria, el: Elemento, uso: string, base: number, aoCarregar?: () => void) {
   const g = new THREE.Group();
   g.userData.movel = true;
   g.visible = false;
-  const pts = amostrarPercurso(trechosDe(el));
-  if (pts.length < 3) return g;
-  const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
-  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-  const L = x1 - x0, Pf = y1 - y0;
-  const folga = 0.1;
-  /** Põe a peça com o canto em (x, y) da planta; virada = frente para -y (encostada no lado de baixo). */
-  const por = (p: THREE.Group, x: number, y: number, virada = false) => {
-    const [w, d] = p.userData.pegada as [number, number];
-    if (virada) { p.rotation.y = Math.PI; p.position.set(x + w, base, y + d); } else p.position.set(x, base, y);
-    g.add(p);
+  for (const col of arranjarComodo(geo, el, uso)) {
+    const p = montarMovel(col);
+    const [pw, pd] = p.userData.pegada as [number, number];
+    // A peça nasce com o canto de trás na origem; centraliza na largura do arranjo (e na profundidade, se solta).
+    const ajuste = new THREE.Group();
+    ajuste.add(p);
+    p.position.set((col.largura - pw) / 2, 0, SOLTOS.has(col.tipo) ? (col.profundidade - pd) / 2 : 0);
+    const t = transformacao(col);
+    ajuste.position.set(t.x, base, t.y);
+    ajuste.rotation.y = t.giro;
+    g.add(ajuste);
     modeloDoMovel(p, aoCarregar);
-  };
-  const largura = (p: THREE.Group) => (p.userData.pegada as [number, number])[0];
-  if (uso === "quarto" && L >= 2 && Pf >= 2.2) {
-    const casal = L >= 2.6;
-    const c = casal ? M3.camaCasal() : M3.camaSolteiro();
-    const cx = x0 + L / 2 - largura(c) / 2;
-    por(c, cx, y0 + folga);
-    if (L - largura(c) >= 1.1) { por(M3.criadoMudo(), cx - 0.5, y0 + folga); por(M3.criadoMudo(), cx + largura(c) + 0.05, y0 + folga); }
-    // Guarda-roupa no lado oposto à cabeceira, se sobrar 70 cm de passagem.
-    if (Pf - folga - 1.96 - 0.55 >= 0.7) por(M3.guardaRoupa(L - 2 * folga - 0.4), x0 + folga + 0.2, y1 - folga - 0.55, true);
-  } else if (uso === "sala" && L >= 2.4 && Pf >= 2.4) {
-    const cx = x0 + L / 2 - 1;
-    por(M3.sofa3(), cx, y1 - folga - 0.9, true);
-    if (Pf >= 3) por(M3.mesaCentro(), cx + 0.6, y1 - folga - 1.55, true);
-    por(M3.rackComTv(), cx + 0.2, y0 + folga);
-  } else if (uso === "cozinha" && L >= 1.6) {
-    const resto = L - 2 * folga;
-    const geladeira = resto >= 2.1, fogao = resto >= 1.75;
-    const wb = resto - (geladeira ? 0.72 : 0) - (fogao ? 0.53 : 0);
-    let x = x0 + folga;
-    if (geladeira) { por(M3.geladeira(), x, y0 + folga); x += 0.72; }
-    const b = M3.bancadaComCuba(wb);
-    por(b, x, y0 + folga); x += largura(b) + 0.02;
-    if (fogao) por(M3.fogao4Bocas(), x, y0 + folga);
-    if (Pf >= 3.3 && L >= 1.6) por(M3.mesaJantar(), x0 + L / 2 - 0.6, y0 + folga + 0.6 + Math.max(0.3, (Pf - folga - 0.6 - 1.6) / 2));
-  } else if (uso === "servico" && L >= 1.3 && Pf >= 1) {
-    por(M3.tanque(), x0 + folga, y0 + folga);
-    por(M3.maquinaDeLavar(), x0 + folga + 0.65, y0 + folga);
-  } else if (uso === "banheiro" && L >= 1.2 && Pf >= 1.2) {
-    por(M3.boxDeVidro(0.9, 0.9), x1 - folga - 0.9, y0 + folga);
-  } else if (uso === "garagem" && Math.min(L, Pf) >= 2.2 && Math.max(L, Pf) >= 4.5) {
-    const c = M3.carro();
-    if (Pf >= L) por(c, x0 + L / 2 - 0.875, y0 + Pf / 2 - 2.1);
-    else { c.rotation.y = Math.PI / 2; c.position.set(x0 + L / 2 - 2.1, base, y0 + Pf / 2 + 0.875); g.add(c); modeloDoMovel(c, aoCarregar); }
   }
   return g;
 }
@@ -1891,6 +1884,19 @@ const sobrepoe = (a: number[], b: number[]) => Math.min(a[2], b[2]) - Math.max(a
  * `topo` diz se nenhum outro piso cobre este (só ele recebe os móveis de referência).
  */
 type CamadaPiso = { base: number; nivel: number; topo: boolean; esp: number };
+/** Altura do piso acabado no ponto (o mais alto que o cobre no mesmo pavimento), ou null se não há piso. */
+function topoDoPiso(els: Elemento[], camadas: Map<string, CamadaPiso>, el: Elemento, q: Ponto): number | null {
+  let topo: number | null = null;
+  for (const e of els) {
+    if (e.item !== "piso" || e.situacao === "remover" || (e.pavimentoId ?? null) !== (el.pavimentoId ?? null) || (e.pontos?.length ?? 0) < 3) continue;
+    if (!dentro(q, amostrarPercurso(trechosDe(e)))) continue;
+    const c = camadas.get(e.id) ?? { base: 0, nivel: 0, topo: true };
+    const t = c.base + (propsDe(e).contrapiso !== "nao" ? 0.04 : 0.01);
+    if (topo === null || t > topo) topo = t;
+  }
+  return topo;
+}
+
 export function empilharPisos(els: Elemento[]): Map<string, CamadaPiso> {
   const ordem = (e: Elemento) => (e.situacao === "existente" ? 0 : e.situacao === "remover" ? 1 : 2);
   const pisos = els.map((e, i) => ({ e, i })).filter(({ e }) => e.item === "piso" && (e.pontos?.length ?? 0) > 2)
@@ -2149,7 +2155,7 @@ function montarElementos(geo: Geometria, reforma: boolean, cortar: boolean, aoCa
       const nome = p.acabamento === "porcelanato" ? "porcelanato-60" : "piso-ceramico-45";
       const m = placa(el, camada.base + (contra ? 0.03 : 0), 0.01, emCamada(superficie(nome, el.situacao === "remover" ? { cor: 0xe8c96a } : {}), camada.nivel)); if (m) g.add(m);
       // Um jogo de móveis por ambiente: só o piso de cima recebe (antes cada piso sobreposto trazia o seu).
-      if (el.situacao !== "remover" && camada.topo) g.add(moveisDeReferencia(el, String(p.uso ?? "ambiente"), camada.base + (contra ? 0.04 : 0.01), aoCarregar));
+      if (el.situacao !== "remover" && camada.topo) g.add(moveisDeReferencia(geo, el, String(p.uso ?? "ambiente"), camada.base + (contra ? 0.04 : 0.01), aoCarregar));
     } else if (el.item === "piscina" && el.pontos?.length) {
       const profundidade = Number(p.profundidade ?? 1.4);
       const espessura = Number(p.espessura ?? 0.2);
@@ -2220,7 +2226,7 @@ function montarElementos(geo: Geometria, reforma: boolean, cortar: boolean, aoCa
       const inter = p.material === "intertravado";
       const m = placa(el, 0, inter ? 0.08 : 0.06, superficie(inter ? "intertravado" : "calcada-concreto")); if (m) g.add(m);
       // Piso lançado pelo conjunto Garagem: carro de passeio de referência.
-      if (/garagem/i.test(el.nome ?? "")) g.add(moveisDeReferencia(el, "garagem", inter ? 0.08 : 0.06, aoCarregar));
+      if (/garagem/i.test(el.nome ?? "")) g.add(moveisDeReferencia(geo, el, "garagem", inter ? 0.08 : 0.06, aoCarregar));
     } else if (el.item === "pista" && el.pontos?.length) {
       // Pista asfáltica: revestimento rente ao chão e, abaixo dele, base e sub-base com as espessuras do orçamento.
       const er = Number(p.espRevestimento ?? 0.05), eb = p.base === "nenhuma" ? 0 : Number(p.espBase ?? 0.15), es = p.subbase === "nenhuma" ? 0 : Number(p.espSubbase ?? 0.2);
@@ -2418,7 +2424,9 @@ function montarElementos(geo: Geometria, reforma: boolean, cortar: boolean, aoCa
     } else if (item.desenho === "ponto" && el.pontos?.[0]) {
       const [x, y] = el.pontos[0];
       const enterrado = ENTERRADOS.has(el.item);
-      g.position.set(x, enterrado || el.item in PECAS_NO_CHAO ? 0 : 0.03, y);
+      // Louças assentam no piso acabado do cômodo (contrapiso + placa), não 1 cm dentro dele.
+      const naLouca = el.item === "bacia" || el.item === "lavatorio" ? topoDoPiso(els, camadasDePiso, el, [x, y]) : null;
+      g.position.set(x, enterrado || el.item in PECAS_NO_CHAO ? 0 : naLouca ?? 0.03, y);
       // Louças: a peça da biblioteca já vem de frente para +y da planta (fundo na parede), como o símbolo da planta.
       g.rotation.y = -((el.rotacao ?? 0) * Math.PI) / 180 + (el.item === "bacia" || el.item === "lavatorio" || el.item === "placa" ? 0 : Math.PI);
       // Boca de lobo: encaixa na guia mais próxima, com a grelha e o rebaixo do lado da pista.
