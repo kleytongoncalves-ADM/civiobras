@@ -93,11 +93,11 @@ export function MaisOpcoes({ opcoes }: { opcoes: { rotulo: string; href: string 
 /** Nova medição: com um contrato, vai direto; com vários, pergunta qual. */
 export function NovaMedicao({ opcoes }: { opcoes: { href: string; rotulo: string; sub: string }[] }) {
   const [aberta, setAberta] = useState(false);
-  if (opcoes.length === 1) return <Link href={opcoes[0].href} className="botao botao-primario"><Plus /> Nova medição</Link>;
+  if (opcoes.length === 1) return <Link href={opcoes[0].href} className="botao botao-primario"><Plus /> Registrar serviços executados</Link>;
   return (
     <>
-      <button type="button" className="botao botao-primario" onClick={() => setAberta(true)}><Plus /> Nova medição</button>
-      <Janela titulo="Nova medição" aberta={aberta} aoFechar={() => setAberta(false)} largura={460}>
+      <button type="button" className="botao botao-primario" onClick={() => setAberta(true)}><Plus /> Registrar serviços executados</button>
+      <Janela titulo="Registrar serviços executados" aberta={aberta} aoFechar={() => setAberta(false)} largura={460}>
         <p className="fraco" style={{ marginTop: 0 }}>Escolha o contrato.</p>
         <div className="pl-atalhos">
           {opcoes.map((o) => (

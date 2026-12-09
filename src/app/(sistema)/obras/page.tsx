@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ComoFunciona } from "@/componentes/ComoFunciona";
 import Link from "@/componentes/Ligacao";
 import { AlertTriangle, ArrowRight, Columns3, Filter, List, Map as MapIcon, Plus, Search } from "lucide-react";
 import { dataCurta, moeda, percentual } from "@/lib/formato";
@@ -52,7 +53,7 @@ export default async function Obras({ searchParams }: { searchParams: Promise<Bu
         </div>
         <div className="barra-acoes">
           <Link href="/mapa" className="botao botao-neutro"><MapIcon /> Mapa</Link>
-          {pode(ator, "obra.criar") && <Link href="/obras/nova" className="botao botao-primario"><Plus /> Nova obra livre</Link>}
+          {pode(ator, "obra.criar") && <Link href="/comecar" className="botao botao-primario"><Plus /> Nova obra</Link>}
         </div>
       </div>
 
@@ -139,7 +140,7 @@ export default async function Obras({ searchParams }: { searchParams: Promise<Bu
           <b>{filtrando ? "Nenhuma obra encontrada" : "Nenhuma obra"}</b>
           {filtrando
             ? <><span>Tente outro termo ou tire algum filtro. A busca procura também no número do contrato, na empresa e no processo.</span><Link href="/obras" className="botao botao-texto">Limpar filtros</Link></>
-            : pode(ator, "obra.criar") && <Link href="/obras/nova" className="botao botao-primario"><Plus /> Cadastrar a primeira obra</Link>}
+            : pode(ator, "obra.criar") && <Link href="/comecar" className="botao botao-primario"><Plus /> Cadastrar a primeira obra</Link>}
         </div>
       ) : quadro ? (
         <div className="obras-quadro">
@@ -163,6 +164,7 @@ export default async function Obras({ searchParams }: { searchParams: Promise<Bu
           <Link href="/obras/arquivo">{arquivadas === 1 ? "1 obra arquivada" : `${arquivadas} obras arquivadas`}</Link>
         </p>
       )}
+      <div style={{ marginTop: 18 }}><ComoFunciona area="obras" /></div>
     </>
   );
 }

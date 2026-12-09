@@ -207,8 +207,8 @@ export function Casca(p: Props) {
             <Moon className="so-tema-claro" />
           </button>
           {p.podeComecar && (
-            <Link href="/comecar" className="redondo redondo-destaque" aria-label="Começar: nova obra, obra em andamento, orçamento ou contrato" title="Começar">
-              <Plus />
+            <Link href="/comecar" className="redondo redondo-destaque botao-novo" aria-label="Novo: obra, obra em andamento, orçamento ou contrato" title="Nova obra, obra em andamento, orçamento ou contrato">
+              <Plus /><span className="botao-novo-texto">Novo</span>
             </Link>
           )}
           <Link href="/minha-conta" className="pessoa pessoa-link" title="Minha conta: senha e verificação em duas etapas">

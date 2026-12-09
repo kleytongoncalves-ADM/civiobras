@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ComoFunciona } from "@/componentes/ComoFunciona";
 import { Check, Circle, Info } from "lucide-react";
 import Link from "@/componentes/Ligacao";
 import { dataCurta, numero } from "@/lib/formato";
@@ -59,7 +60,22 @@ export default async function FichaObra({ params }: { params: Promise<{ id: stri
     .sort((x, y) => Number(!!y.grave) - Number(!!x.grave)).slice(0, 6);
   const fiscal = vinculos.find((v) => v.papel === "fiscal"), gestor = vinculos.find((v) => v.papel === "gestor_contrato");
   const orcRef = ciclo.orcamentos.aprovado ?? ciclo.orcamentos.rascunho;
-  const d = (rotulo: string, valor: React.ReactNode) => (<div><dt>{rotulo}</dt><dd>{valor || "—"}</dd></div>);
+  // Só o que foi preenchido; o resto se completa em Editar obra.
+  const dados = (campos: [string, React.ReactNode][]) => {
+    const cheios = campos.filter(([, v]) => v);
+    const faltam = campos.length - cheios.length;
+    return (
+      <>
+        {cheios.length > 0 && <dl className="dados">{cheios.map(([r, v]) => <div key={r}><dt>{r}</dt><dd>{v}</dd></div>)}</dl>}
+        {faltam > 0 && (
+          <p className="cartao-sub" style={{ marginTop: cheios.length ? 12 : 0 }}>
+            {cheios.length ? `${faltam} ${faltam === 1 ? "campo sem preenchimento" : "campos sem preenchimento"}` : "Nada preenchido ainda"}
+            {pode(ator, "obra.editar") && <> · <Link href={`/obras/${id}/editar`}>completar</Link></>}
+          </p>
+        )}
+      </>
+    );
+  };
 
   return (
     <>
@@ -84,25 +100,25 @@ export default async function FichaObra({ params }: { params: Promise<{ id: stri
         <div className="grade">
           <section className="cartao surgir" style={{ "--i": 0 } as React.CSSProperties}>
             <h2 className="cartao-titulo" style={{ marginBottom: 16 }}>Dados da obra</h2>
-            <dl className="dados">
-              {d("Endereço", obra.endereco)}
-              {d("Área", obra.areaM2 != null ? `${numero(obra.areaM2)} m²` : null)}
-              {d("Extensão", obra.extensaoM != null ? `${numero(obra.extensaoM)} m` : null)}
-              {d("Coordenadas", obra.latitude != null ? `${numero(obra.latitude, 6)}, ${numero(obra.longitude, 6)}` : null)}
-              {d("Início previsto", obra.dataInicioPrevista && dataCurta(obra.dataInicioPrevista))}
-              {d("Término previsto", obra.dataFimPrevista && dataCurta(obra.dataFimPrevista))}
-            </dl>
+            {dados([
+              ["Endereço", obra.endereco],
+              ["Área", obra.areaM2 != null ? `${numero(obra.areaM2)} m²` : null],
+              ["Extensão", obra.extensaoM != null ? `${numero(obra.extensaoM)} m` : null],
+              ["Coordenadas", obra.latitude != null ? `${numero(obra.latitude, 6)}, ${numero(obra.longitude, 6)}` : null],
+              ["Início previsto", obra.dataInicioPrevista && dataCurta(obra.dataInicioPrevista)],
+              ["Término previsto", obra.dataFimPrevista && dataCurta(obra.dataFimPrevista)],
+            ])}
           </section>
           <section className="cartao surgir" style={{ "--i": 1 } as React.CSSProperties}>
             <h2 className="cartao-titulo" style={{ marginBottom: 16 }}>Processo e documentos de início</h2>
-            <dl className="dados">
-              {d("Processo administrativo", obra.processoAdministrativo)}
-              {d("Licitação", obra.licitacao)}
-              {d("Fonte de recurso", obra.fonteRecurso)}
-              {d("Convênio", obra.convenio)}
-              {d("ART ou RRT", obra.artNumero)}
-              {d("Ordem de serviço", obra.ordemServicoNumero && `${obra.ordemServicoNumero} · ${dataCurta(obra.ordemServicoData)}`)}
-            </dl>
+            {dados([
+              ["Processo administrativo", obra.processoAdministrativo],
+              ["Licitação", obra.licitacao],
+              ["Fonte de recurso", obra.fonteRecurso],
+              ["Convênio", obra.convenio],
+              ["ART ou RRT", obra.artNumero],
+              ["Ordem de serviço", obra.ordemServicoNumero && `${obra.ordemServicoNumero} · ${dataCurta(obra.ordemServicoData)}`],
+            ])}
           </section>
           <section className="cartao surgir" id="equipe-da-obra" style={{ "--i": 2 } as React.CSSProperties}>
             <h2 className="cartao-titulo">Equipe da obra</h2>
@@ -121,7 +137,10 @@ export default async function FichaObra({ params }: { params: Promise<{ id: stri
               </div>
             )}
             {podeVincular && (
-              <FormVinculo obraId={id} usuarios={usuarios.map((u) => ({ id: u.id, nome: u.nome, perfil: ROTULO_PERFIL[u.perfil] }))} />
+              <details className="acao-recolhida">
+                <summary className="botao botao-neutro botao-pequeno">Vincular pessoa</summary>
+                <FormVinculo obraId={id} usuarios={usuarios.map((u) => ({ id: u.id, nome: u.nome, perfil: ROTULO_PERFIL[u.perfil] }))} />
+              </details>
             )}
           </section>
         </div>
@@ -164,8 +183,11 @@ export default async function FichaObra({ params }: { params: Promise<{ id: stri
           {proximas.length === 0 ? (
             <p className="cartao-sub">Situação final.</p>
           ) : podeMudar ? (
-            <PainelSituacao obraId={id} proximas={proximas}
-              sugerida={encerramento?.passos.find((p) => p.chave === "medido")?.ok && encerramento.passos.find((p) => p.chave === "andamento")?.ok ? "concluida" : undefined} />
+            <details className="acao-recolhida">
+              <summary className="botao botao-neutro">Mudar situação</summary>
+              <PainelSituacao obraId={id} proximas={proximas}
+                sugerida={encerramento?.passos.find((p) => p.chave === "medido")?.ok && encerramento.passos.find((p) => p.chave === "andamento")?.ok ? "concluida" : undefined} />
+            </details>
           ) : (
             <div className="aviso aviso-info">
               <Info />
@@ -175,6 +197,7 @@ export default async function FichaObra({ params }: { params: Promise<{ id: stri
           {pode(ator, "obra.ver_todas") && <div style={{ marginTop: 14 }}><BotaoArquivarObra obraId={id} /></div>}
         </section>
       </div>
+      <div style={{ marginTop: 18 }}><ComoFunciona area="obra" /></div>
     </>
   );
 }

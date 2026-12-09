@@ -30,7 +30,7 @@ export default async function NovaObra({ searchParams }: { searchParams: Promise
             {fixo ? <><Link href="/imoveis">Imóveis</Link><span>/</span><Link href={`/imoveis/${fixo.id}`}>{fixo.nome}</Link></> : <Link href="/obras">Obras</Link>}
             <span>/</span><span>Nova obra</span>
           </div>
-          <h1 className="titulo">{emAndamento ? "Obra em andamento" : fixo ? "Nova obra no imóvel" : "Nova obra livre"}</h1>
+          <h1 className="titulo">{emAndamento ? "Obra em andamento" : fixo ? "Nova obra no imóvel" : "Nova obra"}</h1>
           <p className="subtitulo">{emAndamento ? "Passo 1 de 3: dados da obra. Depois vêm a data de corte e os contratos, sem refazer orçamento nem contratação."
             : fixo ? `A obra fica vinculada a ${fixo.nome}.` : "A obra nasce sem imóvel. Você pode vincular depois, em Editar obra."}</p>
         </div>

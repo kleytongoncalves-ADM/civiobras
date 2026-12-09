@@ -1,8 +1,59 @@
 /** Passo a passo curto de cada área, mostrado no topo da página em "Como funciona". */
-export type AreaAjuda = "cronograma" | "medicoes" | "pagamentos" | "diario" | "suprimentos" | "equipes" | "qualidade" | "seguranca" | "documentos" | "usuarios" | "auditoria";
+export type AreaAjuda = "inicio" | "obras" | "obra" | "orcamentos" | "contratos" | "contrato" | "cronograma" | "medicoes" | "pagamentos" | "diario" | "suprimentos" | "equipes" | "qualidade" | "seguranca" | "documentos" | "usuarios" | "auditoria";
 export type PassoAjuda = { titulo: string; texto: string };
 
 export const AJUDA: Record<AreaAjuda, { resumo: string; passos: PassoAjuda[] }> = {
+  inicio: {
+    resumo: "O que pede a sua ação hoje, a situação das obras e os totais dos contratos.",
+    passos: [
+      { titulo: "Comece pelo que fazer agora", texto: "Cada obra mostra o próximo passo com um botão que leva direto à tela certa." },
+      { titulo: "Veja as pendências", texto: "Medições para conferir, documentos vencidos e requisições aguardando aparecem logo abaixo." },
+      { titulo: "Clique nos números", texto: "Cada bloco da situação das obras abre a lista já filtrada." },
+      { titulo: "Cadastre pelo botão Novo", texto: "No topo da tela. Ele pergunta se é obra nova, obra em andamento, só orçamento ou só contrato." },
+    ],
+  },
+  obras: {
+    resumo: "Todas as obras do seu acesso, com a fase de cada uma e o próximo passo.",
+    passos: [
+      { titulo: "Cadastre pelo Começar", texto: "Obra nova, obra que já está em andamento ou contrato sem obra. Nada do que foi feito fora precisa ser refeito." },
+      { titulo: "Filtre pela fase", texto: "Os botões de fase e o quadro por fase mostram onde cada obra está." },
+      { titulo: "Abra a obra", texto: "O resumo da obra junta contratos, medições, pagamentos e pendências num lugar só." },
+    ],
+  },
+  obra: {
+    resumo: "A obra é o centro: tudo o que acontece nela aparece aqui, com o próximo passo de cada parte.",
+    passos: [
+      { titulo: "Siga a próxima ação", texto: "O botão Minha próxima ação mostra o que depende de você nesta obra." },
+      { titulo: "Acompanhe o ciclo", texto: "Orçamento e cotação são opcionais. A obra pode seguir só com o contrato." },
+      { titulo: "Use as abas", texto: "Contratos, cronograma, acompanhamento, medições, pagamentos e documentos ficam nas abas acima." },
+      { titulo: "Complete os dados quando puder", texto: "Campos vazios não travam nada. Use Editar obra para completar." },
+    ],
+  },
+  orcamentos: {
+    resumo: "Orçamentos com preços SINAPI, SICRO e SCO, ligados a uma obra ou soltos.",
+    passos: [
+      { titulo: "Crie ou importe", texto: "Novo orçamento monta a planilha pelas bases oficiais. Importar planilhas traz uma planilha pronta." },
+      { titulo: "Ligue à obra quando quiser", texto: "O orçamento pode nascer sem obra, como estudo ou estimativa." },
+      { titulo: "Aprove", texto: "O orçamento aprovado pode virar contrato sem redigitar os itens." },
+    ],
+  },
+  contratos: {
+    resumo: "Contratos com e sem obra: valor, aditivos, vigência, medições e pagamentos.",
+    passos: [
+      { titulo: "Cadastre o contrato", texto: "Gere a partir de um orçamento aprovado ou cadastre um contrato já assinado." },
+      { titulo: "Escolha como acompanhar", texto: "Por itens da planilha, por etapas ou pelo valor global." },
+      { titulo: "Registre o que acontece", texto: "Serviços executados, pagamentos e aditivos. O saldo é atualizado sozinho." },
+    ],
+  },
+  contrato: {
+    resumo: "A ficha do contrato: situação financeira, planilha, medições, pagamentos, alterações e documentos.",
+    passos: [
+      { titulo: "Confira a situação", texto: "Contratado, executado, medido, pago e saldo aparecem no resumo." },
+      { titulo: "Registre serviços executados", texto: "Na aba Medições. O fiscal confere e o gestor aprova." },
+      { titulo: "Registre pagamentos", texto: "Na aba Pagamentos, com ou sem medição. O sistema só registra; o pagamento é feito pelo financeiro." },
+      { titulo: "Altere por aditivo", texto: "Valor, prazo e itens mudam por aditivo ou apostilamento, na aba Alterações." },
+    ],
+  },
   cronograma: {
     resumo: "Compara o que foi planejado com o que foi executado em cada obra.",
     passos: [
@@ -22,12 +73,12 @@ export const AJUDA: Record<AreaAjuda, { resumo: string; passos: PassoAjuda[] }> 
     ],
   },
   pagamentos: {
-    resumo: "Registra e acompanha os pagamentos das medições aprovadas. O pagamento em si é feito pelo setor financeiro, fora do CiviObras.",
+    resumo: "Registra os pagamentos feitos pelo setor financeiro, fora do CiviObras, e mostra o saldo de cada contrato.",
     passos: [
-      { titulo: "Medição aprovada", texto: "Só entra aqui a medição aprovada, já com glosa e retenção descontadas." },
-      { titulo: "Registre o pagamento", texto: "Data, valor, empenho, liquidação e ordem bancária. Pode haver mais de um pagamento por medição." },
-      { titulo: "Escolha a visão", texto: "Pela competência da medição (quando foi executado) ou pela data do pagamento (quando saiu o dinheiro)." },
-      { titulo: "Exporte", texto: "Planilha Excel e relatório saem com os mesmos filtros da tela." },
+      { titulo: "Escolha o contrato", texto: "Em Registrar pagamento, escolha o contrato. O saldo e o que já foi pago aparecem na hora." },
+      { titulo: "Informe o pagamento", texto: "Data, valor e referência. Medição, nota fiscal, empenho e comprovante são opcionais." },
+      { titulo: "Corrija por estorno", texto: "Um pagamento lançado errado não é apagado: registre o estorno com o motivo." },
+      { titulo: "Acompanhe e exporte", texto: "Filtre por competência ou pela data do pagamento. Planilha e relatório saem com os mesmos filtros." },
     ],
   },
   diario: {

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ComoFunciona } from "@/componentes/ComoFunciona";
 import { Fragment } from "react";
 import Link from "@/componentes/Ligacao";
 import { notFound } from "next/navigation";
@@ -446,6 +447,7 @@ export default async function FichaContrato({ params, searchParams }: { params: 
         </section>
 
       </div>}
+      {aba === "resumo" && <div style={{ marginTop: 18 }}><ComoFunciona area="contrato" /></div>}
     </>
   );
 }

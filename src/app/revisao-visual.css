@@ -3298,3 +3298,53 @@ a.sf-valor:hover { border-color: var(--destaque); }
 .casca .seta-secao svg { width: 16px; height: 16px; transition: transform 0.18s; }
 .casca .seta-secao svg[data-aberta="true"] { transform: rotate(180deg); }
 @media (prefers-reduced-motion: reduce) { .casca .seta-secao svg { transition: none; } }
+
+/* Início: situação das obras (blocos que levam à lista filtrada) e quadro de contratos recolhível */
+.inicio-situacao { margin-bottom: 16px; }
+.inicio-situacao .qc-resumo + .qc-resumo { margin-top: 0; }
+a.qc-k { text-decoration: none; color: inherit; transition: border-color .15s, box-shadow .15s; }
+a.qc-k:hover { box-shadow: 0 2px 10px rgba(14, 58, 71, 0.1); }
+a.qc-k:focus-visible { outline: 2px solid var(--c); outline-offset: 2px; }
+.qc-k .qc-rot { font-size: 12px; font-weight: 600; color: var(--texto-suave); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.qc-k .qc-val { margin: 2px 0 0; font-size: clamp(14px, 1.15vw, 17px); font-weight: 800; color: var(--c); font-variant-numeric: tabular-nums; white-space: nowrap; }
+@container (max-width: 175px) { .qc-k .qc-rot, .qc-k .qc-val { grid-column: 1 / -1; } }
+.inicio-situacao .qc-resumo > a { container-type: inline-size; }
+.inicio-agora { margin-bottom: 16px; }
+details.inicio-contratos { margin-top: 16px; }
+details.inicio-contratos > summary { list-style: none; cursor: pointer; margin-bottom: 0; }
+details.inicio-contratos > summary::-webkit-details-marker { display: none; }
+details.inicio-contratos[open] > summary { margin-bottom: 10px; }
+.inicio-contratos-abrir { display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; font-weight: 600; color: var(--petroleo, #0e3a47); }
+.inicio-contratos-abrir svg { width: 16px; height: 16px; transition: transform .2s; }
+details.inicio-contratos[open] .inicio-contratos-abrir svg { transform: rotate(180deg); }
+:root[data-tema="escuro"] .inicio-contratos-abrir { color: #8fd3dc; }
+/* Botão Novo do topo: ícone + texto (no celular estreito fica só o ícone) */
+.topo .botao-novo { width: auto; padding: 0 16px 0 13px; border-radius: 22px; display: inline-flex; gap: 6px; align-items: center; font-weight: 700; font-size: 14px; text-decoration: none; }
+@media (max-width: 420px) { .topo .botao-novo { width: 40px; padding: 0; justify-content: center; } .topo .botao-novo-texto { display: none; } }
+.ciclo-opcional { border-style: dashed !important; }
+.ciclo-opcional .ciclo-icone, .ciclo-opcional .ciclo-estado { color: var(--texto-suave); }
+/* Ação recolhida: o formulário só aparece depois do clique no botão */
+details.acao-recolhida { margin-top: 12px; }
+details.acao-recolhida > summary { list-style: none; display: inline-flex; width: auto; }
+details.acao-recolhida > summary::-webkit-details-marker { display: none; }
+details.acao-recolhida[open] > summary { margin-bottom: 12px; }
+/* Formulários: campos opcionais recolhidos em "Mais detalhes" */
+details.mais-detalhes > summary { list-style: none; cursor: pointer; display: grid; gap: 2px; padding-right: 32px; position: relative; }
+details.mais-detalhes > summary::-webkit-details-marker { display: none; }
+details.mais-detalhes > summary::after { content: ""; position: absolute; right: 6px; top: 6px; width: 9px; height: 9px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); transition: transform .2s; opacity: .6; }
+details.mais-detalhes[open] > summary::after { transform: rotate(-135deg); top: 11px; }
+details.mais-detalhes[open] > summary { margin-bottom: 8px; }
+.mais-detalhes-titulo { font-size: 13.5px; font-weight: 700; margin: 18px 0 10px; color: var(--texto); }
+details.mais-detalhes-embutido { border: 1px solid var(--linha); border-radius: 12px; padding: 14px 16px; }
+/* Roteiro de primeiro acesso */
+.primeiros-passos { margin-bottom: 16px; border-left: 4px solid var(--laranja); }
+.primeiros-passos-topo { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+.primeiros-passos ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.primeiros-passos li { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 10px; align-items: start; }
+.primeiros-passos li > .num { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 13px; color: #fff; background: var(--petroleo, #0e3a47); }
+.primeiros-passos li b { display: block; font-size: 14px; }
+.primeiros-passos li small { display: block; color: var(--texto-suave); font-size: 12.5px; margin: 2px 0 4px; line-height: 1.4; }
+:root[data-tema="escuro"] .primeiros-passos li > .num { background: #1d6a78; }
+details.inicio-contratos { min-width: 0; max-width: 100%; overflow-x: clip; }
+details.inicio-contratos:not([open]) > :not(summary) { display: none; }
+.primeiros-passos li .botao-texto { font-size: 13px; padding: 0; }

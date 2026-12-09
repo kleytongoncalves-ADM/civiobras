@@ -1,13 +1,15 @@
 import type { Metadata } from "next";
+import { ComoFunciona } from "@/componentes/ComoFunciona";
+import { PrimeirosPassos } from "@/componentes/PrimeirosPassos";
 import Link from "@/componentes/Ligacao";
-import { ArrowRight, Building2, Calculator, History, ListChecks, Plus, UserPlus, Users } from "lucide-react";
+import { ArrowRight, Building2, Calculator, CheckCircle2, ChevronDown, Clock, HardHat, History, ListChecks, PauseCircle, Plus, UserPlus, Users } from "lucide-react";
 import { Contador } from "@/componentes/Contador";
 import { dataCurta, dataExtenso, diaLocal, haQuantoTempo, horaLocal, moeda } from "@/lib/formato";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
 import { detalheDoContrato, painelDeContratos } from "@/servicos/painel-contratos";
 import { FichaLateral } from "./FichaLateral";
 import { Dica } from "@/componentes/Dica";
-import { QuadroContratos, lerFiltro, lerOrdem } from "./QuadroContratos";
+import { QuadroContratos, ResumoContratos, lerFiltro, lerOrdem } from "./QuadroContratos";
 import { pendenciasDeCampo } from "@/servicos/campo";
 import { pendenciasDeDocumentos } from "@/servicos/documentos";
 import { pendenciasDeEquipes } from "@/servicos/equipes";
@@ -83,7 +85,7 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<{
   const todas = pode(ator, "obra.ver_todas");
 
   const atalhos = [
-    pode(ator, "obra.criar") && { href: "/obras/nova", icone: Plus, titulo: "Nova obra", sub: "Cadastrar" },
+    pode(ator, "obra.criar") && { href: "/comecar", icone: Plus, titulo: "Começar", sub: "Obra, orçamento ou contrato" },
     { href: "/obras", icone: Building2, titulo: todas ? "Todas as obras" : "Minhas obras", sub: `${obras.length} ${obras.length === 1 ? "obra" : "obras"}` },
     pode(ator, "orcamento.ver") && { href: "/orcamentos", icone: Calculator, titulo: "Orçamentos", sub: `${emOrcamento} ${emOrcamento === 1 ? "obra em orçamento" : "obras em orçamento"}` },
     pode(ator, "usuario.gerenciar") && { href: "/administracao/usuarios", icone: UserPlus, titulo: "Usuários", sub: "Acessos" },
@@ -107,26 +109,37 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<{
         </div>
       </div>
 
-      {contratos && (
-        <section className="cartao" aria-labelledby="inicio-contratos-titulo" id="inicio-contratos">
-          <div className="cabecalho">
-            <h2 id="inicio-contratos-titulo" className="cartao-titulo">Contratos<Dica texto="Todos os contratos do seu acesso: quanto valem, quanto já foi pago, o saldo de hoje, o saldo esperado no término e o que pede atenção." lado="esquerda" /></h2>
-            <Link href="/contratos" className="botao botao-neutro">Abrir gestão de contratos <ArrowRight /></Link>
-          </div>
-          {contratos.length === 0 ? <p className="cartao-sub">Nenhum contrato disponível para o seu perfil.</p>
-            : <QuadroContratos linhas={contratos} filtro={lerFiltro(q.contratos)} ordem={lerOrdem(q.ordem)} desc={q.dir === "desc"} ano={String(agora.getFullYear())} aberto={detalhe ? q.contrato : null} />}
-          {detalhe && <FichaLateral d={detalhe} hoje={diaLocal(agora)} fechar={`/inicio${fecharQs ? `?${fecharQs}` : ""}`} />}
-        </section>
-      )}
+      <PrimeirosPassos podeCadastrar={pode(ator, "obra.criar")} />
 
-      <div className="atalhos">
-        {atalhos.map((a, i) => (
-          <Link key={a.href} href={a.href} className="atalho surgir" style={{ "--i": i } as React.CSSProperties}>
-            <span className="atalho-icone"><a.icone /></span>
-            <span className="atalho-texto"><b>{a.titulo}</b><span>{a.sub}</span></span>
-          </Link>
-        ))}
-      </div>
+      <section className="surgir inicio-agora" style={{ "--i": 4 } as React.CSSProperties}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", margin: "0 4px 10px" }}>
+          <h2 className="cartao-titulo">O que fazer agora</h2>
+          <Link href="/obras" className="botao botao-texto">Ver todas</Link>
+        </div>
+        {obras.length === 0 ? (
+          <div className="cartao vazio">
+            <b>Nenhuma obra</b>
+            {pode(ator, "obra.criar") && <Link href="/comecar" className="botao botao-primario"><Plus /> Começar</Link>}
+          </div>
+        ) : fila.length === 0 ? (
+          <div className="cartao vazio"><b>Nada pendente</b><span>Todas as obras estão concluídas ou sem próximo passo.</span></div>
+        ) : (
+          <ul className="cartao fila-obras">
+            {fila.map((o) => (
+              <li key={o.id}>
+                <Link href={`/obras/${o.id}`} className="fila-nome">
+                  <b>{o.nome}</b>
+                  <small><span className="num">{o.codigo}</span> · {o.detalhe}{o.dataFimPrevista ? ` · término ${dataCurta(o.dataFimPrevista)}` : ""}{o.atrasada ? " · prazo vencido" : ""}</small>
+                </Link>
+                <span className={`fase-etiqueta fase-${o.fase}`}>{ROTULO_FASE[o.fase]}</span>
+                {o.proximo
+                  ? <Link href={o.proximo.href} className="botao botao-neutro botao-pequeno">{o.proximo.rotulo} <ArrowRight /></Link>
+                  : <span className="fila-aguardando">{o.aguardando}</span>}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
 
       {pendencias.length > 0 && (
         <section className="cartao surgir pendencias-campo" style={{ marginBottom: 16 }}>
@@ -136,6 +149,27 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<{
           </ul>
         </section>
       )}
+
+
+      <section className="cartao surgir inicio-situacao" aria-labelledby="inicio-situacao-titulo">
+        <h2 id="inicio-situacao-titulo" className="cartao-titulo">Situação das obras</h2>
+        <div className="qc-resumo">
+          <Link href="/obras?fase=execucao" className="qc-k qc-k-petroleo"><HardHat aria-hidden="true" /><span className="qc-rot">Em execução</span><b className="qc-val">{emExecucao}</b></Link>
+          <Link href="/obras?atrasadas=1" className={`qc-k ${pan.atrasadas ? "qc-k-vermelho" : "qc-k-verde"}`}><Clock aria-hidden="true" /><span className="qc-rot">Prazo vencido</span><b className="qc-val">{pan.atrasadas}</b></Link>
+          <Link href="/obras?fase=paralisada" className={`qc-k ${paralisadas ? "qc-k-laranja" : "qc-k-ciano"}`}><PauseCircle aria-hidden="true" /><span className="qc-rot">Paralisadas</span><b className="qc-val">{paralisadas}</b></Link>
+          <Link href="/obras?fase=concluida" className="qc-k qc-k-verde"><CheckCircle2 aria-hidden="true" /><span className="qc-rot">Concluídas</span><b className="qc-val">{contagem.concluida}</b></Link>
+        </div>
+        {contratos && contratos.length > 0 && <ResumoContratos linhas={contratos} ano={String(agora.getFullYear())} />}
+      </section>
+
+      <div className="atalhos">
+        {atalhos.map((a, i) => (
+          <Link key={a.href} href={a.href} className="atalho surgir" style={{ "--i": i } as React.CSSProperties}>
+            <span className="atalho-icone"><a.icone /></span>
+            <span className="atalho-texto"><b>{a.titulo}</b><span>{a.sub}</span></span>
+          </Link>
+        ))}
+      </div>
 
       <div className="grade duas-colunas" style={{ gridTemplateColumns: "minmax(0, 1.7fr) minmax(0, 1fr)", alignItems: "start" }}>
         <div className="grade" style={{ alignContent: "start", gap: 16 }}>
@@ -164,35 +198,6 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<{
             ))}
           </ul>
         </section>
-      <section className="surgir" style={{ "--i": 4 } as React.CSSProperties}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", margin: "0 4px 10px" }}>
-          <h2 className="cartao-titulo">Próximo passo de cada obra</h2>
-          <Link href="/obras" className="botao botao-texto">Ver todas</Link>
-        </div>
-        {obras.length === 0 ? (
-          <div className="cartao vazio">
-            <b>Nenhuma obra</b>
-            {pode(ator, "obra.criar") && <Link href="/obras/nova" className="botao botao-primario"><Plus /> Cadastrar a primeira obra</Link>}
-          </div>
-        ) : fila.length === 0 ? (
-          <div className="cartao vazio"><b>Nada pendente</b><span>Todas as obras estão concluídas ou sem próximo passo.</span></div>
-        ) : (
-          <ul className="cartao fila-obras">
-            {fila.map((o) => (
-              <li key={o.id}>
-                <Link href={`/obras/${o.id}`} className="fila-nome">
-                  <b>{o.nome}</b>
-                  <small><span className="num">{o.codigo}</span> · {o.detalhe}{o.dataFimPrevista ? ` · término ${dataCurta(o.dataFimPrevista)}` : ""}{o.atrasada ? " · prazo vencido" : ""}</small>
-                </Link>
-                <span className={`fase-etiqueta fase-${o.fase}`}>{ROTULO_FASE[o.fase]}</span>
-                {o.proximo
-                  ? <Link href={o.proximo.href} className="botao botao-neutro botao-pequeno">{o.proximo.rotulo} <ArrowRight /></Link>
-                  : <span className="fila-aguardando">{o.aguardando}</span>}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
         </div>
 
         <section className="cartao-escuro surgir" style={{ "--i": 3 } as React.CSSProperties}>
@@ -223,6 +228,21 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<{
         </section>
       </div>
 
+
+      {contratos && (
+        <details className="cartao inicio-contratos" id="inicio-contratos" open={!!(q.contrato || q.contratos || q.ordem) || undefined}>
+          <summary className="cabecalho">
+            <h2 id="inicio-contratos-titulo" className="cartao-titulo">Contratos<Dica texto="Todos os contratos do seu acesso: quanto valem, quanto já foi pago, o saldo de hoje, o saldo esperado no término e o que pede atenção." lado="esquerda" /></h2>
+            <span className="inicio-contratos-abrir">Ver quadro <ChevronDown aria-hidden="true" /></span>
+          </summary>
+          <p style={{ margin: "0 0 10px" }}><Link href="/contratos" className="botao botao-neutro">Abrir gestão de contratos <ArrowRight /></Link></p>
+          {contratos.length === 0 ? <p className="cartao-sub">Nenhum contrato disponível para o seu perfil.</p>
+            : <QuadroContratos linhas={contratos} filtro={lerFiltro(q.contratos)} ordem={lerOrdem(q.ordem)} desc={q.dir === "desc"} ano={String(agora.getFullYear())} aberto={detalhe ? q.contrato : null} semResumo />}
+          {detalhe && <FichaLateral d={detalhe} hoje={diaLocal(agora)} fechar={`/inicio${fecharQs ? `?${fecharQs}` : ""}`} />}
+        </details>
+      )}
+
+      <div style={{ marginTop: 18 }}><ComoFunciona area="inicio" /></div>
     </>
   );
 }
