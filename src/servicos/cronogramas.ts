@@ -129,6 +129,7 @@ export async function criarCronograma(a: Ator, contratoId: string, d: { inicio?:
       `select k.id, k.obra_id, k.situacao, prazo_vigente(k.id) as prazo_execucao_dias, to_char(k.data_ordem_servico, 'YYYY-MM-DD') as os, k.valor_inicial::text
          from contrato k where k.id = $1 and ${vis}`, pode(a, "obra.ver_todas") ? [contratoId] : [contratoId, a.id])).rows[0];
     if (!k) throw new ErroDeRegra("Contrato não encontrado ou fora do seu acesso.");
+    if (!k.obra_id) throw new ErroDeRegra("Ligue o contrato a uma obra para montar o cronograma.");
     if (k.situacao === "encerrado" || k.situacao === "rescindido") throw new ErroDeRegra("Contrato encerrado.");
     if ((await c.query("select 1 from cronograma where contrato_id = $1", [contratoId])).rowCount) throw new ErroDeRegra("Este contrato já tem cronograma.");
     const inicio = d.inicio || k.os || hoje();

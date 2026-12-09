@@ -8,7 +8,7 @@ import { ListaComPainel } from "@/componentes/lista-painel/ListaComPainel";
 import { PainelAtalho, PainelDado, PainelTopo } from "@/componentes/lista-painel/Painel";
 import { Selecionavel } from "@/componentes/lista-painel/Selecionavel";
 import { endereco } from "@/componentes/lista-painel/url";
-import { dataCurta, dataHora, diaLocal, moeda } from "@/lib/formato";
+import { dataCurta, dataHora, diaLocal, moeda, juntar } from "@/lib/formato";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
 import { fotosDaMedicao } from "@/servicos/campo";
 import { listarContratos, rotuloContrato } from "@/servicos/contratos";
@@ -87,7 +87,7 @@ function PainelMedicao({ m, fotos }: { m: MedicaoCompleta; fotos: number }) {
     <>
       <PainelTopo titulo={tituloMedicao(m)} />
       <div className="pl-dados">
-        <PainelDado icone={FileText} valor={rotuloContrato({ numero: m.contratoNumero, regime: m.regime })} sub={m.obraNome} />
+        <PainelDado icone={FileText} valor={rotuloContrato({ numero: m.contratoNumero, regime: m.regime })} sub={m.obraNome ?? "Sem obra"} />
         <PainelDado icone={CalendarDays} rotulo="Período da medição" valor={<span className="num">{dataCurta(m.periodoInicio)} a {dataCurta(m.periodoFim)}</span>} />
       </div>
       <h3 className="pl-secao">Processo da medição</h3>
@@ -127,7 +127,7 @@ export default async function Medicoes({ searchParams }: { searchParams: Promise
   const abas = situacao === "a_pagar" ? [...FILTROS, { chave: "a_pagar", rotulo: "A pagar" }] : FILTROS;
 
   const opcoesContrato = [...new Map(p.lista.map((m) => [m.contratoId, rotuloContrato({ numero: m.contratoNumero, regime: m.regime })])).entries()];
-  const obras = [...new Map(p.lista.map((m) => [m.obraId, m.obraNome])).entries()];
+  const obras = [...new Map(p.lista.filter((m) => m.obraId).map((m) => [m.obraId, m.obraNome])).entries()];
   const empresas = [...new Map(p.lista.filter((m) => m.empresaId).map((m) => [m.empresaId!, m.empresaNome ?? ""])).entries()];
   const competencias = [...new Set(p.lista.map((m) => m.periodoFim.slice(0, 7)))].sort().reverse();
   const variosContratos = new Set(lista.map((m) => m.contratoId)).size > 1;
@@ -143,7 +143,7 @@ export default async function Medicoes({ searchParams }: { searchParams: Promise
 
   // Nova medição: sobre um contrato vigente, na página de medições da obra.
   const vigentes = contratos.filter((k) => k.situacao === "vigente" && (!q.contrato || k.id === q.contrato));
-  const novas = vigentes.map((k) => ({ href: `/obras/${k.obraId}/medicoes`, rotulo: rotuloContrato(k), sub: `${k.obraCodigo} · ${k.empresaNome ?? "Equipe própria"}` }));
+  const novas = vigentes.map((k) => ({ href: k.obraId ? `/obras/${k.obraId}/medicoes` : `/contratos/${k.id}?aba=medicoes`, rotulo: rotuloContrato(k), sub: `${k.obraCodigo ?? "Sem obra"} · ${k.empresaNome ?? "Equipe própria"}` }));
 
   return (
     <ListaComPainel painel={painel} fechar={fechar} rotulo="Resumo da medição">
@@ -197,7 +197,7 @@ export default async function Medicoes({ searchParams }: { searchParams: Promise
                 return (
                   <Selecionavel key={m.id} href={href} selecionado={q.medicao === m.id} className={m.situacao === "cancelada" ? "linha-apagada" : undefined}>
                     <td><Link href={href} className="forte sem-quebra">{tituloMedicao(m)}</Link>
-                      {variosContratos && <><br /><span className="fraco num">{rotuloContrato({ numero: m.contratoNumero, regime: m.regime })} · {m.obraCodigo}</span></>}</td>
+                      {variosContratos && <><br /><span className="fraco num">{juntar(rotuloContrato({ numero: m.contratoNumero, regime: m.regime }), m.obraCodigo)}</span></>}</td>
                     <td className="num lp-opcional"><span className="sem-quebra">{dataCurta(m.periodoInicio)} a</span><br />{dataCurta(m.periodoFim)}</td>
                     <td><span className="lp-etiquetas"><EtiquetaMedicao situacao={m.situacao} />{m.situacaoPagamento && <EtiquetaPagamento situacao={m.situacaoPagamento} />}</span></td>
                     <td className="dir num forte">{moeda(m.bruto)}</td>

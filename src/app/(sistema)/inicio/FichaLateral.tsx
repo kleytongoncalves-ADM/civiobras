@@ -62,7 +62,7 @@ export function FichaLateral({ d, fechar, hoje }: { d: DetalheContrato; fechar: 
       {d.pagamentos.length === 0 ? <p className="fl-texto">Nenhum pagamento registrado.</p> : (
         <table className="fl-tabela">
           <thead><tr><th>Data</th><th>Medição</th><th>Empenho</th><th className="dir">Valor</th></tr></thead>
-          <tbody>{d.pagamentos.map((p, i) => <tr key={i}><td className="num">{dataCurta(p.data)}</td><td>{p.medicao}ª</td><td>{p.empenho ?? "—"}</td><td className="dir num">{moeda(p.valor)}</td></tr>)}</tbody>
+          <tbody>{d.pagamentos.map((p, i) => <tr key={i}><td className="num">{dataCurta(p.data)}</td><td>{p.medicao ? `${p.medicao}ª` : "—"}</td><td>{p.empenho ?? "—"}</td><td className="dir num">{moeda(p.valor)}</td></tr>)}</tbody>
         </table>
       )}
     </>

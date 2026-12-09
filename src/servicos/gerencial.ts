@@ -145,7 +145,7 @@ export async function painelGerencial(a: Ator, filtros: FiltrosGerencial = {}, o
        select mes,
               coalesce((select sum(m.valor_bruto) from medicao m join contrato k on k.id = m.contrato_id
                          where k.obra_id = any($1::uuid[]) and m.situacao = 'aprovada' and to_char(m.aprovada_em at time zone 'America/Sao_Paulo', 'YYYY-MM') = mes), 0)::float8 as medido,
-              coalesce((select sum(p.valor) from pagamento p join medicao m on m.id = p.medicao_id join contrato k on k.id = m.contrato_id
+              coalesce((select sum(p.valor) from pagamento p join contrato k on k.id = p.contrato_id
                          where k.obra_id = any($1::uuid[]) and to_char(p.data, 'YYYY-MM') = mes), 0)::float8 as pago
          from meses order by mes`, [ids, inicioSerie, `${h.slice(0, 7)}-01`])).rows : [];
 
@@ -153,7 +153,7 @@ export async function painelGerencial(a: Ator, filtros: FiltrosGerencial = {}, o
     const ate = somarDias(h, 60);
     const vencimentos: Vencimento[] = [];
     if (pode(a, "contrato.ver")) {
-      for (const k of contratos.filter((k) => k.situacao === "vigente" && k.vigenciaFim && k.vigenciaFim <= ate && ids.includes(k.obraId)))
+      for (const k of contratos.filter((k) => k.situacao === "vigente" && k.vigenciaFim && k.vigenciaFim <= ate && !!k.obraId && ids.includes(k.obraId)))
         vencimentos.push({ data: k.vigenciaFim!, tipo: "Vigência do contrato", descricao: `Contrato ${k.numero} · ${k.empresaNome ?? "execução direta"}`, obraCodigo: k.obraCodigo, href: `/contratos/${k.id}`, vencido: k.vigenciaFim! < h });
       for (const g of (await c.query(
         `select g.id, to_char(g.vencimento, 'YYYY-MM-DD') as data, g.modalidade, k.id as contrato, k.numero, o.codigo

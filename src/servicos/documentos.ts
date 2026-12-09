@@ -24,14 +24,15 @@ export const TIPOS_SUGERIDOS: Record<Categoria, string[]> = {
 };
 
 export type Exigencia = "art_projeto" | "art_execucao" | "art_fiscalizacao" | "alvara" | "licenca_ambiental" | "ordem_servico";
-type RegraExigencia = { rotulo: string; categoria: Categoria; tipo: string; vale: (forma: FormaExecucao) => boolean };
+type RegraExigencia = { rotulo: string; categoria: Categoria; tipo: string; vale: (forma: FormaExecucao, publico: boolean) => boolean };
 export const EXIGENCIAS: Record<Exigencia, RegraExigencia> = {
   art_projeto: { rotulo: "ART ou RRT de projeto", categoria: "art_rrt", tipo: "ART de projeto", vale: () => true },
   art_execucao: { rotulo: "ART ou RRT de execução", categoria: "art_rrt", tipo: "ART de execução", vale: () => true },
-  art_fiscalizacao: { rotulo: "ART ou RRT de fiscalização", categoria: "art_rrt", tipo: "ART de fiscalização", vale: (f) => f !== "direta" },
+  // Fiscalização e ordem de serviço são rotina do contratante público; no privado o contrato define.
+  art_fiscalizacao: { rotulo: "ART ou RRT de fiscalização", categoria: "art_rrt", tipo: "ART de fiscalização", vale: (f, publico) => publico && f !== "direta" },
   alvara: { rotulo: "Alvará de obra", categoria: "licenca", tipo: "Alvará de obra", vale: () => true },
   licenca_ambiental: { rotulo: "Licença ambiental", categoria: "licenca", tipo: "Licença ambiental de instalação", vale: () => true },
-  ordem_servico: { rotulo: "Ordem de serviço", categoria: "termo", tipo: "Ordem de serviço", vale: (f) => f !== "direta" },
+  ordem_servico: { rotulo: "Ordem de serviço", categoria: "termo", tipo: "Ordem de serviço", vale: (f, publico) => publico && f !== "direta" },
 };
 /** Situações da obra em que as exigências documentais contam como pendência. */
 const OBRA_ATIVA: Situacao[] = ["em_execucao", "paralisada"];
@@ -137,7 +138,8 @@ export async function exigenciasDaObra(c: PoolClient, obraId: string, forma: For
   const dispensas = new Map((await c.query(
     `select x.exigencia, x.justificativa, u.nome as por, x.criado_em as em from documento_dispensa x left join usuario u on u.id = x.criado_por where x.obra_id = $1`,
     [obraId])).rows.map((r) => [r.exigencia as Exigencia, r]));
-  return (Object.keys(EXIGENCIAS) as Exigencia[]).filter((k) => EXIGENCIAS[k].vale(forma)).map((chave) => {
+  const publico = (await c.query("select setor_publico(orgao_id) as v from obra where id = $1", [obraId])).rows[0]?.v ?? true;
+  return (Object.keys(EXIGENCIAS) as Exigencia[]).filter((k) => EXIGENCIAS[k].vale(forma, publico)).map((chave) => {
     const r = EXIGENCIAS[chave];
     // Havendo um documento válido e outro vencido para a mesma exigência, vale o válido.
     const doc = docs.find((d) => d.exigencia === chave && d.situacao !== "superado" && d.situacao !== "vencido")

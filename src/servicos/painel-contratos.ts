@@ -103,12 +103,12 @@ export async function painelDeContratos(a: Ator): Promise<LinhaContrato[]> {
   const ids = contratos.map((k) => k.id);
   const extra = await comContexto(ctx(a), async (c) => {
     const pag = (await c.query(
-      `select mm.contrato_id as id,
+      `select p.contrato_id as id,
               coalesce(sum(p.valor) filter (where extract(year from p.data) = extract(year from $2::date)), 0)::float8 as ano,
               coalesce(sum(p.valor) filter (where p.data > $2::date - $3::int), 0)::float8 as janela
-         from pagamento p join medicao mm on mm.id = p.medicao_id
-        where mm.contrato_id = any($1::uuid[]) group by 1`, [ids, hoje, JANELA_RITMO])).rows as { id: string; ano: number; janela: number }[];
-    const tipos = (await c.query(`select k.id, b.tipo from contrato k join obra b on b.id = k.obra_id where k.id = any($1::uuid[])`, [ids])).rows as { id: string; tipo: string }[];
+         from pagamento p
+        where p.contrato_id = any($1::uuid[]) group by 1`, [ids, hoje, JANELA_RITMO])).rows as { id: string; ano: number; janela: number }[];
+    const tipos = (await c.query(`select k.id, b.tipo from contrato k left join obra b on b.id = k.obra_id where k.id = any($1::uuid[])`, [ids])).rows as { id: string; tipo: string }[];
     const fisico = new Map<string, { previsto: number; realizado: number } | null>();
     for (const k of contratos) if (k.situacao === "vigente") fisico.set(k.id, await fisicoDoContratoEm(c, k.id, hoje));
     return { pag: new Map(pag.map((p) => [p.id, p])), tipo: new Map(tipos.map((t) => [t.id, t.tipo])), fisico };
@@ -135,7 +135,7 @@ export type Vigencia = { de: string; ate: string; rotulo: string; atual: boolean
 export type DetalheContrato = {
   linha: LinhaContrato;
   medicoes: { numero: number; inicio: string; fim: string; situacao: string; bruto: number; glosa: number; retencao: number; liquido: number; pago: number; notas: string | null; aprovadaEm: string | null }[];
-  pagamentos: { data: string; valor: number; medicao: number; empenho: string | null; liquidacao: string | null; ordemBancaria: string | null }[];
+  pagamentos: { data: string; valor: number; medicao: number | null; empenho: string | null; liquidacao: string | null; ordemBancaria: string | null }[];
   aditivos: { numero: number; objeto: string; justificativa: string; situacao: string; dataAssinatura: string | null; prazoDias: number; novaVigencia: string | null; acrescimo: number; supressao: number }[];
   porAno: { ano: string; valor: number; pagamentos: number }[];
   porAssunto: { assunto: string; total: number; noAno: number }[];
@@ -184,7 +184,7 @@ export async function detalheDoContrato(a: Ator, id: string, jaCarregadas?: Linh
          from medicao m where m.contrato_id = $1 and m.situacao <> 'cancelada' order by m.numero`, [id])).rows;
     const pagamentos = (await c.query(
       `select to_char(p.data, 'YYYY-MM-DD') as data, p.valor::float8 as valor, m.numero as medicao, p.empenho, p.liquidacao, p.ordem_bancaria as "ordemBancaria"
-         from pagamento p join medicao m on m.id = p.medicao_id where m.contrato_id = $1 order by p.data, p.criado_em`, [id])).rows;
+         from pagamento p left join medicao m on m.id = p.medicao_id where p.contrato_id = $1 order by p.data, p.criado_em`, [id])).rows;
     const aditivos = (await c.query(
       `select numero, objeto, justificativa, situacao::text as situacao, to_char(data_assinatura, 'YYYY-MM-DD') as "dataAssinatura", prazo_dias as "prazoDias",
               to_char(nova_vigencia, 'YYYY-MM-DD') as "novaVigencia", coalesce(valor_acrescimo, 0)::float8 as acrescimo, coalesce(valor_supressao, 0)::float8 as supressao

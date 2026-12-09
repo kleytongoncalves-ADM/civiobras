@@ -128,10 +128,14 @@ async function lerRevisoes(c: PoolClient, contratoId: string): Promise<RevisaoPr
 export type Alteracoes = {
   contrato: ResumoContrato; aditivos: Aditivo[]; revisoes: RevisaoPreco[];
   base: string; limiteAcrescimoPct: number; limiteAcrescimo: string; limiteSupressao: string;
+  /** Setor público: valem os limites do art. 125 da Lei 14.133/2021. No privado, o contrato manda. */
+  limiteLegal: boolean;
   acrescimoPct: number; supressaoPct: number; saldoAcrescimo: string; saldoSupressao: string;
   proximoReajuste: string | null; fatorAtual: string; reajustePct: number;
   podeElaborar: boolean; podeRegistrarRevisao: boolean; podeElaborarRerratificacao: boolean;
 };
+
+const limiteLegal = async (c: PoolClient, a: Ator) => (await c.query("select setor_publico($1) as v", [a.orgaoId])).rows[0].v as boolean;
 
 /** Base dos limites: valor inicial atualizado pelos reajustes em vigor. */
 function limites(k: ResumoContrato) {
@@ -155,7 +159,7 @@ export async function alteracoesDoContrato(a: Ator, contratoId: string): Promise
     const ref = ultimoReajuste ?? k.dataBase ?? k.dataAssinatura;
     const proximoReajuste = ref ? anoDepois(ref) : null;
     return {
-      contrato: k, aditivos, revisoes, base: texto(l.base), limiteAcrescimoPct: l.limiteAcrescimoPct,
+      contrato: k, aditivos, revisoes, base: texto(l.base), limiteAcrescimoPct: l.limiteAcrescimoPct, limiteLegal: await limiteLegal(c, a),
       limiteAcrescimo: texto(l.limiteAcrescimo), limiteSupressao: texto(l.limiteSupressao),
       acrescimoPct: l.pct(acr), supressaoPct: l.pct(sup),
       saldoAcrescimo: texto(l.limiteAcrescimo - acr), saldoSupressao: texto(l.limiteSupressao - sup),
@@ -176,6 +180,7 @@ export type AditivoCompleto = Aditivo & {
   contrato: ResumoContrato; linhas: LinhaAditivo[]; etapas: { nome: string; valorVariacao: string; linhas: LinhaAditivo[] }[];
   liquido: string; valorAnterior: string; valorNovo: string;
   base: string; limiteAcrescimoPct: number; limiteAcrescimo: string; limiteSupressao: string;
+  limiteLegal: boolean;
   acrescimoAnterior: string; supressaoAnterior: string; acrescimoAcumulado: string; supressaoAcumulado: string;
   acrescimoPct: number; supressaoPct: number; acrescimoAcumuladoPct: number; supressaoAcumuladoPct: number;
   prazoAnterior: number | null; prazoNovo: number | null; fimExecucaoAnterior: string | null; fimExecucaoNovo: string | null;
@@ -261,8 +266,9 @@ export async function obterAditivo(a: Ator, id: string): Promise<AditivoCompleto
       if (novosSem.length) pendencias.push(`Item novo sem quantidade: ${novosSem.map((x) => x.numero).join(", ")}.`);
       const abaixo = linhas.filter((x) => dec(x.nova) < dec(x.medido));
       if (abaixo.length) pendencias.push(`Supressão abaixo do já medido nos itens ${abaixo.map((x) => x.numero).join(", ")}.`);
-      if (acrAnt + acr > l.limiteAcrescimo) pendencias.push(`Os acréscimos passam do limite de ${l.limiteAcrescimoPct}% do valor inicial atualizado.`);
-      if (supAnt + sup > l.limiteSupressao) pendencias.push("As supressões passam do limite de 25% do valor inicial atualizado.");
+      const legal = await limiteLegal(c, a);
+      if (legal && acrAnt + acr > l.limiteAcrescimo) pendencias.push(`Os acréscimos passam do limite de ${l.limiteAcrescimoPct}% do valor inicial atualizado.`);
+      if (legal && supAnt + sup > l.limiteSupressao) pendencias.push("As supressões passam do limite de 25% do valor inicial atualizado.");
       const fimNovo = fim(prazoNovo);
       if (fimNovo && vigenciaNova && fimNovo > vigenciaNova) pendencias.push(`O prazo de execução vai até ${dataBr(fimNovo)}, depois do fim da vigência (${dataBr(vigenciaNova)}).`);
       if (d.novaVigencia && vigenciaAnterior && d.novaVigencia <= vigenciaAnterior) pendencias.push("A nova vigência deve ser posterior à atual.");
@@ -272,6 +278,7 @@ export async function obterAditivo(a: Ator, id: string): Promise<AditivoCompleto
     return {
       ...d, contrato: k, linhas, etapas, liquido: texto(acr - sup), valorAnterior: texto(valorAnterior), valorNovo: texto(valorAnterior + acr - sup),
       base: texto(l.base), limiteAcrescimoPct: l.limiteAcrescimoPct, limiteAcrescimo: texto(l.limiteAcrescimo), limiteSupressao: texto(l.limiteSupressao),
+      limiteLegal: await limiteLegal(c, a),
       acrescimoAnterior: texto(acrAnt), supressaoAnterior: texto(supAnt), acrescimoAcumulado: texto(acrAnt + acr), supressaoAcumulado: texto(supAnt + sup),
       acrescimoPct: l.pct(acr), supressaoPct: l.pct(sup), acrescimoAcumuladoPct: l.pct(acrAnt + acr), supressaoAcumuladoPct: l.pct(supAnt + sup),
       prazoAnterior, prazoNovo, fimExecucaoAnterior: fim(prazoAnterior), fimExecucaoNovo: fim(prazoNovo), vigenciaAnterior, vigenciaNova,

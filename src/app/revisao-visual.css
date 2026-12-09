@@ -1994,7 +1994,8 @@ main.painel:focus { outline: none; }
 
 /* Auditoria 03/12: no computador, todas as abas ficam à vista (quebram linha em vez de esconder as últimas). */
 @media (min-width: 1100px) {
-  .abas { flex-wrap: wrap; overflow-x: visible; }
+  .abas { flex-wrap: wrap; overflow-x: visible; gap: 2px; }
+  .abas .aba { padding: 8px 9px; font-size: 13px; }
 }
 /* Valores em reais nunca quebram no meio do número ("R$ 4.563.475, 76"). */
 .obra-numeros { grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); }
@@ -3213,3 +3214,76 @@ a.sf-valor:hover { border-color: var(--destaque); }
 :is(form, div):has(> .entrada-texto) > .botao:not(.botao-pequeno):not(.botao-texto) { height: 44px; min-height: 44px; }
 :is(form, div):has(> .entrada-texto) > .botao-pequeno { align-self: center; }
 .rel-tabela th { white-space: normal; }
+
+/* Etapa 1 da reestruturação: as cinco situações do contrato, cada uma da sua origem. */
+.sf-cadeia { list-style: none; margin: 12px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 8px; counter-reset: sf; }
+.sf-cadeia > li { counter-increment: sf; display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 10px 12px; border-radius: 12px; border: 1px dashed var(--cartao-borda); }
+.sf-cadeia > li > span { font-size: 11.5px; font-weight: 650; letter-spacing: 0.04em; color: var(--texto-suave); }
+.sf-cadeia > li > span::before { content: counter(sf) ". "; }
+.sf-cadeia > li > b { font-size: 16px; font-weight: 700; white-space: nowrap; }
+.sf-cadeia > li > small { font-size: 11.5px; color: var(--texto-suave); line-height: 1.35; }
+@media (max-width: 640px) {
+  .sf-cadeia { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sf-cadeia > li > b { font-size: 14px; }
+}
+
+/* Começar: as quatro entradas */
+.comecar-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; max-width: 1100px; }
+.comecar-cartao { display: flex; flex-direction: column; gap: 8px; text-decoration: none; color: inherit; transition: border-color .15s, box-shadow .15s; }
+.comecar-cartao:hover, .comecar-cartao:focus-visible { border-color: var(--laranja); box-shadow: 0 4px 16px rgb(0 0 0 / .08); }
+.comecar-cartao > svg { width: 28px; height: 28px; color: var(--destaque); }
+.comecar-cartao > b { font-size: 1.05rem; }
+.comecar-cartao > span { color: var(--texto-suave); font-size: .92rem; line-height: 1.45; flex: 1; }
+.comecar-cartao > small { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; color: var(--destaque); }
+.comecar-cartao > small svg { width: 14px; height: 14px; }
+.passos-andamento { display: grid; gap: 14px; max-width: 1100px; }
+.passo-num { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--destaque); color: #fff; font-size: .8rem; font-weight: 700; margin-right: 8px; }
+.passo-feito .passo-num { background: #2e8b57; }
+.sub-abas { margin: -6px 0 14px; }
+
+/* Menu de nove seções: a seção da página atual abre os seus atalhos. */
+.casca .item-aberto { background: rgba(255,255,255,0.08); color: #fff; }
+.casca .subitens { display: grid; gap: 1px; margin: 2px 0 6px 21px; padding-left: 12px; border-left: 1px solid rgba(232,243,245,0.18); }
+.casca .subitem { display: flex; align-items: center; gap: 8px; padding: 5px 10px; border-radius: 8px; font-size: 13px; color: rgba(232,243,245,0.72); text-decoration: none; }
+.casca .subitem:hover { background: rgba(255,255,255,0.07); color: #fff; }
+.casca .subitem-ativo, .casca .subitem-ativo:hover { color: #fff; font-weight: 600; background: rgba(239,133,46,0.22); box-shadow: inset 2px 0 0 var(--laranja); }
+.casca .subitem .contagem { margin-left: auto; }
+.rel-vencendo { color: var(--perigo, #b42318); font-weight: 600; }
+
+.rel-nota { margin-top: 4px; font-size: 13.5px; color: var(--texto-suave); font-weight: 400; }
+@media (max-width: 720px) {
+  .rel-abas { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: -4px; padding-inline: 4px; }
+  .rel-abas .chip { flex: none; }
+}
+.rel-atencao a { color: var(--destaque); font-weight: 600; margin-left: 4px; }
+.perfil-opcoes { display: grid; gap: 8px; border: 1px solid var(--cartao-borda); }
+.perfil-opcoes legend { padding: 0 4px; }
+.perfil-opcao { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border: 1px solid var(--linha); border-radius: 12px; cursor: pointer; }
+.perfil-opcao:has(input:checked) { border-color: var(--laranja); background: rgba(242, 140, 40, 0.06); }
+.perfil-opcao input { margin-top: 3px; accent-color: var(--laranja-escuro); }
+.perfil-opcao span { display: grid; gap: 3px; }
+.perfil-opcao small { color: var(--texto-suave); font-size: 13.5px; line-height: 1.45; }
+
+/* Relatórios com muitas colunas de valor cabem em 1440 px. */
+.rel-compacta th, .rel-compacta td { padding: 12px 8px; }
+.rel-compacta td.dir { font-size: 13.5px; white-space: nowrap; }
+.rel-compacta td:first-child { min-width: 150px; }
+
+/* Formulário do contrato já existente: grupo sem moldura, coluna estreita e botão só com ícone. */
+.campo-grupo { border: 0; padding: 0; margin: 0; min-width: 0; }
+.campo-grupo > legend { padding: 0; margin-bottom: 8px; font-size: 12.5px; font-weight: 650; color: var(--texto); }
+.c1 { grid-column: span 1; }
+@media (max-width: 720px) { .c1 { grid-column: span 12; } }
+.botao-icone { width: 38px; min-width: 38px; height: 38px; padding: 0; justify-content: center; }
+.chip:has(input:focus-visible) { outline: 2px solid var(--laranja); outline-offset: 2px; }
+.sf-link { text-decoration: none; transition: border-color 0.15s; }
+.sf-link:hover, .sf-link:focus-visible { border-color: var(--petroleo); }
+/* A barra de abas nunca alarga a página no celular: ela rola por dentro. */
+.abas { min-width: 0; max-width: 100%; }
+/* Relatórios para impressão: a linha de obra e contrato abaixo da medição pode quebrar, para a tabela caber na folha. */
+.rel-partes { white-space: normal; }
+.rel-partes > span { white-space: nowrap; }
+.rel-tabela.rel-densa { font-size: 12px; }
+.rel-tabela.rel-densa th, .rel-tabela.rel-densa td { padding-left: 6px; padding-right: 6px; }
+/* Ação de texto na tabela (Estornar) fica com ícone e palavra na mesma linha. */
+.tabela td .botao-texto { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }

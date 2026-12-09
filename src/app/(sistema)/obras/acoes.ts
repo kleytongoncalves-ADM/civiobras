@@ -56,6 +56,8 @@ export async function acaoSalvarObra(id: string | null, _anterior: Estado, f: Fo
     return falha(e, valores);
   }
   revalidatePath("/", "layout");
+  // Obra que já estava em andamento: segue para a data de corte e o saldo inicial.
+  if (!id && texto(f, "andamento") === "1") redirect(`/comecar/em-andamento?obra=${destino}`);
   redirect(`/obras/${destino}`);
 }
 

@@ -29,7 +29,9 @@ async function principal() {
   const orgaoId = base.orgao.id as string;
 
   if (!(await pool().query("select 1 from orgao where id = $1", [orgaoId])).rowCount) await pool().query(
-    "insert into orgao select * from json_populate_recordset(null::orgao, $1::json)", [JSON.stringify([base.orgao])]);
+    "insert into orgao select * from json_populate_recordset(null::orgao, $1::json)",
+    // Colunas criadas depois do arquivo de demonstração recebem o mesmo padrão da migração.
+    [JSON.stringify([{ setor: base.orgao.esfera === "empresa_privada" ? "privado" : "publico", papel: "contratante", ...base.orgao }])]);
   const temObra = await comContexto({ usuarioId: null, orgaoId }, async (c) => !!(await c.query("select 1 from obra where id = $1", [base.obra.id])).rowCount);
   if (!temObra) {
     // Cada tabela recebe as linhas como estão no arquivo, na ordem das dependências.

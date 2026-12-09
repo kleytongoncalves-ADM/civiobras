@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Fragment } from "react";
 import Link from "@/componentes/Ligacao";
 import { notFound } from "next/navigation";
-import { ArrowRight, CalendarRange, CircleAlert, ClipboardCheck, ClipboardList, FileSignature, FileText, FolderOpen, Plus, Save, TriangleAlert, CalendarClock } from "lucide-react";
+import { ArrowRight, Building2, CalendarRange, CircleAlert, ClipboardCheck, ClipboardList, FileSignature, FileText, FolderOpen, Plus, Save, TriangleAlert, CalendarClock } from "lucide-react";
 import { Exportar } from "@/componentes/Exportar";
 import { MaisAcoes } from "@/componentes/MaisAcoes";
 import { AbaPeloHash } from "@/componentes/AbaPeloHash";
@@ -12,19 +12,24 @@ import { SituacaoFinanceira } from "@/componentes/contrato/SituacaoFinanceira";
 import { documentosDaObra } from "@/servicos/documentos";
 import { extratoDoContrato, sugestaoPeriodo } from "@/servicos/medicoes";
 import { painelPagamentos } from "@/servicos/pagamentos";
+import { perfilDaEmpresa, vocabulario } from "@/servicos/empresa";
+import { cincoSituacoes, dadosParaPagar, pagamentosDoContrato } from "@/servicos/lancamentos";
 import { EtiquetaContrato } from "@/componentes/Etiquetas";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
 import { ErroDeRegra } from "@/lib/db";
 import { dataCurta, dataHora, moeda, percentual, quantidade, unidadeMedida } from "@/lib/formato";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
 import {
-  formatarCnpj, listarEmpresas, obterContrato, pessoasDesignaveis, ROTULO_EXECUTOR, ROTULO_MODALIDADE, ROTULO_NATUREZA,
+  formatarCnpj, listarEmpresas, obterContrato, pessoasDesignaveis, ROTULO_ACOMPANHAMENTO, ROTULO_EXECUTOR, ROTULO_MODALIDADE, ROTULO_NATUREZA, ROTULO_TIPO_CONTRATO,
   ROTULO_REGIME_EXECUCAO, rotuloContrato, type Executor, type Modalidade,
 } from "@/servicos/contratos";
 import { pode, SemPermissao } from "@/servicos/permissoes";
 import { ROTULO_FONTE } from "@/servicos/precos";
 import { ROTULO_PERFIL, type Perfil } from "@/servicos/rotulos";
-import { acaoAssinar, acaoDesignar, acaoEncerrarContrato, acaoExecutor, acaoGarantia, acaoLiberarGarantia, acaoSalvarContrato } from "../acoes";
+import { listarObras } from "@/servicos/obras";
+import { saldoInicialDoContrato } from "@/servicos/saldo-inicial";
+import { FormSaldoInicial } from "@/componentes/contrato/FormSaldoInicial";
+import { acaoAssinar, acaoDesignar, acaoEncerrarContrato, acaoLigarObra, acaoExecutor, acaoGarantia, acaoLiberarGarantia, acaoSalvarContrato } from "../acoes";
 import { situacaoDoEncerramento } from "@/servicos/encerramento";
 import { hoje, medicaoPorEtapa } from "@/servicos/medicoes";
 
@@ -43,6 +48,7 @@ export default async function FichaContrato({ params, searchParams }: { params: 
   const { id } = await params;
   const { ver, aba: abaPedida } = await searchParams;
   const ator = comoAtor(await exigirUsuario());
+  const vc = vocabulario(await perfilDaEmpresa(ator));
   let k;
   try {
     k = await obterContrato(ator, id);
@@ -61,26 +67,32 @@ export default async function FichaContrato({ params, searchParams }: { params: 
   const extrato = verMedicoes ? await extratoDoContrato(ator, id).catch(() => null) : null;
   const sugestao = aba === "medicoes" && k.situacao === "vigente" && pode(ator, "medicao.elaborar") ? await sugestaoPeriodo(ator, id).catch(() => null) : null;
   const financeiro = aba === "pagamentos" && verPagamentos ? await painelPagamentos(ator, { contratoId: id }).catch(() => null) : null;
-  const docs = aba === "documentos" && verDocumentos ? await documentosDaObra(ator, k.obraId).catch(() => null) : null;
+  const lancamentos = financeiro ? await pagamentosDoContrato(ator, id).catch(() => null) : null;
+  const paraPagar = financeiro && k.situacao !== "rascunho" && pode(ator, "pagamento.registrar") ? await dadosParaPagar(ator, id).catch(() => null) : null;
+  const situacoes = aba === "resumo" && verMedicoes ? await cincoSituacoes(ator, id).catch(() => null) : null;
+  const docs = aba === "documentos" && verDocumentos ? k.obraId ? await documentosDaObra(ator, k.obraId).catch(() => null) : null : null;
   const [empresas, pessoas] = editar ? await Promise.all([listarEmpresas(ator), pessoasDesignaveis(ator)]) : [[], []];
   const alteracoes = rascunho ? null : await alteracoesDoContrato(ator, id);
   const rerratificacoes = rascunho ? [] : await rerratificacoesDoContrato(ator, id);
   const reoneracao = alteracoes?.podeElaborar ? await baseReoneracao(ator, id).catch(() => null) : null;
   const aditivado = Number(k.acrescimos) !== 0 || Number(k.supressoes) !== 0;
   const prazoAditivo = k.prazoInicialDias != null && k.prazoExecucaoDias != null ? k.prazoExecucaoDias - k.prazoInicialDias : 0;
-  const quadroObra = await tarefasDaObra(ator, k.obraId).catch(() => null);
+  const quadroObra = k.obraId ? await tarefasDaObra(ator, k.obraId).catch(() => null) : null;
   const recorte = quadroObra ? recortarQuadro(quadroObra, (t) => t.contratoId === id || t.registroId === id) : null;
-  const historico = await ultimasMovimentacoes(ator, k.obraId, [id, ...(alteracoes?.aditivos.map((x) => x.id) ?? [])], 4).catch(() => []);
+  const historico = k.obraId ? await ultimasMovimentacoes(ator, k.obraId, [id, ...(alteracoes?.aditivos.map((x) => x.id) ?? [])], 4).catch(() => []) : [];
   const assinar = pode(ator, "contrato.assinar");
+  const saldoInicial = aba === "resumo" && !rascunho ? await saldoInicialDoContrato(ator, id).catch(() => null) : null;
+  const podeSaldoInicial = aba === "resumo" && editar && k.situacao === "vigente" && !saldoInicial && Number(k.medido) === 0 && Number(k.pago) === 0;
+  const obrasParaLigar = !k.obraId && aba === "resumo" && editar ? await listarObras(ator).catch(() => []) : [];
   // Encerramento: aparece depois da conclusão da obra, ou com o contrato já encerrado.
-  const perto = ["concluida", "recebida_provisoriamente", "recebida_definitivamente"].includes(k.obraSituacao);
+  const perto = ["concluida", "recebida_provisoriamente", "recebida_definitivamente"].includes(k.obraSituacao ?? "") || !k.obraId || k.tipo !== "obra";
   const enc = k.situacao === "encerrado" || (k.situacao === "vigente" && perto) ? await situacaoDoEncerramento(ator, id).catch(() => null) : null;
   const garantiasAbertas = k.garantias.filter((g) => !g.liberadaEm);
 
   const principal = recorte?.minhas[0] ?? null;
   const rotuloAba: Record<Aba, string> = {
     resumo: "Resumo", planilha: "Planilha", medicoes: extrato?.medicoes.length ? `Medições (${extrato.medicoes.length})` : "Medições",
-    pagamentos: "Pagamentos", alteracoes: alteracoes?.aditivos.length ? `Alterações (${alteracoes.aditivos.length})` : "Alterações",
+    pagamentos: vc.pagamentos, alteracoes: alteracoes?.aditivos.length ? `Alterações (${alteracoes.aditivos.length})` : "Alterações",
     documentos: "Documentos", garantias: k.garantias.length ? `Garantias (${k.garantias.length})` : "Garantias",
   };
   const linkAba = (x: Aba) => (x === "resumo" ? `/contratos/${id}` : `/contratos/${id}?aba=${x}`);
@@ -92,7 +104,7 @@ export default async function FichaContrato({ params, searchParams }: { params: 
         <div style={{ minWidth: 0 }}>
           <div className="sobretitulo">
             <Link href="/contratos">Contratos</Link><span>/</span>
-            <Link href={`/obras/${k.obraId}`} className="num">{k.obraCodigo}</Link>
+            {k.obraId ? <Link href={`/obras/${k.obraId}`} className="num">{k.obraCodigo}</Link> : <span>Sem obra</span>}
           </div>
           <h1 className="titulo">{rotuloContrato(k)}</h1>
           <p className="subtitulo" style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center" }}>
@@ -117,7 +129,7 @@ export default async function FichaContrato({ params, searchParams }: { params: 
             { tipo: "excel", rotulo: "Planilha Excel", descricao: "Planilha contratual", href: `/contratos/${id}/excel` },
           ]} />
           <MaisAcoes itens={[
-            { rotulo: "Cronograma", href: `/obras/${k.obraId}/cronograma`, icone: <CalendarRange /> },
+            ...(k.obraId ? [{ rotulo: "Cronograma", href: `/obras/${k.obraId}/cronograma`, icone: <CalendarRange /> }] : []),
             ...(verMedicoes ? [{ rotulo: "Posição do contrato", href: `/contratos/${id}/posicoes`, icone: <ClipboardList /> }] : []),
             { rotulo: "Formalização", href: `/contratos/${id}/formalizacao`, icone: <ClipboardCheck /> },
             ...(!rascunho ? [{ rotulo: "Prazo e paralisações", href: `/contratos/${id}/prazo`, icone: <CalendarClock /> }] : []),
@@ -141,7 +153,7 @@ export default async function FichaContrato({ params, searchParams }: { params: 
               rotuloAndamento="Em andamento neste contrato e na obra"
               semTarefa={rascunho ? "Contrato em elaboração." : "Nada pendente neste contrato."}
               identificacao={[
-                { rotulo: "Obra", valor: <Link href={`/obras/${k.obraId}`}>{k.obraCodigo}</Link> },
+                { rotulo: "Obra", valor: k.obraId ? <Link href={`/obras/${k.obraId}`}>{k.obraCodigo}</Link> : "Sem obra" },
                 { rotulo: "Processo", valor: k.processo },
               ]}
               pendencias={rascunho ? k.pendencias.map((texto) => ({ texto, quem: "gestão de contratos", href: "#dados-do-contrato", acao: "Completar" })) : []}
@@ -149,12 +161,43 @@ export default async function FichaContrato({ params, searchParams }: { params: 
             />
           )}
 
+          {!k.obraId && (
+            <section className="cartao surgir" id="obra-do-contrato">
+              <h2 className="cartao-titulo">Contrato sem obra</h2>
+              <p className="cartao-sub">{ROTULO_TIPO_CONTRATO[k.tipo]} · {ROTULO_ACOMPANHAMENTO[k.acompanhamento].toLowerCase()}. Ligado a uma obra, ele entra no resumo, no cronograma e nos documentos dela, sem somar em dobro com os outros contratos.</p>
+              {editar && obrasParaLigar.length > 0 && (
+                <FormAcao acao={acaoLigarObra.bind(null, id)} className="grade-form" style={{ marginTop: 10 }} confirmar="Ligar este contrato à obra? Depois de ligado, ele fica nessa obra.">
+                  <div className="campo c8"><label htmlFor="ligar-obra">Obra</label>
+                    <select id="ligar-obra" name="obraId" className="entrada-texto" required defaultValue="">
+                      <option value="">Escolha a obra</option>
+                      {obrasParaLigar.map((o) => <option key={o.id} value={o.id}>{o.codigo} · {o.nome}</option>)}
+                    </select>
+                  </div>
+                  <div className="c4" style={{ alignSelf: "end" }}><BotaoEnviar enviando="Ligando…"><Building2 /> Ligar à obra</BotaoEnviar></div>
+                </FormAcao>
+              )}
+            </section>
+          )}
+
+          {saldoInicial && (
+            <p className="cartao-sub num" style={{ margin: 0 }}>
+              Saldo inicial em {dataCurta(saldoInicial.dataCorte)}: medido {moeda(saldoInicial.medidoValor)}, pago {moeda(saldoInicial.pagoValor)}{saldoInicial.executadoPct != null ? `, executado ${percentual(saldoInicial.executadoPct, 1)}` : ""}. Registrado por {saldoInicial.criadoPor ?? "—"}.
+            </p>
+          )}
+          {podeSaldoInicial && (
+            <details className="cartao surgir" id="saldo-inicial">
+              <summary className="cartao-titulo" style={{ cursor: "pointer" }}>Contrato já em andamento? Registrar o saldo inicial</summary>
+              <p className="cartao-sub">Informe o que já tinha sido medido e pago até a data de corte. As próximas medições partem desse saldo.</p>
+              <FormSaldoInicial contratoId={id} obraId={k.obraId} dataCorte={hoje()} maximo={hoje()} />
+            </details>
+          )}
+
           <SituacaoFinanceira
             id={id} direta={k.regime === "direta"} rascunho={rascunho}
             valorInicial={k.valorInicial} valorOrcado={k.valorOrcado} desconto={k.desconto} acrescimos={k.acrescimos} supressoes={k.supressoes}
             valorContratual={k.valorContratual} valorAtual={k.valorAtual}
             aditivos={(alteracoes?.aditivos ?? []).filter((x) => x.situacao === "assinado")}
-            extrato={extrato}
+            extrato={extrato} situacoes={situacoes}
           />
 
           {k.pendencias.length > 0 && !recorte && (
@@ -173,7 +216,7 @@ export default async function FichaContrato({ params, searchParams }: { params: 
               <div><dt>Prazo de execução</dt><dd className="num">{k.prazoExecucaoDias ? `${k.prazoExecucaoDias} dias` : "—"}{prazoAditivo > 0 && <span className="fraco"> ({k.prazoInicialDias} + {prazoAditivo} por aditivo)</span>}</dd></div>
               <div><dt>Fim da execução</dt><dd className="num">{dataCurta(k.fimExecucao)}</dd></div>
               <div><dt>Fim da vigência</dt><dd className="num">{dataCurta(k.vigenciaFim)}{k.vigenciaInicial && k.vigenciaFim !== k.vigenciaInicial && <span className="fraco"> (inicial {dataCurta(k.vigenciaInicial)})</span>}</dd></div>
-              <div><dt>Reajuste</dt><dd className="num">{k.regime === "direta" ? "Sem reajuste" : alteracoes?.proximoReajuste ? `${k.indiceReajuste ?? "Índice a definir"} a partir de ${dataCurta(alteracoes.proximoReajuste)}` : k.dataBase ? `${k.indiceReajuste ?? "Índice a definir"} · data-base ${dataCurta(k.dataBase)}` : "Sem reajuste"}</dd></div>
+              <div><dt>Reajuste</dt><dd className="num">{k.regime === "direta" || (k.origem === "cadastro" && !k.indiceReajuste) ? "Sem reajuste" : alteracoes?.proximoReajuste ? `${k.indiceReajuste ?? "Índice a definir"} a partir de ${dataCurta(alteracoes.proximoReajuste)}` : k.dataBase ? `${k.indiceReajuste ?? "Índice a definir"} · data-base ${dataCurta(k.dataBase)}` : "Sem reajuste"}</dd></div>
             </dl>
           </section>
           <section className="cartao surgir">
@@ -182,10 +225,10 @@ export default async function FichaContrato({ params, searchParams }: { params: 
               <div><dt>Contratada</dt><dd>{k.empresaNome ? <>{k.empresaNome}<br /><span className="fraco num">{formatarCnpj(k.empresaCnpj!)}</span></> : "Equipe própria"}</dd></div>
               <div><dt>Gestor do contrato</dt><dd>{k.gestorNome ?? "A designar"}</dd></div>
               <div><dt>Fiscal</dt><dd>{k.fiscalNome ?? "A designar"}</dd></div>
-              <div><dt>Limite de acréscimo</dt><dd className="num">{k.limiteAditivo}% · {moeda(k.limiteAditivoValor)}{alteracoes && alteracoes.acrescimoPct > 0 && <span className="fraco"> ({percentual(alteracoes.acrescimoPct, 1)} usado)</span>}</dd></div>
+              {alteracoes?.limiteLegal !== false && <div><dt>Limite de acréscimo</dt><dd className="num">{k.limiteAditivo}% · {moeda(k.limiteAditivoValor)}{alteracoes && alteracoes.acrescimoPct > 0 && <span className="fraco"> ({percentual(alteracoes.acrescimoPct, 1)} usado)</span>}</dd></div>}
               <div><dt>Natureza</dt><dd>{ROTULO_NATUREZA[k.natureza]}</dd></div>
-              <div><dt>Orçamento de origem</dt><dd><Link href={`/orcamentos/${k.orcamentoId}/nota`} className="num">{k.orcamentoRotulo}</Link> · {k.orcamentoNome}</dd></div>
-              {k.assinadoEm && <div><dt>Assinado no sistema</dt><dd>{k.assinadoPor} · <span className="num">{dataHora(k.assinadoEm)}</span></dd></div>}
+              <div><dt>{k.origem === "cadastro" ? "Origem" : "Orçamento de origem"}</dt><dd>{k.orcamentoId ? <><Link href={`/orcamentos/${k.orcamentoId}/nota`} className="num">{k.orcamentoRotulo}</Link> · {k.orcamentoNome}</> : `Contrato já existente · ${ROTULO_TIPO_CONTRATO[k.tipo].toLowerCase()}, ${ROTULO_ACOMPANHAMENTO[k.acompanhamento].toLowerCase()}`}</dd></div>
+              {k.assinadoEm && <div><dt>{k.origem === "cadastro" ? "Registrado no sistema" : "Assinado no sistema"}</dt><dd>{k.assinadoPor} · <span className="num">{dataHora(k.assinadoEm)}</span></dd></div>}
             </dl>
             {!rascunho && editar && k.situacao === "vigente" && (
               <FormAcao acao={acaoDesignar.bind(null, id)} className="form-linha" style={{ marginTop: 16 }}>
@@ -239,7 +282,7 @@ export default async function FichaContrato({ params, searchParams }: { params: 
                   </p>
                 )}
                 {assinar && enc.impedimentos.length === 0 && (
-                  <FormAcao acao={acaoEncerrarContrato.bind(null, id, k.obraId)} className="grade-form" style={{ marginTop: 12 }}>
+                  <FormAcao acao={acaoEncerrarContrato.bind(null, id, k.obraId ?? "")} className="grade-form" style={{ marginTop: 12 }}>
                     <div className="campo c3"><label htmlFor="enc-data">Data</label><input id="enc-data" name="data" type="date" className="entrada-texto" required max={hoje()} defaultValue={hoje()} /></div>
                     <div className="campo c9"><label htmlFor="enc-doc">Termo de encerramento</label><input id="enc-doc" name="documento" className="entrada-texto" required placeholder="Número do termo" /></div>
                     <div className="campo c12"><label htmlFor="enc-obs">Observação</label><textarea id="enc-obs" name="observacao" className="entrada-texto" rows={2} /></div>
@@ -309,7 +352,8 @@ export default async function FichaContrato({ params, searchParams }: { params: 
       )}
 
       {aba === "pagamentos" && financeiro && (
-        <PagamentosDoContrato contratoId={id} p={financeiro} registra={pode(ator, "pagamento.registrar")} />
+        <PagamentosDoContrato contratoId={id} p={financeiro} lancamentos={lancamentos?.lancamentos ?? []} notas={lancamentos?.notas ?? []}
+          dados={paraPagar} registra={pode(ator, "pagamento.registrar")} executora={vc.pagamentos === "Recebimentos"} />
       )}
 
       {aba === "alteracoes" && <div className="grade">
@@ -321,7 +365,7 @@ export default async function FichaContrato({ params, searchParams }: { params: 
         <section className="cartao surgir" id="documentos">
           <div className="barra-acoes">
             <h2 className="cartao-titulo">Documentos do contrato</h2>
-            <Link href={`/obras/${k.obraId}/documentos`} className="botao botao-neutro botao-pequeno" style={{ marginLeft: "auto" }}><FolderOpen /> {docs?.podeEnviar ? "Enviar ou ver todos da obra" : "Ver todos da obra"}</Link>
+            {k.obraId && <Link href={`/obras/${k.obraId}/documentos`} className="botao botao-neutro botao-pequeno" style={{ marginLeft: "auto" }}><FolderOpen /> {docs?.podeEnviar ? "Enviar ou ver todos da obra" : "Ver todos da obra"}</Link>}
           </div>
           {(() => {
             const doContrato = docs?.documentos.filter((d) => d.contratoId === id) ?? [];

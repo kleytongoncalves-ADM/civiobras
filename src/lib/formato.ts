@@ -123,3 +123,14 @@ export function sentidoDaUnidade(u: string | null | undefined): string {
   if (t.includes("XKM") || t.includes("KM")) return "transporte (quantidade × distância)";
   return "quantidade a executar";
 }
+
+/** "OB-2026-001 · Nome da obra", ou o texto de ausência quando o registro não tem obra. */
+export function obraRotulo(codigo: string | null | undefined, nome?: string | null, vazio = "Sem obra"): string {
+  if (!codigo) return vazio;
+  return nome ? `${codigo} · ${nome}` : codigo;
+}
+
+/** Junta as partes com " · ", sem separador solto quando alguma falta. */
+export function juntar(...partes: (string | null | undefined | false)[]): string {
+  return partes.filter(Boolean).join(" · ");
+}

@@ -33,7 +33,8 @@ export async function pendenciasDaObra(a: Ator, obraId: string): Promise<Pendenc
     const o = (await c.query(
       `select o.endereco, o.latitude, o.art_numero as art, o.ordem_servico_numero as os, o.fonte_recurso as fonte,
               o.processo_administrativo as processo, o.forma_execucao as forma,
-              exists (select 1 from vinculo_obra v where v.obra_id = o.id and v.papel = 'fiscal' and (v.fim is null or v.fim >= hoje_local())) as "temFiscal"
+              exists (select 1 from vinculo_obra v where v.obra_id = o.id and v.papel = 'fiscal' and (v.fim is null or v.fim >= hoje_local())) as "temFiscal",
+              setor_publico(o.orgao_id) as publico
          from obra o where o.id = $1`, [obraId])).rows[0];
     const ativa = obra.situacao === "em_execucao" || obra.situacao === "paralisada";
     const antesDaExecucao = !["em_execucao", "paralisada", "concluida", "recebida_provisoriamente", "recebida_definitivamente", "cancelada"].includes(obra.situacao);
@@ -43,12 +44,13 @@ export async function pendenciasDaObra(a: Ator, obraId: string): Promise<Pendenc
       const faltam: string[] = [];
       if (!o.endereco) faltam.push("endereço");
       if (o.latitude == null) faltam.push("localização no mapa");
-      if (!o.processo) faltam.push("processo administrativo");
-      if (!o.fonte) faltam.push("fonte de recurso");
+      // Processo administrativo, fonte de recurso, ordem de serviço e fiscal são rotina do setor público.
+      if (!o.processo && o.publico) faltam.push("processo administrativo");
+      if (!o.fonte && o.publico) faltam.push("fonte de recurso");
       if (!o.art) faltam.push("ART ou RRT");
-      if (!o.os && (ativa || antesDaExecucao)) faltam.push("ordem de serviço");
-      if (faltam.length && pode(a, "obra.editar")) add("resumo", { texto: `Dados da obra sem ${faltam.join(", ")}`, href: `${base}/editar`, acao: "Completar", grave: ativa && (!o.art || !o.os) });
-      if (!o.temFiscal) add("resumo", { texto: "Nenhum fiscal vinculado à obra", href: `${base}#equipe-da-obra`, acao: "Vincular", grave: ativa });
+      if (!o.os && o.publico && (ativa || antesDaExecucao)) faltam.push("ordem de serviço");
+      if (faltam.length && pode(a, "obra.editar")) add("resumo", { texto: `Dados da obra sem ${faltam.join(", ")}`, href: `${base}/editar`, acao: "Completar", grave: ativa && o.publico && (!o.art || !o.os) });
+      if (!o.temFiscal && o.publico) add("resumo", { texto: "Nenhum fiscal vinculado à obra", href: `${base}#equipe-da-obra`, acao: "Vincular", grave: ativa });
     }
 
     // Orçamento
@@ -69,7 +71,8 @@ export async function pendenciasDaObra(a: Ator, obraId: string): Promise<Pendenc
     // Contrato
     const contratos = pode(a, "contrato.ver") ? (await c.query(
       `select k.id, k.numero, k.situacao, k.regime, to_char(k.data_ordem_servico, 'YYYY-MM-DD') as os, to_char(k.vigencia_fim, 'YYYY-MM-DD') as vigencia,
-              k.fiscal_id is not null as fiscal, k.gestor_id is not null as gestor,
+              (k.fiscal_id is not null or k.fiscal_nome is not null) as fiscal, (k.gestor_id is not null or k.gestor_nome is not null) as gestor,
+              k.origem = 'cadastro' as registrado,
               exists (select 1 from garantia g where g.contrato_id = k.id and g.vencimento >= hoje_local()) as garantia,
               exists (select 1 from cronograma x where x.contrato_id = k.id and x.situacao = 'linha_base') as "linhaBase",
               exists (select 1 from cronograma x where x.contrato_id = k.id) as "temCronograma"
@@ -78,11 +81,12 @@ export async function pendenciasDaObra(a: Ator, obraId: string): Promise<Pendenc
       const href = `/contratos/${k.id}`;
       if (k.situacao === "rascunho") { add("contrato", { texto: `Contrato ${k.numero} em rascunho, falta assinar`, href, acao: "Concluir", grave: false }); continue; }
       const falta: string[] = [];
-      if (!k.os) falta.push("ordem de serviço");
-      if (!k.fiscal) falta.push("fiscal");
+      // Contrato já existente é registrado como foi assinado: ordem de serviço e garantia não são cobradas aqui.
+      if (!k.os && !k.registrado && o.publico) falta.push("ordem de serviço");
+      if (!k.fiscal && o.publico) falta.push("fiscal");
       if (!k.gestor) falta.push("gestor");
-      if (!k.garantia && k.regime !== "direta") falta.push("garantia vigente");
-      if (falta.length) add("contrato", { texto: `Contrato ${k.numero} sem ${falta.join(", ")}`, href, acao: "Completar", grave: !k.os });
+      if (!k.garantia && k.regime !== "direta" && !k.registrado) falta.push("garantia vigente");
+      if (falta.length) add("contrato", { texto: `Contrato ${k.numero} sem ${falta.join(", ")}`, href, acao: "Completar", grave: !k.os && !k.registrado && o.publico });
       if (k.vigencia && k.vigencia <= somarDias(hj, 30)) {
         add("contrato", { texto: k.vigencia < hj ? `Vigência do contrato ${k.numero} terminou em ${dataBr(k.vigencia)}` : `Vigência do contrato ${k.numero} termina em ${dataBr(k.vigencia)}`, href, acao: "Ver aditivos", grave: k.vigencia <= somarDias(hj, 7) });
       }

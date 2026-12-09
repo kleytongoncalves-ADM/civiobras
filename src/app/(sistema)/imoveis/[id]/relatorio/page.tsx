@@ -190,7 +190,7 @@ export default async function RelatorioImovel({ params, searchParams }: {
             <table className="rel-tabela">
               <thead><tr><th>Data</th><th>Obra</th><th>Contrato</th><th>Empresa</th><th className="dir">Medição</th><th className="dir">Valor (R$)</th></tr></thead>
               <tbody>{f.pagamentos.map((p, k) => (
-                <tr key={k}><td className="num">{dataCurta(p.data)}</td><td className="num">{p.obraCodigo}</td><td className="num">{p.contratoNumero}</td><td>{p.empresa ?? "Execução direta"}</td><td className="dir num">{p.medicao}</td><td className="dir num">{moeda(p.valor)}</td></tr>
+                <tr key={k}><td className="num">{dataCurta(p.data)}</td><td className="num">{p.obraCodigo}</td><td className="num">{p.contratoNumero}</td><td>{p.empresa ?? "Execução direta"}</td><td className="dir num">{p.medicao ?? "—"}</td><td className="dir num">{moeda(p.valor)}</td></tr>
               ))}</tbody>
               <tfoot><tr><td colSpan={5}>Total pago no período</td><td className="dir num">{moeda(f.noPeriodo.pago)}</td></tr></tfoot>
             </table>

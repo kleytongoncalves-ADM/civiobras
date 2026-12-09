@@ -8,8 +8,9 @@ import { CabecalhoRelatorio, Indicadores, RodapeRelatorio, Secao } from "@/compo
 import { ErroDeRegra } from "@/lib/db";
 import { SemPermissao } from "@/servicos/permissoes";
 import { rotuloFonteItem } from "@/servicos/precos";
-import { dataCurta, dataHora, dataLonga, moeda, percentual, quantidade, valor, unidadeMedida } from "@/lib/formato";
+import { dataCurta, dataHora, dataLonga, moeda, percentual, quantidade, valor, unidadeMedida, obraRotulo } from "@/lib/formato";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
+import { perfilDaEmpresa } from "@/servicos/empresa";
 import { formatarCnpj, rotuloContrato } from "@/servicos/contratos";
 import { obterMedicao, ROTULO_PAGAMENTO, ROTULO_RETENCAO, ROTULO_SITUACAO_MEDICAO, ROTULO_TRAMITE, rotuloMedicao } from "@/servicos/medicoes";
 
@@ -18,6 +19,7 @@ export const metadata: Metadata = { title: "Boletim de medição" };
 export default async function Boletim({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const usuario = await exigirUsuario();
+  const ex = (await perfilDaEmpresa(comoAtor(usuario))).papel === "executora";
   let m;
   try {
     m = await obterMedicao(comoAtor(usuario), id);
@@ -63,11 +65,11 @@ export default async function Boletim({ params }: { params: Promise<{ id: string
           orgao={usuario.orgaoNome}
           tipo="Boletim de medição"
           titulo={rotuloMedicao(m)}
-          subtitulo={`${m.obraCodigo} · ${m.obraNome}`}
+          subtitulo={obraRotulo(m.obraCodigo, m.obraNome)}
           selo={{ texto: ROTULO_SITUACAO_MEDICAO[m.situacao], cor: selo[m.situacao] }}
           dados={[
             ["Contrato", `${rotuloK}${m.processo ? ` · processo ${m.processo}` : ""}`],
-            ["Contratada", m.empresaNome ? `${m.empresaNome} · CNPJ ${formatarCnpj(m.empresaCnpj!)}` : "Equipe própria"],
+            [ex ? "Contratante" : "Contratada", m.empresaNome ? `${m.empresaNome} · CNPJ ${formatarCnpj(m.empresaCnpj!)}` : "Equipe própria"],
             ["Objeto", m.objeto],
             ["Período", `${dataCurta(m.periodoInicio)} a ${dataCurta(m.periodoFim)}`],
             ["Fiscal", m.fiscalNome],
@@ -159,7 +161,7 @@ export default async function Boletim({ params }: { params: Promise<{ id: string
                   <tr key={r.id}><td>(−) {ROTULO_RETENCAO[r.tipo]}{r.descricao ? ` · ${r.descricao}` : ""}: {percentual(r.aliquota)} sobre {moeda(r.base)}</td><td className="dir num">{moeda(r.valor)}</td></tr>
                 ))}
               </tbody>
-              <tfoot><tr><td>{direta ? "Valor apropriado" : "Líquido a pagar à contratada"}</td><td className="dir num">{moeda(m.liquido)}</td></tr></tfoot>
+              <tfoot><tr><td>{direta ? "Valor apropriado" : ex ? "Líquido a receber" : "Líquido a pagar à contratada"}</td><td className="dir num">{moeda(m.liquido)}</td></tr></tfoot>
             </table>
             </div>
             {!direta && (
@@ -210,7 +212,7 @@ export default async function Boletim({ params }: { params: Promise<{ id: string
             <div>
               <span className="rel-linha-assinatura" />
               <b>{m.empresaNome}</b>
-              <span>Representante da contratada</span>
+              <span>Representante da {ex ? "contratante" : "contratada"}</span>
             </div>
           )}
         </footer>

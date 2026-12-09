@@ -23,17 +23,17 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
   const rotuloK = rotuloContrato(k);
   const doc = {
     orgao: u.orgaoNome, titulo: `${rotuloAditivo(d)} · ${rotuloK}`,
-    subtitulo: `${k.obraCodigo} · ${k.obraNome} · ${ROTULO_SITUACAO_ADITIVO[d.situacao]}`, geradoEm: new Date(), geradoPor: u.nome,
+    subtitulo: `${k.obraId ? `${k.obraCodigo} · ${k.obraNome}` : "Sem obra"} · ${ROTULO_SITUACAO_ADITIVO[d.situacao]}`, geradoEm: new Date(), geradoPor: u.nome,
   };
   const wb = novaPasta(doc);
   await capa(wb, doc, [
-    ["Obra", `${k.obraCodigo} · ${k.obraNome}`],
+    ["Obra", `${k.obraId ? `${k.obraCodigo} · ${k.obraNome}` : "Sem obra"}`],
     ["Contrato", `${rotuloK}${k.processo ? ` · processo ${k.processo}` : ""}`],
     ["Contratada", k.empresaNome ? `${k.empresaNome} · CNPJ ${formatarCnpj(k.empresaCnpj!)}` : "Equipe própria"],
     ["Objeto do aditivo", d.objeto],
     ["Fundamento legal", d.fundamento ?? ""],
     ["Justificativa", d.justificativa],
-    ["Prazo de execução", d.prazoNovo != null ? `${d.prazoAnterior} → ${d.prazoNovo} dias corridos${d.fimExecucaoNovo ? `, até ${dataCurta(d.fimExecucaoNovo)}` : ""}` : ""],
+    ["Prazo de execução", d.prazoNovo != null && d.prazoAnterior != null ? `${d.prazoAnterior} → ${d.prazoNovo} dias corridos${d.fimExecucaoNovo ? `, até ${dataCurta(d.fimExecucaoNovo)}` : ""}` : d.prazoDias > 0 ? `+${d.prazoDias} dias corridos` : "Sem alteração"],
     ["Vigência", `${dataCurta(d.vigenciaAnterior)}${d.novaVigencia ? ` → ${dataCurta(d.novaVigencia)}` : " (sem alteração)"}`],
     ["Assinatura", d.dataAssinatura ? dataCurta(d.dataAssinatura) : ROTULO_SITUACAO_ADITIVO[d.situacao]],
   ], [

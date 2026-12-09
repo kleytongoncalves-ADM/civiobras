@@ -35,7 +35,7 @@ export default async function FichaAditivo({ params }: { params: Promise<{ id: s
     throw e;
   }
   const k = d.contrato;
-  const paradas = d.podeEditar ? await paradasDaObra(ator, k.obraId).catch(() => []) : [];
+  const paradas = d.podeEditar ? k.obraId ? await paradasDaObra(ator, k.obraId).catch(() => []) : [] : [];
   const reoneracao = d.podeEditar ? await baseReoneracao(ator, k.id).catch(() => null) : null;
   const editar = d.podeEditar;
   const novos = d.linhas.filter((l) => l.novo);
@@ -47,7 +47,7 @@ export default async function FichaAditivo({ params }: { params: Promise<{ id: s
         <div style={{ minWidth: 0 }}>
           <div className="sobretitulo">
             <Link href="/contratos">Contratos</Link><span>/</span>
-            <Link href={`/obras/${k.obraId}`} className="num">{k.obraCodigo}</Link><span>/</span>
+            {k.obraId && <><Link href={`/obras/${k.obraId}`} className="num">{k.obraCodigo}</Link><span>/</span></>}
             <Link href={`/contratos/${k.id}#aditivos`}>{rotuloContrato(k)}</Link>
           </div>
           <h1 className="titulo">{rotuloAditivo(d)}</h1>
@@ -65,9 +65,9 @@ export default async function FichaAditivo({ params }: { params: Promise<{ id: s
 
       <div className="indicadores">
         <div className="indicador surgir" style={{ "--i": 0 } as React.CSSProperties}><span>Acréscimos</span><b className="num">{moeda(d.acrescimo)}</b>
-          <small className="num">{percentual(d.acrescimoPct, 2)} nesta · {percentual(d.acrescimoAcumuladoPct, 2)} de {d.limiteAcrescimoPct}% no acumulado</small></div>
+          <small className="num">{percentual(d.acrescimoPct, 2)} nesta · {percentual(d.acrescimoAcumuladoPct, 2)}{d.limiteLegal ? ` de ${d.limiteAcrescimoPct}%` : ""} no acumulado</small></div>
         <div className="indicador surgir" style={{ "--i": 1 } as React.CSSProperties}><span>Supressões</span><b className="num">{moeda(d.supressao)}</b>
-          <small className="num">{percentual(d.supressaoPct, 2)} nesta · {percentual(d.supressaoAcumuladoPct, 2)} de 25% no acumulado</small></div>
+          <small className="num">{percentual(d.supressaoPct, 2)} nesta · {percentual(d.supressaoAcumuladoPct, 2)}{d.limiteLegal ? " de 25%" : ""} no acumulado</small></div>
         <div className="indicador surgir" style={{ "--i": 2 } as React.CSSProperties}><span>Prazo de execução</span>
           <b className="num">{d.prazoNovo != null ? `${d.prazoNovo} dias` : "—"}</b>
           <small className="num">{d.prazoDias > 0 ? `+${d.prazoDias} dias · até ${dataCurta(d.fimExecucaoNovo)}` : "Sem alteração de prazo"}</small></div>
@@ -140,7 +140,7 @@ export default async function FichaAditivo({ params }: { params: Promise<{ id: s
                 <div><dt>Objeto</dt><dd>{d.objeto}</dd></div>
                 <div><dt>Fundamento legal</dt><dd>{d.fundamento ?? "—"}</dd></div>
                 <div style={{ gridColumn: "1 / -1" }}><dt>Justificativa técnica</dt><dd style={{ whiteSpace: "pre-wrap" }}>{d.justificativa}</dd></div>
-                <div><dt>Prazo de execução</dt><dd className="num">{d.prazoAnterior} → {d.prazoNovo} dias{d.fimExecucaoNovo ? ` · até ${dataCurta(d.fimExecucaoNovo)}` : ""}</dd></div>
+                <div><dt>Prazo de execução</dt><dd className="num">{d.prazoAnterior != null && d.prazoNovo != null ? `${d.prazoAnterior} → ${d.prazoNovo} dias` : d.prazoDias > 0 ? `+${d.prazoDias} dias corridos` : "Sem prazo no contrato"}{d.fimExecucaoNovo ? ` · até ${dataCurta(d.fimExecucaoNovo)}` : ""}</dd></div>
                 <div><dt>Vigência</dt><dd className="num">{dataCurta(d.vigenciaAnterior)}{d.novaVigencia ? ` → ${dataCurta(d.novaVigencia)}` : " (sem alteração)"}</dd></div>
                 {d.dataAssinatura && <div><dt>Assinatura</dt><dd className="num">{dataCurta(d.dataAssinatura)}{d.assinadoPorNome ? ` · registrado por ${d.assinadoPorNome}` : ""}{d.assinadoEm ? ` em ${dataHora(d.assinadoEm)}` : ""}</dd></div>}
                 {d.dataAssinatura && d.dataEficacia && d.dataEficacia !== d.dataAssinatura && <div><dt>Vale a partir de</dt><dd className="num">{dataCurta(d.dataEficacia)}</dd></div>}
@@ -214,13 +214,13 @@ export default async function FichaAditivo({ params }: { params: Promise<{ id: s
 
         <div className="medicao-cartoes">
           <section className="cartao surgir">
-            <h2 className="cartao-titulo">Limites legais</h2>
-            <p className="cartao-sub" style={{ marginTop: 6 }}>Lei 14.133/2021, art. 125. Acréscimos e supressões são somados separadamente.</p>
+            <h2 className="cartao-titulo">{d.limiteLegal ? "Limites legais" : "Acréscimos e supressões"}</h2>
+            <p className="cartao-sub" style={{ marginTop: 6 }}>{d.limiteLegal ? "Lei 14.133/2021, art. 125. Acréscimos e supressões são somados separadamente." : "Setor privado: vale o que o contrato prevê, sem limite legal de acréscimo ou supressão."}</p>
             <dl className="dados" style={{ marginTop: 12 }}>
               <div><dt>Valor inicial atualizado</dt><dd className="num">{moeda(d.base)}</dd></div>
-              <div><dt>Limite de acréscimo ({d.limiteAcrescimoPct}%)</dt><dd className="num">{moeda(d.limiteAcrescimo)}</dd></div>
+              {d.limiteLegal && <div><dt>Limite de acréscimo ({d.limiteAcrescimoPct}%)</dt><dd className="num">{moeda(d.limiteAcrescimo)}</dd></div>}
               <div><dt>Acréscimos acumulados</dt><dd className="num">{moeda(d.acrescimoAcumulado)} · {percentual(d.acrescimoAcumuladoPct, 2)}</dd></div>
-              <div><dt>Limite de supressão (25%)</dt><dd className="num">{moeda(d.limiteSupressao)}</dd></div>
+              {d.limiteLegal && <div><dt>Limite de supressão (25%)</dt><dd className="num">{moeda(d.limiteSupressao)}</dd></div>}
               <div><dt>Supressões acumuladas</dt><dd className="num">{moeda(d.supressaoAcumulado)} · {percentual(d.supressaoAcumuladoPct, 2)}</dd></div>
             </dl>
           </section>

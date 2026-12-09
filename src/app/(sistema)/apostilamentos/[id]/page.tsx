@@ -46,7 +46,7 @@ export default async function TermoApostilamento({ params }: { params: Promise<{
           orgao={usuario.orgaoNome}
           tipo={reajuste ? "Apostila de reajuste" : "Registro de reequilíbrio"}
           titulo={`${titulo} · ${rotuloK}`}
-          subtitulo={`${k.obraCodigo} · ${k.obraNome}`}
+          subtitulo={`${k.obraId ? `${k.obraCodigo} · ${k.obraNome}` : "Sem obra"}`}
           selo={{ texto: ROTULO_REVISAO[r.tipo], cor: "verde" }}
           dados={[
             ["Contratante", usuario.orgaoNome],

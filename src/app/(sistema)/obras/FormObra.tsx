@@ -8,11 +8,11 @@ import { FORMAS_EXECUCAO, INTERVENCOES, ROTULO_FORMA, ROTULO_INTERVENCAO, ROTULO
 import { acaoSalvarObra, type Estado } from "./acoes";
 
 type OpcaoImovel = { id: string; nome: string; tipo: string; municipio: string; situacao: string };
-type Props = { id: string | null; iniciais: Record<string, string>; cancelar: string; imoveis?: OpcaoImovel[]; imovelFixo?: OpcaoImovel | null };
+type Props = { id: string | null; iniciais: Record<string, string>; cancelar: string; imoveis?: OpcaoImovel[]; imovelFixo?: OpcaoImovel | null; emAndamento?: boolean };
 
 const TIPO_IMOVEL: Record<string, string> = { sede: "Sede", unidade: "Unidade", inspetoria: "Inspetoria", posto: "Posto" };
 
-export function FormObra({ id, iniciais, cancelar, imoveis = [], imovelFixo }: Props) {
+export function FormObra({ id, iniciais, cancelar, imoveis = [], imovelFixo, emAndamento }: Props) {
   const [estado, acao, enviando] = useActionState<Estado, FormData>(acaoSalvarObra.bind(null, id), {});
   const v = (k: string) => estado.valores?.[k] ?? iniciais[k] ?? "";
   const e = (k: string) => estado.erros?.[k];
@@ -31,6 +31,7 @@ export function FormObra({ id, iniciais, cancelar, imoveis = [], imovelFixo }: P
   return (
     <form action={acao} style={{ display: "grid", gap: 18 }} key={JSON.stringify(estado.valores ?? {})}>
       <Avisos erro={estado.erro} />
+      {emAndamento && <input type="hidden" name="andamento" value="1" />}
 
       <section className="cartao surgir" style={{ "--i": 0 } as React.CSSProperties}>
         <h2 className="cartao-titulo">Identificação</h2>

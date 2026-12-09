@@ -16,7 +16,7 @@ export const tamanhoArquivo = (b: number) => (b < 1024 ? `${b} B` : b < 1024 * 1
 export function opcoesDocumento(contratos: { id: string; numero: string }[], forma: FormaExecucao | null): OpcoesDocumento {
   return {
     categorias: CATEGORIAS.map((c) => ({ valor: c, rotulo: ROTULO_CATEGORIA[c], tipos: TIPOS_SUGERIDOS[c] })),
-    exigencias: (Object.keys(EXIGENCIAS) as Exigencia[]).filter((k) => !forma || EXIGENCIAS[k].vale(forma))
+    exigencias: (Object.keys(EXIGENCIAS) as Exigencia[]).filter((k) => !forma || EXIGENCIAS[k].vale(forma, true))
       .map((k) => ({ valor: k, rotulo: EXIGENCIAS[k].rotulo, categoria: EXIGENCIAS[k].categoria, tipo: EXIGENCIAS[k].tipo })),
     contratos,
   };

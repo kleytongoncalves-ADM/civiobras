@@ -3,7 +3,7 @@
  * leia os mesmos números que o usuário baixa e compare com a tela, a posição e o painel.
  */
 import { abaTabela, capa, FORMATO, novaPasta, type Linha } from "../lib/excel-modelo";
-import { dataCurta, unidadeMedida } from "../lib/formato";
+import { dataCurta, obraRotulo, unidadeMedida } from "../lib/formato";
 import {
   formatarCnpj, ROTULO_EXECUTOR, ROTULO_MODALIDADE, ROTULO_NATUREZA, ROTULO_REGIME_EXECUCAO, ROTULO_SITUACAO_CONTRATO, rotuloContrato, type ContratoCompleto,
 } from "./contratos";
@@ -16,11 +16,11 @@ const n = (v: string | number | null | undefined) => (v == null ? null : Number(
 export async function pastaDoContrato(k: ContratoCompleto, quem: Quem) {
   const doc = {
     orgao: quem.orgao, titulo: `${rotuloContrato(k)} · planilha contratual`,
-    subtitulo: `${k.obraCodigo} · ${k.obraNome} · ${ROTULO_SITUACAO_CONTRATO[k.situacao]}`, geradoEm: new Date(), geradoPor: quem.nome,
+    subtitulo: `${k.obraId ? `${k.obraCodigo} · ${k.obraNome}` : "Sem obra"} · ${ROTULO_SITUACAO_CONTRATO[k.situacao]}`, geradoEm: new Date(), geradoPor: quem.nome,
   };
   const wb = novaPasta(doc);
   await capa(wb, doc, [
-    ["Obra", `${k.obraCodigo} · ${k.obraNome}`],
+    ["Obra", `${k.obraId ? `${k.obraCodigo} · ${k.obraNome}` : "Sem obra"}`],
     ["Objeto", k.objeto],
     ["Contratada", k.empresaNome ? `${k.empresaNome} · CNPJ ${formatarCnpj(k.empresaCnpj!)}` : "Equipe própria"],
     ["Regime de execução", ROTULO_REGIME_EXECUCAO[k.regime]],
@@ -34,7 +34,7 @@ export async function pastaDoContrato(k: ContratoCompleto, quem: Quem) {
     ["Limite de acréscimo", `${k.limiteAditivo}% (${ROTULO_NATUREZA[k.natureza].toLowerCase()})`],
     ["Gestor do contrato", k.gestorNome ?? ""],
     ["Fiscal", k.fiscalNome ?? ""],
-    ["Orçamento de origem", `${k.orcamentoRotulo} · ${k.orcamentoNome}`],
+    ["Orçamento de origem", k.orcamentoRotulo ? `${k.orcamentoRotulo} · ${k.orcamentoNome}` : "Contrato cadastrado sem orçamento"],
   ], [
     ["Valor inicial", Number(k.valorInicial)],
     ...(Number(k.valorContratual) !== Number(k.valorInicial) ? [["Valor com aditivos", Number(k.valorContratual)] as [string, number]] : []),
@@ -83,11 +83,11 @@ export async function pastaDaMedicao(m: Awaited<ReturnType<typeof obterMedicao>>
   const direta = m.regime === "direta";
   const doc = {
     orgao: quem.orgao, titulo: `${rotuloMedicao(m)} · ${rotuloK}`,
-    subtitulo: `${m.obraCodigo} · ${m.obraNome} · ${ROTULO_SITUACAO_MEDICAO[m.situacao]}`, geradoEm: new Date(), geradoPor: quem.nome,
+    subtitulo: `${obraRotulo(m.obraCodigo, m.obraNome)} · ${ROTULO_SITUACAO_MEDICAO[m.situacao]}`, geradoEm: new Date(), geradoPor: quem.nome,
   };
   const wb = novaPasta(doc);
   await capa(wb, doc, [
-    ["Obra", `${m.obraCodigo} · ${m.obraNome}`],
+    ["Obra", obraRotulo(m.obraCodigo, m.obraNome)],
     ["Contrato", `${rotuloK}${m.processo ? ` · processo ${m.processo}` : ""}`],
     ["Contratada", m.empresaNome ? `${m.empresaNome} · CNPJ ${formatarCnpj(m.empresaCnpj!)}` : "Equipe própria"],
     ["Objeto", m.objeto],

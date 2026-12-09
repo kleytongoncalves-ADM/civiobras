@@ -1,9 +1,9 @@
 import { comContexto, ErroDeRegra, type Contexto } from "../lib/db";
 import { dec, texto, ZERO, type Dec } from "../lib/decimal";
-import { hoje, type TipoRetencao } from "./medicoes";
+import { hoje, rotuloMedicao, type TipoRetencao } from "./medicoes";
 import type { Regime } from "./contratos";
 import type { Ator } from "./obras";
-import { exigir, pode, SemPermissao } from "./permissoes";
+import { acessoAoContrato, exigir, pode, SemPermissao } from "./permissoes";
 
 const ctx = (a: Ator): Contexto => ({ usuarioId: a.id, orgaoId: a.orgaoId });
 const uuid = (v: string | null | undefined) => !!v && /^[0-9a-f-]{36}$/i.test(v);
@@ -41,15 +41,21 @@ export type RetencaoFinanceira = {
   noPeriodo: boolean;
 };
 export type PagamentoRegistrado = {
-  id: string; data: string; valor: string; empenho: string | null; ordemBancaria: string | null; medicaoId: string; numero: number; ajuste: boolean;
-  competencia: string; contratoNumero: string; obraCodigo: string; empresaNome: string | null;
+  id: string; data: string; valor: string; empenho: string | null; ordemBancaria: string | null;
+  /** Medição que o pagamento quita; null em adiantamento, parcela ou fornecimento sem medição. */
+  medicaoId: string | null; numero: number | null; ajuste: boolean;
+  /** Competência da medição ou, sem medição, o mês de referência informado (ou o mês do pagamento). */
+  competencia: string; contratoId: string; contratoNumero: string; obraCodigo: string; empresaNome: string | null;
+  estornoDe: string | null; estornoMotivo: string | null; estornado: boolean;
 };
 export type PainelPagamentos = {
   recorte: RecortePagamentos;
   medicoes: MedicaoFinanceira[]; aPagar: MedicaoFinanceira[]; retencoes: RetencaoFinanceira[]; pagamentos: PagamentoRegistrado[];
   totais: {
     medido: string; reajuste: string; glosado: string; aprovado: string; retido: string; liquido: string;
-    pago: string; aPagar: string; medicoesAPagar: number; recolhido: string; aRecolher: string; caucaoEmGarantia: string;
+    pago: string; aPagar: string; medicoesAPagar: number;
+    /** Pagamentos sem medição no recorte (adiantamento, parcela, fornecimento), já dentro do pago. */
+    pagoSemMedicao: string; recolhido: string; aRecolher: string; caucaoEmGarantia: string;
     /** Só por data do pagamento: saldo a pagar no dia anterior ao início do período (a conta fecha com o do fim). */
     aPagarInicio: string | null;
   };
@@ -91,6 +97,14 @@ export function consultaDoRecorte(r: RecortePagamentos) {
 const MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 export const rotuloMesCurto = (mes: string) => `${MESES[Number(mes.slice(5, 7)) - 1]}/${mes.slice(0, 4)}`;
 
+/** A que o pagamento se refere, em uma linha. */
+export function referenciaDoPagamento(x: { medicaoNumero?: number | null; numero?: number | null; medicaoAjuste?: boolean; ajuste?: boolean; referencia?: string | null; competencia?: string }) {
+  const numero = x.medicaoNumero ?? x.numero ?? null;
+  if (numero != null) return rotuloMedicao({ numero, ajuste: !!(x.medicaoAjuste ?? x.ajuste) });
+  const mes = x.referencia ?? x.competencia;
+  return mes ? `Sem medição · ref. ${rotuloMesCurto(mes)}` : "Sem medição";
+}
+
 /** Período em palavras: "out/2026", "de out/2026 a dez/2026", "a partir de out/2026", "até dez/2026" ou "todo o período". */
 export function descreverPeriodo(r: Pick<RecortePagamentos, "de" | "ate">) {
   if (r.de && r.ate) return r.de === r.ate ? rotuloMesCurto(r.de) : `de ${rotuloMesCurto(r.de)} a ${rotuloMesCurto(r.ate)}`;
@@ -131,21 +145,20 @@ export async function painelPagamentos(a: Ator, f: FiltroPagamentos = {}): Promi
   if (!pode(a, "medicao.ver")) throw new SemPermissao();
   const r = lerRecorte(f);
   return comContexto(ctx(a), async (c) => {
-    const todas = pode(a, "obra.ver_todas");
-    const params: unknown[] = todas ? [] : [a.id];
-    const acesso = todas ? "true"
-      : "exists (select 1 from vinculo_obra v where v.obra_id = k.obra_id and v.usuario_id = $1 and (v.fim is null or v.fim >= hoje_local()))";
-    const juntar = `join contrato k on k.id = m.contrato_id join obra b on b.id = k.obra_id left join empresa e on e.id = k.empresa_id`;
+    const v = acessoAoContrato(a, 1);
+    const params: unknown[] = [...v.params];
+    const acesso = `(k.obra_id is null or b.id is not null) and ${v.sql}`;
+    const juntar = `join contrato k on k.id = m.contrato_id left join obra b on b.id = k.obra_id left join empresa e on e.id = k.empresa_id`;
     const aprovadas = `m.situacao = 'aprovada' and k.regime <> 'direta' and ${acesso}`;
     const diaAprov = `(m.aprovada_em at time zone 'America/Sao_Paulo')::date`;
 
     const op = (await c.query(
       `select distinct to_char(m.periodo_fim, 'YYYY-MM') as competencia, to_char(${diaAprov}, 'YYYY-MM') as aprovacao,
-              b.id as "obraId", b.codigo || ' · ' || b.nome as obra, k.id as "contratoId", k.numero || ' · ' || b.codigo as contrato,
+              b.id as "obraId", b.codigo || ' · ' || b.nome as obra, k.id as "contratoId", k.numero || coalesce(' · ' || b.codigo, '') as contrato,
               e.id as "empresaId", e.razao_social as empresa
          from medicao m ${juntar} where ${aprovadas}`, params)).rows;
     const eventos = (await c.query(
-      `select distinct to_char(p.data, 'YYYY-MM') as mes from pagamento p join medicao m on m.id = p.medicao_id ${juntar} where ${aprovadas}
+      `select distinct to_char(p.data, 'YYYY-MM') as mes from pagamento p join contrato k on k.id = p.contrato_id left join obra b on b.id = k.obra_id where ${acesso}
        union select distinct to_char(x.data, 'YYYY-MM') from recolhimento x join retencao t on t.id = x.retencao_id join medicao m on m.id = t.medicao_id ${juntar} where ${aprovadas}`,
       params)).rows.map((x) => x.mes as string);
     const unicos = <T,>(l: T[], chave: (x: T) => string) => [...new Map(l.map((x) => [chave(x), x])).values()];
@@ -155,7 +168,7 @@ export async function painelPagamentos(a: Ator, f: FiltroPagamentos = {}): Promi
       competencias,
       // Meses com medição, aprovação, pagamento ou recolhimento, mais o mês atual e os já escolhidos.
       meses: [...new Set([...competencias, ...op.map((o) => o.aprovacao as string), ...eventos, hoje().slice(0, 7), ...[r.de, r.ate].filter((x): x is string => !!x)])].sort().reverse(),
-      obras: unicos(op.map((o) => ({ id: o.obraId as string, rotulo: o.obra as string })), (x) => x.id).sort(porRotulo),
+      obras: unicos(op.filter((o) => o.obraId).map((o) => ({ id: o.obraId as string, rotulo: o.obra as string })), (x) => x.id).sort(porRotulo),
       contratos: unicos(op.map((o) => ({ id: o.contratoId as string, rotulo: o.contrato as string, obraId: o.obraId as string })), (x) => x.id).sort(porRotulo),
       empresas: unicos(op.filter((o) => o.empresaId).map((o) => ({ id: o.empresaId as string, rotulo: o.empresa as string })), (x) => x.id).sort(porRotulo),
     };
@@ -205,12 +218,19 @@ export async function painelPagamentos(a: Ator, f: FiltroPagamentos = {}): Promi
           : `${diaAprov} <= ${fim}::date and (x.id is null or x.data > ${fim}::date or (${noPeriodo("x.data")}))`}
         order by (x.id is null) desc, m.periodo_fim desc, t.criado_em`, params)).rows as RetencaoFinanceira[];
 
+    // Pagamentos com e sem medição. Sem medição, a competência é o mês de referência informado (ou o mês do pagamento).
+    const competenciaDoPagamento = `coalesce(to_char(m.periodo_fim, 'YYYY-MM'), p.referencia, to_char(p.data, 'YYYY-MM'))`;
+    const mesLit = (v: string) => { if (!mesValido(v)) throw new ErroDeRegra("Filtro inválido."); return `'${v}'`; };
+    const naCompetenciaDoPagamento = [r.de ? `${competenciaDoPagamento} >= ${mesLit(r.de)}` : "", r.ate ? `${competenciaDoPagamento} <= ${mesLit(r.ate)}` : ""]
+      .filter(Boolean).join(" and ") || "true";
     const pagamentos = (await c.query(
       `select p.id, to_char(p.data, 'YYYY-MM-DD') as data, p.valor::text, p.empenho, p.ordem_bancaria as "ordemBancaria",
-              m.id as "medicaoId", m.numero, m.ajuste, to_char(m.periodo_fim, 'YYYY-MM') as competencia, k.numero as "contratoNumero", b.codigo as "obraCodigo",
-              e.razao_social as "empresaNome"
-         from pagamento p join medicao m on m.id = p.medicao_id ${juntar}
-        where ${aprovadas}${filtro} and ${porCompetencia ? naCompetencia : noPeriodo("p.data")}
+              m.id as "medicaoId", m.numero, coalesce(m.ajuste, false) as ajuste, ${competenciaDoPagamento} as competencia,
+              k.id as "contratoId", k.numero as "contratoNumero", b.codigo as "obraCodigo", coalesce(ep.razao_social, e.razao_social) as "empresaNome",
+              p.estorno_de as "estornoDe", p.estorno_motivo as "estornoMotivo", exists (select 1 from pagamento z where z.estorno_de = p.id) as estornado
+         from pagamento p join contrato k on k.id = p.contrato_id left join obra b on b.id = k.obra_id left join empresa e on e.id = k.empresa_id
+         left join empresa ep on ep.id = p.empresa_id left join medicao m on m.id = p.medicao_id
+        where ${acesso} and k.regime <> 'direta'${filtro} and ${porCompetencia ? naCompetenciaDoPagamento : noPeriodo("p.data")}
         order by p.data desc, p.criado_em desc`, params)).rows as PagamentoRegistrado[];
 
     let aPagarInicio: string | null = null;
@@ -237,7 +257,8 @@ export async function painelPagamentos(a: Ator, f: FiltroPagamentos = {}): Promi
         aprovado: texto(soma(medicoes, (m) => m.aprovado)),
         retido: texto(soma(medicoes, (m) => m.retido)),
         liquido: texto(soma(medicoes, (m) => m.liquido)),
-        pago: texto(porCompetencia ? soma(medicoes, (m) => m.pago) : soma(pagamentos, (g) => g.valor)),
+        pago: texto(porCompetencia ? soma(medicoes, (m) => m.pago) + soma(pagamentos.filter((g) => !g.medicaoId), (g) => g.valor) : soma(pagamentos, (g) => g.valor)),
+        pagoSemMedicao: texto(soma(pagamentos.filter((g) => !g.medicaoId), (g) => g.valor)),
         aPagar: texto(soma(aPagar, (m) => m.falta)),
         medicoesAPagar: aPagar.length,
         recolhido: texto(soma(retencoes.filter((t) => tributo(t) && (porCompetencia ? !!t.recolhidaEm : t.noPeriodo)), (t) => t.valor)),

@@ -5,7 +5,7 @@ import { BotaoImprimir } from "@/componentes/BotaoImprimir";
 import Link from "@/componentes/Ligacao";
 import { CabecalhoRelatorio, Indicadores, RodapeRelatorio, Secao } from "@/componentes/relatorio/Estrutura";
 import { ErroDeRegra } from "@/lib/db";
-import { dataCurta, dataHora, moeda, percentual } from "@/lib/formato";
+import { dataCurta, dataHora, moeda, percentual, obraRotulo } from "@/lib/formato";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
 import { SemPermissao } from "@/servicos/permissoes";
 import { obterPosicao } from "@/servicos/posicoes";
@@ -38,7 +38,7 @@ export default async function PosicaoEmitida({ params, searchParams }: { params:
       </div>
       {igual && <div className="aviso aviso-info nao-imprimir"><span>Esta data já tinha posição emitida e nenhum número mudou. Nada foi gravado.</span></div>}
       <article className="rel">
-        <CabecalhoRelatorio orgao={u.orgaoNome} tipo="Posição do contrato" titulo={`Posição ${nn} · contrato ${r.contrato.numero}`} subtitulo={`${r.contrato.obraCodigo} · ${r.contrato.obraNome}`}
+        <CabecalhoRelatorio orgao={u.orgaoNome} tipo="Posição do contrato" titulo={`Posição ${nn} · contrato ${r.contrato.numero}`} subtitulo={obraRotulo(r.contrato.obraCodigo, r.contrato.obraNome)}
           selo={superada ? { texto: `Substituída pela versão ${p.ultimaVersao}`, cor: "laranja" } : { texto: p.versao > 1 ? `Versão ${p.versao}` : "Posição emitida", cor: "verde" }}
           dados={[["Data de corte", dataCurta(r.corte)], ["Contratada", r.contrato.empresa ?? "Equipe própria"], ["Emitida em", dataHora(new Date(p.emitidaEm))], ["Emitida por", p.emitidaPor ?? "—"]]} />
 

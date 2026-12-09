@@ -2,6 +2,7 @@ import Link from "@/componentes/Ligacao";
 import { moeda, percentual } from "@/lib/formato";
 import type { Aditivo } from "@/servicos/aditivos";
 import type { Extrato } from "@/servicos/medicoes";
+import type { CincoSituacoes } from "@/servicos/lancamentos";
 
 const n = Number;
 const sinal = (v: number) => `${v >= 0 ? "+" : "−"} ${moeda(Math.abs(v))}`;
@@ -11,10 +12,12 @@ const sinal = (v: number) => `${v >= 0 ? "+" : "−"} ${moeda(Math.abs(v))}`;
  * com a composição do valor atual (inicial, aditivos e reajuste). Os números saem do mesmo extrato
  * usado na aba Medições da obra e na página Pagamentos.
  */
-export function SituacaoFinanceira({ id, direta, rascunho, valorInicial, valorOrcado, desconto, acrescimos, supressoes, valorContratual, valorAtual, aditivos, extrato }: {
+export function SituacaoFinanceira({ id, direta, rascunho, valorInicial, valorOrcado, desconto, acrescimos, supressoes, valorContratual, valorAtual, aditivos, extrato, situacoes }: {
   id: string; direta: boolean; rascunho: boolean;
   valorInicial: string; valorOrcado: string; desconto: string; acrescimos: string; supressoes: string; valorContratual: string; valorAtual: string;
   aditivos: Aditivo[]; extrato: Extrato | null;
+  /** Executado, medido, aprovado, faturado e pago, cada um da sua origem. */
+  situacoes?: CincoSituacoes | null;
 }) {
   const reajuste = n(valorAtual) - n(valorContratual);
   const aditivado = n(acrescimos) !== 0 || n(supressoes) !== 0;
@@ -27,7 +30,21 @@ export function SituacaoFinanceira({ id, direta, rascunho, valorInicial, valorOr
           <span>Valor atual</span><b className="num">{moeda(valorAtual)}</b>
           <small>{explicacao ? `Inicial ${moeda(valorInicial)} · ${explicacao}` : "Igual ao valor inicial"}</small>
         </div>
-        {extrato && !rascunho && (
+        {situacoes && !rascunho && (
+          <>
+            {!direta && (
+              <Link href={`/contratos/${id}?aba=pagamentos`} className="sf-valor sf-link">
+                <span>Devido e não pago</span><b className="num">{moeda(situacoes.devido)}</b>
+                <small>Medições aprovadas sem pagamento</small>
+              </Link>
+            )}
+            <div className="sf-valor sf-destaque">
+              <span>Saldo a executar</span><b className="num">{moeda(situacoes.saldoAExecutar)}</b>
+              <small>Valor do contrato ainda não medido</small>
+            </div>
+          </>
+        )}
+        {!situacoes && extrato && !rascunho && (
           <>
             <div className="sf-valor">
               <span>Medido e aprovado</span><b className="num">{moeda(extrato.medido)}</b>
@@ -52,7 +69,19 @@ export function SituacaoFinanceira({ id, direta, rascunho, valorInicial, valorOr
           </>
         )}
       </div>
-      {extrato && !rascunho && !direta && (
+      {situacoes && !rascunho && (
+        <ol className="sf-cadeia" aria-label="Executado, medido, aprovado, faturado e pago">
+          <li><span>Executado</span><b className="num">{situacoes.executado == null ? "—" : moeda(situacoes.executado)}</b><small>{situacoes.executado == null ? "Sem cronograma ligado aos itens" : situacoes.executadoOrigem === "saldo_inicial" ? "Informado no saldo inicial" : "Avanço registrado no diário"}</small></li>
+          <li><span>Medido</span><b className="num">{moeda(situacoes.medido)}</b><small className="num">{n(valorContratual) > 0 ? `${percentual((n(situacoes.medido) / n(valorContratual)) * 100, 1)} do contrato` : "Boletins aprovados"}</small></li>
+          <li><span>Aprovado</span><b className="num">{moeda(situacoes.aprovado)}</b><small>Com reajuste, sem glosas</small></li>
+          {!direta && <li><span>Faturado</span><b className="num">{moeda(situacoes.faturado)}</b><small>Notas fiscais registradas</small></li>}
+          {!direta && <li><span>Pago</span><b className="num">{moeda(situacoes.pago)}</b><small>{n(situacoes.pagoSemMedicao) ? `${moeda(situacoes.pagoSemMedicao)} sem medição` : "Pagamentos registrados"}</small></li>}
+        </ol>
+      )}
+      {situacoes && !rascunho && (
+        <p className="cartao-sub sf-nota">Cada valor vem do seu registro e nenhum gera o outro: serviço executado não é medição aprovada, e medição aprovada não é pagamento.</p>
+      )}
+      {!situacoes && extrato && !rascunho && !direta && (
         <p className="cartao-sub sf-nota">
           <b>Saldo contratual</b> é o valor do contrato que ainda não foi medido. <b>A pagar</b> é o que já foi aprovado nas medições, descontadas glosas e retenções, e ainda não teve o pagamento registrado.
         </p>
@@ -62,8 +91,8 @@ export function SituacaoFinanceira({ id, direta, rascunho, valorInicial, valorOr
         <div className="rolagem-x" tabIndex={0}>
           <table className="tabela tabela-compacta" style={{ marginTop: 8 }}>
             <tbody>
-              {n(desconto) > 0 && <tr><td>Valor orçado</td><td className="dir num">{moeda(valorOrcado)}</td></tr>}
-              {n(desconto) > 0 && <tr><td>Desconto da proposta ({percentual(desconto)})</td><td className="dir num">− {moeda(n(valorOrcado) - n(valorInicial))}</td></tr>}
+              {n(desconto) > 0 && n(valorOrcado) > n(valorInicial) && <tr><td>Valor orçado</td><td className="dir num">{moeda(valorOrcado)}</td></tr>}
+              {n(desconto) > 0 && n(valorOrcado) > n(valorInicial) && <tr><td>Desconto da proposta ({percentual(desconto)})</td><td className="dir num">− {moeda(n(valorOrcado) - n(valorInicial))}</td></tr>}
               <tr className="linha-total"><td>Valor inicial</td><td className="dir num">{moeda(valorInicial)}</td></tr>
               {aditivos.map((a) => {
                 const v = n(a.acrescimo) - n(a.supressao);

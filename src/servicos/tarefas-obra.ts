@@ -292,8 +292,9 @@ export async function levantarTarefas(c: PoolClient, obraId: string): Promise<Ta
     }
 
     // Medições: cada uma no seu passo, em paralelo.
+    const termo = (await c.query("select papel from orgao where id = ctx_orgao()")).rows[0]?.papel === "executora" ? "recebimento" : "pagamento";
     const meds = (await c.query(
-      `select m.id, m.numero, m.ajuste, m.situacao, m.atestada_por as "atestadaPor",
+      `select m.id, m.numero, m.ajuste, m.inicial, m.situacao, m.atestada_por as "atestadaPor",
               to_char(m.periodo_fim, 'YYYY-MM-DD') as fim, to_char(m.periodo_inicio, 'YYYY-MM-DD') as inicio,
               m.valor_liquido as liquido,
               coalesce((select sum(p.valor) from pagamento p where p.medicao_id = m.id), 0) as pago,
@@ -304,7 +305,7 @@ export async function levantarTarefas(c: PoolClient, obraId: string): Promise<Ta
     const doFiscal = fiscal ? `fiscal ${fiscal}` : "fiscal do contrato";
     const doGestor = gestor ? `gestor ${gestor}` : "gestor do contrato";
     for (const m of meds) {
-      const reg = `Medição ${dois(m.numero)}${m.ajuste ? " (ajuste)" : ""}`;
+      const reg = `Medição ${dois(m.numero)}${m.inicial ? " (saldo inicial)" : m.ajuste ? " (ajuste)" : ""}`;
       const comp = m.fim ? mesAno(m.fim.slice(0, 7) + "-01") : null;
       if (m.situacao === "rascunho") {
         t.push({ chave: `medicao:${m.id}:elaborar`, area: "medicao", registroId: m.id, registro: reg,
@@ -320,10 +321,11 @@ export async function levantarTarefas(c: PoolClient, obraId: string): Promise<Ta
       } else if (m.situacao === "aprovada" && k.regime !== "direta" && Number(m.liquido ?? 0) - Number(m.pago) > 0.004) {
         const parcial = Number(m.pago) > 0;
         t.push({ chave: `pagamento:${m.id}`, area: "pagamento", registroId: m.id, registro: reg,
-          titulo: !m.temNota ? `Registrar nota fiscal da ${minuscula(reg)}` : parcial ? `Registrar restante do pagamento da ${minuscula(reg)}` : `Registrar pagamento da ${minuscula(reg)}`,
-          situacao: !m.temNota ? "aprovada, sem nota fiscal" : parcial ? "paga em parte" : "aprovada, a pagar", href: `/medicoes/${m.id}#pagamento`,
+          // A nota fiscal é opcional: o passo é o pagamento; a nota entra junto, se houver.
+          titulo: parcial ? `Registrar restante do ${termo} da ${minuscula(reg)}` : `Registrar ${termo} da ${minuscula(reg)}`,
+          situacao: parcial ? "paga em parte" : m.temNota ? "aprovada, a pagar" : "aprovada, a pagar, sem nota fiscal", href: `/medicoes/${m.id}#pagamento`,
           acao: "pagamento.registrar", responsavelId: null, responsavel: "financeiro",
-          aguardando: `${reg} aprovada, aguardando ${!m.temNota ? "a nota fiscal no" : "pagamento pelo"} financeiro`, competencia: comp, prazo: null, ordem: 18 });
+          aguardando: `${reg} aprovada, aguardando pagamento pelo financeiro`, competencia: comp, prazo: null, ordem: 18 });
       }
     }
     // Retenções a recolher (após o pagamento do líquido).
