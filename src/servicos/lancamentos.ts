@@ -313,9 +313,14 @@ export async function cincoSituacoesNaTransacao(c: PoolClient, a: Ator, contrato
             coalesce((select sum(valor) from pagamento where contrato_id = $1 and medicao_id is null), 0)::text as "pagoSemMedicao",
             coalesce((select sum(greatest(m.valor_liquido - coalesce((select sum(p.valor) from pagamento p where p.medicao_id = m.id), 0), 0))
                         from medicao m where m.contrato_id = $1 and m.situacao = 'aprovada'), 0)::text as devido,
-            (select executado_pct::text from contrato_saldo_inicial where contrato_id = $1) as "executadoInicial"`, [contratoId])).rows[0];
+            (select executado_pct::text from contrato_saldo_inicial where contrato_id = $1) as "executadoInicial",
+            -- O percentual do saldo inicial vale sobre o valor do contrato na data de corte: aditivos posteriores não o aumentam.
+            (select (k.valor_inicial + coalesce(sum(coalesce(ad.valor_acrescimo, 0) - coalesce(ad.valor_supressao, 0)), 0))::text
+               from contrato k join contrato_saldo_inicial si on si.contrato_id = k.id
+               left join aditivo ad on ad.contrato_id = k.id and ad.situacao = 'assinado' and ad.data_assinatura <= si.data_corte
+              where k.id = $1 group by k.valor_inicial) as "valorNoCorte"`, [contratoId])).rows[0];
   const executadoInicial = v.executado == null && v.executadoInicial != null
-    ? ajustar(mul(dec(k.valorContratual), dec(v.executadoInicial)) / 100n, 2, "arredondar") : null;
+    ? ajustar(mul(dec(v.valorNoCorte ?? k.valorContratual), dec(v.executadoInicial)) / 100n, 2, "arredondar") : null;
   const regime = k.regime;
   return {
     valorAtual: k.valorAtual,

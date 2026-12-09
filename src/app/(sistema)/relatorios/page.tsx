@@ -91,7 +91,7 @@ export default async function Relatorios({ searchParams }: { searchParams: Promi
                 <h2 className="cartao-titulo">As cinco situações</h2>
                 <p className="rel-nota">Executado, medido, aprovado, faturado e pago são registros separados. Um não gera o outro.</p>
                 <div className="tabela-caixa" style={{ marginTop: 10 }}>
-                  <table className="tabela">
+                  <table className="tabela rel-compacta">
                     <thead><tr><th>Situação</th><th className="dir">Valor</th><th className="dir">% do contratado</th></tr></thead>
                     <tbody>
                       {([["Executado", t.executado], ["Medido", t.medido], ["Medição aprovada", t.aprovado], ["Faturado", t.faturado], ["Pago", t.pago]] as const).map(([n, v]) => (
@@ -116,7 +116,7 @@ export default async function Relatorios({ searchParams }: { searchParams: Promi
             <section className="cartao surgir">
               <h2 className="cartao-titulo">Financeiro por obra</h2>
               <div className="tabela-caixa" style={{ marginTop: 10 }}>
-                <table className="tabela">
+                <table className="tabela rel-compacta">
                   <thead><tr><th>Obra</th><th className="dir">Contratos</th>{cabecalhoValores}</tr></thead>
                   <tbody>
                     {dados.obras.filter((o) => o.contratos > 0).map((o) => (
@@ -137,7 +137,7 @@ export default async function Relatorios({ searchParams }: { searchParams: Promi
             <section className="cartao surgir">
               <h2 className="cartao-titulo">Pagamentos por contrato</h2>
               <div className="tabela-caixa" style={{ marginTop: 10 }}>
-                <table className="tabela">
+                <table className="tabela rel-compacta">
                   <thead><tr><th>Contrato</th><th>Obra</th><th className="dir">Valor atual</th><th className="dir">Aprovado</th><th className="dir">Faturado</th><th className="dir">Pago</th><th className="dir">Pago sem medição</th><th className="dir">Devido</th><th className="dir">% pago</th></tr></thead>
                   <tbody>
                     {dados.contratos.map((k) => (
@@ -158,18 +158,16 @@ export default async function Relatorios({ searchParams }: { searchParams: Promi
             <section className="cartao surgir">
               <h2 className="cartao-titulo">Aditivos e vigências</h2>
               <div className="tabela-caixa" style={{ marginTop: 10 }}>
-                <table className="tabela">
-                  <thead><tr><th>Contrato</th><th>Situação</th><th className="dir">Valor inicial</th><th className="dir">Acréscimos</th><th className="dir">Supressões</th><th className="dir">Aditivos</th><th className="dir">Valor atual</th><th>Vigência inicial</th><th>Vigência atual</th><th className="dir">Dias para vencer</th></tr></thead>
+                <table className="tabela rel-compacta">
+                  <thead><tr><th>Contrato</th><th>Situação</th><th className="dir">Valor inicial</th><th className="dir">Acréscimos</th><th className="dir">Supressões</th><th className="dir">Valor atual</th><th>Vigência</th><th className="dir">Dias para vencer</th></tr></thead>
                   <tbody>
                     {[...dados.contratos].sort((a, b) => (a.situacao === "vigente" ? 0 : 1) - (b.situacao === "vigente" ? 0 : 1) || (a.diasParaVencer ?? 99999) - (b.diasParaVencer ?? 99999)).map((k) => (
                       <tr key={k.id}>
-                        <td><Link href={`/contratos/${k.id}?aba=alteracoes`} className="forte">{rotuloContrato(k)}</Link><div className="fraco">{k.obraCodigo ?? "Sem obra"}</div></td>
+                        <td><Link href={`/contratos/${k.id}?aba=alteracoes`} className="forte">{rotuloContrato(k)}</Link><div className="fraco">{k.obraCodigo ?? "Sem obra"}{k.aditivosAssinados > 0 ? ` · ${k.aditivosAssinados} ${k.aditivosAssinados === 1 ? "aditivo" : "aditivos"}` : ""}</div></td>
                         <td>{ROTULO_SITUACAO_CONTRATO[k.situacao]}</td>
                         <Dir v={k.valorInicial} /><Dir v={k.acrescimos} /><Dir v={k.supressoes} />
-                        <td className="dir num">{k.aditivosAssinados}</td>
                         <Dir v={k.s.valorAtual} />
-                        <td className="num">{dataCurta(k.vigenciaInicial) || "—"}</td>
-                        <td className="num">{dataCurta(k.vigenciaFim) || "—"}</td>
+                        <td className="num">{dataCurta(k.vigenciaFim) || "—"}{k.vigenciaInicial && k.vigenciaInicial !== k.vigenciaFim && <div className="fraco">era {dataCurta(k.vigenciaInicial)}</div>}</td>
                         <td className={`dir num ${k.situacao === "vigente" && k.diasParaVencer != null && k.diasParaVencer <= 60 ? "rel-vencendo" : ""}`}>{k.situacao === "vigente" && k.diasParaVencer != null ? (k.diasParaVencer < 0 ? `Vencido há ${-k.diasParaVencer}` : k.diasParaVencer) : "—"}</td>
                       </tr>
                     ))}
@@ -185,7 +183,7 @@ export default async function Relatorios({ searchParams }: { searchParams: Promi
               <p className="rel-nota">Medido pela competência da medição aprovada; pago pela data do pagamento.</p>
               {dados.meses.length === 0 ? <p className="fraco" style={{ marginTop: 10 }}>Ainda não há medição aprovada nem pagamento registrado.</p> : (
                 <div className="tabela-caixa" style={{ marginTop: 10 }}>
-                  <table className="tabela">
+                  <table className="tabela rel-compacta">
                     <thead><tr><th>Mês</th><th className="dir">Medido no mês</th><th className="dir">Pago no mês</th><th className="dir">Medido acumulado</th><th className="dir">Pago acumulado</th><th className="dir">% medido do contratado</th></tr></thead>
                     <tbody>
                       {dados.meses.map((m) => (
@@ -202,7 +200,7 @@ export default async function Relatorios({ searchParams }: { searchParams: Promi
             <section className="cartao surgir">
               <h2 className="cartao-titulo">Empresas contratadas</h2>
               <div className="tabela-caixa" style={{ marginTop: 10 }}>
-                <table className="tabela">
+                <table className="tabela rel-compacta">
                   <thead><tr><th>Empresa</th><th className="dir">Contratos</th>{cabecalhoValores}</tr></thead>
                   <tbody>
                     {dados.empresas.map((e) => (
@@ -223,7 +221,7 @@ export default async function Relatorios({ searchParams }: { searchParams: Promi
               <h2 className="cartao-titulo">Orçado × contratado × executado × pago</h2>
               <p className="rel-nota">Orçado é o total do orçamento aprovado da obra. A relação contratado ÷ orçado considera só as obras que têm orçamento aprovado no sistema.</p>
               <div className="tabela-caixa" style={{ marginTop: 10 }}>
-                <table className="tabela">
+                <table className="tabela rel-compacta">
                   <thead><tr><th>Obra</th><th className="dir">Orçado</th><th className="dir">Contratado</th><th className="dir">Contratado ÷ orçado</th><th className="dir">Executado</th><th className="dir">Pago</th><th className="dir">Pago ÷ contratado</th></tr></thead>
                   <tbody>
                     {dados.obras.map((o) => (

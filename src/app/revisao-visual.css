@@ -3263,3 +3263,8 @@ a.sf-valor:hover { border-color: var(--destaque); }
 .perfil-opcao input { margin-top: 3px; accent-color: var(--laranja-escuro); }
 .perfil-opcao span { display: grid; gap: 3px; }
 .perfil-opcao small { color: var(--texto-suave); font-size: 13.5px; line-height: 1.45; }
+
+/* Relatórios com muitas colunas de valor cabem em 1440 px. */
+.rel-compacta th, .rel-compacta td { padding: 12px 8px; }
+.rel-compacta td.dir { font-size: 13.5px; white-space: nowrap; }
+.rel-compacta td:first-child { min-width: 150px; }
