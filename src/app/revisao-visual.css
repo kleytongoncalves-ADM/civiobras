@@ -3349,3 +3349,10 @@ details.inicio-contratos { min-width: 0; max-width: 100%; overflow-x: clip; }
 details.inicio-contratos:not([open]) > :not(summary) { display: none; }
 .primeiros-passos li .botao-texto { font-size: 13px; padding: 0; }
 .inicio-contratos { min-width: 0; max-width: 100%; }
+/* Menu de cima de cada módulo: as páginas do módulo escolhido no menu lateral */
+.abas-modulo { margin-bottom: 14px; }
+.abas-modulo .aba { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
+.abas-modulo .contagem { font-size: 11px; padding: 1px 6px; border-radius: 999px; background: var(--laranja); color: #fff; }
+/* Dica fechada não ocupa espaço (evitava rolagem lateral no celular). */
+.dica-ajuda::after { display: none; max-width: min(280px, calc(100vw - 32px)); }
+.dica-ajuda:hover::after, .dica-ajuda:focus-visible::after, .dica-ajuda:focus::after { display: block; }

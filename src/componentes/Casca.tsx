@@ -4,7 +4,7 @@ import Link, { ManterRolagem } from "@/componentes/Ligacao";
 import { usePathname } from "next/navigation";
 import { Suspense, useState, useRef } from "react";
 import {
-  BarChart3, Building2, Calculator, ChevronDown, FileSignature, FolderOpen, LayoutDashboard, LogOut, Menu, Moon, Plus, Search, Send, Settings, Sun, Wallet, X,
+  BarChart3, Building2, Landmark, Calculator, FileSignature, LayoutDashboard, LogOut, Menu, Moon, Plus, Search, Send, Settings, Sun, X,
   type LucideIcon,
 } from "lucide-react";
 import { acaoSair } from "@/app/login/acoes";
@@ -50,7 +50,6 @@ type Props = {
 
 type Item = { rotulo: string; icone: LucideIcon; href?: string; etapa?: number; contagem?: number };
 type Filho = { rotulo: string; href: string; contagem?: number };
-type Secao = Item & { href: string; filhos?: Filho[] };
 
 const iniciais = (nome: string) =>
   nome.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]?.toUpperCase()).join("");
@@ -58,8 +57,7 @@ const iniciais = (nome: string) =>
 export function Casca(p: Props) {
   const caminho = usePathname();
   const [aberta, setAberta] = useState(false);
-  // Seções abertas ou fechadas pela setinha; sem escolha, abre a seção da página atual.
-  const [escolha, setEscolha] = useState<Record<string, boolean>>({});
+
 
   // O tema mora no <html>, não no React: assim a tela não pisca ao carregar.
   // Ao sair, o diário de campo guardado no aparelho é limpo; o que ainda não foi enviado fica, com aviso.
@@ -82,58 +80,68 @@ export function Casca(p: Props) {
     try { localStorage.setItem("civiobra-tema", novo ? "escuro" : "claro"); } catch {}
   }
 
-  // Nove seções. Cada uma abre os seus atalhos quando a página atual está nela.
-  const secoes: Secao[] = [
-    { rotulo: "Visão geral", icone: LayoutDashboard, href: "/inicio", filhos: [
-      ...(p.podeVerGerencial ? [{ rotulo: "Painel gerencial", href: "/gerencial" }] : []),
+  // Menu lateral: só os módulos. As páginas de cada módulo aparecem no menu de cima (abas do módulo).
+  const so = <T,>(cond: boolean | undefined, x: T): T[] => (cond ? [x] : []);
+  const modulos: (Item & { filhos: Filho[] })[] = [
+    { rotulo: "Início", icone: LayoutDashboard, filhos: [
+      { rotulo: "Início", href: "/inicio" },
+      ...so(p.podeVerGerencial, { rotulo: "Painel gerencial", href: "/gerencial" }),
       { rotulo: "Mapa das obras", href: "/mapa" },
-      ...(p.podeComecar ? [{ rotulo: "Começar", href: "/comecar" }] : []),
     ] },
-    { rotulo: "Obras", icone: Building2, href: "/obras", contagem: p.totalObras, filhos: [
-      ...(p.podeVerCronograma ? [{ rotulo: "Cronograma", href: "/cronograma" }] : []),
-      ...(p.podeVerDiario ? [{ rotulo: "Diário de obra", href: "/diario" }] : []),
-      ...(p.podeVerSuprimentos ? [{ rotulo: "Suprimentos", href: "/suprimentos" }] : []),
-      ...(p.podeVerEquipes ? [{ rotulo: "Equipes", href: "/equipes" }] : []),
-      ...(p.podeVerQualidade ? [{ rotulo: "Qualidade", href: "/qualidade" }] : []),
-      ...(p.podeVerSeguranca ? [{ rotulo: "Segurança", href: "/seguranca" }] : []),
-      ...(p.podeVerDocumentos ? [{ rotulo: "Documentos", href: "/documentos" }] : []),
-      ...(p.podeVerOS ? [{ rotulo: "Ordens de serviço", href: "/ordens-servico" }] : []),
+    { rotulo: "Obras", icone: Building2, contagem: p.totalObras, filhos: [
+      { rotulo: "Obras", href: "/obras" },
+      ...so(p.podeVerCronograma, { rotulo: "Cronograma", href: "/cronograma" }),
+      ...so(p.podeVerDiario, { rotulo: "Diário de obra", href: "/diario" }),
+      ...so(p.podeVerSuprimentos, { rotulo: "Suprimentos", href: "/suprimentos" }),
+      ...so(p.podeVerEquipes, { rotulo: "Equipes", href: "/equipes" }),
+      ...so(p.podeVerQualidade, { rotulo: "Qualidade", href: "/qualidade" }),
+      ...so(p.podeVerSeguranca, { rotulo: "Segurança", href: "/seguranca" }),
+      ...so(p.podeVerDocumentos, { rotulo: "Documentos", href: "/documentos" }),
     ] },
-    ...(p.podeVerOrcamento ? [{ rotulo: "Orçamentos", icone: Calculator, href: "/orcamentos", filhos: [
+    { rotulo: "Imóveis", icone: Landmark, filhos: [
+      ...so(p.podeVerImoveis, { rotulo: "Imóveis", href: "/imoveis" }),
+      ...so(p.podeVerVeiculos, { rotulo: "Veículos", href: "/veiculos" }),
+      ...so(p.podeVerOS, { rotulo: "Ordens de serviço", href: "/ordens-servico" }),
+    ] },
+    { rotulo: "Orçamentos", icone: Calculator, filhos: p.podeVerOrcamento ? [
+      { rotulo: "Orçamentos", href: "/orcamentos" },
       { rotulo: "Modo construção", href: "/estudos" },
       { rotulo: "Base de preços", href: "/precos" },
-    ] }, { rotulo: "Cotações e fornecedores", icone: Send, href: "/cotacoes", contagem: p.conversasNaoLidas, filhos: [
-      ...(p.podeVerSuprimentos ? [{ rotulo: "Fornecedores", href: "/suprimentos/fornecedores" }] : []),
+    ] : [] },
+    { rotulo: "Cotações", icone: Send, contagem: p.conversasNaoLidas, filhos: p.podeVerOrcamento ? [
+      { rotulo: "Cotações", href: "/cotacoes" },
+      ...so(p.podeVerSuprimentos, { rotulo: "Fornecedores", href: "/suprimentos/fornecedores" }),
       { rotulo: "Comunicações", href: "/comunicacoes", contagem: p.conversasNaoLidas },
-    ] }] : []),
-    ...(p.podeVerContratos || p.podeVerMedicoes ? [{ rotulo: "Contratos", icone: FileSignature, href: p.podeVerContratos ? "/contratos" : "/medicoes", filhos: [
-      ...(p.podeVerContratos && p.podeVerMedicoes ? [{ rotulo: "Medições", href: "/medicoes" }] : []),
-    ] }] : []),
-    ...(p.podeVerPagamentos ? [{ rotulo: "Controle financeiro", icone: Wallet, href: "/pagamentos", filhos: [
-      { rotulo: p.executora ? "Recebimentos" : "Pagamentos", href: "/pagamentos" },
-      ...(p.podeRegistrarPagamento ? [{ rotulo: p.executora ? "Registrar recebimento" : "Registrar pagamento", href: "/pagamentos/registrar" }] : []),
-    ] }] : []),
-    ...(p.podeVerRelatorios ? [{ rotulo: "Relatórios", icone: BarChart3, href: "/relatorios" }] : []),
-    { rotulo: "Cadastros", icone: FolderOpen, href: "/cadastros", filhos: [
-      ...(p.podeVerImoveis ? [{ rotulo: "Imóveis", href: "/imoveis" }] : []),
-      ...(p.podeVerContratos ? [{ rotulo: "Empresas", href: "/contratos/empresas" }] : []),
-      ...(p.podeVerVeiculos ? [{ rotulo: "Veículos", href: "/veiculos" }] : []),
+    ] : [] },
+    { rotulo: "Contratos", icone: FileSignature, filhos: [
+      ...so(p.podeVerContratos, { rotulo: "Contratos", href: "/contratos" }),
+      ...so(p.podeVerMedicoes, { rotulo: "Medições", href: "/medicoes" }),
+      ...so(p.podeVerPagamentos, { rotulo: p.executora ? "Recebimentos" : "Pagamentos", href: "/pagamentos" }),
+      ...so(p.podeVerContratos, { rotulo: "Empresas", href: "/contratos/empresas" }),
     ] },
-    { rotulo: "Configurações", icone: Settings, href: "/configuracoes", filhos: [
-      ...(p.podeGerenciarUsuarios ? [{ rotulo: "Usuários", href: "/administracao/usuarios" }] : []),
-      ...(p.podeVerAuditoria ? [{ rotulo: "Auditoria", href: "/administracao/auditoria" }] : []),
+    { rotulo: "Relatórios", icone: BarChart3, filhos: so(p.podeVerRelatorios, { rotulo: "Relatórios", href: "/relatorios" }) },
+    { rotulo: "Configurações", icone: Settings, filhos: [
       { rotulo: "Perfil da empresa", href: "/configuracoes/empresa" },
+      ...so(p.podeGerenciarUsuarios, { rotulo: "Usuários", href: "/administracao/usuarios" }),
+      ...so(p.podeVerAuditoria, { rotulo: "Auditoria", href: "/administracao/auditoria" }),
       { rotulo: "Minha conta", href: "/minha-conta" },
     ] },
   ];
-  // Páginas que pertencem a uma seção sem estar na lista de atalhos.
+  const secoes = modulos.filter((m) => (m.filhos ?? []).length > 0).map((m) => ({ ...m, href: m.filhos[0].href }));
+  // Páginas que pertencem a um módulo sem ser aba dele.
   const DA_SECAO: Record<string, string[]> = {
-    "/obras": ["/campo", "/inspecoes", "/nao-conformidades", "/fotos", "/pedidos", "/requisicoes"],
-    "/contratos": ["/aditivos", "/apostilamentos"],
-    "/cadastros": ["/imoveis", "/contratos/empresas", "/veiculos"],
+    "Início": ["/comecar", "/busca"],
+    "Obras": ["/campo", "/inspecoes", "/nao-conformidades", "/fotos", "/pedidos", "/requisicoes"],
+    "Contratos": ["/aditivos", "/apostilamentos", "/pagamentos/registrar"],
+    "Configurações": ["/configuracoes", "/cadastros"],
   };
 
   const ativo = (href: string) => caminho === href || caminho.startsWith(href + "/");
+  // Módulo da página atual: o caminho mais específico ganha (/contratos/empresas é a aba Empresas de Contratos).
+  const candidatos = secoes.flatMap((m) => [...(m.filhos ?? []).map((f) => f.href), ...(DA_SECAO[m.rotulo] ?? [])].filter(ativo).map((h) => ({ m, h })));
+  const moduloAtual = candidatos.sort((x, y) => y.h.length - x.h.length)[0]?.m;
+  // Aba ativa: a aba cujo endereço é o mais específico entre os que batem com a página.
+  const abaAtual = moduloAtual ? [...(moduloAtual.filhos ?? [])].filter((f) => ativo(f.href)).sort((x, y) => y.href.length - x.href.length)[0] : undefined;
 
   return (
     <div className="casca">
@@ -151,41 +159,13 @@ export function Casca(p: Props) {
         </div>
         <nav className="lateral-rolagem" onClick={() => setAberta(false)}>
           {secoes.map((sec) => {
-            const filhos = sec.filhos ?? [];
-            // A seção mais específica ganha: /contratos/empresas é de Cadastros, não de Contratos.
-            const casa = (h: string) => ativo(h) && !secoes.some((o) => o !== sec && (o.filhos ?? []).some((f) => f.href.length > h.length && ativo(f.href)));
-            const daPagina = casa(sec.href) || filhos.some((f) => ativo(f.href)) || (DA_SECAO[sec.href] ?? []).some((h) => ativo(h));
-            const aberta = escolha[sec.rotulo] ?? daPagina;
-            const propria = casa(sec.href) && !filhos.some((f) => ativo(f.href));
-            const idSub = `sub-${sec.href.replace(/\W+/g, "-")}`;
+            const esta = sec === moduloAtual;
             return (
-              <div key={sec.rotulo} className={filhos.length ? "secao-menu" : undefined}>
-                <Link href={sec.href} className={`item ${propria ? "item-ativo" : daPagina ? "item-aberto" : ""}`} aria-current={propria ? "page" : undefined}>
-                  <sec.icone />
-                  {sec.rotulo}
-                  {sec.contagem != null && sec.contagem > 0 && <span className="contagem num">{sec.contagem}</span>}
-                </Link>
-                {filhos.length > 0 && (
-                  <button type="button" className="seta-secao" aria-expanded={aberta} aria-controls={idSub}
-                    aria-label={`${aberta ? "Fechar" : "Abrir"} opções de ${sec.rotulo}`}
-                    onClick={(e) => { e.stopPropagation(); setEscolha((x) => ({ ...x, [sec.rotulo]: !aberta })); }}>
-                    <ChevronDown data-aberta={aberta} />
-                  </button>
-                )}
-                {aberta && filhos.length > 0 && (
-                  <div className="subitens" id={idSub}>
-                    {filhos.map((f) => {
-                      const esta = ativo(f.href) && !filhos.some((g) => g !== f && g.href.length > f.href.length && ativo(g.href));
-                      return (
-                        <Link key={f.href} href={f.href} className={`subitem ${esta ? "subitem-ativo" : ""}`} aria-current={esta ? "page" : undefined}>
-                          {f.rotulo}
-                          {f.contagem != null && f.contagem > 0 && <span className="contagem num">{f.contagem}</span>}
-                        </Link>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
+              <Link key={sec.rotulo} href={sec.href} className={`item ${esta ? "item-ativo" : ""}`} aria-current={esta ? "page" : undefined}>
+                <sec.icone />
+                {sec.rotulo}
+                {sec.contagem != null && sec.contagem > 0 && <span className="contagem num">{sec.contagem}</span>}
+              </Link>
             );
           })}
         </nav>
@@ -226,6 +206,16 @@ export function Casca(p: Props) {
         </header>
         <main className="painel" id="conteudo" tabIndex={-1}>
           <BotaoVoltar inicio="/inicio" ocultarEm={secoes.flatMap((x) => [x.href, ...(x.filhos ?? []).map((f) => f.href)])} />
+          {moduloAtual && abaAtual && caminho === abaAtual.href && (moduloAtual.filhos ?? []).length > 1 && (
+            <nav className="abas abas-modulo" aria-label={`Páginas de ${moduloAtual.rotulo}`}>
+              {(moduloAtual.filhos ?? []).map((f) => (
+                <Link key={f.href} href={f.href} className={`aba ${f === abaAtual ? "aba-ativa" : ""}`} aria-current={f === abaAtual ? "page" : undefined}>
+                  {f.rotulo}
+                  {f.contagem != null && f.contagem > 0 && <span className="contagem num">{f.contagem}</span>}
+                </Link>
+              ))}
+            </nav>
+          )}
           {p.children}
         </main>
       <Suspense fallback={null}><ManterRolagem /></Suspense>
