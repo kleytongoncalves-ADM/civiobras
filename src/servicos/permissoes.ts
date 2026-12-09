@@ -90,7 +90,7 @@ const MATRIZ: Record<Exclude<Acao, "usuario.gerenciar">, Perfil[]> = {
   "medicao.atestar": ["direcao", "fiscal"],
   "medicao.aprovar": ["direcao", "gestor_contrato"],
   "medicao.ajustar": ["direcao", "gestor_contrato", "fiscal", "engenheiro", "financeiro"],
-  "pagamento.registrar": ["direcao", "financeiro"],
+  "pagamento.registrar": ["direcao", "administrativo", "financeiro"],
   "aditivo.elaborar": ["direcao", "gestor_contrato", "engenheiro", "administrativo"],
   "aditivo.assinar": ["direcao", "gestor_contrato"],
   "revisao.registrar": ["direcao", "gestor_contrato", "administrativo"],
@@ -174,6 +174,7 @@ export function podeAbrir(quem: Quem, href: string): boolean {
   if (h.startsWith("/nao-conformidades/")) return pode(quem, "qualidade.ver");
   if (h.startsWith("/seguranca/")) return pode(quem, "seguranca.ver");
   if (h.endsWith("/cronograma")) return pode(quem, "cronograma.ver");
+  if (h === "/pagamentos/registrar") return pode(quem, "pagamento.registrar");
   if (h.startsWith("/medicoes/") || h.endsWith("/medicoes") || h === "/pagamentos") return pode(quem, "medicao.ver");
   if (h.startsWith("/diario/")) return pode(quem, "diario.ver");
   if (/^\/obras\/[^/]+\/editar$/.test(h)) return pode(quem, "obra.editar");

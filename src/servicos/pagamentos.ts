@@ -1,6 +1,6 @@
 import { comContexto, ErroDeRegra, type Contexto } from "../lib/db";
 import { dec, texto, ZERO, type Dec } from "../lib/decimal";
-import { hoje, type TipoRetencao } from "./medicoes";
+import { hoje, rotuloMedicao, type TipoRetencao } from "./medicoes";
 import type { Regime } from "./contratos";
 import type { Ator } from "./obras";
 import { exigir, pode, SemPermissao } from "./permissoes";
@@ -41,15 +41,21 @@ export type RetencaoFinanceira = {
   noPeriodo: boolean;
 };
 export type PagamentoRegistrado = {
-  id: string; data: string; valor: string; empenho: string | null; ordemBancaria: string | null; medicaoId: string; numero: number; ajuste: boolean;
-  competencia: string; contratoNumero: string; obraCodigo: string; empresaNome: string | null;
+  id: string; data: string; valor: string; empenho: string | null; ordemBancaria: string | null;
+  /** Medição que o pagamento quita; null em adiantamento, parcela ou fornecimento sem medição. */
+  medicaoId: string | null; numero: number | null; ajuste: boolean;
+  /** Competência da medição ou, sem medição, o mês de referência informado (ou o mês do pagamento). */
+  competencia: string; contratoId: string; contratoNumero: string; obraCodigo: string; empresaNome: string | null;
+  estornoDe: string | null; estornoMotivo: string | null; estornado: boolean;
 };
 export type PainelPagamentos = {
   recorte: RecortePagamentos;
   medicoes: MedicaoFinanceira[]; aPagar: MedicaoFinanceira[]; retencoes: RetencaoFinanceira[]; pagamentos: PagamentoRegistrado[];
   totais: {
     medido: string; reajuste: string; glosado: string; aprovado: string; retido: string; liquido: string;
-    pago: string; aPagar: string; medicoesAPagar: number; recolhido: string; aRecolher: string; caucaoEmGarantia: string;
+    pago: string; aPagar: string; medicoesAPagar: number;
+    /** Pagamentos sem medição no recorte (adiantamento, parcela, fornecimento), já dentro do pago. */
+    pagoSemMedicao: string; recolhido: string; aRecolher: string; caucaoEmGarantia: string;
     /** Só por data do pagamento: saldo a pagar no dia anterior ao início do período (a conta fecha com o do fim). */
     aPagarInicio: string | null;
   };
@@ -90,6 +96,14 @@ export function consultaDoRecorte(r: RecortePagamentos) {
 
 const MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 export const rotuloMesCurto = (mes: string) => `${MESES[Number(mes.slice(5, 7)) - 1]}/${mes.slice(0, 4)}`;
+
+/** A que o pagamento se refere, em uma linha. */
+export function referenciaDoPagamento(x: { medicaoNumero?: number | null; numero?: number | null; medicaoAjuste?: boolean; ajuste?: boolean; referencia?: string | null; competencia?: string }) {
+  const numero = x.medicaoNumero ?? x.numero ?? null;
+  if (numero != null) return rotuloMedicao({ numero, ajuste: !!(x.medicaoAjuste ?? x.ajuste) });
+  const mes = x.referencia ?? x.competencia;
+  return mes ? `Sem medição · ref. ${rotuloMesCurto(mes)}` : "Sem medição";
+}
 
 /** Período em palavras: "out/2026", "de out/2026 a dez/2026", "a partir de out/2026", "até dez/2026" ou "todo o período". */
 export function descreverPeriodo(r: Pick<RecortePagamentos, "de" | "ate">) {
@@ -145,7 +159,7 @@ export async function painelPagamentos(a: Ator, f: FiltroPagamentos = {}): Promi
               e.id as "empresaId", e.razao_social as empresa
          from medicao m ${juntar} where ${aprovadas}`, params)).rows;
     const eventos = (await c.query(
-      `select distinct to_char(p.data, 'YYYY-MM') as mes from pagamento p join medicao m on m.id = p.medicao_id ${juntar} where ${aprovadas}
+      `select distinct to_char(p.data, 'YYYY-MM') as mes from pagamento p join contrato k on k.id = p.contrato_id join obra b on b.id = k.obra_id where ${acesso}
        union select distinct to_char(x.data, 'YYYY-MM') from recolhimento x join retencao t on t.id = x.retencao_id join medicao m on m.id = t.medicao_id ${juntar} where ${aprovadas}`,
       params)).rows.map((x) => x.mes as string);
     const unicos = <T,>(l: T[], chave: (x: T) => string) => [...new Map(l.map((x) => [chave(x), x])).values()];
@@ -205,12 +219,19 @@ export async function painelPagamentos(a: Ator, f: FiltroPagamentos = {}): Promi
           : `${diaAprov} <= ${fim}::date and (x.id is null or x.data > ${fim}::date or (${noPeriodo("x.data")}))`}
         order by (x.id is null) desc, m.periodo_fim desc, t.criado_em`, params)).rows as RetencaoFinanceira[];
 
+    // Pagamentos com e sem medição. Sem medição, a competência é o mês de referência informado (ou o mês do pagamento).
+    const competenciaDoPagamento = `coalesce(to_char(m.periodo_fim, 'YYYY-MM'), p.referencia, to_char(p.data, 'YYYY-MM'))`;
+    const mesLit = (v: string) => { if (!mesValido(v)) throw new ErroDeRegra("Filtro inválido."); return `'${v}'`; };
+    const naCompetenciaDoPagamento = [r.de ? `${competenciaDoPagamento} >= ${mesLit(r.de)}` : "", r.ate ? `${competenciaDoPagamento} <= ${mesLit(r.ate)}` : ""]
+      .filter(Boolean).join(" and ") || "true";
     const pagamentos = (await c.query(
       `select p.id, to_char(p.data, 'YYYY-MM-DD') as data, p.valor::text, p.empenho, p.ordem_bancaria as "ordemBancaria",
-              m.id as "medicaoId", m.numero, m.ajuste, to_char(m.periodo_fim, 'YYYY-MM') as competencia, k.numero as "contratoNumero", b.codigo as "obraCodigo",
-              e.razao_social as "empresaNome"
-         from pagamento p join medicao m on m.id = p.medicao_id ${juntar}
-        where ${aprovadas}${filtro} and ${porCompetencia ? naCompetencia : noPeriodo("p.data")}
+              m.id as "medicaoId", m.numero, coalesce(m.ajuste, false) as ajuste, ${competenciaDoPagamento} as competencia,
+              k.id as "contratoId", k.numero as "contratoNumero", b.codigo as "obraCodigo", coalesce(ep.razao_social, e.razao_social) as "empresaNome",
+              p.estorno_de as "estornoDe", p.estorno_motivo as "estornoMotivo", exists (select 1 from pagamento z where z.estorno_de = p.id) as estornado
+         from pagamento p join contrato k on k.id = p.contrato_id join obra b on b.id = k.obra_id left join empresa e on e.id = k.empresa_id
+         left join empresa ep on ep.id = p.empresa_id left join medicao m on m.id = p.medicao_id
+        where ${acesso} and k.regime <> 'direta'${filtro} and ${porCompetencia ? naCompetenciaDoPagamento : noPeriodo("p.data")}
         order by p.data desc, p.criado_em desc`, params)).rows as PagamentoRegistrado[];
 
     let aPagarInicio: string | null = null;
@@ -237,7 +258,8 @@ export async function painelPagamentos(a: Ator, f: FiltroPagamentos = {}): Promi
         aprovado: texto(soma(medicoes, (m) => m.aprovado)),
         retido: texto(soma(medicoes, (m) => m.retido)),
         liquido: texto(soma(medicoes, (m) => m.liquido)),
-        pago: texto(porCompetencia ? soma(medicoes, (m) => m.pago) : soma(pagamentos, (g) => g.valor)),
+        pago: texto(porCompetencia ? soma(medicoes, (m) => m.pago) + soma(pagamentos.filter((g) => !g.medicaoId), (g) => g.valor) : soma(pagamentos, (g) => g.valor)),
+        pagoSemMedicao: texto(soma(pagamentos.filter((g) => !g.medicaoId), (g) => g.valor)),
         aPagar: texto(soma(aPagar, (m) => m.falta)),
         medicoesAPagar: aPagar.length,
         recolhido: texto(soma(retencoes.filter((t) => tributo(t) && (porCompetencia ? !!t.recolhidaEm : t.noPeriodo)), (t) => t.valor)),

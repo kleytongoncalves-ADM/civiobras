@@ -7,7 +7,7 @@ import { CabecalhoRelatorio, Indicadores, RodapeRelatorio, Secao } from "@/compo
 import { dataCurta, dataHora, diaLocal, mesAno, moeda } from "@/lib/formato";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
 import { ROTULO_RETENCAO, rotuloMedicao } from "@/servicos/medicoes";
-import { consultaDoRecorte, descreverRecorte, painelPagamentos, ROTULO_CRITERIO, vesperaDoInicio } from "@/servicos/pagamentos";
+import { consultaDoRecorte, descreverRecorte, painelPagamentos, referenciaDoPagamento, ROTULO_CRITERIO, vesperaDoInicio } from "@/servicos/pagamentos";
 import { pode } from "@/servicos/permissoes";
 
 export const metadata: Metadata = { title: "Relatório de pagamentos" };
@@ -124,7 +124,7 @@ export default async function RelatorioPagamentos({ searchParams }: { searchPara
             <table className="rel-tabela">
               <thead><tr><th>Data</th><th>Medição</th><th>Contratada</th><th>Empenho</th><th>Ordem bancária</th><th className="dir">Valor</th></tr></thead>
               <tbody>{p.pagamentos.map((g) => (
-                <tr key={g.id}><td className="num">{dataCurta(g.data)}</td><td>{rotuloMedicao(g)}<br /><span className="fraco num">{mesAno(g.competencia)} · {g.obraCodigo} · {g.contratoNumero}</span></td>
+                <tr key={g.id}><td className="num">{dataCurta(g.data)}</td><td>{referenciaDoPagamento(g)}<br /><span className="fraco num">{mesAno(g.competencia)} · {g.obraCodigo} · {g.contratoNumero}</span></td>
                   <td>{g.empresaNome ?? "—"}</td><td>{g.empenho ?? "—"}</td><td>{g.ordemBancaria ?? "—"}</td><td className="dir num">{moeda(g.valor)}</td></tr>
               ))}</tbody>
               <tfoot><tr><td colSpan={5}>Total pago</td><td className="dir num">{moeda(p.pagamentos.reduce((a, g) => a + Number(g.valor), 0))}</td></tr></tfoot>

@@ -81,8 +81,8 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
   ];
   // Depois da aprovação: o próximo passo, para quem é e onde fazer.
   const proximoPasso = aprovada && !direta && n(m.aPagar) > 0
-    ? (pagar ? { texto: m.notas.length ? "Registre o pagamento feito pelo setor financeiro." : "Registre a nota fiscal e depois o pagamento.", href: "#pagamento", rotulo: m.notas.length ? "Registrar pagamento" : "Registrar nota fiscal" }
-      : { texto: "O financeiro registra a nota fiscal e o pagamento.", href: `/contratos/${m.contratoId}?aba=pagamentos`, rotulo: "Ver pagamentos do contrato" })
+    ? (pagar ? { texto: "Quando a empresa pagar, registre aqui o pagamento.", href: "#pagamento", rotulo: "Registrar pagamento" }
+      : { texto: "O financeiro registra o pagamento quando ele for feito.", href: `/contratos/${m.contratoId}?aba=pagamentos`, rotulo: "Ver pagamentos do contrato" })
     : aprovada ? { texto: direta || n(m.liquido) <= 0 ? "Medição concluída." : "Medição aprovada e quitada.", href: `/contratos/${m.contratoId}?aba=medicoes`, rotulo: "Voltar às medições do contrato" } : null;
 
   return (
@@ -475,7 +475,7 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
         {aprovada && !direta && (
           <section className="cartao surgir" id="pagamento">
             <h2 className="cartao-titulo">Nota fiscal e pagamentos</h2>
-            <p className="cartao-sub">Registre aqui o pagamento feito pelo setor financeiro. O CiviObras não transfere dinheiro. A nota fiscal vem antes do primeiro pagamento; pode haver mais de um pagamento por medição.</p>
+            <p className="cartao-sub">Registre aqui o pagamento feito pelo setor financeiro. O CiviObras não transfere dinheiro. A nota fiscal é opcional e pode haver mais de um pagamento por medição.</p>
             <dl className="contas-pagamento contas-em-linha" style={{ marginTop: 12 }}>
               <div><dt>Aprovado</dt><dd className="num">{moeda(m.valorNota)}</dd></div>
               <div><dt>Retenções</dt><dd className="num">− {moeda(m.retencao)}</dd></div>
@@ -485,7 +485,7 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
             </dl>
             <div className="grade" style={{ marginTop: 12 }}>
               <div>
-                <h3 className="cartao-sub forte">1. Nota fiscal</h3>
+                <h3 className="cartao-sub forte">Nota fiscal</h3>
                 {m.notas.length === 0 ? <p className="cartao-sub">Nenhuma nota fiscal.</p> : (
                   <ul className="lista-simples">{m.notas.map((x) => <li key={x.id} className="num">{/^nf\b/i.test(x.numero) ? x.numero : `NF ${x.numero}`} · {dataCurta(x.data)} · {moeda(x.valor)}</li>)}</ul>
                 )}
@@ -499,21 +499,21 @@ export default async function FichaMedicao({ params }: { params: Promise<{ id: s
                 )}
               </div>
               <div>
-                <h3 className="cartao-sub forte">2. Pagamentos</h3>
-                {m.pagamentos.length === 0 ? <p className="cartao-sub">{m.notas.length ? "Nenhum pagamento registrado." : "Disponível depois da nota fiscal."}</p> : (
+                <h3 className="cartao-sub forte">Pagamentos</h3>
+                {m.pagamentos.length === 0 ? <p className="cartao-sub">Nenhum pagamento registrado.</p> : (
                   <div className="rolagem-x" tabIndex={0}><table className="tabela tabela-compacta">
                     <thead><tr><th>Data</th><th>Empenho</th><th>Ordem bancária</th><th className="dir">Valor</th></tr></thead>
                     <tbody>
-                      {m.pagamentos.map((p) => <tr key={p.id}><td className="num">{dataCurta(p.data)}</td><td>{p.empenho}</td><td>{p.ordemBancaria ?? "—"}</td><td className="dir num forte">{moeda(p.valor)}</td></tr>)}
+                      {m.pagamentos.map((p) => <tr key={p.id}><td className="num">{dataCurta(p.data)}</td><td>{p.empenho ?? "—"}</td><td>{p.ordemBancaria ?? "—"}</td><td className="dir num forte">{moeda(p.valor)}</td></tr>)}
                       <tr className="linha-total"><td colSpan={3}>Pago</td><td className="dir num">{moeda(m.pago)}</td></tr>
                     </tbody>
                   </table></div>
                 )}
-                {pagar && m.notas.length > 0 && n(m.aPagar) > 0 && (
+                {pagar && n(m.aPagar) > 0 && (
                   <FormAcao acao={acaoPagamento.bind(null, id)} className="grade-form" style={{ marginTop: 12 }} limpar confirmar="Registrar o pagamento? Confira data e valor antes de continuar.">
                     <div className="campo c4"><label htmlFor="p-data">Data</label><input id="p-data" name="data" type="date" className="entrada-texto" required defaultValue={m.hoje} max={m.hoje} /></div>
                     <div className="campo c4"><label htmlFor="p-valor">Valor (R$)</label><input id="p-valor" name="valor" className="entrada-texto num" inputMode="decimal" required defaultValue={paraCampo(m.aPagar)} /></div>
-                    <div className="campo c4"><label htmlFor="p-empenho">Empenho</label><input id="p-empenho" name="empenho" className="entrada-texto" required defaultValue={m.ultimoEmpenho ?? ""} /></div>
+                    <div className="campo c4"><label htmlFor="p-empenho">Empenho</label><input id="p-empenho" name="empenho" className="entrada-texto" defaultValue={m.ultimoEmpenho ?? ""} /></div>
                     <div className="campo c6"><label htmlFor="p-liquidacao">Liquidação</label><input id="p-liquidacao" name="liquidacao" className="entrada-texto" /></div>
                     <div className="campo c6"><label htmlFor="p-ob">Ordem bancária</label><input id="p-ob" name="ordemBancaria" className="entrada-texto" /></div>
                     <div className="c12 rodape-form"><BotaoEnviar className="botao botao-primario" enviando="Registrando…"><Plus /> Registrar pagamento</BotaoEnviar></div>

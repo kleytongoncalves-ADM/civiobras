@@ -159,7 +159,7 @@ const COLUNAS = `k.id, k.obra_id as "obraId", b.nome as "obraNome", b.codigo as 
   (select pp.prazo_dias from contratacao_proposta pp where pp.id = k.proposta_id) as "prazoProposta",
   k.situacao, ua.nome as "assinadoPor", k.assinado_em as "assinadoEm", k.criado_em as "criadoEm",
   (select coalesce(sum(mm.valor_bruto), 0) from medicao mm where mm.contrato_id = k.id and mm.situacao = 'aprovada')::text as "medidoAprovado",
-  (select coalesce(sum(p.valor), 0) from pagamento p join medicao mm on mm.id = p.medicao_id where mm.contrato_id = k.id)::text as "pagoTotal",
+  (select coalesce(sum(p.valor), 0) from pagamento p where p.contrato_id = k.id)::text as "pagoTotal",
   (select count(*)::int from medicao mm where mm.contrato_id = k.id and mm.situacao in ('rascunho', 'atestada')) as "medicoesAbertas"`;
 
 const DE = `from contrato k join obra b on b.id = k.obra_id join orcamento o on o.id = k.orcamento_id

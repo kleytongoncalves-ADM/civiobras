@@ -84,7 +84,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
       colunas: [{ titulo: "Data", largura: 12, formato: FORMATO.data, alinhar: "center" }, { titulo: "Obra", largura: 14 }, { titulo: "Contrato", largura: 16 },
         { titulo: "Empresa", largura: 38 }, { titulo: "Medição", largura: 10, formato: "0", alinhar: "right" }, moedaCol("Valor")],
       linhas: [
-        ...f.pagamentos.map((p): Linha => ({ valores: [dataExcel(p.data), p.obraCodigo, p.contratoNumero, p.empresa ?? "Execução direta", p.medicao, p.valor] })),
+        ...f.pagamentos.map((p): Linha => ({ valores: [dataExcel(p.data), p.obraCodigo, p.contratoNumero, p.empresa ?? "Execução direta", p.medicao ?? "Sem medição", p.valor] })),
         ...(f.pagamentos.length ? [{ tipo: "total" as const, valores: ["Total", "", "", "", null, f.noPeriodo.pago] }] : []),
       ],
     });

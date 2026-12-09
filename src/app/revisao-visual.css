@@ -3213,3 +3213,15 @@ a.sf-valor:hover { border-color: var(--destaque); }
 :is(form, div):has(> .entrada-texto) > .botao:not(.botao-pequeno):not(.botao-texto) { height: 44px; min-height: 44px; }
 :is(form, div):has(> .entrada-texto) > .botao-pequeno { align-self: center; }
 .rel-tabela th { white-space: normal; }
+
+/* Etapa 1 da reestruturação: as cinco situações do contrato, cada uma da sua origem. */
+.sf-cadeia { list-style: none; margin: 12px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 8px; counter-reset: sf; }
+.sf-cadeia > li { counter-increment: sf; display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 10px 12px; border-radius: 12px; border: 1px dashed var(--cartao-borda); }
+.sf-cadeia > li > span { font-size: 11.5px; font-weight: 650; letter-spacing: 0.04em; color: var(--texto-suave); }
+.sf-cadeia > li > span::before { content: counter(sf) ". "; }
+.sf-cadeia > li > b { font-size: 16px; font-weight: 700; white-space: nowrap; }
+.sf-cadeia > li > small { font-size: 11.5px; color: var(--texto-suave); line-height: 1.35; }
+@media (max-width: 640px) {
+  .sf-cadeia { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sf-cadeia > li > b { font-size: 14px; }
+}

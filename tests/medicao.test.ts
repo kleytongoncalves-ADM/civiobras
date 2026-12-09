@@ -164,11 +164,12 @@ describe("medição", () => {
     await expect(adicionarGlosa(fiscal, id, { motivo: "x", valor: "1" })).rejects.toThrow(/aprovada/);
     await expect(removerGlosa(fiscal, id, m.glosas[0].id)).rejects.toThrow(/aprovada/);
 
-    await expect(registrarPagamento(financeiro, id, { data: hojeIso(), valor: "100", empenho: "2026NE001" })).rejects.toThrow(/nota fiscal/);
+    // Nota fiscal e empenho não são exigidos para registrar o pagamento.
+    await registrarPagamento(financeiro, id, { data: hojeIso(), valor: "100" });
     await expect(registrarNotaFiscal(financeiro, id, { numero: "123", data: hojeIso(), valor: "873,30" })).rejects.toThrow(/menos as glosas/);
     await registrarNotaFiscal(financeiro, id, { numero: "123", data: hojeIso(), valor: "800,00" });
     await expect(registrarPagamento(eng, id, { data: hojeIso(), valor: "100", empenho: "2026NE001" })).rejects.toThrow(SemPermissao);
-    await registrarPagamento(financeiro, id, { data: hojeIso(), valor: "500", empenho: "2026NE001", ordemBancaria: "OB 10" });
+    await registrarPagamento(financeiro, id, { data: hojeIso(), valor: "400", empenho: "2026NE001", ordemBancaria: "OB 10" });
     m = await obterMedicao(financeiro, id);
     expect(m).toMatchObject({ pago: "500.00", aPagar: "280.00", situacaoPagamento: "parcial" });
     await expect(registrarPagamento(financeiro, id, { data: hojeIso(), valor: "280,01", empenho: "2026NE001" })).rejects.toThrow(/280,00/);

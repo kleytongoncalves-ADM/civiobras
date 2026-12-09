@@ -322,7 +322,7 @@ export function somarPorIntervencao(obras: FinanceiroObraImovel[]): IntervencaoI
     };
   }).filter((l) => l.obras > 0);
 }
-export type PagamentoImovel = { data: string; valor: number; obraCodigo: string; contratoNumero: string; empresa: string | null; medicao: number };
+export type PagamentoImovel = { data: string; valor: number; obraCodigo: string; contratoNumero: string; empresa: string | null; medicao: number | null };
 export type FinanceiroImovel = {
   verFinanceiro: boolean;
   obras: FinanceiroObraImovel[];
@@ -413,7 +413,7 @@ export async function financeiroDoImovel(a: Ator, id: string, pedido: { de?: str
     const pagamentos = (await c.query(
       `select to_char(p.data, 'YYYY-MM-DD') as data, p.valor::float8 as valor, b.codigo as "obraCodigo", k.numero as "contratoNumero",
               e.razao_social as empresa, m.numero as medicao, k.obra_id as "obraId"
-         from pagamento p join medicao m on m.id = p.medicao_id join contrato k on k.id = m.contrato_id join obra b on b.id = k.obra_id
+         from pagamento p left join medicao m on m.id = p.medicao_id join contrato k on k.id = p.contrato_id join obra b on b.id = k.obra_id
          left join empresa e on e.id = k.empresa_id
         where k.obra_id = any($1::uuid[]) order by p.data, m.numero`, [ids])).rows as (PagamentoImovel & { obraId: string })[];
     const medicoes = (await c.query(

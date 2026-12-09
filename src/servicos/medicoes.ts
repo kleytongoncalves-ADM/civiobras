@@ -99,7 +99,7 @@ async function cabecalho(c: PoolClient, a: Ator, id: string, travar = false): Pr
   return r.rows[0];
 }
 
-async function contratoVisivel(c: PoolClient, a: Ator, contratoId: string): Promise<ContratoDaMedicao> {
+export async function contratoVisivel(c: PoolClient, a: Ator, contratoId: string): Promise<ContratoDaMedicao> {
   if (!uuid(contratoId)) throw new ErroDeRegra("Contrato não encontrado.");
   const v = visivel(a, 2);
   const r = await c.query(`select ${COLUNAS_CONTRATO} from ${DE_CONTRATO} where k.id = $1 and ${v.sql}`, [contratoId, ...v.params]);
@@ -464,11 +464,9 @@ export async function registrarPagamento(a: Ator, id: string, d: { data: string;
   if (!dataValida(d.data)) throw new ErroDeRegra("Informe a data do pagamento.");
   if (d.data > hoje()) throw new ErroDeRegra("A data do pagamento não pode ser futura.");
   if (valor == null || valor <= ZERO) throw new ErroDeRegra("Informe o valor pago.");
-  if (!limpo(d.empenho)) throw new ErroDeRegra("Informe a nota de empenho.");
   await comContexto(ctx(a), async (c) => {
     const m = await aprovadaParaPagar(c, a, id);
     if (m.aprovadaEm && d.data < diaLocal(m.aprovadaEm)) throw new ErroDeRegra("O pagamento não pode ser anterior à aprovação da medição.");
-    if (!(await c.query("select 1 from nota_fiscal where medicao_id = $1", [id])).rowCount) throw new ErroDeRegra("Registre a nota fiscal antes do pagamento.");
     // Envio repetido (outra aba, clique duplo, rede que reenviou): a medição já está travada, então o primeiro envio já está visível aqui.
     const ob = limpo(d.ordemBancaria);
     if (ob && (await c.query("select 1 from pagamento where medicao_id = $1 and upper(btrim(ordem_bancaria)) = upper($2)", [id, ob])).rowCount) {
@@ -756,17 +754,17 @@ export async function pagamentosRecentes(a: Ator, limite = 50) {
     const r = await c.query(
       `select p.id, to_char(p.data, 'YYYY-MM-DD') as data, p.valor::text, p.empenho, p.ordem_bancaria as "ordemBancaria",
               m.id as "medicaoId", m.numero, m.ajuste, k.numero as "contratoNumero", b.codigo as "obraCodigo", e.razao_social as "empresaNome"
-         from pagamento p join medicao m on m.id = p.medicao_id join contrato k on k.id = m.contrato_id join obra b on b.id = k.obra_id
+         from pagamento p left join medicao m on m.id = p.medicao_id join contrato k on k.id = p.contrato_id join obra b on b.id = k.obra_id
          left join empresa e on e.id = k.empresa_id
         where ${v.sql}
         order by p.data desc, p.criado_em desc limit $1`, [limite, ...v.params]);
     const mesAtual = hoje().slice(0, 7);
     const pagoNoMes = (await c.query(
       `select coalesce(sum(p.valor), 0)::text as total
-         from pagamento p join medicao m on m.id = p.medicao_id join contrato k on k.id = m.contrato_id join obra b on b.id = k.obra_id
+         from pagamento p join contrato k on k.id = p.contrato_id join obra b on b.id = k.obra_id
         where to_char(p.data, 'YYYY-MM') = $1 and ${visivel(a, 2).sql}`, [mesAtual, ...visivel(a, 2).params])).rows[0].total as string;
     return r.rows.map((l) => ({ ...l, mesAtual, pagoNoMes })) as {
-      id: string; data: string; valor: string; empenho: string | null; ordemBancaria: string | null; medicaoId: string; numero: number; ajuste: boolean;
+      id: string; data: string; valor: string; empenho: string | null; ordemBancaria: string | null; medicaoId: string | null; numero: number | null; ajuste: boolean | null;
       contratoNumero: string; obraCodigo: string; empresaNome: string | null; mesAtual: string; pagoNoMes: string;
     }[];
   });

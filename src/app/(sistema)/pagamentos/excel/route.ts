@@ -2,7 +2,7 @@ import { abaTabela, capa, dataExcel, FORMATO, novaPasta, responderPlanilha, type
 import { dataCurta, diaLocal, mesAno } from "@/lib/formato";
 import { comoAtor, usuarioAtual } from "@/lib/sessao";
 import { ROTULO_RETENCAO, rotuloMedicao } from "@/servicos/medicoes";
-import { descreverRecorte, painelPagamentos, ROTULO_CRITERIO, vesperaDoInicio } from "@/servicos/pagamentos";
+import { descreverRecorte, painelPagamentos, referenciaDoPagamento, ROTULO_CRITERIO, vesperaDoInicio } from "@/servicos/pagamentos";
 import { pode } from "@/servicos/permissoes";
 
 /** Planilha de Pagamentos com os mesmos filtros da tela: medições, a pagar, retenções e pagamentos. */
@@ -94,7 +94,7 @@ export async function GET(req: Request) {
       { titulo: "Ordem bancária", largura: 16 }, { titulo: "Valor", largura: 16, formato: FORMATO.moeda },
     ],
     linhas: [
-      ...p.pagamentos.map((g): Linha => ({ valores: [dataExcel(g.data), medicao(g), mesAno(g.competencia), g.obraCodigo, g.contratoNumero, g.empresaNome ?? "",
+      ...p.pagamentos.map((g): Linha => ({ valores: [dataExcel(g.data), g.estornoDe ? `Estorno: ${g.estornoMotivo ?? ""}` : referenciaDoPagamento(g), mesAno(g.competencia), g.obraCodigo, g.contratoNumero, g.empresaNome ?? "",
         g.empenho ?? "", g.ordemBancaria ?? "", n(g.valor)] })),
       ...(p.pagamentos.length ? [{ tipo: "total" as const, valores: ["Total", "", "", "", "", "", "", "", p.pagamentos.reduce((s, g) => s + n(g.valor), 0)] }] : []),
     ],

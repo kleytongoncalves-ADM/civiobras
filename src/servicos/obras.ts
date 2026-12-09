@@ -387,7 +387,7 @@ export async function cicloDaObra(a: Ator, obraId: string): Promise<CicloDaObra>
       `select id, numero, situacao from medicao where contrato_id = any($1::uuid[]) and situacao <> 'cancelada'
         order by situacao in ('rascunho', 'atestada') desc, criado_em desc limit 1`, [ids])).rows[0] ?? null : null;
     const pag = k ? (await c.query(
-      `select count(*)::int as total, coalesce(sum(p.valor), 0)::text as pago from pagamento p join medicao m on m.id = p.medicao_id where m.contrato_id = any($1::uuid[])`, [ids])).rows[0] : { total: 0, pago: "0" };
+      `select (count(*) filter (where p.estorno_de is null and not exists (select 1 from pagamento z where z.estorno_de = p.id)))::int as total, coalesce(sum(p.valor), 0)::text as pago from pagamento p where p.contrato_id = any($1::uuid[])`, [ids])).rows[0] : { total: 0, pago: "0" };
     const cot = pode(a, "cotacao.ver") ? (await c.query(
       `select s.id, s.numero, s.situacao, s.prazo,
               (select count(*)::int from convite_cotacao v where v.solicitacao_id = s.id) as convidados,

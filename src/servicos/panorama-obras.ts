@@ -285,7 +285,7 @@ export async function panoramaDasObras(a: Ator, f: FiltrosPanorama = {}) {
                 e.razao_social as empresa, k.data_assinatura is not null as assinado,
                 coalesce((select sum(m.valor_bruto) from medicao m where m.contrato_id = k.id and m.situacao = 'aprovada'), 0)::text as medido,
                 (select count(*)::int from medicao m where m.contrato_id = k.id and m.situacao <> 'cancelada') as medicoes,
-                coalesce((select sum(p.valor) from pagamento p join medicao m on m.id = p.medicao_id where m.contrato_id = k.id), 0)::text as pago,
+                coalesce((select sum(p.valor) from pagamento p where p.contrato_id = k.id), 0)::text as pago,
                 exists (select 1 from cronograma g where g.contrato_id = k.id and g.situacao = 'linha_base') as "linhaBase",
                 (select json_build_object('id', m.id, 'numero', m.numero, 'situacao', m.situacao) from medicao m
                   where m.contrato_id = k.id and m.situacao in ('rascunho', 'atestada') order by m.situacao = 'atestada' desc, m.numero limit 1) as "medicaoAberta",

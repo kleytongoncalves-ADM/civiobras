@@ -12,6 +12,7 @@ import { SituacaoFinanceira } from "@/componentes/contrato/SituacaoFinanceira";
 import { documentosDaObra } from "@/servicos/documentos";
 import { extratoDoContrato, sugestaoPeriodo } from "@/servicos/medicoes";
 import { painelPagamentos } from "@/servicos/pagamentos";
+import { cincoSituacoes, dadosParaPagar, pagamentosDoContrato } from "@/servicos/lancamentos";
 import { EtiquetaContrato } from "@/componentes/Etiquetas";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
 import { ErroDeRegra } from "@/lib/db";
@@ -61,6 +62,9 @@ export default async function FichaContrato({ params, searchParams }: { params: 
   const extrato = verMedicoes ? await extratoDoContrato(ator, id).catch(() => null) : null;
   const sugestao = aba === "medicoes" && k.situacao === "vigente" && pode(ator, "medicao.elaborar") ? await sugestaoPeriodo(ator, id).catch(() => null) : null;
   const financeiro = aba === "pagamentos" && verPagamentos ? await painelPagamentos(ator, { contratoId: id }).catch(() => null) : null;
+  const lancamentos = financeiro ? await pagamentosDoContrato(ator, id).catch(() => null) : null;
+  const paraPagar = financeiro && k.situacao !== "rascunho" && pode(ator, "pagamento.registrar") ? await dadosParaPagar(ator, id).catch(() => null) : null;
+  const situacoes = aba === "resumo" && verMedicoes ? await cincoSituacoes(ator, id).catch(() => null) : null;
   const docs = aba === "documentos" && verDocumentos ? await documentosDaObra(ator, k.obraId).catch(() => null) : null;
   const [empresas, pessoas] = editar ? await Promise.all([listarEmpresas(ator), pessoasDesignaveis(ator)]) : [[], []];
   const alteracoes = rascunho ? null : await alteracoesDoContrato(ator, id);
@@ -154,7 +158,7 @@ export default async function FichaContrato({ params, searchParams }: { params: 
             valorInicial={k.valorInicial} valorOrcado={k.valorOrcado} desconto={k.desconto} acrescimos={k.acrescimos} supressoes={k.supressoes}
             valorContratual={k.valorContratual} valorAtual={k.valorAtual}
             aditivos={(alteracoes?.aditivos ?? []).filter((x) => x.situacao === "assinado")}
-            extrato={extrato}
+            extrato={extrato} situacoes={situacoes}
           />
 
           {k.pendencias.length > 0 && !recorte && (
@@ -309,7 +313,8 @@ export default async function FichaContrato({ params, searchParams }: { params: 
       )}
 
       {aba === "pagamentos" && financeiro && (
-        <PagamentosDoContrato contratoId={id} p={financeiro} registra={pode(ator, "pagamento.registrar")} />
+        <PagamentosDoContrato contratoId={id} p={financeiro} lancamentos={lancamentos?.lancamentos ?? []} notas={lancamentos?.notas ?? []}
+          dados={paraPagar} registra={pode(ator, "pagamento.registrar")} />
       )}
 
       {aba === "alteracoes" && <div className="grade">
