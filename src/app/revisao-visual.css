@@ -3310,7 +3310,7 @@ a.qc-k:focus-visible { outline: 2px solid var(--c); outline-offset: 2px; }
 @container (max-width: 175px) { .qc-k .qc-rot, .qc-k .qc-val { grid-column: 1 / -1; } }
 .inicio-situacao .qc-resumo > a { container-type: inline-size; }
 .inicio-agora { margin-bottom: 16px; }
-details.inicio-contratos { margin-top: 16px; }
+.inicio-contratos { margin-bottom: 16px; }
 details.inicio-contratos > summary { list-style: none; cursor: pointer; margin-bottom: 0; }
 details.inicio-contratos > summary::-webkit-details-marker { display: none; }
 details.inicio-contratos[open] > summary { margin-bottom: 10px; }
@@ -3348,3 +3348,4 @@ details.mais-detalhes-embutido { border: 1px solid var(--linha); border-radius: 
 details.inicio-contratos { min-width: 0; max-width: 100%; overflow-x: clip; }
 details.inicio-contratos:not([open]) > :not(summary) { display: none; }
 .primeiros-passos li .botao-texto { font-size: 13px; padding: 0; }
+.inicio-contratos { min-width: 0; max-width: 100%; }
