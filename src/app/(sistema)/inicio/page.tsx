@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { ComoFunciona } from "@/componentes/ComoFunciona";
 import { PrimeirosPassos } from "@/componentes/PrimeirosPassos";
 import Link from "@/componentes/Ligacao";
-import { ArrowRight, Building2, Calculator, CheckCircle2, ChevronDown, Clock, HardHat, History, ListChecks, PauseCircle, Plus, UserPlus, Users } from "lucide-react";
+import { ArrowRight, Building2, Calculator, CheckCircle2, Clock, HardHat, History, ListChecks, PauseCircle, Plus, UserPlus, Users } from "lucide-react";
 import { Contador } from "@/componentes/Contador";
 import { dataCurta, dataExtenso, diaLocal, haQuantoTempo, horaLocal, moeda } from "@/lib/formato";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
@@ -162,6 +162,18 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<{
         {contratos && contratos.length > 0 && <ResumoContratos linhas={contratos} ano={String(agora.getFullYear())} />}
       </section>
 
+      {contratos && (
+        <section className="cartao inicio-contratos" id="inicio-contratos" aria-labelledby="inicio-contratos-titulo">
+          <div className="cabecalho">
+            <h2 id="inicio-contratos-titulo" className="cartao-titulo">Contratos<Dica texto="Todos os contratos do seu acesso: quanto valem, quanto já foi pago, o saldo de hoje, o saldo esperado no término e o que pede atenção." lado="esquerda" /></h2>
+            <Link href="/contratos" className="botao botao-neutro">Abrir gestão de contratos <ArrowRight /></Link>
+          </div>
+          {contratos.length === 0 ? <p className="cartao-sub">Nenhum contrato disponível para o seu perfil.</p>
+            : <QuadroContratos linhas={contratos} filtro={lerFiltro(q.contratos)} ordem={lerOrdem(q.ordem)} desc={q.dir === "desc"} ano={String(agora.getFullYear())} aberto={detalhe ? q.contrato : null} semResumo />}
+          {detalhe && <FichaLateral d={detalhe} hoje={diaLocal(agora)} fechar={`/inicio${fecharQs ? `?${fecharQs}` : ""}`} />}
+        </section>
+      )}
+
       <div className="atalhos">
         {atalhos.map((a, i) => (
           <Link key={a.href} href={a.href} className="atalho surgir" style={{ "--i": i } as React.CSSProperties}>
@@ -229,18 +241,6 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<{
       </div>
 
 
-      {contratos && (
-        <details className="cartao inicio-contratos" id="inicio-contratos" open={!!(q.contrato || q.contratos || q.ordem) || undefined}>
-          <summary className="cabecalho">
-            <h2 id="inicio-contratos-titulo" className="cartao-titulo">Contratos<Dica texto="Todos os contratos do seu acesso: quanto valem, quanto já foi pago, o saldo de hoje, o saldo esperado no término e o que pede atenção." lado="esquerda" /></h2>
-            <span className="inicio-contratos-abrir">Ver quadro <ChevronDown aria-hidden="true" /></span>
-          </summary>
-          <p style={{ margin: "0 0 10px" }}><Link href="/contratos" className="botao botao-neutro">Abrir gestão de contratos <ArrowRight /></Link></p>
-          {contratos.length === 0 ? <p className="cartao-sub">Nenhum contrato disponível para o seu perfil.</p>
-            : <QuadroContratos linhas={contratos} filtro={lerFiltro(q.contratos)} ordem={lerOrdem(q.ordem)} desc={q.dir === "desc"} ano={String(agora.getFullYear())} aberto={detalhe ? q.contrato : null} semResumo />}
-          {detalhe && <FichaLateral d={detalhe} hoje={diaLocal(agora)} fechar={`/inicio${fecharQs ? `?${fecharQs}` : ""}`} />}
-        </details>
-      )}
 
       <div style={{ marginTop: 18 }}><ComoFunciona area="inicio" /></div>
     </>
