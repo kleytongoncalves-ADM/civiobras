@@ -89,7 +89,8 @@ export function lerLista(html: string): { itens: ItemDaLista[]; total: number | 
     itens.push({ codigo, descricao, unidade: unidade ?? "", custo: custo ? numeroBr(custo) : null, endereco: href ? href.replace(/&amp;/g, "&") : null });
   }
   const texto = textoDe(html);
-  const total = texto.match(/total de\s*([\d.]+)/i)?.[1];
+  // "em um total de N" — evita pegar "área total de 6m2" da descrição de um item.
+  const total = (texto.match(/em um total de\s*([\d.]+)/i) ?? texto.match(/total de\s*([\d.]+)\.?\s*Esta/i))?.[1];
   const ate = texto.match(/ao item\s*([\d.]+)/i)?.[1];
   const mes = texto.match(/Refer[eê]ncia:?\s*(\d{1,2})\/(\d{4})/i);
   return {
