@@ -18,6 +18,8 @@ export type Traco = {
   espessura: number;
   /** Linha tracejada ou pontilhada (padrão de traço definido no PDF). */
   tracejado?: boolean;
+  /** Camada do CAD gravada no PDF (conteúdo opcional), quando há. */
+  camada?: string;
 };
 export type TextoPdf = { id: number; texto: string; x: number; y: number; largura: number; altura: number; angulo: number };
 export type ImagemPdf = { x: number; y: number; largura: number; altura: number; /** Largura da imagem em pixels, quando o PDF informa. */ pixels?: number };
@@ -71,8 +73,18 @@ export type PaginaPdfJs = {
 const cor = (v: unknown) => (typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : undefined);
 const cinza = (g: number) => `#${Math.round(Math.max(0, Math.min(1, g)) * 255).toString(16).padStart(2, "0").repeat(3)}`;
 
+/** Nomes das camadas do CAD gravadas no PDF (conteúdo opcional), por id. Vazio quando o PDF não tem camadas. */
+export async function camadasDoPdf(doc: { getOptionalContentConfig(): Promise<unknown> }): Promise<Record<string, string>> {
+  try {
+    const cfg = (await doc.getOptionalContentConfig()) as Iterable<[string, { name?: string | null }]>;
+    const r: Record<string, string> = {};
+    for (const [id, g] of cfg) if (g?.name) r[id] = String(g.name);
+    return r;
+  } catch { return {}; }
+}
+
 /** Lê traços, textos e imagens de uma página. `OPS` é a tabela de operadores do PDF.js. */
-export async function extrairFolha(pagina: PaginaPdfJs, OPS: Record<string, number>): Promise<FolhaPdf> {
+export async function extrairFolha(pagina: PaginaPdfJs, OPS: Record<string, number>, camadas?: Record<string, string>): Promise<FolhaPdf> {
   const vp = pagina.getViewport({ scale: 1 });
   const tela = vp.transform as Matriz;
   const nomes: Record<number, string> = {};
@@ -96,6 +108,9 @@ export async function extrairFolha(pagina: PaginaPdfJs, OPS: Record<string, numb
     return { x0: Math.min(...cs.map((c) => c[0])), y0: Math.min(...cs.map((c) => c[1])), x1: Math.max(...cs.map((c) => c[0])), y1: Math.max(...cs.map((c) => c[1])) };
   };
   const recortes: Caixa[] = [];
+  // Camadas do CAD (conteúdo opcional marcado com /OC): pilha das marcações abertas.
+  const marcas: (string | null)[] = [];
+  const camadaAtual = () => { for (let k = marcas.length - 1; k >= 0; k--) if (marcas[k]) return marcas[k]!; return undefined; };
   const cortar = (c: Caixa) => {
     recorte = recorte ? { x0: Math.max(recorte.x0, c.x0), y0: Math.max(recorte.y0, c.y0), x1: Math.min(recorte.x1, c.x1), y1: Math.min(recorte.y1, c.y1) } : c;
     const r = recorte as Caixa;
@@ -118,6 +133,13 @@ export async function extrairFolha(pagina: PaginaPdfJs, OPS: Record<string, numb
       }
       case "paintFormXObjectEnd": { const s = pilha.pop(); if (s) [ctm, preenchimento, contorno, pena, tracejado, recorte] = s; break; }
       case "clip": case "eoClip": proximoRecorte = true; break;
+      case "beginMarkedContentProps": {
+        const props = a[1] as { type?: string; id?: string } | null | undefined;
+        marcas.push(a[0] === "OC" && props?.id ? (camadas?.[props.id] ?? props.id) : null);
+        break;
+      }
+      case "beginMarkedContent": marcas.push(null); break;
+      case "endMarkedContent": marcas.pop(); break;
       case "beginText": tm = [1, 0, 0, 1, 0, 0]; tlm = [1, 0, 0, 1, 0, 0]; break;
       case "setTextMatrix": { const v = (Array.isArray(a[0]) || ArrayBuffer.isView(a[0]) || (a[0] && typeof a[0] === "object") ? Array.from(a[0] as ArrayLike<number>) : (a as number[])).map(Number); if (v.length === 6) { tm = v as Matriz; tlm = v as Matriz; } break; }
       case "setLeading": entrelinha = Number(a[0]) || 0; break;
@@ -191,6 +213,7 @@ export async function extrairFolha(pagina: PaginaPdfJs, OPS: Record<string, numb
               contorno: temContorno ? contorno : undefined, preenchimento: temPreenchimento ? preenchimento : undefined,
               espessura: temContorno ? Math.max(pena, 0) * escalaPena : 0,
               ...(temContorno && tracejado ? { tracejado: true } : {}),
+              ...(camadaAtual() ? { camada: camadaAtual() } : {}),
             });
           }
           atual = []; curvo = false;

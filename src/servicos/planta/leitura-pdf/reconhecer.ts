@@ -30,7 +30,7 @@ export type CotaLida = {
 };
 export type Escala = {
   ptPorMetro: number | null;
-  metodo: "cotas" | "escala-escrita" | "manual" | "nenhuma";
+  metodo: "cotas" | "escala-escrita" | "portas" | "manual" | "nenhuma";
   horizontal: number | null; vertical: number | null;
   /** Diferença entre a escala das cotas horizontais e das verticais (fração). */
   distorcao: number | null;
@@ -99,9 +99,13 @@ export type Leitura = {
   semParedes?: boolean;
   /** Folha sem planta para orçar (capa, índice, notas, cortes, perspectivas). */
   semPlanta?: boolean;
+  /** Ajustes da conferência que entraram nesta leitura (refeitos ao ler de novo). */
+  ajustes?: AjustesLeitura;
 };
 
 // ------------------------------------------------------------------ utilidades
+const CAMADA_PAREDE = /parede|alvenaria|wall|veda[cç]|drywall|divis[oó]ria|muro/i;
+const fmtM2 = (v: number) => `${v.toFixed(2).replace(".", ",")} m²`;
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 const r2 = (v: number) => Math.round(v * 100) / 100;
 const luz = (hex?: string) => {
@@ -164,6 +168,22 @@ function retangulo(t: Traco): Ret | null {
   return { cx: (ps[0][0] + ps[2][0]) / 2, cy: (ps[0][1] + ps[2][1]) / 2, comp: Math.max(l1, l2), larg: Math.min(l1, l2), ang: Math.atan2(q[1] - p[1], q[0] - p[0]), pontos: ps };
 }
 
+/** Feixes de três ou mais retas finas paralelas, do mesmo tamanho e bem juntas (vidro e caixilho): não são parede. */
+function feixesDeVidro(tracos: Traco[], maxVao: number): Set<number> {
+  const retas = tracos.filter((t) => t.contorno && !t.curvo && !t.preenchimento && t.pontos.length === 2 && !t.tracejado)
+    .map((t) => ({ t, a: t.pontos[0], b: t.pontos[1], L: dist(t.pontos[0], t.pontos[1]) })).filter((x) => x.L > maxVao * 2);
+  const ids = new Set<number>();
+  for (const x of retas) {
+    if (ids.has(x.t.id)) continue;
+    const u: P = [(x.b[0] - x.a[0]) / x.L, (x.b[1] - x.a[1]) / x.L];
+    const off = (y: (typeof retas)[number]) => -u[1] * (y.a[0] - x.a[0]) + u[0] * (y.a[1] - x.a[1]);
+    const par = retas.filter((y) => Math.abs(y.L - x.L) <= maxVao && Math.abs(u[0] * (y.b[1] - y.a[1]) - u[1] * (y.b[0] - y.a[0])) / y.L < 0.02 && Math.abs(off(y)) <= maxVao
+      && Math.min(dist(y.a, x.a) + dist(y.b, x.b), dist(y.a, x.b) + dist(y.b, x.a)) <= maxVao * 0.4 + 2 * Math.abs(off(y)));
+    if (new Set(par.map((y) => Math.round(off(y) * 2))).size >= 3) for (const y of par) ids.add(y.t.id);
+  }
+  return ids;
+}
+
 function segmentosDe(t: Traco): [P, P][] {
   const s: [P, P][] = [];
   for (let i = 0; i + 1 < t.pontos.length; i++) s.push([t.pontos[i], t.pontos[i + 1]]);
@@ -199,7 +219,9 @@ function usoDoNome(nome: string): { uso: string; externo: boolean } {
 const tituloAmbiente = (s: string) => s.toLocaleLowerCase("pt-BR").replace(/(^|\s)(\p{L})/gu, (m, a, b) => a + b.toLocaleUpperCase("pt-BR")).replace(/\b(De|Da|Do|Das|Dos|E)\b/g, (m) => m.toLowerCase());
 
 // ------------------------------------------------------------------ leitura
-export type OpcoesLeitura = { ptPorMetro?: number; semParedes?: boolean };
+/** Ajustes feitos na conferência: escala por dois pontos e linhas que fecham ambientes (coordenadas da folha, em pt). */
+export type AjustesLeitura = { ptPorMetro?: number; limites?: [P, P][] };
+export type OpcoesLeitura = AjustesLeitura & { semParedes?: boolean };
 
 /**
  * Lê a folha. Paredes que não fecham nenhum ambiente nem têm portas ou janelas não são edificação
@@ -266,14 +288,22 @@ function lerFolha(folha: FolhaPdf, opcoes: OpcoesLeitura): Leitura {
 
   // ---------------------------------------------------------------- 1. paredes, pilares e áreas
   const comContorno = tracos.filter((t) => t.contorno && t.espessura > 0 && luz(t.contorno) < 0.55);
+  // Camadas do CAD gravadas no PDF: com uma camada de paredes, só ela entra como parede (móveis e hachuras ficam fora,
+  // mesmo desenhados com a mesma pena).
+  const camadasParede = [...new Set(tracos.map((t) => t.camada).filter((c): c is string => !!c && CAMADA_PAREDE.test(c)))];
+  const daParede = (t: Traco) => !camadasParede.length || (!!t.camada && camadasParede.includes(t.camada));
+  const paraParede = comContorno.filter(daParede);
+  if (camadasParede.length) notas.push(`Paredes pela camada do desenho: ${camadasParede.join(", ")}.`);
   const penas = comContorno.map((t) => t.espessura);
   // Pena fina de referência (cotas, chamadas): o quartil inferior, para os símbolos não puxarem o limite para cima.
   const penaTipica = (() => { const v = [...penas].sort((a, b) => a - b); return v.length ? v[Math.floor((v.length - 1) / 4)] : 0.5; })();
   let limiteParede = Math.max(1.5, penaTipica * 2.2);
   const segParede: Seg[] = [];
   const sem = !!opcoes.semParedes;
-  for (const t of comContorno) {
-    if (sem || t.espessura < limiteParede || t.curvo || t.tracejado) continue;
+  // Vidro e caixilho (feixe de retas finas a menos de ~25 cm entre si na escala 1:50) ficam fora das paredes.
+  const vidros = feixesDeVidro(comContorno.filter((t) => t.espessura < 0.6), 14);
+  for (const t of paraParede) {
+    if (sem || t.espessura < limiteParede || t.curvo || t.tracejado || vidros.has(t.id)) continue;
     // Contorno de polígono com preenchimento claro é a borda de uma área (canteiro, piso), não parede.
     if (t.fechado && t.preenchimento && luz(t.preenchimento) >= 0.8 && luz(t.preenchimento) < 0.985) continue;
     for (const [a, b] of segmentosDe(t)) if (dist(a, b) >= t.espessura * 1.2) segParede.push({ a, b, w: t.espessura, traco: t.id });
@@ -309,11 +339,11 @@ function lerFolha(folha: FolhaPdf, opcoes: OpcoesLeitura): Leitura {
   let espessuraMinima = 0;
   let penaFaces = 0;
   if (!sem && segParede.length === 0) {
-    const pena = penaDeCorte(comContorno);
+    const pena = penaDeCorte(paraParede);
     if (pena) {
       const den = principal?.escala ?? Number(folha.textos.map((t) => t.texto).join(" ").match(/\b1\s*[:/]\s*(\d{2,4})\b/)?.[1] ?? 50);
       const ptm = 72 / 0.0254 / (den || 50);
-      const trechos = paredesPorFaces(comContorno, pena, 0.03 * ptm, 0.5 * ptm);
+      const trechos = paredesPorFaces(paraParede, pena, 0.03 * ptm, 0.5 * ptm);
       if (trechos.length) {
         segParede.push(...trechos);
         limiteParede = pena * 0.95;
@@ -326,9 +356,20 @@ function lerFolha(folha: FolhaPdf, opcoes: OpcoesLeitura): Leitura {
   // Paredes em linha dupla (padrão comum de CAD): sem traço grosso nem preenchimento, a parede é o espaço
   // entre duas linhas finas paralelas próximas. Entra quando a folha não tem paredes no outro padrão,
   // ou quando a legenda diz o que a linha dupla é (só os pares que encostam nas paredes).
-  const paredesDuplas = sem ? [] : segParede.length === 0 ? linhasDuplas(comContorno, folha)
-    : dupla ? linhasDuplas(comContorno.filter((t) => t.espessura < limiteParede), folha).filter((d) => [d.a, d.b].every((q) => segParede.some((o) => distSeg(q, o.a, o.b) <= o.w * 1.5 + 2)))
+  const semVidro = paraParede.filter((t) => !vidros.has(t.id));
+  const paredesDuplas = sem ? [] : segParede.length === 0 ? linhasDuplas(semVidro, folha)
+    : dupla ? linhasDuplas(semVidro.filter((t) => t.espessura < limiteParede), folha).filter((d) => [d.a, d.b].every((q) => segParede.some((o) => distSeg(q, o.a, o.b) <= o.w * 1.5 + 2)))
       .map((d) => ({ ...d, sit: dupla.situacao, conv: dupla.frase, divisoria: /divis/i.test(dupla.significado) })) : [];
+  // Linha dupla solta, sem encostar em nenhuma outra parede, é móvel desenhado com contorno duplo (cama, mesa, armário),
+  // e linha dupla mais fina que uma parede real (6 cm, a menor divisória de drywall) também não é parede.
+  if (segParede.length === 0 && paredesDuplas.length > 1) {
+    const ptmD = 72 / 0.0254 / (principal?.escala ?? Number(folha.textos.map((t) => t.texto).join(" ").match(/\b1\s*[:/]\s*(\d{2,4})\b/)?.[1] ?? 50));
+    const encosta = (d: Seg, o: Seg) => [d.a, d.b].some((q) => distSeg(q, o.a, o.b) <= (d.w + o.w) / 2 + 2);
+    for (let i = paredesDuplas.length - 1; i >= 0; i--) {
+      const d = paredesDuplas[i];
+      if (d.w < 0.06 * ptmD || !paredesDuplas.some((o) => o !== d && encosta(d, o))) paredesDuplas.splice(i, 1);
+    }
+  }
   segParede.push(...paredesDuplas);
   // Tracejado que vai de parede a parede, quando a legenda diz o que ele é (ex.: "tracejado: divisória a remover").
   const tracejada = convDe("tracejada");
@@ -349,7 +390,7 @@ function lerFolha(folha: FolhaPdf, opcoes: OpcoesLeitura): Leitura {
     if (!t.preenchimento) continue;
     const l = luz(t.preenchimento);
     const r = retangulo(t);
-    if (l < 0.45 && r && !sem && r.larg >= espessuraMinima) {
+    if (l < 0.45 && r && !sem && r.larg >= espessuraMinima && daParede(t)) {
       if (r.comp / r.larg >= 2.5) {
         const u: P = [Math.cos(r.ang), Math.sin(r.ang)];
         segParede.push({ a: [r.cx - (u[0] * r.comp) / 2, r.cy - (u[1] * r.comp) / 2], b: [r.cx + (u[0] * r.comp) / 2, r.cy + (u[1] * r.comp) / 2], w: r.larg, traco: t.id });
@@ -640,6 +681,33 @@ function lerFolha(folha: FolhaPdf, opcoes: OpcoesLeitura): Leitura {
     } else if (escalaEscrita && !semEscalaDeclarada) {
       ptPorMetro = 72 / 0.0254 / Number(escalaEscrita.split(":")[1]);
       metodo = "escala-escrita";
+    } else {
+      // Sem cotas e sem escala escrita: pela largura das portas. Arco de um quarto de volta com a folha saindo
+      // do centro; o raio mais comum é a porta de 0,80 m (a de uso geral em residências e salas).
+      const raios: number[] = [];
+      const retasF = tracos.filter((t) => !t.curvo && t.pontos.length === 2);
+      for (const t of tracos) {
+        if (!t.curvo || t.fechado) continue;
+        const ar = arcoDePontos(t.pontos);
+        if (!ar) continue;
+        const a = t.pontos[0], b = t.pontos[t.pontos.length - 1], r = ar.raio;
+        if (r < 8 || Math.abs(dist(a, b) - r * Math.SQRT2) > r * 0.15) continue;
+        const temFolha = retasF.some((f) => [f.pontos[0], f.pontos[1]].some((q) => dist(q, ar.centro) < r * 0.08) && Math.abs(dist(f.pontos[0], f.pontos[1]) - r) < r * 0.1);
+        if (temFolha) raios.push(r);
+      }
+      if (raios.length) {
+        raios.sort((x, y) => x - y);
+        // Grupo de raios iguais (3%) com mais portas; empate fica com o maior (porta comum é maior que a do banheiro).
+        let melhorR = raios[0], melhorN = 0;
+        for (const r of raios) { const n = raios.filter((x) => Math.abs(x / r - 1) <= 0.03).length; if (n >= melhorN) { melhorN = n; melhorR = r; } }
+        let s = melhorR / 0.8;
+        // Aproxima de uma escala usual quando fica a menos de 5% dela.
+        const usual = [20, 25, 50, 75, 100, 125, 200].map((d) => 72 / 0.0254 / d).find((u) => Math.abs(s / u - 1) <= 0.05);
+        if (usual) s = usual;
+        ptPorMetro = s;
+        metodo = "portas";
+        avisos.push(`Escala estimada pela largura das portas (${raios.length} ${raios.length === 1 ? "porta" : "portas"} de 0,80 m${usual ? `, 1:${Math.round(72 / 0.0254 / s)}` : ""}). Confira com uma medida conhecida em "Calibrar por dois pontos".`);
+      }
     }
   }
 
@@ -676,6 +744,7 @@ function lerFolha(folha: FolhaPdf, opcoes: OpcoesLeitura): Leitura {
 
   const vazio: Leitura = {
     versao: VERSAO_LEITOR, folha: { numero: folha.numero, largura: folha.largura, altura: folha.altura, rotacao: folha.rotacao }, origem, escala, cotas,
+    ...(opcoes.ptPorMetro || opcoes.limites?.length ? { ajustes: { ...(opcoes.ptPorMetro ? { ptPorMetro: opcoes.ptPorMetro } : {}), ...(opcoes.limites?.length ? { limites: opcoes.limites } : {}) } } : {}),
     paredes: [], aberturas: [], ambientes: [], pecas: [], areasDeclaradas: declaradas.map((d) => ({ textoId: d.t.id, rotulo: d.rotulo, valor: d.valor, calculado: null, criterio: "", diferenca: null })),
     areaConstruida: null, contornoConstruido: [], pendencias: [], avisos, notas, destinos: contarDestinos(folha.tracos, destino), naoUsados: [],
     legenda: {
@@ -976,6 +1045,32 @@ function lerFolha(folha: FolhaPdf, opcoes: OpcoesLeitura): Leitura {
       return [[a[0] + n[0], a[1] + n[1]], [b[0] + n[0], b[1] + n[1]], [b[0] - n[0], b[1] - n[1]], [a[0] - n[0], a[1] - n[1]]];
     };
     const naParede = (q: P, tol: number) => paredes.some((p) => distSeg(q, p.a, p.b) <= p.espessura / 2 + tol);
+    // Linhas traçadas na conferência ("Fechar ambiente"): só separam ambientes, sem custo.
+    // As pontas avançam 15 cm para encostar na parede mesmo com o clique um pouco antes dela.
+    for (const [a0, b0] of opcoes.limites ?? []) {
+      const a = M(a0), b = M(b0), L = dist(a, b);
+      if (L < 0.05) continue;
+      const u: P = [(b[0] - a[0]) / L, (b[1] - a[1]) / L];
+      pintar(tiraEntre([a[0] - u[0] * 0.15, a[1] - u[1] * 0.15], [b[0] + u[0] * 0.15, b[1] + u[1] * 0.15], 0.05), parede);
+    }
+    if (!porFaces) {
+      // Vidro ou caixilho entre duas paredes: feixe de três ou mais linhas finas paralelas, do mesmo tamanho,
+      // com as duas pontas encostadas em parede. Fecha o ambiente (a frente de vidro da sala de reunião).
+      const retas = tracos.filter((t) => t.contorno && !t.curvo && !t.preenchimento && t.pontos.length === 2 && !destino.has(t.id))
+        .map((t) => { const a = M(t.pontos[0]), b = M(t.pontos[1]); return { t, a, b, L: dist(a, b) }; }).filter((x) => x.L >= 0.5);
+      const usadas = new Set<number>();
+      for (const x of retas) {
+        if (usadas.has(x.t.id)) continue;
+        const u: P = [(x.b[0] - x.a[0]) / x.L, (x.b[1] - x.a[1]) / x.L];
+        const off = (y: (typeof retas)[number]) => -u[1] * (y.a[0] - x.a[0]) + u[0] * (y.a[1] - x.a[1]);
+        const par = retas.filter((y) => Math.abs(u[0] * (y.b[1] - y.a[1]) - u[1] * (y.b[0] - y.a[0])) / y.L < 0.02 && Math.abs(off(y)) <= 0.3
+          && Math.min(dist(y.a, x.a) + dist(y.b, x.b), dist(y.a, x.b) + dist(y.b, x.a)) <= 0.1 + 2 * Math.abs(off(y)));
+        if (new Set(par.map((y) => Math.round(off(y) * 100))).size < 3) continue;
+        if (!par.every((y) => naParede(y.a, 0.2) && naParede(y.b, 0.2))) continue;
+        for (const y of par) { usadas.add(y.t.id); pintar(tiraEntre(y.a, y.b, 0.05), parede); }
+        marcar(par.map((y) => y.t.id), "abertura");
+      }
+    }
     if (porFaces) {
       // Vértices dos traços que não são parede, para saber se há algo desenhado num vão.
       const grade = new Map<string, P[]>();
@@ -1121,7 +1216,7 @@ function lerFolha(folha: FolhaPdf, opcoes: OpcoesLeitura): Leitura {
       }
     }
 
-    const regioes: { marca: Uint8Array; rotulos: TextoPdf[]; externo: boolean; area?: (typeof areasM)[number] }[] = [];
+    const regioes: { marca: Uint8Array; rotulos: TextoPdf[]; externo: boolean; area?: (typeof areasM)[number]; semRotulo?: boolean }[] = [];
     for (const t of rotulos) {
       const c = M([t.x, t.y]);
       let [i, j] = celDe(c);
@@ -1145,6 +1240,108 @@ function lerFolha(folha: FolhaPdf, opcoes: OpcoesLeitura): Leitura {
       if (!tracoSimples) for (let k = 0; k < W * H; k++) if (parede[k]) marca[k] = 0;
       regioes.push({ marca, rotulos: [t], externo: true, area });
     }
+    // Etiquetas que dividem o espaço: dois ambientes no mesmo contorno, ou um ambiente bem maior que a área escrita
+    // nele (divisória que a planta não desenha). O corte é reto, onde o espaço é mais estreito, guiado pelas áreas escritas.
+    const areaCel = cel * cel;
+    const declDe = (t: TextoPdf) => declaradas.find((d) => d.rotuloId === t.id)?.valor;
+    const celDoRotulo = (t: TextoPdf) => celDe(M([t.x, t.y]));
+    const somar = (m: Uint8Array) => { let n = 0; for (let k = 0; k < W * H; k++) n += m[k]; return n; };
+    type Corte = { eixo: "x" | "y"; pos: number; largura: number; a: Uint8Array; b: Uint8Array; nota?: string };
+    const cortes = (m: Uint8Array, eixo: "x" | "y", de: number, ate: number) => {
+      // Células da região por coluna (ou linha) e a largura livre em cada posição.
+      const n = eixo === "x" ? W : H, porPos = new Int32Array(n);
+      for (let k = 0; k < W * H; k++) if (m[k]) porPos[eixo === "x" ? k % W : (k / W) | 0]++;
+      // "antes": área da região antes da posição do corte.
+      const lista: { pos: number; largura: number; antes: number }[] = [];
+      let acum = 0;
+      for (let p = 0; p < Math.min(n - 1, ate); p++) {
+        if (p >= Math.max(1, de) && porPos[p]) lista.push({ pos: p, largura: porPos[p] * cel, antes: acum * areaCel });
+        acum += porPos[p];
+      }
+      return lista;
+    };
+    const partir = (m: Uint8Array, eixo: "x" | "y", pos: number): [Uint8Array, Uint8Array] => {
+      const a = new Uint8Array(W * H), b = new Uint8Array(W * H);
+      for (let k = 0; k < W * H; k++) if (m[k]) ((eixo === "x" ? k % W : (k / W) | 0) < pos ? a : b)[k] = 1;
+      return [a, b];
+    };
+    const dividirRegiao = (r: (typeof regioes)[number]): (typeof regioes)[number][] => {
+      if (r.externo) return [r];
+      const total = somar(r.marca) * areaCel;
+      if (r.rotulos.length >= 2) {
+        // Separa as etiquetas pelo eixo em que estão mais afastadas, no maior intervalo entre elas.
+        const cs = r.rotulos.map((t) => ({ t, c: celDoRotulo(t) }));
+        const dx = Math.max(...cs.map((x) => x.c[0])) - Math.min(...cs.map((x) => x.c[0])), dy = Math.max(...cs.map((x) => x.c[1])) - Math.min(...cs.map((x) => x.c[1]));
+        const eixo: "x" | "y" = dx >= dy ? "x" : "y", ix = eixo === "x" ? 0 : 1;
+        cs.sort((a, b) => a.c[ix] - b.c[ix]);
+        let k = 0;
+        for (let i = 1; i < cs.length - 1; i++) if (cs[i + 1].c[ix] - cs[i].c[ix] > cs[k + 1].c[ix] - cs[k].c[ix]) k = i;
+        const lado1 = cs.slice(0, k + 1), lado2 = cs.slice(k + 1);
+        const d1 = lado1.map((x) => declDe(x.t)), d2 = lado2.map((x) => declDe(x.t));
+        const alvo = d1.every((v) => v != null) && d2.every((v) => v != null) ? (d1 as number[]).reduce((s, v) => s + v, 0) / ((d1 as number[]).reduce((s, v) => s + v, 0) + (d2 as number[]).reduce((s, v) => s + v, 0)) : null;
+        const opcoes = cortes(r.marca, eixo, lado1[lado1.length - 1].c[ix] + 1, lado2[0].c[ix]);
+        if (!opcoes.length) return [r];
+        const minL = Math.min(...opcoes.map((o) => o.largura));
+        const nota = (o: { antes: number }) => Math.abs(o.antes / total - (alvo ?? 0));
+        // Com as áreas escritas, o corte que melhor as reproduz entre os mais estreitos; sem elas, o mais estreito.
+        const melhor = (alvo != null ? opcoes.filter((o) => o.largura <= minL * 1.5 + 0.3).sort((a, b) => nota(a) - nota(b)) : opcoes.sort((a, b) => a.largura - b.largura))[0];
+        if (melhor.largura > 4) return [r];
+        const [a, b] = partir(r.marca, eixo, melhor.pos);
+        return [...dividirRegiao({ ...r, marca: a, rotulos: lado1.map((x) => x.t) }), ...dividirRegiao({ ...r, marca: b, rotulos: lado2.map((x) => x.t) })];
+      }
+      const d = declDe(r.rotulos[0]);
+      if (d == null || total <= d * 1.1 || total - d < 1) return [r];
+      // Um ambiente só, bem maior que a área escrita: corta onde o espaço estreita, ou entre a etiqueta e outro nome
+      // escrito no mesmo espaço (balcão, área de espera), deixando a área escrita do lado da etiqueta.
+      const c = celDoRotulo(r.rotulos[0]);
+      const naRegiao = (m: Uint8Array, t: TextoPdf) => { const [i, j] = celDe(M([t.x, t.y])); return m[j * W + i] === 1; };
+      const outrosNomes = folha.textos.filter((t) => !textosNaVista.has(t.id) && !rotulos.includes(t) && /^[A-Za-zÀ-ú][A-Za-zÀ-ú .\-/]{3,40}$/.test(t.texto.trim()) && naRegiao(r.marca, t)
+        && !r.rotulos.some((x) => x.texto.toLocaleUpperCase("pt-BR").includes(t.texto.trim().toLocaleUpperCase("pt-BR"))));
+      let achado: Corte | null = null;
+      for (const eixo of ["x", "y"] as const) {
+        const ix = eixo === "x" ? 0 : 1;
+        const todas = cortes(r.marca, eixo, 0, eixo === "x" ? W : H);
+        if (!todas.length) continue;
+        const larguraTipica = mediana(todas.map((o) => o.largura));
+        for (const o of todas) {
+          if (o.largura > 3) continue;
+          const ar = c[ix] < o.pos ? o.antes : total - o.antes;
+          if (Math.abs(ar - d) / d > 0.06 || total - ar < 0.8) continue;
+          if (achado && o.largura >= achado.largura) continue;
+          const estreita = o.largura <= larguraTipica * 0.85;
+          const ladoDoResto = (t: TextoPdf) => { const q = celDe(M([t.x, t.y]))[ix]; return c[ix] < o.pos ? q >= o.pos : q < o.pos; };
+          if (!estreita && !outrosNomes.some(ladoDoResto)) continue;
+          const [a, b] = partir(r.marca, eixo, o.pos);
+          const [doRotulo, resto] = c[ix] < o.pos ? [a, b] : [b, a];
+          achado = { eixo, pos: o.pos, largura: o.largura, a: doRotulo, b: resto };
+        }
+      }
+      if (!achado) return [r];
+      // O pedaço que sobra leva o nome de um texto escrito nele, se houver.
+      const nomeDoResto = outrosNomes.find((t) => naRegiao(achado!.b, t));
+      const resto = { ...r, marca: achado.b, rotulos: nomeDoResto ? [nomeDoResto] : [], semRotulo: !nomeDoResto };
+      notas.push(`${tituloAmbiente(r.rotulos[0].texto)}: a área escrita (${fmtM2(d)}) separou ${fmtM2(somar(achado.b) * areaCel)} sem divisória desenhada${nomeDoResto ? ` (${tituloAmbiente(nomeDoResto.texto)})` : ""}. Confira o limite na conferência.`);
+      if (nomeDoResto) { const i = notas.indexOf(nomeDoResto.texto); if (i >= 0) notas.splice(i, 1); }
+      return [{ ...r, marca: achado.a }, resto];
+    };
+    for (let i = regioes.length - 1; i >= 0; i--) {
+      const partes = dividirRegiao(regioes[i]);
+      if (partes.length > 1) regioes.splice(i, 1, ...partes);
+    }
+    // Dos dois lados de cada linha traçada na conferência: o espaço fechado sem etiqueta vira ambiente sem nome.
+    for (const [a0, b0] of opcoes.limites ?? []) {
+      const a = M(a0), b = M(b0), L = dist(a, b);
+      if (L < 0.05) continue;
+      const n: P = [-(b[1] - a[1]) / L, (b[0] - a[0]) / L], m: P = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      for (const lado of [1, -1]) {
+        const [i, j] = celDe([m[0] + n[0] * 0.15 * lado, m[1] + n[1] * 0.15 * lado]);
+        const k = j * W + i;
+        if (parede[k] || regioes.some((r) => r.marca[k])) continue;
+        const f = preencher(i, j, (v) => !parede[v]);
+        if (f.borda || f.celulas * areaCel < 0.5) continue;
+        regioes.push({ marca: f.marca, rotulos: [], externo: false, semRotulo: true });
+      }
+    }
     const hachuradas = new Set<number>();
     // Hachura de piso: linhas finas claras inteiras dentro de uma área preenchida (reticulado de piso).
     for (const t of tracos) {
@@ -1160,7 +1357,7 @@ function lerFolha(folha: FolhaPdf, opcoes: OpcoesLeitura): Leitura {
       if (areasM.some((a) => ps.every((q) => noContorno(q, a.pontos, 0.015)))) marcar([t.id], "contorno de área");
     }
     regioes.forEach((r) => {
-      const nome = tituloAmbiente(r.rotulos.map((t) => t.texto).join(" / "));
+      const nome = r.semRotulo ? "Ambiente sem nome" : tituloAmbiente(r.rotulos.map((t) => t.texto).join(" / "));
       const poly = contorno(r.marca);
       if (poly.length < 3) return;
       const { uso, externo } = usoDoNome(nome);
@@ -1389,6 +1586,8 @@ function lerFolha(folha: FolhaPdf, opcoes: OpcoesLeitura): Leitura {
     else if (/[uú]til|interna/.test(rot)) { calculado = r2(internas.reduce((s2, a) => s2 + a.area, 0)); criterio = "Soma das áreas internas dos ambientes"; }
     return { textoId: d.t.id, rotulo: d.rotulo, valor: d.valor, calculado, criterio, diferenca: calculado != null ? r2(calculado - d.valor) : null };
   });
+  for (const a of areasDeclaradas) if (a.calculado != null && a.criterio.startsWith("Área do ambiente") && a.calculado > a.valor * 1.1 && a.calculado - a.valor >= 0.5)
+    avisos.push(`${a.rotulo}: ${fmtM2(a.calculado)} pelo desenho e ${fmtM2(a.valor)} escritos na prancha. Pode faltar uma divisória que a planta não desenha: trace o limite com "Fechar ambiente".`);
 
   // ---------------------------------------------------------------- 9. o que falta para orçar
   const pendencias: Pendencia[] = [];

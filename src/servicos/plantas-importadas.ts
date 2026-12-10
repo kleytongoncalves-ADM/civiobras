@@ -158,6 +158,7 @@ export function validarLeitura(v: unknown): LeituraDoArquivo {
         cotas: lista(f.cotas, 2000, "cotas"), avisos: lista<string>(f.avisos, 200, "avisos").map((s) => txt(s, 600)), notas: lista<string>(f.notas, 400, "notas").map((s) => txt(s, 400)),
         naoUsados: lista<number>(f.naoUsados, 200000, "traços"), pendencias: lista(f.pendencias, 200, "pendências"),
         levantamento: validarLevantamento(f.levantamento), semParedes: f.semParedes === true || undefined, semPlanta: f.semPlanta === true || undefined,
+        ajustes: validarAjustes(f.ajustes),
         legenda: f.legenda && typeof f.legenda === "object" ? {
           convencoes: lista<NonNullable<Leitura["legenda"]>["convencoes"][number]>(f.legenda.convencoes, 50, "convenções").map((c) => ({ padrao: (c.padrao && typeof c.padrao === "object" ? c.padrao : {}), significado: txt(c.significado, 200), situacao: sit(c.situacao), frase: txt(c.frase, 300) })),
           alturaParedes: f.legenda.alturaParedes && num(f.legenda.alturaParedes.valor, 0.5, 20) ? { valor: f.legenda.alturaParedes.valor, frase: txt(f.legenda.alturaParedes.frase, 300) } : undefined,
@@ -318,4 +319,16 @@ export async function importacaoDoPrefixo(a: Ator, estudoId: string, prefixo: st
   await exigirEstudoVisivel(a, estudoId);
   const r = await comContexto(ctx(a), (c) => c.query("select id from planta_importada where estudo_id = $1 and hash like $2 limit 1", [estudoId, `${prefixo.slice(1)}%`]));
   return (r.rows[0]?.id as string) ?? null;
+}
+
+/** Ajustes da conferência (escala por dois pontos e linhas que fecham ambientes), em coordenadas da folha. */
+function validarAjustes(a: unknown): Leitura["ajustes"] {
+  if (!a || typeof a !== "object") return undefined;
+  const x = a as { ptPorMetro?: unknown; limites?: unknown };
+  const ok = (v: unknown) => typeof v === "number" && Number.isFinite(v) && Math.abs(v) < 1e6;
+  const ponto = (q: unknown): q is [number, number] => Array.isArray(q) && q.length === 2 && ok(q[0]) && ok(q[1]);
+  const ptPorMetro = ok(x.ptPorMetro) && (x.ptPorMetro as number) > 0.01 ? (x.ptPorMetro as number) : undefined;
+  const limites = Array.isArray(x.limites) ? x.limites.slice(0, 50).filter((l): l is [[number, number], [number, number]] => Array.isArray(l) && l.length === 2 && ponto(l[0]) && ponto(l[1])) : [];
+  if (!ptPorMetro && !limites.length) return undefined;
+  return { ...(ptPorMetro ? { ptPorMetro } : {}), ...(limites.length ? { limites } : {}) };
 }
