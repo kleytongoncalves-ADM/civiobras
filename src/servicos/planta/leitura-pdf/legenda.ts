@@ -29,6 +29,8 @@ export type Legenda = {
   terreno?: { cota: number; frase: string };
   alturaParedes?: { valor: number; frase: string };
   alturaDivisorias?: { valor: number; frase: string };
+  /** Material das paredes citado nas notas (drywall, bloco cerâmico). */
+  materialParedes?: { valor: "bloco" | "drywall"; frase: string };
   /** Frases em que a própria prancha diz que falta informação (sem etiqueta). */
   ausencias: string[];
 };
@@ -132,6 +134,14 @@ export function lerLegenda(textos: TextoPdf[], etiquetasDoDesenho: Set<string> =
     // Alturas de parede.
     const alt = f.match(new RegExp(String.raw`(p[ée][- ]direito|altura d[ao]s? (?:paredes?|alvenarias?))[^\d]{0,30}${NUM}\s*m\b`, "i"));
     if (alt) L.alturaParedes = { valor: num(alt[2]), frase: texto };
+    // Material das paredes citado em nota.
+    if (!L.materialParedes) {
+      if (/drywall|gesso acartonado/i.test(f)) L.materialParedes = { valor: "drywall", frase: texto };
+      else if (/bloco cer[aâ]mico|alvenaria de bloco|tijolo/i.test(f)) L.materialParedes = { valor: "bloco", frase: texto };
+    }
+    // "2,39 m de altura de parede" (nota de reforma).
+    const alt2 = alt ? null : f.match(new RegExp(String.raw`${NUM}\s*m\s+de\s+altura\s+d[eao]s?\s+(?:paredes?|alvenarias?|divis[oó]rias?)`, "i"));
+    if (alt2 && !L.alturaParedes) L.alturaParedes = { valor: num(alt2[1]), frase: texto };
     const div = f.match(new RegExp(String.raw`altura d[ao]s? divis[oó]rias?[^\d]{0,20}${NUM}\s*m\b`, "i"));
     if (div) L.alturaDivisorias = { valor: num(div[1]), frase: texto };
 

@@ -18,7 +18,7 @@ export const ROTULO_INICIO: Record<Inicio, { nome: string; texto: string }> = {
   terreno: { nome: "Criar terreno plano", texto: "Informe largura e profundidade do lote e ajuste o contorno no editor." },
   ambiente: { nome: "Criar ambiente", texto: "Informe as medidas do cômodo ou da área a reformar." },
   mapa: { nome: "Importar rua pelo mapa", texto: "Recorte a área no mapa. As ruas viram uma planta editável, sem orçamento." },
-  pdf: { nome: "Anexar planta do AutoCAD", texto: "Abre o terreno e já pede o DXF. Os andares são identificados pelo desenho." },
+  pdf: { nome: "Anexar planta", texto: "Abre o terreno e já pede a planta em PDF ou DXF. Você confere o que foi lido antes de aplicar." },
   salva: { nome: "Abrir planta salva", texto: "Começa a partir de um estudo já desenhado, que fica preservado." },
   area: { nome: "Desenhar a área", texto: "Informe as medidas da área de trabalho e desenhe por cima." },
 };

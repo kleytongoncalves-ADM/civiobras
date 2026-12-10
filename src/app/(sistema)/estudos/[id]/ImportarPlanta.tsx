@@ -6,7 +6,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
-import { AlertTriangle, Check, FileUp, Minus, Plus, Ruler, X } from "lucide-react";
+import { AlertTriangle, Check, FileUp, Minus, PenLine, Plus, Ruler, Undo2, X } from "lucide-react";
 import type { Importacao, LeituraDoArquivo } from "@/servicos/plantas-importadas";
 import { ROTULO_SITUACAO_IMPORTACAO } from "@/servicos/plantas-importadas-rotulos";
 import { catalogoDoTipo, type TipoEstudo } from "@/servicos/planta/catalogo";
@@ -34,11 +34,13 @@ const temDesenho = (l: Leitura) => l.paredes.length > 0 || (!!l.levantamento && 
 
 export type ResultadoAplicacao = { revisao: number; geometria: Geometria; resumo: ResumoAplicacao };
 
-export function ImportarPlanta({ estudoId, tipoEstudo, podeEditar, pavimentos, pavimentoAtual, revisaoAtual, aoAplicar, aoFechar, abrir }: {
+export function ImportarPlanta({ estudoId, tipoEstudo, podeEditar, pavimentos, pavimentoAtual, revisaoAtual, aoAplicar, aoFechar, aoEscolherDxf, abrir }: {
   estudoId: string; tipoEstudo: TipoEstudo; podeEditar: boolean; pavimentos: { id: string; nome: string }[]; pavimentoAtual: string;
   revisaoAtual: () => Promise<number | null>;
   aoAplicar: (r: ResultadoAplicacao, verResultado: boolean) => void;
   aoFechar: () => void;
+  /** Desenho do AutoCAD escolhido aqui: segue para a importação do DXF. */
+  aoEscolherDxf?: (f: File) => void;
   abrir?: { importacaoId: string; candidato?: string; folha?: number } | null;
 }) {
   const [lista, setLista] = useState<Importacao[] | null>(null);
@@ -65,6 +67,8 @@ export function ImportarPlanta({ estudoId, tipoEstudo, podeEditar, pavimentos, p
   const [mapa, setMapa] = useState<Record<string, string>>({});
   const [aba, setAba] = useState<Aba>(abrir?.candidato ? "elementos" : "resumo");
   const [calib, setCalib] = useState<{ pontos: P[]; distancia: string } | null>(null);
+  // "Fechar ambiente": linha traçada com dois cliques onde falta a divisória.
+  const [fechar, setFechar] = useState<P[] | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const [resultado, setResultado] = useState<ResultadoAplicacao | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -136,7 +140,8 @@ export function ImportarPlanta({ estudoId, tipoEstudo, podeEditar, pavimentos, p
 
   async function escolher(f: File) {
     setErro(""); setAviso(""); setResultado(null);
-    if (!/\.pdf$/i.test(f.name) && f.type !== "application/pdf") { setErro("Escolha um arquivo PDF."); return; }
+    if (/\.(dxf|dwg)$/i.test(f.name) && aoEscolherDxf) { aoEscolherDxf(f); return; }
+    if (!/\.pdf$/i.test(f.name) && f.type !== "application/pdf") { setErro(aoEscolherDxf ? "Escolha a planta em PDF ou o desenho do AutoCAD em DXF." : "Escolha um arquivo PDF."); return; }
     if (f.size > LIMITE) { setErro("O PDF passa de 40 MB. Divida as pranchas em arquivos menores."); return; }
     setEtapa("lendo"); setProgresso("Abrindo o PDF…");
     try {
@@ -206,21 +211,36 @@ export function ImportarPlanta({ estudoId, tipoEstudo, podeEditar, pavimentos, p
 
   // Calibração por dois pontos: clique na folha.
   function cliqueNaFolha(ev: React.MouseEvent<SVGSVGElement>) {
-    if (!calib || calib.pontos.length >= 2 || !svgRef.current || !leitura) return;
+    if (!svgRef.current || !leitura || (!calib && !fechar)) return;
     const r = svgRef.current.getBoundingClientRect();
     const p: P = [((ev.clientX - r.left) / r.width) * leitura.folha.largura, ((ev.clientY - r.top) / r.height) * leitura.folha.altura];
+    if (fechar) {
+      if (fechar.length === 0) { setFechar([p]); return; }
+      setFechar([]);
+      void lerDeNovo({ limites: [...(leitura.ajustes?.limites ?? []), [fechar[0], p]] });
+      return;
+    }
+    if (!calib || calib.pontos.length >= 2) return;
     setCalib({ ...calib, pontos: [...calib.pontos, p] });
+  }
+  // Lê a folha de novo com os ajustes da conferência (escala e limites) e guarda a nova leitura.
+  async function lerDeNovo(mudar: { ptPorMetro?: number; limites?: [P, P][] }) {
+    if (!folha || !aberta || !leitura) return false;
+    const ajustes = { ...leitura.ajustes, ...mudar };
+    if (!ajustes.limites?.length) delete ajustes.limites;
+    const nova = reconhecer(folha, ajustes);
+    const todas = leituras.map((l, i) => (i === folhaIdx ? nova : l));
+    const r = await acaoSubstituirLeitura(aberta.id, { folhas: todas });
+    if (r.erro) { setErro(r.erro); return false; }
+    setLeituras(todas); setErro("");
+    return true;
   }
   async function confirmarCalibracao() {
     if (!calib || calib.pontos.length < 2 || !folha || !aberta) return;
     const dReal = Number(calib.distancia.replace(",", "."));
     if (!(dReal > 0)) { setErro("Informe a distância real em metros."); return; }
     const dPt = Math.hypot(calib.pontos[1][0] - calib.pontos[0][0], calib.pontos[1][1] - calib.pontos[0][1]);
-    const nova = reconhecer(folha, { ptPorMetro: dPt / dReal });
-    const todas = leituras.map((l, i) => (i === folhaIdx ? nova : l));
-    const r = await acaoSubstituirLeitura(aberta.id, { folhas: todas });
-    if (r.erro) { setErro(r.erro); return; }
-    setLeituras(todas); setCalib(null); setErro("");
+    if (await lerDeNovo({ ptPorMetro: dPt / dReal })) setCalib(null);
   }
 
   const alternar = (id: string) => setExcluir((x) => { const n = new Set(x); if (n.has(id)) n.delete(id); else n.add(id); return n; });
@@ -280,9 +300,9 @@ export function ImportarPlanta({ estudoId, tipoEstudo, podeEditar, pavimentos, p
             {podeEditar && (
               <label className="ip-soltar" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); const f = e.dataTransfer.files?.[0]; if (f) void escolher(f); }}>
                 <FileUp aria-hidden="true" />
-                <b>Escolher PDF da planta</b>
-                <span>PDF vetorial, até 40 MB. O sistema lê paredes, portas, janelas, ambientes e cotas, e você confere antes de aplicar.</span>
-                <input type="file" accept="application/pdf,.pdf" onChange={(e) => { const f = e.target.files?.[0]; if (f) void escolher(f); e.target.value = ""; }} />
+                <b>{aoEscolherDxf ? "Escolher a planta (PDF ou DXF)" : "Escolher PDF da planta"}</b>
+                <span>PDF exportado do CAD ou do Revit, ou escaneado, até 40 MB: o sistema lê paredes, portas, janelas, ambientes e cotas, e você confere antes de aplicar.{aoEscolherDxf ? " DXF do AutoCAD: os andares são identificados pelo desenho." : ""}</span>
+                <input type="file" accept={aoEscolherDxf ? "application/pdf,.pdf,.dxf,.dwg" : "application/pdf,.pdf"} onChange={(e) => { const f = e.target.files?.[0]; if (f) void escolher(f); e.target.value = ""; }} />
               </label>
             )}
             <h3 className="mc-sub">Plantas anexadas a este estudo</h3>
@@ -317,7 +337,8 @@ export function ImportarPlanta({ estudoId, tipoEstudo, podeEditar, pavimentos, p
                 {(["paredes", "aberturas", "ambientes", "cotas", "pecas", "levantamento"] as const).filter((k) => k !== "levantamento" || lev).map((k) => (
                   <label key={k} className="ip-camada"><input type="checkbox" checked={camadas[k]} onChange={(e) => setCamadas({ ...camadas, [k]: e.target.checked })} />{k === "pecas" ? "peças" : k}</label>
                 ))}
-                {podeEditar && !estaAplicada && leitura.origem !== "escaneada" && <button type="button" className={`botao botao-neutro botao-pequeno ${calib ? "ativo" : ""}`} onClick={() => setCalib(calib ? null : { pontos: [], distancia: "" })}><Ruler aria-hidden="true" /> Calibrar por dois pontos</button>}
+                {podeEditar && !estaAplicada && leitura.origem !== "escaneada" && <button type="button" className={`botao botao-neutro botao-pequeno ${calib ? "ativo" : ""}`} onClick={() => { setFechar(null); setCalib(calib ? null : { pontos: [], distancia: "" }); }}><Ruler aria-hidden="true" /> Calibrar por dois pontos</button>}
+                {podeEditar && !estaAplicada && folha && leitura.escala.ptPorMetro && leitura.paredes.length > 0 && <button type="button" className={`botao botao-neutro botao-pequeno ${fechar ? "ativo" : ""}`} onClick={() => { setCalib(null); setFechar(fechar ? null : []); }} title="Trace a divisória que a planta não desenha: o ambiente é separado sem custo de parede"><PenLine aria-hidden="true" /> Fechar ambiente</button>}
               </div>
               {calib && (
                 <div className="ip-calibrar">
@@ -330,10 +351,17 @@ export function ImportarPlanta({ estudoId, tipoEstudo, podeEditar, pavimentos, p
                   <button type="button" className="botao botao-neutro botao-pequeno" onClick={() => setCalib(null)}>Cancelar</button>
                 </div>
               )}
+              {fechar && (
+                <div className="ip-calibrar">
+                  <span>{fechar.length ? "Clique no fim da divisória." : "Clique no início da divisória que falta, junto de uma parede."}</span>
+                  {!!leitura.ajustes?.limites?.length && <button type="button" className="botao botao-neutro botao-pequeno" onClick={() => void lerDeNovo({ limites: leitura.ajustes!.limites!.slice(0, -1) })}><Undo2 aria-hidden="true" /> Desfazer a última</button>}
+                  <button type="button" className="botao botao-neutro botao-pequeno" onClick={() => setFechar(null)}>Concluir</button>
+                </div>
+              )}
               <div className="ip-mesa" ref={mesaRef}>
                 <div className="ip-folha" style={{ width: leitura.folha.largura * zoom, height: leitura.folha.altura * zoom }}>
                   {doc ? <canvas ref={canvasRef} aria-label="Prancha original" /> : <div className="ip-sem-original">Original indisponível</div>}
-                  <svg ref={svgRef} viewBox={`0 0 ${leitura.folha.largura} ${leitura.folha.altura}`} className={calib ? "calibrando" : ""} onClick={cliqueNaFolha} aria-label="Traçado reconhecido">
+                  <svg ref={svgRef} viewBox={`0 0 ${leitura.folha.largura} ${leitura.folha.altura}`} className={calib || fechar ? "calibrando" : ""} onClick={cliqueNaFolha} aria-label="Traçado reconhecido">
                     <g style={{ opacity: opacidade }}>
                       {s && camadas.ambientes && leitura.ambientes.map((a) => {
                         const ps = a.contorno.map(pt);
@@ -403,6 +431,8 @@ export function ImportarPlanta({ estudoId, tipoEstudo, podeEditar, pavimentos, p
                       <rect key={t.id} className="ip-origem-texto" x={t.x - t.largura / 2 - 2} y={t.y - t.altura / 2 - 2} width={t.largura + 4} height={t.altura + 4} />
                     ))}
                     {calib?.pontos.map((p, i) => <circle key={i} className="ip-ponto" cx={p[0]} cy={p[1]} r={3} />)}
+                    {leitura.ajustes?.limites?.map(([a, b], i) => <line key={`l${i}`} className="ip-limite" x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} />)}
+                    {fechar?.map((p, i) => <circle key={`f${i}`} className="ip-ponto" cx={p[0]} cy={p[1]} r={3} />)}
                     {calib && calib.pontos.length === 2 && <line className="ip-ponto" x1={calib.pontos[0][0]} y1={calib.pontos[0][1]} x2={calib.pontos[1][0]} y2={calib.pontos[1][1]} />}
                   </svg>
                 </div>
@@ -439,7 +469,7 @@ export function ImportarPlanta({ estudoId, tipoEstudo, podeEditar, pavimentos, p
 
                 {aba === "escala" && (
                   <>
-                    <p>{leitura.escala.metodo === "cotas" ? "Calibrada pelas cotas escritas na folha." : leitura.escala.metodo === "manual" ? "Calibrada por dois pontos." : leitura.escala.metodo === "escala-escrita" ? `Pela escala escrita (${leitura.escala.escalaEscrita}).` : "Sem escala."}
+                    <p>{leitura.escala.metodo === "cotas" ? "Calibrada pelas cotas escritas na folha." : leitura.escala.metodo === "manual" ? "Calibrada por dois pontos." : leitura.escala.metodo === "escala-escrita" ? `Pela escala escrita (${leitura.escala.escalaEscrita}).` : leitura.escala.metodo === "portas" ? "Estimada pela largura das portas (0,80 m). Confira com uma medida conhecida." : "Sem escala."}
                       {leitura.escala.ptPorMetro && <> 1 m = {fmt(leitura.escala.ptPorMetro, 2)} pt{leitura.escala.horizontal && leitura.escala.vertical ? ` (horizontal ${fmt(leitura.escala.horizontal, 2)}, vertical ${fmt(leitura.escala.vertical, 2)})` : ""}.</>}</p>
                     <table className="ip-tabela">
                       <thead><tr><th>Cota</th><th>Direção</th><th>Medida</th><th className="num">Desenho</th><th className="num">Diferença</th><th>Situação</th></tr></thead>
@@ -587,7 +617,7 @@ export function ImportarPlanta({ estudoId, tipoEstudo, podeEditar, pavimentos, p
                     <tbody>{leituras.map((l, i) => (
                       <tr key={i} className={i === folhaIdx ? "sel" : ""} onClick={() => { if (i !== folhaIdx) { setFolhaIdx(i); setExcluir(new Set()); setMapa({}); setResultado(null); setSel(null); } }}>
                         <td>{l.folha.numero}</td><td>{l.lidaDaImagem ? "escaneada (lida)" : l.origem}</td><td className="num">{l.paredes.length}</td><td className="num">{l.ambientes.length}</td>
-                        <td>{i === folhaIdx ? "Em conferência" : l.paredes.length || l.levantamento ? "Pode ser aplicada" : l.origem === "escaneada" ? "Escaneada: traçado assistido" : "Sem planta reconhecida"}</td>
+                        <td>{i === folhaIdx ? "Em conferência" : l.paredes.length || l.levantamento ? "Pode ser aplicada" : l.origem === "escaneada" ? "Escaneada: traçado assistido" : l.semPlanta ? "Sem planta (corte, vista ou capa)" : "Sem planta reconhecida"}</td>
                       </tr>
                     ))}</tbody>
                   </table>

@@ -4,9 +4,9 @@
  * e a renderização da folha para a mesa de conferência.
  */
 import type { PDFDocumentProxy } from "pdfjs-dist";
-import { extrairFolha, type FolhaPdf, type PaginaPdfJs } from "@/servicos/planta/leitura-pdf/extrair";
+import { camadasDoPdf, extrairFolha, type FolhaPdf, type PaginaPdfJs } from "@/servicos/planta/leitura-pdf/extrair";
 import { reconhecer, type Leitura } from "@/servicos/planta/leitura-pdf/reconhecer";
-import { folhaEscaneada, imagensDaFolha, lerFolhaEscaneada, type EtapaEscaneada, type MotorTexto } from "@/servicos/planta/leitura-pdf/escaneada";
+import { folhaEscaneada, imagensDaFolha, juntarComVetorial, lerFolhaEscaneada, plantaEmImagem, type EtapaEscaneada, type MotorTexto } from "@/servicos/planta/leitura-pdf/escaneada";
 import type { ImagemRgba, TextoImagem } from "@/servicos/planta/leitura-pdf/raster";
 
 type PdfJs = typeof import("pdfjs-dist");
@@ -95,13 +95,15 @@ export async function lerFolhas(doc: PDFDocumentProxy, aoAvancar?: (n: number, t
   const total = Math.min(doc.numPages, 500);
   const r: FolhaLida[] = [];
   let motor: MotorNavegador | null = null;
+  const camadas = await camadasDoPdf(doc);
   try {
     for (let n = 1; n <= total; n++) {
       aoAvancar?.(n, total);
       const pagina = await doc.getPage(n);
-      let folha = await extrairFolha(pagina as unknown as PaginaPdfJs, m.OPS as unknown as Record<string, number>);
+      let folha = await extrairFolha(pagina as unknown as PaginaPdfJs, m.OPS as unknown as Record<string, number>, camadas);
       let daImagem = false;
-      if (folhaEscaneada(folha)) {
+      const colada = plantaEmImagem(folha);
+      if (folhaEscaneada(folha) || colada) {
         try {
           motor ??= await motorTexto();
           let imagens: [ImagemRgba, ImagemRgba] | null = null;
@@ -109,7 +111,8 @@ export async function lerFolhas(doc: PDFDocumentProxy, aoAvancar?: (n: number, t
             try { imagens = await imagensDaFolha(folha, (e) => desenharImagem(pagina, e), max); break; } catch { /* canvas grande demais: tenta menor */ }
           }
           if (!imagens) throw new Error("folha grande demais");
-          folha = await lerFolhaEscaneada(folha, imagens[0], imagens[1], motor, (e) => aoAvancar?.(n, total, ETAPAS[e]));
+          const lida = await lerFolhaEscaneada(folha, imagens[0], imagens[1], motor, (e) => aoAvancar?.(n, total, ETAPAS[e]));
+          folha = colada ? juntarComVetorial(folha, lida, colada) : lida;
           daImagem = true;
         } catch { /* sem leitura da imagem: segue como folha escaneada, para o traçado assistido */ }
       }

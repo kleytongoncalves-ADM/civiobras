@@ -92,8 +92,8 @@ export function elementosDaLeitura(l: Leitura, hash: string, d: Decisoes = {}): 
       id: id(p.id), item: "parede", nome: p.nome, situacao, origemMedida: "projeto", ...pav,
       pontos: [mv(p.a), mv(p.b)],
       props: {
-        material: d.materialParedes ?? "bloco", altura: altura ?? 2.8, espessura: fina ? 0.15 : p.espessura,
-        aConfirmar: situacao === "existente" ? "" : pendentes(altura == null && "altura", !d.materialParedes && "material", fina && "espessura"),
+        material: d.materialParedes ?? p.material ?? "bloco", altura: altura ?? 2.8, espessura: fina ? 0.15 : p.espessura,
+        aConfirmar: situacao === "existente" ? "" : pendentes(altura == null && "altura", !d.materialParedes && !p.material && "material", fina && "espessura"),
       },
     });
   }

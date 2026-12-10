@@ -224,16 +224,16 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
   const [pendente, setPendente] = useState<Pendente | null>(null);
   const [destaque, setDestaque] = useState<string[]>(destacarInicial);
   // Anexar planta: modal de importação (lista, conferência) e enquadramento do que acabou de entrar.
-  const [importarDxf, setImportarDxf] = useState(false);
+  const [importarDxf, setImportarDxf] = useState<boolean | File>(false);
   const [importar, setImportar] = useState<null | { importacaoId?: string; candidato?: string; folha?: number }>(null);
   const [aEnquadrar, setAEnquadrar] = useState<string[] | null>(null);
-  // Estudo criado com "Anexar planta do AutoCAD": abre a importação já na entrada.
+  // Estudo criado com "Anexar planta": abre a importação já na entrada.
   useEffect(() => {
     const u = new URL(window.location.href);
     if (u.searchParams.get("anexar") !== "1") return;
     u.searchParams.delete("anexar");
     window.history.replaceState(window.history.state, "", u.pathname + u.search);
-    const q = requestAnimationFrame(() => setImportarDxf(true));
+    const q = requestAnimationFrame(() => setImportar({}));
     return () => cancelAnimationFrame(q);
   }, []);
   const [painel, setPainel] = useState<"elemento" | "catalogo" | "orcamento" | "avisos">(destacarInicial.length ? "orcamento" : "elemento");
@@ -1980,7 +1980,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
           <button type="button" className="mc-icone" onClick={refazer} disabled={!historico.depois.length} title="Refazer (Ctrl+Y)"><Redo2 /></button>
           <button type="button" className="mc-icone so-largo" onClick={async () => { if (await descarregar()) requestAnimationFrame(() => window.print()); }} title="Imprimir a planta (prancha com carimbo)"><Printer /></button>
           <button type="button" className="mc-icone so-largo" onClick={alternarTelaCheia} title={telaCheia ? "Sair da tela cheia" : "Tela cheia"}>{telaCheia ? <Minimize2 /> : <Maximize2 />}</button>
-          {podeEditar && <button type="button" className="botao botao-neutro mc-botao" onClick={() => setImportarDxf(true)} title="Anexar a planta do AutoCAD (DXF); os andares são identificados pelo desenho" aria-label="Anexar planta do AutoCAD"><FileUp aria-hidden="true" /><span className="so-largo">Anexar planta</span></button>}
+          <button type="button" className="botao botao-neutro mc-botao" onClick={() => setImportar({})} title="Anexar a planta em PDF ou o desenho do AutoCAD em DXF e conferir o que foi lido" aria-label="Anexar planta"><FileUp aria-hidden="true" /><span className="so-largo">Anexar planta</span></button>
           {podeEditar && <button type="button" className="botao botao-primario mc-botao mc-conferir" onClick={abrirGeracao}><span className="so-largo">Conferir orçamento</span><span className="so-estreito">Orçamento</span></button>}
         </div>
       </header>
@@ -3190,7 +3190,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
       <Prancha geo={geoVista} estudo={pavimentos.length > 1 ? { ...estudo, nome: `${estudo.nome} · ${piso.nome}` } : estudo} reforma={reforma} base={base} revisao={revisao} orgao={orgao} autor={autor} />
 
       {importarDxf && podeEditar && <ImportarDxf
-        pavimentos={pavimentos} limite={Math.max(0, 3000 - projeto.elementos.length)} podePiso={CATALOGO.some((item) => item.id === "piso" && item.tipos.includes(estudo.tipo))}
+        pavimentos={pavimentos} arquivoInicial={importarDxf instanceof File ? importarDxf : undefined} limite={Math.max(0, 3000 - projeto.elementos.length)} podePiso={CATALOGO.some((item) => item.id === "piso" && item.tipos.includes(estudo.tipo))}
         aoFechar={() => setImportarDxf(false)}
         aoImportar={(elementos, novos) => {
           const terreno = { ...projeto.terreno };
@@ -3215,6 +3215,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
           revisaoAtual={async () => ((await descarregar()) ? revisaoRef.current : null)}
           aoAplicar={aplicouPlanta}
           aoFechar={() => setImportar(null)}
+          aoEscolherDxf={podeEditar ? (f) => { setImportar(null); setImportarDxf(f); } : undefined}
           abrir={importar.importacaoId ? { importacaoId: importar.importacaoId, candidato: importar.candidato, folha: importar.folha } : null}
         />
       )}

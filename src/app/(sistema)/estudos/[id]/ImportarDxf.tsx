@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { FileUp, Layers, X } from "lucide-react";
 import { lerDxf, type LeituraDxf } from "@/servicos/planta/leitura-dxf";
 import { destinoDaCamada, identificarAndares, nomeDoAmbiente, origemDoGrupo, PISO_A_PISO, situacaoDaCamada, type GrupoDxf } from "@/servicos/planta/andares-dxf";
@@ -17,8 +17,8 @@ const normal = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLower
 const NOVO = "novo";
 
 /** Anexar planta do AutoCAD: lê o DXF, identifica os andares e insere paredes, muros e pisos em cada pavimento. */
-export function ImportarDxf({ pavimentos, podePiso, limite, aoFechar, aoImportar }: {
-  pavimentos: Pavimento[]; podePiso: boolean; limite: number; aoFechar: () => void;
+export function ImportarDxf({ pavimentos, podePiso, limite, arquivoInicial, aoFechar, aoImportar }: {
+  pavimentos: Pavimento[]; podePiso: boolean; limite: number; arquivoInicial?: File; aoFechar: () => void;
   aoImportar: (elementos: Elemento[], novosPavimentos: Pavimento[]) => void;
 }) {
   const [leitura, setLeitura] = useState<LeituraDxf | null>(null);
@@ -122,6 +122,10 @@ export function ImportarDxf({ pavimentos, podePiso, limite, aoFechar, aoImportar
     if (!validos.length) { setErro("Os traços escolhidos não têm comprimento. Confira a unidade e as camadas."); return; }
     aoImportar(validos, novos.filter((p) => validos.some((el) => el.pavimentoId === p.id)));
   }
+
+  // DXF escolhido na janela "Anexar planta": lê assim que abre.
+  // eslint-disable-next-line react-hooks/exhaustive-deps, react-hooks/set-state-in-effect -- lê o arquivo recebido ao montar
+  useEffect(() => { if (arquivoInicial) void abrir(arquivoInicial); }, [arquivoInicial]);
 
   return <div className="mc-modal" role="dialog" aria-modal="true" aria-label="Anexar planta do AutoCAD">
     <div className="mc-modal-caixa grade dxf-caixa">

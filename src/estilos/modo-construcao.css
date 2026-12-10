@@ -655,6 +655,8 @@ html.mc-aberto, html.mc-aberto body { overflow: hidden; overscroll-behavior: non
 .ip-origem { fill: none; stroke: #ff00a8; stroke-width: 1.6; pointer-events: none; }
 .ip-origem-texto { fill: rgba(255, 0, 168, 0.12); stroke: #ff00a8; stroke-width: 1; pointer-events: none; }
 .ip-ponto { fill: #e8772e; stroke: #e8772e; stroke-width: 1.2; pointer-events: none; }
+.ip-limite { stroke: #e8772e; stroke-width: 1.6; stroke-dasharray: 4 3; pointer-events: none; }
+.ip-folha svg.calibrando g { pointer-events: none; }
 
 .ip-lado { display: flex; flex-direction: column; min-height: 0; border-left: 1px solid rgba(14, 76, 92, 0.12); padding-left: 12px; }
 .ip-abas { display: flex; flex-wrap: wrap; gap: 4px; }
