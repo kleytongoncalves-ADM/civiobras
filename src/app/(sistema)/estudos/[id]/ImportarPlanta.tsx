@@ -34,11 +34,13 @@ const temDesenho = (l: Leitura) => l.paredes.length > 0 || (!!l.levantamento && 
 
 export type ResultadoAplicacao = { revisao: number; geometria: Geometria; resumo: ResumoAplicacao };
 
-export function ImportarPlanta({ estudoId, tipoEstudo, podeEditar, pavimentos, pavimentoAtual, revisaoAtual, aoAplicar, aoFechar, abrir }: {
+export function ImportarPlanta({ estudoId, tipoEstudo, podeEditar, pavimentos, pavimentoAtual, revisaoAtual, aoAplicar, aoFechar, aoEscolherDxf, abrir }: {
   estudoId: string; tipoEstudo: TipoEstudo; podeEditar: boolean; pavimentos: { id: string; nome: string }[]; pavimentoAtual: string;
   revisaoAtual: () => Promise<number | null>;
   aoAplicar: (r: ResultadoAplicacao, verResultado: boolean) => void;
   aoFechar: () => void;
+  /** Desenho do AutoCAD escolhido aqui: segue para a importação do DXF. */
+  aoEscolherDxf?: (f: File) => void;
   abrir?: { importacaoId: string; candidato?: string; folha?: number } | null;
 }) {
   const [lista, setLista] = useState<Importacao[] | null>(null);
@@ -136,7 +138,8 @@ export function ImportarPlanta({ estudoId, tipoEstudo, podeEditar, pavimentos, p
 
   async function escolher(f: File) {
     setErro(""); setAviso(""); setResultado(null);
-    if (!/\.pdf$/i.test(f.name) && f.type !== "application/pdf") { setErro("Escolha um arquivo PDF."); return; }
+    if (/\.(dxf|dwg)$/i.test(f.name) && aoEscolherDxf) { aoEscolherDxf(f); return; }
+    if (!/\.pdf$/i.test(f.name) && f.type !== "application/pdf") { setErro(aoEscolherDxf ? "Escolha a planta em PDF ou o desenho do AutoCAD em DXF." : "Escolha um arquivo PDF."); return; }
     if (f.size > LIMITE) { setErro("O PDF passa de 40 MB. Divida as pranchas em arquivos menores."); return; }
     setEtapa("lendo"); setProgresso("Abrindo o PDF…");
     try {
@@ -280,9 +283,9 @@ export function ImportarPlanta({ estudoId, tipoEstudo, podeEditar, pavimentos, p
             {podeEditar && (
               <label className="ip-soltar" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); const f = e.dataTransfer.files?.[0]; if (f) void escolher(f); }}>
                 <FileUp aria-hidden="true" />
-                <b>Escolher PDF da planta</b>
-                <span>PDF vetorial, até 40 MB. O sistema lê paredes, portas, janelas, ambientes e cotas, e você confere antes de aplicar.</span>
-                <input type="file" accept="application/pdf,.pdf" onChange={(e) => { const f = e.target.files?.[0]; if (f) void escolher(f); e.target.value = ""; }} />
+                <b>{aoEscolherDxf ? "Escolher a planta (PDF ou DXF)" : "Escolher PDF da planta"}</b>
+                <span>PDF exportado do CAD ou do Revit, ou escaneado, até 40 MB: o sistema lê paredes, portas, janelas, ambientes e cotas, e você confere antes de aplicar.{aoEscolherDxf ? " DXF do AutoCAD: os andares são identificados pelo desenho." : ""}</span>
+                <input type="file" accept={aoEscolherDxf ? "application/pdf,.pdf,.dxf,.dwg" : "application/pdf,.pdf"} onChange={(e) => { const f = e.target.files?.[0]; if (f) void escolher(f); e.target.value = ""; }} />
               </label>
             )}
             <h3 className="mc-sub">Plantas anexadas a este estudo</h3>
@@ -587,7 +590,7 @@ export function ImportarPlanta({ estudoId, tipoEstudo, podeEditar, pavimentos, p
                     <tbody>{leituras.map((l, i) => (
                       <tr key={i} className={i === folhaIdx ? "sel" : ""} onClick={() => { if (i !== folhaIdx) { setFolhaIdx(i); setExcluir(new Set()); setMapa({}); setResultado(null); setSel(null); } }}>
                         <td>{l.folha.numero}</td><td>{l.lidaDaImagem ? "escaneada (lida)" : l.origem}</td><td className="num">{l.paredes.length}</td><td className="num">{l.ambientes.length}</td>
-                        <td>{i === folhaIdx ? "Em conferência" : l.paredes.length || l.levantamento ? "Pode ser aplicada" : l.origem === "escaneada" ? "Escaneada: traçado assistido" : "Sem planta reconhecida"}</td>
+                        <td>{i === folhaIdx ? "Em conferência" : l.paredes.length || l.levantamento ? "Pode ser aplicada" : l.origem === "escaneada" ? "Escaneada: traçado assistido" : l.semPlanta ? "Sem planta (corte, vista ou capa)" : "Sem planta reconhecida"}</td>
                       </tr>
                     ))}</tbody>
                   </table>

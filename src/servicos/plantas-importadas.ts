@@ -129,7 +129,7 @@ export function validarLeitura(v: unknown): LeituraDoArquivo {
         if (!ID.test(p.id) || !pto(p.a) || !pto(p.b) || !num(p.espessura, 0.01, 2)) throw new ErroDeRegra("Leitura inválida (parede).");
         return {
           id: p.id, a: p.a, b: p.b, espessura: p.espessura, tracos: lista<number>(p.tracos, 400, "traços").filter((x) => num(x, 0, 1e7)), nome: txt(p.nome, 80) || "Parede",
-          situacao: sit(p.situacao), convencao: txt(p.convencao, 200) || undefined, altura: opc(num(p.altura, 0.5, 20), p.altura), fonteAltura: txt(p.fonteAltura, 200) || undefined, tracoSimples: p.tracoSimples === true || undefined,
+          situacao: sit(p.situacao), convencao: txt(p.convencao, 200) || undefined, altura: opc(num(p.altura, 0.5, 20), p.altura), fonteAltura: txt(p.fonteAltura, 200) || undefined, material: p.material === "drywall" || p.material === "bloco" ? p.material : undefined, fonteMaterial: txt(p.fonteMaterial, 200) || undefined, tracoSimples: p.tracoSimples === true || undefined,
         };
       });
       const idsParedes = new Set(paredes.map((p) => p.id));
@@ -157,11 +157,12 @@ export function validarLeitura(v: unknown): LeituraDoArquivo {
         ...f, paredes, aberturas, ambientes, pecas,
         cotas: lista(f.cotas, 2000, "cotas"), avisos: lista<string>(f.avisos, 200, "avisos").map((s) => txt(s, 600)), notas: lista<string>(f.notas, 400, "notas").map((s) => txt(s, 400)),
         naoUsados: lista<number>(f.naoUsados, 200000, "traços"), pendencias: lista(f.pendencias, 200, "pendências"),
-        levantamento: validarLevantamento(f.levantamento), semParedes: f.semParedes === true || undefined,
+        levantamento: validarLevantamento(f.levantamento), semParedes: f.semParedes === true || undefined, semPlanta: f.semPlanta === true || undefined,
         legenda: f.legenda && typeof f.legenda === "object" ? {
           convencoes: lista<NonNullable<Leitura["legenda"]>["convencoes"][number]>(f.legenda.convencoes, 50, "convenções").map((c) => ({ padrao: (c.padrao && typeof c.padrao === "object" ? c.padrao : {}), significado: txt(c.significado, 200), situacao: sit(c.situacao), frase: txt(c.frase, 300) })),
           alturaParedes: f.legenda.alturaParedes && num(f.legenda.alturaParedes.valor, 0.5, 20) ? { valor: f.legenda.alturaParedes.valor, frase: txt(f.legenda.alturaParedes.frase, 300) } : undefined,
           alturaDivisorias: f.legenda.alturaDivisorias && num(f.legenda.alturaDivisorias.valor, 0.5, 20) ? { valor: f.legenda.alturaDivisorias.valor, frase: txt(f.legenda.alturaDivisorias.frase, 300) } : undefined,
+          materialParedes: f.legenda.materialParedes && (f.legenda.materialParedes.valor === "drywall" || f.legenda.materialParedes.valor === "bloco") ? { valor: f.legenda.materialParedes.valor, frase: txt(f.legenda.materialParedes.frase, 300) } : undefined,
           terreno: f.legenda.terreno && num(f.legenda.terreno.cota, -1e4, 1e4) ? { cota: f.legenda.terreno.cota, frase: txt(f.legenda.terreno.frase, 300) } : undefined,
           ausencias: lista<string>(f.legenda.ausencias, 50, "frases").map((t) => txt(t, 400)),
           camadas: lista<NonNullable<Leitura["legenda"]>["camadas"][number]>(f.legenda.camadas, 50, "camadas").filter((c) => num(c.espessura, 0, 5)).map((c) => ({ nome: txt(c.nome, 60), espessura: c.espessura, frase: txt(c.frase, 300) })),

@@ -44,6 +44,8 @@ export type ParedeLida = {
   situacao?: SituacaoLida; convencao?: string;
   /** Altura escrita na prancha (pé-direito, altura das divisórias) e a frase de onde veio. */
   altura?: number; fonteAltura?: string;
+  /** Material citado nas notas da prancha (só nas paredes novas) e a frase de onde veio. */
+  material?: "bloco" | "drywall"; fonteMaterial?: string;
   /** Desenhada em traço simples: a espessura do traço não é a da parede. */
   tracoSimples?: boolean;
 };
@@ -63,7 +65,7 @@ export type Pendencia = { id: string; campo: string; alvo: string; afeta: string
 export type Destino = "parede" | "abertura" | "contorno de área" | "hachura de piso" | "pilar" | "louça ou símbolo" | "fundo de texto" | "linha de cota"
   | "vista auxiliar" | "moldura e escala" | "levantamento" | "não usado";
 /** Resumo da legenda guardado com a leitura (para a conferência mostrar o que foi lido da prancha). */
-export type LegendaLida = Pick<Legenda, "convencoes" | "alturaParedes" | "alturaDivisorias" | "terreno" | "ausencias" | "camadas"> & {
+export type LegendaLida = Pick<Legenda, "convencoes" | "alturaParedes" | "alturaDivisorias" | "materialParedes" | "terreno" | "ausencias" | "camadas"> & {
   etiquetas: Record<string, { descricao?: string; situacao?: SituacaoLida }>;
   /** Frases da prancha (notas e legenda), para materiais citados ("piso intertravado"). */
   frases: string[];
@@ -95,6 +97,8 @@ export type Leitura = {
   legenda?: LegendaLida;
   /** Lida só como levantamento (sem paredes): pelo tipo do estudo ou porque as paredes não fecham nenhum ambiente. */
   semParedes?: boolean;
+  /** Folha sem planta para orçar (capa, índice, notas, cortes, perspectivas). */
+  semPlanta?: boolean;
 };
 
 // ------------------------------------------------------------------ utilidades
@@ -473,6 +477,8 @@ function lerFolha(folha: FolhaPdf, opcoes: OpcoesLeitura): Leitura {
     for (const t of comArea) {
       const a = areaSob(t)!;
       declaradas.push({ t: a, rotulo: tituloAmbiente(t.texto), valor: Number(a.texto.replace(/\s*m²/, "").replace(".", "").replace(",", ".")), rotuloId: t.id });
+      const i = notas.indexOf(a.texto);
+      if (i >= 0) notas.splice(i, 1);
     }
   }
 
@@ -673,7 +679,7 @@ function lerFolha(folha: FolhaPdf, opcoes: OpcoesLeitura): Leitura {
     paredes: [], aberturas: [], ambientes: [], pecas: [], areasDeclaradas: declaradas.map((d) => ({ textoId: d.t.id, rotulo: d.rotulo, valor: d.valor, calculado: null, criterio: "", diferenca: null })),
     areaConstruida: null, contornoConstruido: [], pendencias: [], avisos, notas, destinos: contarDestinos(folha.tracos, destino), naoUsados: [],
     legenda: {
-      convencoes: legenda.convencoes, alturaParedes: legenda.alturaParedes, alturaDivisorias: legenda.alturaDivisorias, terreno: legenda.terreno, ausencias: legenda.ausencias, camadas: legenda.camadas,
+      convencoes: legenda.convencoes, alturaParedes: legenda.alturaParedes, materialParedes: legenda.materialParedes, alturaDivisorias: legenda.alturaDivisorias, terreno: legenda.terreno, ausencias: legenda.ausencias, camadas: legenda.camadas,
       frases: legenda.frases.map((f) => f.texto).filter((f) => f.length > 12).slice(0, 80),
       etiquetas: Object.fromEntries(Object.entries(legenda.etiquetas).filter(([, e]) => e.descricao || e.situacao).map(([k, e]) => [k, { descricao: e.descricao, situacao: e.situacao }])),
     },
@@ -682,6 +688,15 @@ function lerFolha(folha: FolhaPdf, opcoes: OpcoesLeitura): Leitura {
   if (origem === "escaneada") {
     avisos.push("Folha escaneada (imagem): não há traços para o leitor reconhecer. As medidas precisam vir das cotas da folha.");
     return { ...vazio, pendencias: [{ id: "pd-escaneada", campo: "Traçado", alvo: `Folha ${folha.numero}`, afeta: "Todas as quantidades", comoCompletar: "Anexe o PDF exportado do CAD, se houver. Sem ele, desenhe as paredes no modo construção com as cotas da folha; a imagem fica guardada aqui para consulta.", elementos: [] }] };
+  }
+  // Folha sem planta: só cortes, vistas ou perspectivas (com título), ou capa, índice e notas (sem desenho).
+  if (vp && vp.principal == null) {
+    notas.push(`Folha só com ${vp.vistas.map((v) => v.titulo).join(", ")}: corte, vista e perspectiva não entram no orçamento.`);
+    return { ...vazio, semPlanta: true };
+  }
+  if (segParede.length <= 2 && !areasPt.length && tracos.length < 30 && cotasBrutas.length < 2) {
+    notas.push("Folha sem desenho de planta (capa, índice, notas ou imagem): nada a orçar.");
+    return { ...vazio, semPlanta: true };
   }
   if (!ptPorMetro) {
     avisos.push(segParede.length ? "Não foi possível calibrar pelas cotas. Marque dois pontos e informe a distância real." : "Nenhuma parede reconhecida nesta folha.");
@@ -692,7 +707,8 @@ function lerFolha(folha: FolhaPdf, opcoes: OpcoesLeitura): Leitura {
   const levantarResto = (ambs: AmbienteLido[]) => {
     const usados = new Set<number>();
     for (const [id, d] of destino) {
-      if (d === "vista auxiliar") continue;
+      // Com as vistas da prancha separadas, o que está fora da planta principal já tem destino.
+      if (d === "vista auxiliar" && !vp) continue;
       if (d === "contorno de área") {
         const a = areasPt.find((x) => x.traco === id);
         if (a && !ambs.some((r) => r.textoIds.length && (dentroDoPoligono(centroDe(a.pontos.map(M)), r.contorno) || r.contorno.every((q) => dentroDoPoligono(q, expandir(a.pontos.map(M), 0.05)))))) continue;
@@ -1329,6 +1345,8 @@ function lerFolha(folha: FolhaPdf, opcoes: OpcoesLeitura): Leitura {
     const amb = ambienteEm(c);
     // Fora dos ambientes, figura pequena é símbolo do levantamento (luminária, árvore, caixa), não louça.
     if (!amb) continue;
+    // Planta do Revit: o leiaute de móveis vem em linhas finas; só entra o que tem forma de louça.
+    const pequenaLouca = maior >= 0.3 && maior <= 1.0 && menor >= 0.25;
     const uso = amb?.uso;
     let tipo: PecaLida["tipo"] = "simbolo", descricao = "Símbolo sem correspondência no catálogo";
     let aplicavel = false;
@@ -1337,7 +1355,8 @@ function lerFolha(folha: FolhaPdf, opcoes: OpcoesLeitura): Leitura {
     else if (fechado && uso === "banheiro" && maior >= 0.42 && maior <= 0.8 && menor >= 0.28 && menor <= 0.55) {
       if (g.tracos.length >= 2) { tipo = "bacia"; descricao = "Bacia sanitária"; } else { tipo = "lavatorio"; descricao = "Lavatório"; }
       aplicavel = true;
-    } else if (uso === "cozinha" || uso === "servico") { tipo = "pia"; descricao = uso === "cozinha" ? "Cuba da pia" : "Tanque"; }
+    } else if ((uso === "cozinha" || uso === "servico") && (!porFaces || pequenaLouca)) { tipo = "pia"; descricao = uso === "cozinha" ? "Cuba da pia" : "Tanque"; }
+    if (porFaces && tipo === "simbolo") continue;
     pecas.push({ id: "", tipo, centro: c, largura: r2(lw), profundidade: r2(lh), ambienteId: amb?.id, tracos: g.tracos.map((t) => t.id), aplicavel, descricao });
   }
   pecas.forEach((p, i) => { p.id = `x${i + 1}`; });
@@ -1373,10 +1392,13 @@ function lerFolha(folha: FolhaPdf, opcoes: OpcoesLeitura): Leitura {
 
   // ---------------------------------------------------------------- 9. o que falta para orçar
   const pendencias: Pendencia[] = [];
+  const mat = legenda.materialParedes;
+  if (mat) for (const p of paredes) if (p.situacao !== "existente" && p.situacao !== "remover") { p.material = mat.valor; p.fonteMaterial = mat.frase; }
   const orcaveis = paredes.filter((p) => p.situacao !== "existente");
   const semAltura = orcaveis.filter((p) => p.altura == null);
   if (semAltura.length) pendencias.push({ id: "pd-altura-paredes", campo: "Altura das paredes (pé-direito)", alvo: `${semAltura.length} paredes`, afeta: "Alvenaria, chapisco, massa, pintura, estrutura e telhado", comoCompletar: "Informe a altura na conferência ou no cartão de cada parede. Sem ela, só o comprimento fica disponível.", elementos: semAltura.map((p) => p.id) });
-  if (orcaveis.length) pendencias.push({ id: "pd-material-paredes", campo: "Material das paredes", alvo: `${orcaveis.length} paredes`, afeta: "Escolha da composição de alvenaria", comoCompletar: "Escolha bloco cerâmico ou drywall. A prancha não traz legenda de material.", elementos: orcaveis.map((p) => p.id) });
+  const semMaterial = orcaveis.filter((p) => !p.material);
+  if (semMaterial.length) pendencias.push({ id: "pd-material-paredes", campo: "Material das paredes", alvo: `${semMaterial.length} paredes`, afeta: "Escolha da composição de alvenaria", comoCompletar: "Escolha bloco cerâmico ou drywall. A prancha não traz legenda de material.", elementos: semMaterial.map((p) => p.id) });
   const portas = aberturas.filter((a) => a.tipo === "porta" && a.situacao !== "existente"), janelas = aberturas.filter((a) => a.tipo === "janela" && a.situacao !== "existente");
   const portasSem = portas.filter((a) => a.altura == null), janelasSem = janelas.filter((a) => a.altura == null || a.peitoril == null);
   if (portas.length) pendencias.push({ id: "pd-portas", campo: portasSem.length ? "Altura e material das portas" : "Material das portas", alvo: `${portas.length} portas`, afeta: "Kit de porta e desconto do vão na parede",
@@ -1393,6 +1415,39 @@ function lerFolha(folha: FolhaPdf, opcoes: OpcoesLeitura): Leitura {
 
   for (const a of ambientes) a.textoIds.forEach((i) => textosUsados.add(i));
   const levantamento = levantarResto(ambientes);
+  if (porFaces && ambientes.length) {
+    // Edificação do Revit: símbolos sem legenda dentro dos ambientes são o leiaute de móveis, não serviço.
+    const predio = contornoConstruido.length >= 3 ? expandir(contornoConstruido, 0.3) : null;
+    const noPredio = (c: P) => ambientes.some((a) => dentroDoPoligono(c, a.contorno)) || (predio != null && dentroDoPoligono(c, predio));
+    const moveis = levantamento.simbolos.filter((x) => !x.descricao && !x.vista && noPredio(x.centro));
+    const tampos = levantamento.areas.filter((a) => !a.descricao && !a.etiqueta && a.area < 2 && noPredio(centroDe(a.contorno)));
+    if (moveis.length || tampos.length) {
+      const fora = new Set([...moveis, ...tampos].map((x) => x.id));
+      levantamento.simbolos = levantamento.simbolos.filter((x) => !fora.has(x.id));
+      levantamento.areas = levantamento.areas.filter((x) => !fora.has(x.id));
+      const mudou = new Set<string>();
+      for (const a of levantamento.areas) {
+        const c = a.contem.filter((i) => !fora.has(i));
+        if (c.length === a.contem.length) continue;
+        a.contem = c;
+        a.liquida = r2(a.area - c.reduce((t, i) => t + (levantamento.areas.find((b) => b.id === i)?.area ?? 0), 0));
+        mudou.add(a.id);
+      }
+      // Área que perdeu os móveis de dentro volta a valer inteira (o piso passa por baixo deles).
+      levantamento.resumo = levantamento.resumo.filter((r) => !(r.grupo === "Áreas" && r.ids.length === 1 && mudou.has(r.ids[0]) && /: sem /.test(r.descricao)))
+        .map((r) => r.grupo === "Áreas" && r.ids.length === 1 && mudou.has(r.ids[0]) && !levantamento.areas.find((a) => a.id === r.ids[0])!.contem.length
+          ? { ...r, descricao: r.descricao.replace(/: total$/, ""), criterio: "Contorno fechado, como desenhado" } : r);
+      levantamento.pendencias = levantamento.pendencias.filter((p) => p.id !== "pl-simbolos");
+      const resto = levantamento.simbolos.filter((x) => !x.descricao && !x.vista);
+      if (resto.length) levantamento.pendencias.push({ id: "pl-simbolos", campo: "Significado dos símbolos", alvo: `${resto.length} símbolo(s): ${[...new Set(resto.map((x) => x.nomeForma.toLowerCase()))].join(", ")}`, afeta: "Qual serviço cada símbolo representa", comoCompletar: "A legenda não explica esses símbolos. Escolha o item do catálogo na conferência ou deixe como referência.", elementos: resto.map((x) => x.id) });
+      levantamento.resumo = levantamento.resumo.flatMap((r) => {
+        if (!r.ids.some((i) => fora.has(i))) return [r];
+        const ids = r.ids.filter((i) => !fora.has(i));
+        return ids.length && r.unidade === "un" ? [{ ...r, ids, quantidade: ids.length }] : [];
+      });
+      notas.push(`Móveis e bancadas do leiaute (${fora.size} figuras dentro da edificação) ficam fora do orçamento.`);
+    }
+  }
   const temLev = levantamento.areas.length || levantamento.trechos.length || levantamento.simbolos.length;
   pendencias.push(...levantamento.pendencias);
   avisos.push(...levantamento.avisos);
