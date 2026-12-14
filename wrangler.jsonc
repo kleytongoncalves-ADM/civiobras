@@ -24,5 +24,8 @@
   "placement": { "mode": "targeted", "region": "aws:sa-east-1" },
   // Lembretes de cotação: todo dia às 8h de Brasília (11h UTC), como na Vercel.
   "triggers": { "crons": ["0 11 * * *"] },
-  "observability": { "enabled": true }
+  "observability": { "enabled": true },
+  // Código minificado: o Worker tem cerca de 31 MB e a Cloudflare limita o tempo de partida (1 s de CPU).
+  // Minificado cai para cerca de 22 MB e a partida medida localmente vai de ~620 ms para ~420 ms.
+  "minify": true
 }
