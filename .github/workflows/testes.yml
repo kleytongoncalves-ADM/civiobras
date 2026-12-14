@@ -122,3 +122,71 @@ jobs:
             robo-paginas/
             servidor.log
           retention-days: 14
+
+  # Mesmo robô, com o sistema montado para a Cloudflare (OpenNext) e rodando no motor dela (workerd).
+  # Pega cedo qualquer coisa que funcione na Vercel e quebre na Cloudflare.
+  robo-paginas-cloudflare:
+    needs: testes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://civiobra:civiobra@localhost:5432/civiobra
+      TZ: America/Sao_Paulo
+      SENHA_DEMO: Demo@123
+      ROBO_SENHA: Demo@123
+      NEXT_TELEMETRY_DISABLED: "1"
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Preparar banco
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -v ON_ERROR_STOP=1 <<'SQL'
+          create role civiobra login password 'civiobra' nosuperuser createdb;
+          create database civiobra owner civiobra;
+          SQL
+      - run: npm ci
+      - name: Migrar e carregar a demonstração
+        run: |
+          touch .env
+          npm run migrar
+          npm run semear
+          NOME="Dono de teste" EMAIL="dono@teste.civiobras.com.br" SENHA="$SENHA_DEMO" npm run criar-dono
+      - name: Montar para a Cloudflare e subir no workerd
+        run: |
+          npm run cf:build
+          printf 'CRON_SECRET=segredo-de-teste\n' > .dev.vars
+          (npx wrangler dev --port 8787 --ip 127.0.0.1 --test-scheduled > servidor-cloudflare.log 2>&1 &)
+          for i in $(seq 1 60); do curl -sf http://127.0.0.1:8787/api/saude && break; sleep 2; done
+          curl -sf "http://127.0.0.1:8787/__scheduled?cron=0+11+*+*+*"
+      - name: Instalar o navegador do robô
+        run: |
+          npm i --no-save playwright@1.55.0
+          npx playwright install --with-deps chromium
+      - name: Passar pelas páginas (direção, contratada e dono)
+        run: ROBO_URL=http://127.0.0.1:8787 node scripts/robo-paginas.mjs direcao,contratada,dono robo-paginas-cloudflare
+      - name: Guardar relatório
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: robo-paginas-cloudflare
+          path: |
+            robo-paginas-cloudflare/
+            servidor-cloudflare.log
+          retention-days: 14

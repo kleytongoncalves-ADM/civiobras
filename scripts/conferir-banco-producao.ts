@@ -3,7 +3,12 @@ import { setTimeout as esperar } from "node:timers/promises";
 import { fecharPool, pool } from "../src/lib/db";
 
 async function conferir() {
-  if (process.env.VERCEL_ENV !== "production" && process.env.CONTEXT !== "production") return;
+  // Produção na Vercel, no Netlify ou na Cloudflare (Workers Builds no ramo de produção).
+  const producao =
+    process.env.VERCEL_ENV === "production" ||
+    process.env.CONTEXT === "production" ||
+    process.env.WORKERS_CI_BRANCH === "claude/elegant-cannon-c2dfry";
+  if (!producao) return;
   const esperadas = readdirSync("db/migracoes").filter((nome) => nome.endsWith(".sql"));
   let pendentes = esperadas;
   for (let tentativa = 0; tentativa < 24; tentativa++) {

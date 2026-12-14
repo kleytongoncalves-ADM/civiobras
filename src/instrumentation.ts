@@ -8,6 +8,18 @@ export async function onRequestError(
   contexto: { routerKind: string; routePath: string; routeType: string },
 ) {
   if (process.env.NEXT_RUNTIME !== "nodejs" || process.env.NODE_ENV === "test") return;
+  const trabalho = registrar(erro, pedido, contexto);
+  // Na Cloudflare, o que não termina antes da resposta é cortado: o registro precisa ser declarado com waitUntil.
+  const cf = (globalThis as unknown as Record<symbol, { ctx?: { waitUntil(p: Promise<unknown>): void } } | undefined>)[Symbol.for("__cloudflare-context__")];
+  cf?.ctx?.waitUntil(trabalho);
+  await trabalho;
+}
+
+async function registrar(
+  erro: unknown,
+  pedido: { path: string; method: string; headers: Record<string, string | string[] | undefined> },
+  contexto: { routerKind: string; routePath: string; routeType: string },
+) {
   try {
     const { registrarErro } = await import("./servicos/erros");
     const { usuarioDaSessao } = await import("./servicos/auth");

@@ -1,0 +1,28 @@
+// Configuração do sistema na Cloudflare (Workers + OpenNext). Na Vercel este arquivo é ignorado.
+// Build: npm run cf:build · Teste local: npm run cf:preview · Publicação: feita pelo Workers Builds.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "app",
+  "main": "cloudflare/worker.mjs",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  // Arquivos de public/ e do build (_next/static), servidos sem passar pelo Worker.
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  // Banco: Supabase pelo Hyperdrive. O id é criado na fase 2 (com a senha do papel civiobra_app).
+  // Cache de consultas DESLIGADO no Hyperdrive: o isolamento entre órgãos depende do set_config da transação.
+  // localConnectionString vale só para o teste local (npm run cf:preview).
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "00000000000000000000000000000000",
+      "localConnectionString": "postgres://civiobra:civiobra@localhost:5432/civiobra"
+    }
+  ],
+  // Otimização da imagem da logo na prancha (next/image).
+  "images": { "binding": "IMAGES" },
+  // Roda perto do banco (Supabase em São Paulo): quase toda página faz várias consultas.
+  "placement": { "mode": "targeted", "region": "aws:sa-east-1" },
+  // Lembretes de cotação: todo dia às 8h de Brasília (11h UTC), como na Vercel.
+  "triggers": { "crons": ["0 11 * * *"] },
+  "observability": { "enabled": true }
+}

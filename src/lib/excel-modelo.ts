@@ -9,6 +9,7 @@ import path from "node:path";
 import ExcelJS from "exceljs";
 
 import { FORMATO, MARCA } from "./excel-marca";
+import { arquivoPublicoNaCloudflare, naCloudflare } from "./db";
 
 export { FORMATO, MARCA };
 
@@ -43,7 +44,11 @@ const logoDaPasta = new WeakMap<ExcelJS.Workbook, number>();
 let logoCache: Buffer | null | undefined;
 export async function logo() {
   if (logoCache !== undefined) return logoCache;
-  try { logoCache = await readFile(path.join(process.cwd(), "public", "marca", "logo.png")); } catch { logoCache = null; }
+  try {
+    logoCache = naCloudflare()
+      ? await arquivoPublicoNaCloudflare("marca/logo.png")
+      : await readFile(path.join(process.cwd(), "public", "marca", "logo.png"));
+  } catch { logoCache = null; }
   return logoCache;
 }
 
