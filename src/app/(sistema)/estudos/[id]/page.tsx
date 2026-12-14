@@ -8,7 +8,7 @@ import { pode } from "@/servicos/permissoes";
 import { ROTULO_FONTE, ROTULO_REGIME, type Fonte, type Regime } from "@/servicos/precos";
 import { mesAno } from "@/lib/formato";
 import "@/estilos/modo-construcao.css";
-import { ModoConstrucao } from "./ModoConstrucao";
+import { ModoConstrucao } from "./ModoConstrucaoNoNavegador";
 
 export const metadata: Metadata = { title: "Modo construção" };
 
