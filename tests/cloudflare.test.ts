@@ -61,3 +61,19 @@ describe("arquivos de public/ na Cloudflare", () => {
     expect(await arquivoPublicoNaCloudflare("marca/logo.png")).toBeNull();
   });
 });
+
+describe("tarefa agendada na Cloudflare", () => {
+  it("o Worker calcula a mesma chave que a rota dos lembretes confere", async () => {
+    const { chaveDeTarefa: chaveDoWorker } = await import("../cloudflare/chave-tarefa.mjs");
+    const { chaveDeTarefa } = await import("../src/servicos/cotacoes");
+    const antes = process.env.COTACAO_SEGREDO;
+    process.env.COTACAO_SEGREDO = "segredo-de-teste";
+    try {
+      expect(chaveDoWorker({ COTACAO_SEGREDO: "segredo-de-teste" }, "lembretes")).toBe(chaveDeTarefa("lembretes"));
+      expect(chaveDoWorker({ COTACAO_SEGREDO: "outro" }, "lembretes")).not.toBe(chaveDeTarefa("lembretes"));
+      expect(() => chaveDoWorker({}, "lembretes")).toThrow();
+    } finally {
+      if (antes === undefined) delete process.env.COTACAO_SEGREDO; else process.env.COTACAO_SEGREDO = antes;
+    }
+  });
+});
