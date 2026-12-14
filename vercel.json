@@ -4,6 +4,6 @@
   "framework": "nextjs",
   "regions": ["gru1"],
   "redirects": [
-    { "source": "/:caminho*", "destination": "https://app.net-sistemas.workers.dev/:caminho*", "permanent": false }
+    { "source": "/:caminho*", "destination": "https://civiobras.net-sistemas.workers.dev/:caminho*", "permanent": false }
   ]
 }
