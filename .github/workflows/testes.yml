@@ -171,7 +171,7 @@ jobs:
       - name: Montar para a Cloudflare e subir no workerd
         run: |
           npm run cf:build
-          printf 'CRON_SECRET=segredo-de-teste\n' > .dev.vars
+          printf 'COTACAO_SEGREDO=segredo-de-teste\n' > .dev.vars
           (npx wrangler dev --port 8787 --ip 127.0.0.1 --test-scheduled > servidor-cloudflare.log 2>&1 &)
           for i in $(seq 1 60); do curl -sf http://127.0.0.1:8787/api/saude && break; sleep 2; done
           curl -sf "http://127.0.0.1:8787/__scheduled?cron=0+11+*+*+*"

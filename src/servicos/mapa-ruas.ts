@@ -15,7 +15,7 @@ export { lerOverpass };
 const AGENTE = "CiviObras/1.0 (orcamento de obras publicas)";
 const NOMINATIM = process.env.GEOCODIFICADOR_URL || "https://nominatim.openstreetmap.org/search";
 const OVERPASS = process.env.OVERPASS_URL || "";
-const SITE = process.env.SITE_URL || "https://civiobras.vercel.app";
+const SITE = process.env.SITE_URL || "https://app.civiobras.workers.dev";
 
 export type Endereco = { nome: string; lat: number; lon: number; caixa?: [number, number, number, number] };
 

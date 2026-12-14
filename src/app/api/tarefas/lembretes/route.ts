@@ -4,7 +4,7 @@ import { chaveDeTarefa } from "@/servicos/cotacoes";
 
 export const dynamic = "force-dynamic";
 
-/** Lembrete de prazo das cotações. Chamado pela tarefa agendada do Netlify (netlify/functions/lembretes-cotacao.mts). */
+/** Lembrete de prazo das cotações. Chamado pela tarefa agendada da Cloudflare (cloudflare/worker.mjs) com a chave de tarefa. */
 export async function POST(request: Request) {
   const recebida = Buffer.from(request.headers.get("x-chave-tarefa") ?? "");
   const esperada = Buffer.from(chaveDeTarefa("lembretes"));
@@ -13,7 +13,7 @@ export async function POST(request: Request) {
   return Response.json({ enviados });
 }
 
-/** Mesma tarefa, chamada pelo agendador da Vercel (vercel.json), que envia "Bearer CRON_SECRET". */
+/** Mesma tarefa pelo formato do agendador da Vercel ("Bearer CRON_SECRET"). Sem CRON_SECRET, responde 401. */
 export async function GET(request: Request) {
   const segredo = process.env.CRON_SECRET;
   const recebida = Buffer.from(request.headers.get("authorization") ?? "");
