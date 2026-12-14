@@ -26,3 +26,8 @@ grant execute on all functions in schema public to civiobra_app;
 alter default privileges in schema public grant select, insert, update, delete on tables to civiobra_app;
 alter default privileges in schema public grant usage, select on sequences to civiobra_app;
 alter default privileges in schema public grant execute on functions to civiobra_app;
+
+-- Acesso da Cloudflare (Hyperdrive "civiobras-banco"), criado em 14/12/2026 pelo administrador:
+--   create role civiobra_cf login nosuperuser nocreatedb nocreaterole inherit nobypassrls in role civiobra_app password '...';
+-- Ele herda as permissões do civiobra_app (inclusive as concedidas por migrações futuras) e,
+-- como ele, não ignora a proteção por órgão. A senha fica só no Hyperdrive.

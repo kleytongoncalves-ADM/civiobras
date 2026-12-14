@@ -8,13 +8,13 @@
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   // Arquivos de public/ e do build (_next/static), servidos sem passar pelo Worker.
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
-  // Banco: Supabase pelo Hyperdrive. O id é criado na fase 2 (com a senha do papel civiobra_app).
+  // Banco: Supabase pelo Hyperdrive "civiobras-banco" (papel civiobra_cf, membro de civiobra_app; pooler em modo sessão).
   // Cache de consultas DESLIGADO no Hyperdrive: o isolamento entre órgãos depende do set_config da transação.
   // localConnectionString vale só para o teste local (npm run cf:preview).
   "hyperdrive": [
     {
       "binding": "HYPERDRIVE",
-      "id": "00000000000000000000000000000000",
+      "id": "5094ddbd4920407ab9f242ffbdc629d3",
       "localConnectionString": "postgres://civiobra:civiobra@localhost:5432/civiobra"
     }
   ],
