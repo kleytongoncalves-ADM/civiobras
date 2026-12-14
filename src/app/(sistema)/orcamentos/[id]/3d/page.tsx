@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Visualizador3D } from "@/componentes/visualizador-3d/Visualizador3D";
+import { Visualizador3D } from "@/componentes/visualizador-3d/Visualizador3DNoNavegador";
 import { montarDeposito } from "@/servicos/cena-3d";
 import { carregarCena } from "../cena";
 import { carregarOrcamento } from "../carregar";

@@ -6,7 +6,7 @@ import { dataHora } from "@/lib/formato";
 import { listarLeiturasIfc } from "@/servicos/ifc";
 import { carregarOrcamento } from "../carregar";
 import { acaoRemoverLeituraIfc } from "./acoes";
-import { LeitorIfc } from "./LeitorIfc";
+import { LeitorIfc } from "./LeitorIfcNoNavegador";
 
 export const metadata: Metadata = { title: "IFC do orçamento" };
 

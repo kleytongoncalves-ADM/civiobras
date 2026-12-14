@@ -6,7 +6,7 @@ import { sedeDoOrgao, podeDefinirSede } from "@/servicos/deslocamento";
 import { imoveisNoMapa } from "@/servicos/imoveis";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
 import { acaoSede } from "./acoes";
-import { MapaObras } from "./MapaObras";
+import { MapaObras } from "./MapaObrasNoNavegador";
 import "./mapa.css";
 
 export const metadata: Metadata = { title: "Mapa das obras" };

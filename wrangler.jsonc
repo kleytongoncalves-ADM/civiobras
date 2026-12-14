@@ -2,7 +2,7 @@
 // Build: npm run cf:build · Teste local: npm run cf:preview · Publicação: feita pelo Workers Builds.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "app",
+  "name": "civiobras",
   "main": "cloudflare/worker.mjs",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
