@@ -25,7 +25,47 @@ export function opcoesDeConexao(url: string): PoolConfig {
   };
 }
 
+/**
+ * Na Cloudflare (Workers), uma conexão aberta numa requisição não pode ser usada por outra.
+ * Lá o banco é acessado pelo Hyperdrive (pool perto do banco) e cada requisição ganha um
+ * pool próprio, guardado pelo contexto da requisição que o adaptador OpenNext mantém.
+ * A cifragem até o Supabase fica com o Hyperdrive. Fora da Cloudflare, nada muda.
+ */
+type ContextoCloudflare = { env?: { HYPERDRIVE?: { connectionString?: string }; ASSETS?: { fetch(r: Request): Promise<Response> } } };
+const poolsPorRequisicao = new WeakMap<object, Pool>();
+
+function contextoCloudflare(): ContextoCloudflare | undefined {
+  return (globalThis as unknown as Record<symbol, ContextoCloudflare | undefined>)[Symbol.for("__cloudflare-context__")];
+}
+
+/** O sistema está rodando na Cloudflare (dentro de uma requisição do Worker)? */
+export function naCloudflare(): boolean {
+  return Boolean(contextoCloudflare()?.env);
+}
+
+/** Arquivo de public/ lido pelo servidor na Cloudflare, onde não há disco: vem dos arquivos estáticos do Worker. */
+export async function arquivoPublicoNaCloudflare(caminho: string): Promise<Buffer | null> {
+  const assets = contextoCloudflare()?.env?.ASSETS;
+  if (!assets) return null;
+  const r = await assets.fetch(new Request(`https://assets.local/${caminho.replace(/^\/+/, "")}`));
+  return r.ok ? Buffer.from(await r.arrayBuffer()) : null;
+}
+
+function poolDaRequisicao(): Pool | null {
+  const cf = contextoCloudflare();
+  const url = cf?.env?.HYPERDRIVE?.connectionString;
+  if (!cf || !url) return null;
+  let p = poolsPorRequisicao.get(cf);
+  if (!p) {
+    p = new Pool({ connectionString: url, max: 5, connectionTimeoutMillis: 10_000, allowExitOnIdle: true });
+    poolsPorRequisicao.set(cf, p);
+  }
+  return p;
+}
+
 export function pool(): Pool {
+  const daRequisicao = poolDaRequisicao();
+  if (daRequisicao) return daRequisicao;
   if (!globalThis.__civiobraPool) {
     const url = process.env.DATABASE_URL;
     if (!url) throw new Error("DATABASE_URL não configurada.");

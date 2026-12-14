@@ -1,5 +1,6 @@
 import "server-only";
 import { headers } from "next/headers";
+import { naCloudflare } from "@/lib/db";
 import { emailComMuitasRecusas, redeTravada, registrarAcesso, type AreaDeAcesso } from "@/servicos/registro-acesso";
 
 export const AVISO_MUITAS_TENTATIVAS = "Muitas tentativas. Aguarde alguns minutos e tente de novo.";
@@ -14,7 +15,9 @@ export async function redeDaRequisicao(): Promise<string | null> {
   return redeDosCabecalhos(await headers());
 }
 
-export function redeDosCabecalhos(h: Pick<Headers, "get">): string | null {
+export function redeDosCabecalhos(h: Pick<Headers, "get">, cloudflare = naCloudflare()): string | null {
+  // Na Cloudflare, só cf-connecting-ip é preenchido pela plataforma; os outros chegam como o visitante mandou.
+  if (cloudflare) return (h.get("cf-connecting-ip") ?? "").trim() || null;
   return (h.get("x-real-ip") ?? h.get("x-forwarded-for")?.split(",")[0] ?? "").trim() || null;
 }
 

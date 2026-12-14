@@ -50,3 +50,8 @@ next-env.d.ts
 .cache-sco
 /robo-paginas/
 /public/tesseract/
+
+# cloudflare (opennext + wrangler)
+/.open-next/
+/.wrangler/
+.dev.vars*
