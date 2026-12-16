@@ -1,11 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Captions, ChevronLeft, ChevronRight, List, Maximize, Minimize, Pause, Play, RotateCcw, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, List, Maximize, Minimize, Pause, Play, RotateCcw, X } from "lucide-react";
 import dados from "./capitulos.json";
 
 type Legenda = { inicio: number; fim: number; texto: string };
-type Capitulo = { id: string; titulo: string; inicio: number; fim: number; legendas: Legenda[] };
+type Capitulo = { id: string; titulo: string; parte?: string; inicio: number; fim: number; legendas: Legenda[] };
 const CAPITULOS = dados.capitulos as Capitulo[];
 const DURACAO = dados.duracao;
 const VELOCIDADES = [1, 1.5, 2] as const;
@@ -17,8 +17,9 @@ const relogio = (s: number) => {
 const capituloEm = (t: number) => Math.max(0, CAPITULOS.findLastIndex((c) => t >= c.inicio - 0.05));
 
 /**
- * Player da demonstração guiada: um vídeo gravado do próprio sistema, com dados fictícios,
- * dividido em capítulos e com legendas em português.
+ * Player da demonstração guiada: um vídeo narrado, gravado do próprio sistema com dados fictícios,
+ * dividido em capítulos. Selo, títulos dos capítulos e legendas já vêm no vídeo; a legenda também
+ * fica em arquivo separado (public/demonstracao/legendas.srt).
  */
 export function PlayerDemonstracao({ voltar }: { voltar: string }) {
   const video = useRef<HTMLVideoElement>(null);
@@ -28,7 +29,6 @@ export function PlayerDemonstracao({ voltar }: { voltar: string }) {
   const [tocando, setTocando] = useState(false);
   const [fim, setFim] = useState(false);
   const [velocidade, setVelocidade] = useState<(typeof VELOCIDADES)[number]>(1);
-  const [legendas, setLegendas] = useState(true);
   const [lista, setLista] = useState(false);
   const [telaCheia, setTelaCheia] = useState(false);
   const [ativo, setAtivo] = useState(true);
@@ -37,7 +37,6 @@ export function PlayerDemonstracao({ voltar }: { voltar: string }) {
 
   const atual = capituloEm(tempo);
   const cap = CAPITULOS[atual];
-  const legenda = cap?.legendas.find((l) => tempo >= l.inicio && tempo < l.fim)?.texto ?? "";
 
   const mostrarControles = useCallback(() => {
     setAtivo(true);
@@ -88,7 +87,7 @@ export function PlayerDemonstracao({ voltar }: { voltar: string }) {
     return () => document.removeEventListener("fullscreenchange", aoMudar);
   }, []);
 
-  // Teclado: espaço ou K tocam e pausam, setas andam 5 s, Page Up/Down trocam de capítulo, C liga legendas, F tela cheia, Esc sai.
+  // Teclado: espaço ou K tocam e pausam, setas andam 5 s, Page Up/Down trocam de capítulo, F tela cheia, Esc sai.
   useEffect(() => {
     function tecla(e: KeyboardEvent) {
       if (e.altKey || e.ctrlKey || e.metaKey) return;
@@ -104,7 +103,6 @@ export function PlayerDemonstracao({ voltar }: { voltar: string }) {
         case "PageUp": case "p": case "P": e.preventDefault(); irCapitulo(t - CAPITULOS[capituloEm(t)].inicio > 2 ? capituloEm(t) : capituloEm(t) - 1); break;
         case "PageDown": case "n": case "N": e.preventDefault(); irCapitulo(capituloEm(t) + 1); break;
         case "Home": e.preventDefault(); irPara(0); break;
-        case "c": case "C": setLegendas((x) => !x); break;
         case "f": case "F": alternarTelaCheia(); break;
         case "Escape": if (lista) setLista(false); else if (!document.fullscreenElement) sair(); break;
         default: return;
@@ -137,21 +135,15 @@ export function PlayerDemonstracao({ voltar }: { voltar: string }) {
   return (
     <div ref={caixa} className={`demo ${visiveis ? "" : "demo-quieto"}`} onPointerMove={mostrarControles} onFocusCapture={mostrarControles}
       role="region" aria-label="Demonstração do CiviObras">
-      <div className="demo-selo" role="note">Demonstração fictícia, dados de exemplo</div>
       <button type="button" className="demo-sair" onClick={sair} aria-label="Sair da demonstração" title="Sair (Esc)"><X /></button>
 
       <div className="demo-palco">
         <video ref={video} className="demo-video" src="/demonstracao/demonstracao.mp4" poster="/demonstracao/capa.jpg" preload="metadata" playsInline
-          aria-label="Vídeo da demonstração, sem áudio; as legendas narram cada passo" onClick={alternar}
+          aria-label="Vídeo narrado da demonstração, com legendas" onClick={alternar}
           onTimeUpdate={(e) => setTempo(e.currentTarget.currentTime)} onPlay={() => { setTocando(true); setFim(false); mostrarControles(); }}
           onPause={() => setTocando(false)} onEnded={() => { setTocando(false); setFim(true); }}
           onWaiting={() => setCarregando(true)} onCanPlay={() => setCarregando(false)} onLoadedMetadata={() => setCarregando(false)} />
 
-        {tocando && <div key={cap.id} className="demo-titulo-cap" aria-hidden="true"><small>Capítulo {atual + 1} de {CAPITULOS.length}</small>{cap.titulo}</div>}
-
-        <div className="demo-legenda" aria-live={legendas ? "polite" : "off"} aria-atomic="true">
-          {legendas && legenda && (tocando || tempo > 0) && <span>{legenda}</span>}
-        </div>
 
         {!tocando && !fim && (
           <button type="button" className="demo-centro" onClick={tocar} aria-label={tempo > 0 ? "Continuar a demonstração" : "Assistir à demonstração"}>
@@ -197,7 +189,6 @@ export function PlayerDemonstracao({ voltar }: { voltar: string }) {
               <button key={v} type="button" aria-pressed={velocidade === v} onClick={() => setVelocidade(v)}>{String(v).replace(".", ",")}x</button>
             ))}
           </div>
-          <button type="button" className="demo-bt" aria-pressed={legendas} onClick={() => setLegendas((x) => !x)} aria-label="Legendas" title="Legendas (C)"><Captions /></button>
           <button type="button" className="demo-bt" aria-expanded={lista} aria-controls="demo-capitulos" onClick={() => setLista((x) => !x)} aria-label="Capítulos" title="Capítulos"><List /></button>
           <button type="button" className="demo-bt demo-so-tela" onClick={alternarTelaCheia} aria-label={telaCheia ? "Sair da tela cheia" : "Tela cheia"} title="Tela cheia (F)">{telaCheia ? <Minimize /> : <Maximize />}</button>
         </div>
@@ -211,6 +202,7 @@ export function PlayerDemonstracao({ voltar }: { voltar: string }) {
         <ol>
           {CAPITULOS.map((c, i) => (
             <li key={c.id}>
+              {c.parte && c.parte !== CAPITULOS[i - 1]?.parte && <span className="demo-parte">{c.parte}</span>}
               <button type="button" aria-current={i === atual ? "step" : undefined} onClick={() => { irCapitulo(i); setLista(false); }}>
                 <span className="num">{String(i + 1).padStart(2, "0")}</span>
                 <b>{c.titulo}</b>

@@ -3,12 +3,13 @@ import { describe, expect, it } from "vitest";
 import dados from "../src/componentes/demonstracao/capitulos.json";
 
 describe("demonstração em vídeo", () => {
-  it("tem os 19 capítulos do roteiro, em ordem e sem buracos", () => {
-    expect(dados.capitulos).toHaveLength(19);
+  it("tem os 21 capítulos do roteiro narrado, em ordem, sem buracos e nas seis partes", () => {
+    expect(dados.capitulos).toHaveLength(21);
+    expect(new Set(dados.capitulos.map((c) => c.parte)).size).toBe(6);
     let fim = 0;
     for (const c of dados.capitulos) {
       expect(c.inicio).toBeCloseTo(fim, 1);
-      expect(c.fim - c.inicio).toBeGreaterThan(8);
+      expect(c.fim - c.inicio).toBeGreaterThan(6);
       expect(c.legendas.length).toBeGreaterThan(0);
       for (const l of c.legendas) {
         expect(l.texto.trim()).not.toBe("");
@@ -18,8 +19,8 @@ describe("demonstração em vídeo", () => {
       fim = c.fim;
     }
     expect(dados.duracao).toBeCloseTo(fim, 1);
-    expect(dados.duracao).toBeGreaterThan(180);
-    expect(dados.duracao).toBeLessThan(330);
+    expect(dados.duracao).toBeGreaterThanOrEqual(270);
+    expect(dados.duracao).toBeLessThanOrEqual(300);
   });
 
   it("o vídeo cabe no limite de arquivo estático da hospedagem", () => {
@@ -27,5 +28,6 @@ describe("demonstração em vídeo", () => {
     expect(existsSync(arquivo)).toBe(true);
     expect(statSync(arquivo).size).toBeLessThan(25 * 1024 * 1024);
     expect(existsSync("public/demonstracao/capa.jpg")).toBe(true);
+    expect(existsSync("public/demonstracao/legendas.srt")).toBe(true);
   });
 });
