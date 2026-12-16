@@ -1,0 +1,457 @@
+{
+ "duracao": 302.53,
+ "capitulos": [
+  {
+   "id": "abertura",
+   "titulo": "Abertura e login",
+   "inicio": 0,
+   "fim": 12.5,
+   "legendas": [
+    {
+     "inicio": 0.4,
+     "fim": 2.2,
+     "texto": "CiviObras: gestão de obras públicas, do orçamento ao encerramento."
+    },
+    {
+     "inicio": 2.2,
+     "fim": 6.92,
+     "texto": "Cada pessoa entra com o próprio login e perfil: direção, engenharia, fiscal, financeiro e contratada."
+    },
+    {
+     "inicio": 6.92,
+     "fim": 12.5,
+     "texto": "Aqui entra a diretora de obras da Prefeitura de Vila Exemplo, uma cidade fictícia."
+    }
+   ]
+  },
+  {
+   "id": "painel",
+   "titulo": "Painel gerencial",
+   "inicio": 12.5,
+   "fim": 24.7,
+   "legendas": [
+    {
+     "inicio": 12.9,
+     "fim": 16.91,
+     "texto": "O painel gerencial reúne indicadores, situação das obras e alertas."
+    },
+    {
+     "inicio": 16.91,
+     "fim": 19.2,
+     "texto": "Cada obra aparece com semáforo de prazo, custo e pendências."
+    },
+    {
+     "inicio": 19.2,
+     "fim": 22.22,
+     "texto": "Os alertas levam direto ao que falta resolver, como documentos obrigatórios."
+    },
+    {
+     "inicio": 22.22,
+     "fim": 24.7,
+     "texto": "A agenda mostra os próximos vencimentos de contratos, garantias e prazos."
+    }
+   ]
+  },
+  {
+   "id": "obra",
+   "titulo": "Cadastro da obra",
+   "inicio": 24.7,
+   "fim": 40.73,
+   "legendas": [
+    {
+     "inicio": 25.1,
+     "fim": 32.76,
+     "texto": "Toda obra começa pelo cadastro: código, nome, tipo, local e datas previstas."
+    },
+    {
+     "inicio": 32.76,
+     "fim": 38.4,
+     "texto": "Os dados ficam disponíveis para orçamento, contrato, medições e relatórios."
+    },
+    {
+     "inicio": 38.4,
+     "fim": 40.73,
+     "texto": "Obra cadastrada. A partir daqui, tudo fica ligado a ela."
+    }
+   ]
+  },
+  {
+   "id": "orcamento",
+   "titulo": "Orçamento com SINAPI, SICRO e SCO-Rio",
+   "inicio": 40.73,
+   "fim": 51.23,
+   "legendas": [
+    {
+     "inicio": 41.13,
+     "fim": 43.63,
+     "texto": "O orçamento usa as bases oficiais SINAPI, SICRO e SCO-Rio, com a data-base sempre à vista."
+    },
+    {
+     "inicio": 43.63,
+     "fim": 47.14,
+     "texto": "A busca aceita código ou descrição do serviço."
+    },
+    {
+     "inicio": 47.14,
+     "fim": 51.23,
+     "texto": "Cada composição mostra fonte, código, unidade e preço da base escolhida."
+    }
+   ]
+  },
+  {
+   "id": "bdi",
+   "titulo": "BDI e encargos",
+   "inicio": 51.23,
+   "fim": 63.17,
+   "legendas": [
+    {
+     "inicio": 51.63,
+     "fim": 55.66,
+     "texto": "BDI e encargos sociais seguem a tabela de referência, com o cálculo aberto."
+    },
+    {
+     "inicio": 55.66,
+     "fim": 59.27,
+     "texto": "Cada parcela aparece com sua origem, e o BDI fora da faixa do TCU gera aviso."
+    },
+    {
+     "inicio": 59.27,
+     "fim": 63.17,
+     "texto": "Os percentuais predefinidos ficam travados e visíveis, com a fonte indicada."
+    }
+   ]
+  },
+  {
+   "id": "abc",
+   "titulo": "Curva ABC e conferência",
+   "inicio": 63.17,
+   "fim": 80.67,
+   "legendas": [
+    {
+     "inicio": 63.57,
+     "fim": 70.56,
+     "texto": "A curva ABC mostra quais serviços concentram o custo da obra."
+    },
+    {
+     "inicio": 70.56,
+     "fim": 74.31,
+     "texto": "Também por insumo, para saber onde negociar e conferir."
+    },
+    {
+     "inicio": 74.31,
+     "fim": 80.67,
+     "texto": "Antes de aprovar, o sistema lista o que trava: item sem preço, cronograma, cotações, responsável técnico."
+    }
+   ]
+  },
+  {
+   "id": "cotacao",
+   "titulo": "Cotação por link",
+   "inicio": 80.67,
+   "fim": 119.83,
+   "legendas": [
+    {
+     "inicio": 81.07,
+     "fim": 83.87,
+     "texto": "A pesquisa de preços é enviada aos fornecedores por link individual."
+    },
+    {
+     "inicio": 83.87,
+     "fim": 107.61,
+     "texto": "O fornecedor abre o link, entra na área do fornecedor e informa os preços."
+    },
+    {
+     "inicio": 107.61,
+     "fim": 109.71,
+     "texto": "A proposta chega na hora, com protocolo, sem e-mail nem planilha."
+    },
+    {
+     "inicio": 109.71,
+     "fim": 115.74,
+     "texto": "Com as três respostas, a equipe encerra o recebimento e abre o comparativo."
+    },
+    {
+     "inicio": 115.74,
+     "fim": 119.83,
+     "texto": "O comparativo mostra o preço de cada fornecedor contra a referência oficial."
+    }
+   ]
+  },
+  {
+   "id": "contrato",
+   "titulo": "Contrato e aditivo",
+   "inicio": 119.83,
+   "fim": 136.27,
+   "legendas": [
+    {
+     "inicio": 120.23,
+     "fim": 126.36,
+     "texto": "O contrato nasce do orçamento aprovado, com planilha, prazos e garantias."
+    },
+    {
+     "inicio": 126.36,
+     "fim": 132.1,
+     "texto": "Alterações ficam registradas em termos aditivos, com os efeitos antes da assinatura."
+    },
+    {
+     "inicio": 132.1,
+     "fim": 136.27,
+     "texto": "Acréscimos, supressões e prazo, com o limite legal calculado."
+    }
+   ]
+  },
+  {
+   "id": "cronograma",
+   "titulo": "Cronograma, caminho crítico e curva S",
+   "inicio": 136.27,
+   "fim": 151.5,
+   "legendas": [
+    {
+     "inicio": 136.67,
+     "fim": 139.81,
+     "texto": "O cronograma é acompanhado semana a semana, com o avanço real lançado em campo."
+    },
+    {
+     "inicio": 139.81,
+     "fim": 144.34,
+     "texto": "O caminho crítico mostra as atividades sem folga."
+    },
+    {
+     "inicio": 144.34,
+     "fim": 148.32,
+     "texto": "O Gantt compara o previsto com o executado."
+    },
+    {
+     "inicio": 148.32,
+     "fim": 151.5,
+     "texto": "A curva S mostra o avanço físico e financeiro acumulado."
+    }
+   ]
+  },
+  {
+   "id": "medicao",
+   "titulo": "Medição e pagamento",
+   "inicio": 151.5,
+   "fim": 164.4,
+   "legendas": [
+    {
+     "inicio": 151.9,
+     "fim": 156.12,
+     "texto": "A medição registra o que foi executado no período, item por item."
+    },
+    {
+     "inicio": 156.12,
+     "fim": 159.96,
+     "texto": "O boletim segue para conferência e aprovação, com cada etapa assinada pelo login."
+    },
+    {
+     "inicio": 159.96,
+     "fim": 164.4,
+     "texto": "Depois vêm nota fiscal, retenções e o registro do pagamento."
+    }
+   ]
+  },
+  {
+   "id": "diario",
+   "titulo": "Diário no celular, sem internet",
+   "inicio": 164.4,
+   "fim": 183.77,
+   "legendas": [
+    {
+     "inicio": 164.8,
+     "fim": 166.01,
+     "texto": "No canteiro, o diário de obra é preenchido pelo celular."
+    },
+    {
+     "inicio": 166.01,
+     "fim": 177.33,
+     "texto": "Mesmo sem internet: o lançamento fica guardado no aparelho."
+    },
+    {
+     "inicio": 177.33,
+     "fim": 183.77,
+     "texto": "Quando a conexão volta, o diário é enviado ao sistema."
+    }
+   ]
+  },
+  {
+   "id": "qualidade",
+   "titulo": "Qualidade e segurança",
+   "inicio": 183.77,
+   "fim": 201.3,
+   "legendas": [
+    {
+     "inicio": 184.17,
+     "fim": 189.63,
+     "texto": "A fiscalização registra inspeções por checklist, ensaios e não conformidades."
+    },
+    {
+     "inicio": 189.63,
+     "fim": 194.56,
+     "texto": "Cada item do checklist fica conforme ou não conforme, com data e local."
+    },
+    {
+     "inicio": 194.56,
+     "fim": 201.3,
+     "texto": "Na segurança: ocorrências, entrega de EPI e inspeções pelas NRs."
+    }
+   ]
+  },
+  {
+   "id": "suprimentos",
+   "titulo": "Suprimentos e equipes",
+   "inicio": 201.3,
+   "fim": 213.67,
+   "legendas": [
+    {
+     "inicio": 201.7,
+     "fim": 208.33,
+     "texto": "Suprimentos controla pedidos, recebimentos e estoque de materiais da obra."
+    },
+    {
+     "inicio": 208.33,
+     "fim": 213.67,
+     "texto": "Equipes reúne mão de obra e equipamentos presentes no canteiro."
+    }
+   ]
+  },
+  {
+   "id": "documentos",
+   "titulo": "Documentos",
+   "inicio": 213.67,
+   "fim": 233,
+   "legendas": [
+    {
+     "inicio": 214.07,
+     "fim": 217.72,
+     "texto": "Cada obra tem a lista dos documentos exigidos: ART, alvará, licenças, projetos."
+    },
+    {
+     "inicio": 217.72,
+     "fim": 227.68,
+     "texto": "Ao anexar, o arquivo fica ligado à obra, com número, validade e responsável."
+    },
+    {
+     "inicio": 227.68,
+     "fim": 233,
+     "texto": "Depois, qualquer documento é encontrado pela busca do topo."
+    }
+   ]
+  },
+  {
+   "id": "relatorios",
+   "titulo": "Relatórios",
+   "inicio": 233,
+   "fim": 249.63,
+   "legendas": [
+    {
+     "inicio": 233.4,
+     "fim": 240.04,
+     "texto": "Os relatórios saem no modelo do CiviObras, para imprimir, salvar em PDF ou baixar em Excel."
+    },
+    {
+     "inicio": 240.04,
+     "fim": 246.2,
+     "texto": "Planilha sintética, analítica e memória de cálculo do orçamento."
+    },
+    {
+     "inicio": 246.2,
+     "fim": 249.63,
+     "texto": "O diário de obra vira RDO para impressão ou planilha."
+    }
+   ]
+  },
+  {
+   "id": "estudos",
+   "titulo": "Estudos, planta e 3D",
+   "inicio": 249.63,
+   "fim": 263.47,
+   "legendas": [
+    {
+     "inicio": 250.03,
+     "fim": 253.23,
+     "texto": "No modo construção, a equipe desenha a planta e o sistema orça cada elemento."
+    },
+    {
+     "inicio": 253.23,
+     "fim": 260.32,
+     "texto": "Cada parede, piso e esquadria tem composição oficial com preço."
+    },
+    {
+     "inicio": 260.32,
+     "fim": 263.47,
+     "texto": "A vista 3D mostra o que foi orçado. Projetos IFC também podem ser lidos no orçamento."
+    }
+   ]
+  },
+  {
+   "id": "patrimonio",
+   "titulo": "Imóveis, veículos e ordens de serviço",
+   "inicio": 263.47,
+   "fim": 275.83,
+   "legendas": [
+    {
+     "inicio": 263.87,
+     "fim": 269.7,
+     "texto": "Os imóveis do órgão têm ficha própria, com obras, veículos e manutenção."
+    },
+    {
+     "inicio": 269.7,
+     "fim": 272.87,
+     "texto": "A frota fica registrada com placa, patrimônio e uso."
+    },
+    {
+     "inicio": 272.87,
+     "fim": 275.83,
+     "texto": "Ordens de serviço controlam manutenção e apoio, com prioridade e prazo."
+    }
+   ]
+  },
+  {
+   "id": "administracao",
+   "titulo": "Administração e auditoria",
+   "inicio": 275.83,
+   "fim": 287.63,
+   "legendas": [
+    {
+     "inicio": 276.23,
+     "fim": 282.11,
+     "texto": "A administração cadastra os usuários e define o perfil de cada um."
+    },
+    {
+     "inicio": 282.11,
+     "fim": 287.63,
+     "texto": "A auditoria guarda quem alterou o quê, quando e qual era o valor anterior."
+    }
+   ]
+  },
+  {
+   "id": "encerramento",
+   "titulo": "Resumo e encerramento",
+   "inicio": 287.63,
+   "fim": 302.53,
+   "legendas": [
+    {
+     "inicio": 288.03,
+     "fim": 291.27,
+     "texto": "O resumo da obra reúne custo, prazo, medições, pendências e próximos passos."
+    },
+    {
+     "inicio": 291.27,
+     "fim": 296.22,
+     "texto": "Perto do fim, esta tela mostra o checklist de encerramento: medição final, pagamentos, termos, garantias e ART."
+    },
+    {
+     "inicio": 296.22,
+     "fim": 299.66,
+     "texto": "O histórico guarda cada passo da obra, do cadastro ao último pagamento."
+    },
+    {
+     "inicio": 299.66,
+     "fim": 302.53,
+     "texto": "CiviObras: obras públicas organizadas do começo ao fim."
+    }
+   ]
+  }
+ ]
+}

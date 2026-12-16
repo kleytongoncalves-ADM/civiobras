@@ -3356,3 +3356,9 @@ details.inicio-contratos:not([open]) > :not(summary) { display: none; }
 /* Dica fechada não ocupa espaço (evitava rolagem lateral no celular). */
 .dica-ajuda::after { display: none; max-width: min(280px, calc(100vw - 32px)); }
 .dica-ajuda:hover::after, .dica-ajuda:focus-visible::after, .dica-ajuda:focus::after { display: block; }
+
+/* Botão "Assistir demonstração" no Início. */
+.botao-demonstracao { color: #fff; background: var(--petroleo); border: 1px solid rgba(242, 140, 40, 0.55); text-decoration: none; }
+.botao-demonstracao:hover { filter: brightness(1.12); }
+.botao-demonstracao-icone { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: linear-gradient(135deg, var(--laranja-claro), var(--laranja-escuro)); }
+.botao-demonstracao-icone svg { width: 12px; height: 12px; fill: #fff; margin-left: 2px; }

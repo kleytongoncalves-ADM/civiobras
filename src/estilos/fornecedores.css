@@ -18,6 +18,10 @@
 .login-caixa .botao-neutro { color: #fff; background: rgba(255,255,255,0.08); border-color: rgba(255,255,255,0.18); }
 .login-caixa .botao-neutro:hover { background: rgba(255,255,255,0.14); }
 .login-caixa .aviso-info { color: #e8f3f5; background: rgba(25,182,194,0.14); border-color: rgba(95,214,223,0.4); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.login-demo { display: flex; width: 100%; height: 46px; margin-top: 16px; color: #fff; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,168,80,0.6); text-decoration: none; }
+.login-demo:hover { background: rgba(242,140,40,0.16); }
+.login-demo-icone { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: linear-gradient(135deg, var(--laranja-claro), var(--laranja-escuro)); }
+.login-demo-icone svg { width: 13px; height: 13px; fill: #fff; margin-left: 2px; }
 .login-caixa .aviso-erro { color: #ffc2c2; }
 .login-caixa .campo .erro { color: #ffb0b0; }
 .login-caixa .campo .dica { color: var(--texto-escuro-fundo-suave); }

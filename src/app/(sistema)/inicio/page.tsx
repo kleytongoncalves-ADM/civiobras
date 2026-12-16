@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { ComoFunciona } from "@/componentes/ComoFunciona";
 import { PrimeirosPassos } from "@/componentes/PrimeirosPassos";
 import Link from "@/componentes/Ligacao";
-import { ArrowRight, Building2, Calculator, CheckCircle2, Clock, HardHat, History, ListChecks, PauseCircle, Plus, UserPlus, Users } from "lucide-react";
+import { ArrowRight, Play, Building2, Calculator, CheckCircle2, Clock, HardHat, History, ListChecks, PauseCircle, Plus, UserPlus, Users } from "lucide-react";
 import { Contador } from "@/componentes/Contador";
 import { dataCurta, dataExtenso, diaLocal, haQuantoTempo, horaLocal, moeda } from "@/lib/formato";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
@@ -107,6 +107,7 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<{
             {FOCO[u.perfil]} <b>{emExecucao}</b> em execução{paralisadas > 0 && <> e <b>{paralisadas}</b> paralisada{paralisadas > 1 ? "s" : ""}</>}.
           </p>
         </div>
+        <Link href="/demonstracao?voltar=/inicio" className="botao botao-demonstracao"><span className="botao-demonstracao-icone" aria-hidden="true"><Play /></span> Assistir demonstração</Link>
       </div>
 
       <PrimeirosPassos podeCadastrar={pode(ator, "obra.criar")} />
