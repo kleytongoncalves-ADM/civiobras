@@ -29,7 +29,7 @@ export type ResumoEstudo = {
 
 export type Estudo = {
   id: string; nome: string; tipo: TipoEstudo; tabelaId: string; obraId: string | null; orcamentoId: string | null;
-  geometria: Geometria; revisao: number; geradoEm: Date | null; geradoNaRevisao: number | null;
+  geometria: Geometria; revisao: number; geradoEm: Date | null; geradoNaRevisao: number | null; alteradoEm: Date;
   obra: { codigo: string; nome: string } | null;
   orcamento: { numero: number; versao: number; situacao: string } | null;
   tabela: { fonte: string; uf: string; mes: string; regime: string };
@@ -151,7 +151,7 @@ export async function obterEstudo(a: Ator, id: string): Promise<Estudo> {
     if (!r) throw new ErroDeRegra("Estudo não encontrado.");
     return {
       id: r.id, nome: r.nome, tipo: r.tipo, tabelaId: r.tabela_id, obraId: r.obra_id, orcamentoId: r.orcamento_id,
-      geometria: r.geometria, revisao: r.revisao, geradoEm: r.gerado_em, geradoNaRevisao: r.gerado_na_revisao,
+      geometria: r.geometria, revisao: r.revisao, geradoEm: r.gerado_em, geradoNaRevisao: r.gerado_na_revisao, alteradoEm: r.alterado_em ?? r.criado_em,
       obra: r.obra_id ? { codigo: r.obra_codigo, nome: r.obra_nome } : null,
       orcamento: r.orcamento_id ? { numero: r.numero, versao: r.versao, situacao: r.orc_situacao } : null,
       tabela: { fonte: r.fonte, uf: r.uf, mes: r.mes, regime: r.regime },

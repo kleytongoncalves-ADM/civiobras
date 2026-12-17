@@ -3356,3 +3356,15 @@ details.inicio-contratos:not([open]) > :not(summary) { display: none; }
 /* Dica fechada não ocupa espaço (evitava rolagem lateral no celular). */
 .dica-ajuda::after { display: none; max-width: min(280px, calc(100vw - 32px)); }
 .dica-ajuda:hover::after, .dica-ajuda:focus-visible::after, .dica-ajuda:focus::after { display: block; }
+
+/* Obra concluída com saldo financeiro em aberto: faixa na ficha da obra e etiqueta nas listas. */
+.saldo-aberto { margin: 0 0 16px; padding: 12px 16px; border-radius: 14px; background: var(--cartao); border: 1px solid var(--cartao-borda); border-left: 4px solid var(--laranja); }
+.saldo-aberto-topo { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.saldo-aberto-topo > svg { width: 22px; height: 22px; flex: none; color: var(--laranja-escuro); }
+.saldo-aberto-topo > div { flex: 1 1 280px; min-width: 0; }
+.saldo-aberto h2 { margin: 0; font-size: 15px; font-weight: 700; }
+.saldo-aberto p { margin: 2px 0 0; font-size: 14px; color: var(--texto-suave); }
+.saldo-aberto p b { color: var(--texto); }
+.saldo-aberto ul { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 4px; }
+.saldo-aberto li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; padding-top: 6px; border-top: 1px solid var(--linha); font-size: 13.5px; }
+.saldo-aberto-etiqueta { white-space: normal; text-align: left; }

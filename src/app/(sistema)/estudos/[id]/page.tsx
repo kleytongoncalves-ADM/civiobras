@@ -6,15 +6,16 @@ import { obterEstudo, precosDoEstudo, revisoesDoEstudo } from "@/servicos/estudo
 import { listarObras } from "@/servicos/obras";
 import { pode } from "@/servicos/permissoes";
 import { ROTULO_FONTE, ROTULO_REGIME, type Fonte, type Regime } from "@/servicos/precos";
-import { mesAno } from "@/lib/formato";
+import { dataCurta, diaLocal, mesAno } from "@/lib/formato";
+import { plantasDoImovel } from "@/servicos/imoveis";
 import "@/estilos/modo-construcao.css";
 import { ModoConstrucao } from "./ModoConstrucaoNoNavegador";
 
 export const metadata: Metadata = { title: "Modo construção" };
 
-export default async function Estudo({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ destacar?: string }> }) {
+export default async function Estudo({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ destacar?: string; vista?: string; imovel?: string }> }) {
   const { id } = await params;
-  const { destacar } = await searchParams;
+  const { destacar, vista, imovel } = await searchParams;
   const usuario = await exigirUsuario();
   const ator = comoAtor(usuario);
   if (!pode(ator, "orcamento.ver")) {
@@ -28,6 +29,11 @@ export default async function Estudo({ params, searchParams }: { params: Promise
     revisoesDoEstudo(ator, id),
   ]);
   const abertas = obras.filter((o) => !["concluida", "recebida_provisoriamente", "recebida_definitivamente", "cancelada"].includes(o.situacao));
+  // Quem chega pela ficha do imóvel volta para ela e vê de qual obra é a planta e quando foi atualizada.
+  const doImovel = imovel && estudo.obraId && pode(ator, "imovel.ver") ? (await plantasDoImovel(ator, imovel).catch(() => [])).find((p) => p.id === estudo.id) : undefined;
+  const contexto = doImovel && estudo.obra
+    ? { href: `/imoveis/${imovel}?aba=obras#projeto-3d`, rotulo: "Voltar ao imóvel", detalhe: `${estudo.obra.codigo} · ${estudo.obra.nome} · atualizada em ${dataCurta(diaLocal(estudo.alteradoEm))}` }
+    : undefined;
   const base = `${ROTULO_FONTE[estudo.tabela.fonte as Fonte]} ${estudo.tabela.uf} ${mesAno(estudo.tabela.mes)} · ${ROTULO_REGIME[estudo.tabela.regime as Regime]}`;
 
   return (
@@ -43,6 +49,7 @@ export default async function Estudo({ params, searchParams }: { params: Promise
       podeEditar={podeEditar}
       destacar={destacar ? destacar.split(",").slice(0, 200) : []}
       orgao={usuario.orgaoNome} autor={usuario.nome}
+      vistaInicial={vista === "3d" ? "3d" : undefined} contexto={contexto}
     />
   );
 }
