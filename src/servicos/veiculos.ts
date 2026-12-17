@@ -220,3 +220,22 @@ export async function veiculosDoImovel(a: Ator, imovelId: string): Promise<Veicu
   if (!pode(a, "veiculo.ver")) return [];
   return listarVeiculos(a, { imovel: imovelId });
 }
+
+export type LotacaoEncerrada = {
+  id: string; veiculoId: string; placa: string; marca: string | null; modelo: string; inicio: string; fim: string; responsavel: string | null; motivo: string | null;
+  /** Onde o veículo está hoje (null: sem lotação). */
+  imovelAtualId: string | null; imovelAtualNome: string | null; situacao: SituacaoVeiculo;
+};
+
+/** Veículos que já estiveram lotados no imóvel: o período fica guardado quando o veículo muda de lugar. */
+export async function lotacoesEncerradasDoImovel(a: Ator, imovelId: string): Promise<LotacaoEncerrada[]> {
+  if (!pode(a, "veiculo.ver") || !uuid(imovelId)) return [];
+  return comContexto(ctx(a), async (c) => (await c.query(
+    `select l.id, v.id as "veiculoId", v.placa, v.marca, v.modelo, to_char(l.inicio, 'YYYY-MM-DD') as inicio, to_char(l.fim, 'YYYY-MM-DD') as fim,
+            l.responsavel, l.motivo, atual.imovel_id as "imovelAtualId", i.nome as "imovelAtualNome", v.situacao
+       from veiculo_lotacao l join veiculo v on v.id = l.veiculo_id
+       left join veiculo_lotacao atual on atual.veiculo_id = v.id and atual.fim is null
+       left join imovel i on i.id = atual.imovel_id
+      where l.imovel_id = $1 and l.fim is not null
+      order by l.fim desc, l.inicio desc limit 100`, [imovelId])).rows as LotacaoEncerrada[]);
+}

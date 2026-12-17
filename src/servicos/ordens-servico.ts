@@ -31,13 +31,14 @@ export type OrdemServico = {
   conclusao: string | null; concluidaEm: Date | null; motivoCancelamento: string | null; criadoEm: Date; criadoPor: string | null; atrasada: boolean;
 };
 
-const COLUNAS = `s.id, s.numero, s.ano, s.tipo, s.titulo, s.descricao, s.solicitante, s.imovel_id as "imovelId", i.nome as "imovelNome",
+const COLUNAS = `s.id, s.numero, s.ano, s.tipo, s.titulo, s.descricao, s.solicitante, coalesce(s.imovel_id, b.imovel_id) as "imovelId", i.nome as "imovelNome",
   s.obra_id as "obraId", b.codigo as "obraCodigo", b.nome as "obraNome", s.contrato_id as "contratoId", k.numero as "contratoNumero",
   s.veiculo_id as "veiculoId", v.placa as "veiculoPlaca", s.responsavel_id as "responsavelId", r.nome as "responsavelNome",
   to_char(s.prazo, 'YYYY-MM-DD') as prazo, s.prioridade, s.situacao, s.conclusao, s.concluida_em as "concluidaEm",
   s.motivo_cancelamento as "motivoCancelamento", s.criado_em as "criadoEm", cu.nome as "criadoPor",
   (s.situacao in ('aberta', 'em_andamento') and s.prazo < hoje_local()) as atrasada`;
-const DE = `from ordem_servico s left join imovel i on i.id = s.imovel_id left join obra b on b.id = s.obra_id left join contrato k on k.id = s.contrato_id
+// O imóvel da ordem é o dela ou, quando ela só tem a obra, o imóvel a que a obra foi vinculada depois.
+const DE = `from ordem_servico s left join obra b on b.id = s.obra_id left join imovel i on i.id = coalesce(s.imovel_id, b.imovel_id) left join contrato k on k.id = s.contrato_id
   left join veiculo v on v.id = s.veiculo_id left join usuario r on r.id = s.responsavel_id left join usuario cu on cu.id = s.criado_por`;
 
 function exigirVer(a: Ator) {
@@ -57,7 +58,7 @@ export async function listarOrdensServico(a: Ator, f: FiltrosOS = {}): Promise<O
   return comContexto(ctx(a), async (c) => {
     const v = visivel(a, 1);
     const p: unknown[] = [...v.params]; const cond = [v.sql];
-    if (uuid(f.imovel)) { p.push(f.imovel); cond.push(`s.imovel_id = $${p.length}`); }
+    if (uuid(f.imovel)) { p.push(f.imovel); cond.push(`coalesce(s.imovel_id, b.imovel_id) = $${p.length}`); }
     if (uuid(f.obra)) { p.push(f.obra); cond.push(`s.obra_id = $${p.length}`); }
     if (uuid(f.veiculo)) { p.push(f.veiculo); cond.push(`s.veiculo_id = $${p.length}`); }
     if (f.situacao && f.situacao in ROTULO_SITUACAO_OS) { p.push(f.situacao); cond.push(`s.situacao = $${p.length}`); }

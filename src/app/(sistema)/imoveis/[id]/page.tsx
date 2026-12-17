@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
 import Link from "@/componentes/Ligacao";
 import { notFound } from "next/navigation";
-import { FileText, MapPin, Pencil } from "lucide-react";
+import { Box, FileText, MapPin, Pencil } from "lucide-react";
 import { AbasRolagem } from "@/componentes/AbasRolagem";
 import { SemAcesso } from "@/componentes/SemAcesso";
 import { ErroDeRegra } from "@/lib/db";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
-import { conteudoDoImovel, ROTULO_SITUACAO_IMOVEL, ROTULO_TIPO_IMOVEL } from "@/servicos/imoveis";
+import { conteudoDoImovel, linkPlanta3D, plantasDoImovel, ROTULO_SITUACAO_IMOVEL, ROTULO_TIPO_IMOVEL, type PlantaDoImovel } from "@/servicos/imoveis";
 import { pode, SemPermissao } from "@/servicos/permissoes";
 import { AbaEstoque } from "./abas/AbaEstoque";
 import { AbaGeral } from "./abas/AbaGeral";
@@ -29,8 +29,9 @@ export default async function FichaImovel({ params, searchParams }: { params: Pr
   const ator = comoAtor(await exigirUsuario());
   if (!pode(ator, "imovel.ver")) return <SemAcesso modulo="os imóveis" />;
   let dados: Awaited<ReturnType<typeof conteudoDoImovel>>;
+  let plantas: PlantaDoImovel[];
   try {
-    dados = await conteudoDoImovel(ator, id);
+    [dados, plantas] = await Promise.all([conteudoDoImovel(ator, id), plantasDoImovel(ator, id)]);
   } catch (e) {
     if (e instanceof ErroDeRegra || e instanceof SemPermissao) notFound();
     throw e;
@@ -57,6 +58,10 @@ export default async function FichaImovel({ params, searchParams }: { params: Pr
           <p className="subtitulo" style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}><MapPin aria-hidden="true" style={{ width: 15, height: 15, flex: "none" }} /><span>{local}{i.codigo ? ` · ${i.codigo}` : ""}</span></p>
         </div>
         <div className="barra-acoes">
+          {plantas.length > 0 && (
+            <Link href={plantas.length === 1 ? linkPlanta3D(i.id, plantas[0].id) : `/imoveis/${i.id}?aba=obras#projeto-3d`} className="botao botao-neutro"
+              title={plantas.length === 1 ? `Planta de ${plantas[0].obraNome}` : `${plantas.length} plantas: escolha qual abrir`}><Box /> Projeto 3D</Link>
+          )}
           <Link href={`/imoveis/${i.id}/relatorio`} className="botao botao-neutro" title="Resumo financeiro e custo médio por dia, mês e ano"><FileText /> Relatório</Link>
           {pode(ator, "imovel.gerenciar") && <Link href={`/imoveis/${i.id}/editar`} className="botao botao-neutro"><Pencil /> Editar</Link>}
         </div>
@@ -75,7 +80,7 @@ export default async function FichaImovel({ params, searchParams }: { params: Pr
       </AbasRolagem>
 
       {aba === "geral" && <AbaGeral ator={ator} dados={dados} />}
-      {aba === "obras" && <AbaObras ator={ator} dados={dados} />}
+      {aba === "obras" && <AbaObras ator={ator} dados={dados} plantas={plantas} />}
       {aba === "orcamentos" && <AbaOrcamentos ator={ator} dados={dados} />}
       {aba === "estoque" && <AbaEstoque ator={ator} imovel={i} />}
       {aba === "veiculos" && <AbaVeiculos ator={ator} imovel={i} />}

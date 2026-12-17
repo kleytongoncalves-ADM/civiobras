@@ -77,6 +77,10 @@ type Props = {
   podeEditar: boolean;
   destacar: string[];
   orgao: string; autor: string;
+  /** Abre direto nesta vista (quem chega pela ficha do imóvel vê o 3D primeiro). */
+  vistaInicial?: "3d";
+  /** De onde a pessoa veio, para voltar ao mesmo lugar e saber qual planta está aberta. */
+  contexto?: { href: string; rotulo: string; detalhe: string };
 };
 
 type ModoLinha = "reta" | "arco" | "composto";
@@ -166,7 +170,7 @@ function CortePista({ props, area }: { props: Record<string, string | number>; a
   );
 }
 
-export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi, base, bases: basesIniciais, obras, revisoes, podeEditar, destacar: destacarInicial, orgao, autor }: Props) {
+export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi, base, bases: basesIniciais, obras, revisoes, podeEditar, destacar: destacarInicial, orgao, autor, vistaInicial, contexto }: Props) {
   const [projeto, setProjeto] = useState<Geometria>(() => ({ ...estudo.geometria, manuais: estudo.geometria.manuais ?? [] }));
   const [pisoId, setPisoId] = useState(TERREO.id);
   const [vistaAndares, setVistaAndares] = useState<VistaAndares>("inferior");
@@ -250,7 +254,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
   const [busca, setBusca] = useState("");
   const [categoriaAtiva, setCategoriaAtiva] = useState<string | null>(null);
   const [vista, setVista] = useState<Vista>({ x: 40, y: 40, k: 20 });
-  const [modoVista, setModoVista] = useState<"planta" | "dividida" | "3d" | "cortes">("planta");
+  const [modoVista, setModoVista] = useState<"planta" | "dividida" | "3d" | "cortes">(vistaInicial ?? "planta");
   const vePlanta = modoVista !== "3d" && modoVista !== "cortes";
   const [camadas, setCamadas] = useState<Camadas>(CAMADAS_PADRAO);
   const [grade, setGrade] = useState(true);
@@ -334,7 +338,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
   useEffect(() => {
     ajustarVista();
     // Tela larga: planta e 3D lado a lado, o 3D acompanha cada mudança feita na planta.
-    const quadro = requestAnimationFrame(() => { if (window.innerWidth >= 1280) setModoVista("dividida"); });
+    const quadro = requestAnimationFrame(() => { if (!vistaInicial && window.innerWidth >= 1280) setModoVista("dividida"); });
     // Página de aplicativo: sem rolagem nem zoom do navegador enquanto o modo construção está aberto.
     const html = document.documentElement;
     html.classList.add("mc-aberto");
@@ -1964,12 +1968,14 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
   const ui = (
     <div className={`mc mc-v2 ${catalogoRecolhido ? "catalogo-recolhido" : ""} ${ferramenta.tipo === "item" ? "posicionando" : ""} ${gaveta ? `gaveta-${gaveta}` : ""} ${!elementoPainel && !itemFerramenta && !pendente && painel === "elemento" ? "painel-compacto" : ""} ${painel === "catalogo" ? "painel-catalogo" : ""}`}>
       <header className="mc-topo">
-        <Link href="/estudos" className="mc-voltar" aria-label="Voltar aos estudos"><ArrowLeft /></Link>
+        {contexto
+          ? <Link href={contexto.href} className="mc-voltar mc-voltar-rotulo" aria-label={contexto.rotulo}><ArrowLeft /><span>{contexto.rotulo}</span></Link>
+          : <Link href="/estudos" className="mc-voltar" aria-label="Voltar aos estudos"><ArrowLeft /></Link>}
         <strong className="mc-marca">CiviObras</strong>
         <span className="mc-topo-divisor" aria-hidden="true" />
         <div className="mc-titulo">
           <b>{estudo.nome}</b>
-          <span>{tipoAtual.nome} · BDI {n2(Number(bdi))}%{estudo.obra ? ` · ${estudo.obra.codigo}` : " · sem obra"}</span>
+          <span>{contexto ? contexto.detalhe : `${tipoAtual.nome} · BDI ${n2(Number(bdi))}%${estudo.obra ? ` · ${estudo.obra.codigo}` : " · sem obra"}`}</span>
         </div>
         <div className="mc-topo-acoes">
           <span className={`mc-salvo ${salvo !== "salvo" && salvo !== "salvando" && salvo !== "pendente" ? "erro" : ""}`} role="status">
