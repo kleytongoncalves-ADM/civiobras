@@ -1,0 +1,425 @@
+[
+ {
+  "n": 1,
+  "arquivo": "cap01.mp3",
+  "ini": 0.0,
+  "fim": 6.6,
+  "frases": [
+   {
+    "texto": "Esta é a reforma da Escola Municipal Horizonte.",
+    "ini": 0.0,
+    "fim": 2.125
+   },
+   {
+    "texto": "Vamos acompanhar essa obra do primeiro cadastro ao encerramento, dentro do CiviObras.",
+    "ini": 2.276,
+    "fim": 6.594
+   }
+  ]
+ },
+ {
+  "n": 2,
+  "arquivo": "resto.mp3",
+  "ini": 0.0,
+  "fim": 8.51,
+  "frases": [
+   {
+    "texto": "Cada pessoa entra com o próprio acesso.",
+    "ini": 0.0,
+    "fim": 1.904
+   },
+   {
+    "texto": "Direção, fiscal, financeiro e equipe de campo veem só o que precisam, e tudo fica registrado em nome de quem fez.",
+    "ini": 2.078,
+    "fim": 8.51
+   }
+  ]
+ },
+ {
+  "n": 3,
+  "arquivo": "resto.mp3",
+  "ini": 8.893,
+  "fim": 17.311,
+  "frases": [
+   {
+    "texto": "Primeiro, a obra é cadastrada com endereço, tipo e prazos.",
+    "ini": 0.0,
+    "fim": 4.087
+   },
+   {
+    "texto": "A partir daí o sistema indica a próxima ação e lista o que falta para seguir.",
+    "ini": 4.528,
+    "fim": 8.418
+   }
+  ]
+ },
+ {
+  "n": 4,
+  "arquivo": "resto.mp3",
+  "ini": 17.752,
+  "fim": 30.698,
+  "frases": [
+   {
+    "texto": "O orçamento é montado com as tabelas oficiais SINAPI, SICRO e SCO-Rio, já com preços da referência.",
+    "ini": 0.0,
+    "fim": 6.978
+   },
+   {
+    "texto": "Cada item tem código, fonte e composição aberta, então ninguém precisa digitar preço na mão.",
+    "ini": 7.303,
+    "fim": 12.946
+   }
+  ]
+ },
+ {
+  "n": 5,
+  "arquivo": "resto.mp3",
+  "ini": 31.081,
+  "fim": 37.931,
+  "frases": [
+   {
+    "texto": "O BDI e os encargos sociais seguem a tabela de referência, com cada parcela aberta.",
+    "ini": 0.0,
+    "fim": 4.678
+   },
+   {
+    "texto": "O total do orçamento fecha na hora.",
+    "ini": 5.062,
+    "fim": 6.85
+   }
+  ]
+ },
+ {
+  "n": 6,
+  "arquivo": "resto.mp3",
+  "ini": 38.372,
+  "fim": 46.743,
+  "frases": [
+   {
+    "texto": "A curva ABC mostra os poucos itens que pesam mais no custo.",
+    "ini": 0.0,
+    "fim": 4.191
+   },
+   {
+    "texto": "Antes de aprovar, o sistema confere o orçamento e trava o que estiver incompleto.",
+    "ini": 4.574,
+    "fim": 8.371
+   }
+  ]
+ },
+ {
+  "n": 7,
+  "arquivo": "resto.mp3",
+  "ini": 47.184,
+  "fim": 57.32,
+  "frases": [
+   {
+    "texto": "Para os itens fora da tabela, a prefeitura abre uma cotação.",
+    "ini": 0.0,
+    "fim": 2.937
+   },
+   {
+    "texto": "Cada fornecedor responde pela própria área do CiviObras, e o comparativo mostra o menor preço e a economia em relação à referência.",
+    "ini": 3.088,
+    "fim": 10.136
+   }
+  ]
+ },
+ {
+  "n": 8,
+  "arquivo": "resto.mp3",
+  "ini": 57.761,
+  "fim": 63.31,
+  "frases": [
+   {
+    "texto": "Com a empresa escolhida, o contrato é registrado.",
+    "ini": 0.0,
+    "fim": 2.299
+   },
+   {
+    "texto": "Um aditivo mostra o valor antes e depois e já atualiza o saldo.",
+    "ini": 2.426,
+    "fim": 5.549
+   }
+  ]
+ },
+ {
+  "n": 9,
+  "arquivo": "resto.mp3",
+  "ini": 63.821,
+  "fim": 70.59,
+  "frases": [
+   {
+    "texto": "O cronograma vira um gráfico de Gantt.",
+    "ini": 0.0,
+    "fim": 2.102
+   },
+   {
+    "texto": "O caminho crítico aponta as etapas que não podem atrasar sem atrasar a obra inteira.",
+    "ini": 2.38,
+    "fim": 6.769
+   }
+  ]
+ },
+ {
+  "n": 10,
+  "arquivo": "resto.mp3",
+  "ini": 71.194,
+  "fim": 84.649,
+  "frases": [
+   {
+    "texto": "No canteiro, o encarregado preenche o diário pelo celular, mesmo sem internet.",
+    "ini": 0.0,
+    "fim": 3.808
+   },
+   {
+    "texto": "Clima, equipe, serviços e fotos ficam guardados no aparelho e sobem sozinhos quando o sinal volta.",
+    "ini": 4.133,
+    "fim": 9.914
+   },
+   {
+    "texto": "O fiscal recebe o diário assinado pelo login de quem registrou.",
+    "ini": 10.355,
+    "fim": 13.455
+   }
+  ]
+ },
+ {
+  "n": 11,
+  "arquivo": "resto.mp3",
+  "ini": 85.16,
+  "fim": 90.117,
+  "frases": [
+   {
+    "texto": "Inspeções de qualidade e registros de segurança ficam ligados à obra, com fotos e responsáveis.",
+    "ini": 0.0,
+    "fim": 4.957
+   }
+  ]
+ },
+ {
+  "n": 12,
+  "arquivo": "resto.mp3",
+  "ini": 90.628,
+  "fim": 96.84,
+  "frases": [
+   {
+    "texto": "Materiais pedidos, recebidos e usados ficam no estoque da obra, e as equipes mostram quem trabalhou em cada dia.",
+    "ini": 0.0,
+    "fim": 6.212
+   }
+  ]
+ },
+ {
+  "n": 13,
+  "arquivo": "resto.mp3",
+  "ini": 97.223,
+  "fim": 101.635,
+  "frases": [
+   {
+    "texto": "ART, licenças e demais documentos ficam anexados, com aviso do que ainda falta.",
+    "ini": 0.0,
+    "fim": 4.412
+   }
+  ]
+ },
+ {
+  "n": 14,
+  "arquivo": "resto.mp3",
+  "ini": 102.076,
+  "fim": 112.514,
+  "frases": [
+   {
+    "texto": "Ao fim do mês, mede-se o que foi executado.",
+    "ini": 0.0,
+    "fim": 2.485
+   },
+   {
+    "texto": "O boletim calcula o valor bruto, as retenções e o líquido a pagar.",
+    "ini": 2.508,
+    "fim": 6.061
+   },
+   {
+    "texto": "Depois de aprovada, a medição segue para pagamento, e o saldo do contrato se atualiza.",
+    "ini": 6.502,
+    "fim": 10.438
+   }
+  ]
+ },
+ {
+  "n": 15,
+  "arquivo": "resto.mp3",
+  "ini": 112.595,
+  "fim": 140.563,
+  "frases": [
+   {
+    "texto": "Agora, como acompanhar tudo isso.",
+    "ini": 0.0,
+    "fim": 1.614
+   },
+   {
+    "texto": "No painel gerencial, as obras aparecem por situação, verde, amarela ou vermelha.",
+    "ini": 2.055,
+    "fim": 6.548
+   },
+   {
+    "texto": "A curva S compara o previsto com o realizado:",
+    "ini": 6.931,
+    "fim": 9.822
+   },
+   {
+    "texto": "quando a linha real fica abaixo, a obra está atrasada.",
+    "ini": 10.333,
+    "fim": 12.817
+   },
+   {
+    "texto": "O gráfico mensal mostra quanto foi medido e pago em cada mês.",
+    "ini": 13.2,
+    "fim": 16.219
+   },
+   {
+    "texto": "O comparativo de cotações mostra a economia por fornecedor.",
+    "ini": 16.544,
+    "fim": 19.655
+   },
+   {
+    "texto": "E os filtros por tipo, unidade e situação recortam o painel.",
+    "ini": 20.096,
+    "fim": 23.499
+   },
+   {
+    "texto": "É aqui que o gestor vê atraso, custo fora do previsto e obra parada, sem montar planilha.",
+    "ini": 23.673,
+    "fim": 27.968
+   }
+  ]
+ },
+ {
+  "n": 16,
+  "arquivo": "resto.mp3",
+  "ini": 141.005,
+  "fim": 164.585,
+  "frases": [
+   {
+    "texto": "Para o processo, cada tela tem seu relatório.",
+    "ini": 0.0,
+    "fim": 2.066
+   },
+   {
+    "texto": "Um clique gera o PDF ou o Excel, com o cabeçalho do órgão, da obra e da data, pronto para assinar e juntar ao processo.",
+    "ini": 2.24,
+    "fim": 9.915
+   },
+   {
+    "texto": "Planilha sintética e analítica, boletim de medição, diário de obra com fotos, cronograma, curva ABC, pagamentos, qualidade, segurança e o relatório gerencial.",
+    "ini": 10.426,
+    "fim": 20.132
+   },
+   {
+    "texto": "Tudo sai dos dados que já estão no sistema, sem redigitar nada.",
+    "ini": 20.341,
+    "fim": 23.58
+   }
+  ]
+ },
+ {
+  "n": 17,
+  "arquivo": "resto.mp3",
+  "ini": 164.968,
+  "fim": 172.027,
+  "frases": [
+   {
+    "texto": "Antes mesmo de uma obra existir, o modo construção desenha a planta, mostra em 3D e já calcula o custo com as tabelas oficiais.",
+    "ini": 0.0,
+    "fim": 7.059
+   }
+  ]
+ },
+ {
+  "n": 18,
+  "arquivo": "resto.mp3",
+  "ini": 172.468,
+  "fim": 183.625,
+  "frases": [
+   {
+    "texto": "O CiviObras também cuida do patrimônio.",
+    "ini": 0.0,
+    "fim": 1.974
+   },
+   {
+    "texto": "A escola fica cadastrada como imóvel, com histórico, inspeções e ordens de serviço, como a troca de seis luminárias.",
+    "ini": 2.415,
+    "fim": 8.51
+   },
+   {
+    "texto": "Os veículos da prefeitura ficam no mesmo lugar.",
+    "ini": 8.951,
+    "fim": 11.157
+   }
+  ]
+ },
+ {
+  "n": 19,
+  "arquivo": "resto.mp3",
+  "ini": 184.229,
+  "fim": 190.893,
+  "frases": [
+   {
+    "texto": "A administração cadastra usuários e define o perfil de cada um.",
+    "ini": 0.0,
+    "fim": 3.228
+   },
+   {
+    "texto": "Toda alteração fica no histórico:",
+    "ini": 3.669,
+    "fim": 5.167
+   },
+   {
+    "texto": "quem fez, o quê e quando.",
+    "ini": 5.202,
+    "fim": 6.664
+   }
+  ]
+ },
+ {
+  "n": 20,
+  "arquivo": "resto.mp3",
+  "ini": 191.335,
+  "fim": 201.528,
+  "frases": [
+   {
+    "texto": "Na reta final, o sistema traz a lista do encerramento:",
+    "ini": 0.0,
+    "fim": 2.507
+   },
+   {
+    "texto": "serviços medidos, pagamentos quitados, tributos recolhidos, ART baixada e contrato encerrado.",
+    "ini": 2.89,
+    "fim": 8.08
+   },
+   {
+    "texto": "A obra termina com tudo registrado.",
+    "ini": 8.463,
+    "fim": 10.193
+   }
+  ]
+ },
+ {
+  "n": 21,
+  "arquivo": "resto.mp3",
+  "ini": 201.644,
+  "fim": 207.4,
+  "frases": [
+   {
+    "texto": "Do orçamento ao encerramento, uma obra inteira num só lugar.",
+    "ini": 0.0,
+    "fim": 2.856
+   },
+   {
+    "texto": "CiviObras, gestão de obras públicas.",
+    "ini": 3.506,
+    "fim": 5.756
+   }
+  ]
+ }
+]

@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-const PUBLICAS = ["/login", "/login/codigo", "/plataforma/entrar", "/fornecedor/cadastro", "/privacidade", "/cookies", "/termos", "/api/saude", "/robots.txt"];
+const PUBLICAS = ["/login", "/login/codigo", "/plataforma/entrar", "/fornecedor/cadastro", "/privacidade", "/cookies", "/termos", "/api/saude", "/robots.txt", "/demonstracao"];
 
 /**
  * Política de conteúdo: só roda script do próprio sistema, liberado por um código novo a cada página.
@@ -76,5 +76,5 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|marca/|icon.png|apple-icon.png|opengraph-image.png|manifest.webmanifest|favicon.ico|sw.js).*)"],
+  matcher: ["/((?!_next/static|_next/image|marca/|icon.png|apple-icon.png|opengraph-image.png|manifest.webmanifest|favicon.ico|sw.js|demonstracao/).*)"],
 };

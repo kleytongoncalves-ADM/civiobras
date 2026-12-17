@@ -61,7 +61,9 @@ export async function situacaoDemonstracaoCrea(orgaoId: string): Promise<{ situa
 }
 
 /** Prepara a obra do CREA no órgão informado. Devolve o que foi feito agora e o que já estava pronto. */
-export async function prepararDemonstracaoCrea(orgaoId: string): Promise<PassoDemonstracao[]> {
+export async function prepararDemonstracaoCrea(orgaoId: string, opcoes: { objeto?: string; municipio?: string } = {}): Promise<PassoDemonstracao[]> {
+  const municipio = opcoes.municipio ?? "Rio das Ostras";
+  const objeto = `${opcoes.objeto ?? "Reforma e adequação da Unidade CREA-RJ Rio das Ostras"} (${SIMULADO})`;
   const passos: PassoDemonstracao[] = [];
   const marcar = (passo: string, feito: boolean) => { passos.push({ passo, feito }); };
 
@@ -93,7 +95,7 @@ export async function prepararDemonstracaoCrea(orgaoId: string): Promise<PassoDe
   const obra = await obterObra(direcao, obraId);
   if (!obra.ordemServicoNumero) {
     const d: DadosObra = {
-      codigo: obra.codigo, nome: obra.nome, tipo: obra.tipo, formaExecucao: obra.formaExecucao, municipio: "Rio das Ostras", uf: "RJ",
+      codigo: obra.codigo, nome: obra.nome, tipo: obra.tipo, formaExecucao: obra.formaExecucao, municipio, uf: "RJ",
       endereco: `Endereço fictício, Centro (${SIMULADO})`, areaM2: 1250, latitude: -22.5269, longitude: -41.945,
       fonteRecurso: `Recursos próprios (${SIMULADO})`, processoAdministrativo: "PA 2026/000158 (simulado)", licitacao: "Concorrência 03/2026 (simulada)",
       dataInicioPrevista: ORDEM_SERVICO, dataFimPrevista: "2027-09-25",
@@ -165,7 +167,7 @@ export async function prepararDemonstracaoCrea(orgaoId: string): Promise<PassoDe
       const segunda = await concorrente("Construtora Modelo Ltda (simulada)", "00000158000161");
       const terceira = await concorrente("Engenharia Padrão S.A. (simulada)", "00000159000106");
       const selecao = await iniciarContratacao(gestor, orcamentoId, "selecao");
-      await salvarContratacao(gestor, selecao, { objeto: `Reforma e adequação da Unidade CREA-RJ Rio das Ostras (${SIMULADO})`, criterio: "menor_preco" });
+      await salvarContratacao(gestor, selecao, { objeto, criterio: "menor_preco" });
       await lancarProposta(gestor, selecao, { empresaId, desconto: "3", prazoDias: PRAZO_DIAS, recebidaEm: "2026-09-08", validade: "2026-11-07" });
       await lancarProposta(gestor, selecao, { empresaId: segunda, desconto: "1,2", prazoDias: PRAZO_DIAS, recebidaEm: "2026-09-09", validade: "2026-11-08" });
       const fora = await lancarProposta(gestor, selecao, { empresaId: terceira, desconto: "4,1", prazoDias: 330, recebidaEm: "2026-09-09", validade: "2026-11-08" });
@@ -175,7 +177,7 @@ export async function prepararDemonstracaoCrea(orgaoId: string): Promise<PassoDe
     }
     contratoId = await criarContrato(gestor, {
       orcamentoId, empresaId, numero: CONTRATO, processo: "PA 2026/000158 (simulado)",
-      objeto: `Reforma e adequação da Unidade CREA-RJ Rio das Ostras (${SIMULADO})`,
+      objeto,
       regime: "preco_unitario", natureza: "reforma", desconto: "3", dataAssinatura: ASSINATURA, dataOrdemServico: ORDEM_SERVICO,
       prazoExecucaoDias: PRAZO_DIAS, vigenciaFim: "2027-12-31", dataBase: "2026-04-01", indiceReajuste: "INCC-DI", gestorId: gestor.id, fiscalId: fiscal.id,
     });
@@ -315,7 +317,7 @@ export async function prepararDemonstracaoCrea(orgaoId: string): Promise<PassoDe
     const escolhidos = materiais.filter((m) => m.preco != null && Number(m.preco) > 0).slice(0, 6);
     const prazo = new Date(Date.now() + 10 * 86400000 - 3 * 3600000).toISOString().slice(0, 11) + "17:00";
     cotacao = await criarSolicitacao(engenheiro, orcamentoId, {
-      titulo: "Materiais de maior peso da obra", prazo, criterio: "item", localEntrega: "Canteiro da obra, Rio das Ostras", freteIncluso: true,
+      titulo: "Materiais de maior peso da obra", prazo, criterio: "item", localEntrega: `Canteiro da obra, ${municipio}`, freteIncluso: true,
       observacao: `Pesquisa de preços simulada (${SIMULADO}).`, chaves: escolhidos.map((m) => m.chave),
     });
     const empresas = await listarEmpresas(direcao);

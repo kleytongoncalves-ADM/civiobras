@@ -1,0 +1,524 @@
+{
+ "duracao": 282.59,
+ "capitulos": [
+  {
+   "id": "abertura",
+   "titulo": "Abertura",
+   "parte": "Parte 1 · Começo",
+   "inicio": 0,
+   "fim": 9.59,
+   "legendas": [
+    {
+     "inicio": 1.6,
+     "fim": 3.73,
+     "texto": "Esta é a reforma da Escola Municipal Horizonte."
+    },
+    {
+     "inicio": 3.88,
+     "fim": 7.17,
+     "texto": "Vamos acompanhar essa obra do primeiro cadastro ao encerramento,"
+    },
+    {
+     "inicio": 7.17,
+     "fim": 8.19,
+     "texto": "dentro do CiviObras."
+    }
+   ]
+  },
+  {
+   "id": "acesso",
+   "titulo": "Acesso e perfis",
+   "parte": "Parte 1 · Começo",
+   "inicio": 9.59,
+   "fim": 21,
+   "legendas": [
+    {
+     "inicio": 10.89,
+     "fim": 12.8,
+     "texto": "Cada pessoa entra com o próprio acesso."
+    },
+    {
+     "inicio": 12.97,
+     "fim": 16.93,
+     "texto": "Direção, fiscal, financeiro e equipe de campo veem só o que precisam,"
+    },
+    {
+     "inicio": 16.93,
+     "fim": 19.4,
+     "texto": "e tudo fica registrado em nome de quem fez."
+    }
+   ]
+  },
+  {
+   "id": "cadastro",
+   "titulo": "Cadastro da obra",
+   "parte": "Parte 2 · Planejar a obra",
+   "inicio": 21,
+   "fim": 32.32,
+   "legendas": [
+    {
+     "inicio": 22.3,
+     "fim": 26.39,
+     "texto": "Primeiro, a obra é cadastrada com endereço, tipo e prazos."
+    },
+    {
+     "inicio": 26.83,
+     "fim": 30.72,
+     "texto": "A partir daí o sistema indica a próxima ação e lista o que falta para seguir."
+    }
+   ]
+  },
+  {
+   "id": "orcamento",
+   "titulo": "Orçamento SINAPI, SICRO e SCO-Rio",
+   "parte": "Parte 2 · Planejar a obra",
+   "inicio": 32.32,
+   "fim": 48.77,
+   "legendas": [
+    {
+     "inicio": 33.62,
+     "fim": 37.4,
+     "texto": "O orçamento é montado com as tabelas oficiais SINAPI,"
+    },
+    {
+     "inicio": 37.4,
+     "fim": 40.6,
+     "texto": "SICRO e SCO-Rio, já com preços da referência."
+    },
+    {
+     "inicio": 41.53,
+     "fim": 44.5,
+     "texto": "Cada item tem código, fonte e composição aberta,"
+    },
+    {
+     "inicio": 44.5,
+     "fim": 47.17,
+     "texto": "então ninguém precisa digitar preço na mão."
+    }
+   ]
+  },
+  {
+   "id": "bdi",
+   "titulo": "BDI e encargos",
+   "parte": "Parte 2 · Planejar a obra",
+   "inicio": 48.77,
+   "fim": 58.52,
+   "legendas": [
+    {
+     "inicio": 50.07,
+     "fim": 54.75,
+     "texto": "O BDI e os encargos sociais seguem a tabela de referência, com cada parcela aberta."
+    },
+    {
+     "inicio": 55.13,
+     "fim": 56.92,
+     "texto": "O total do orçamento fecha na hora."
+    }
+   ]
+  },
+  {
+   "id": "abc",
+   "titulo": "Curva ABC e conferência",
+   "parte": "Parte 2 · Planejar a obra",
+   "inicio": 58.52,
+   "fim": 69.79,
+   "legendas": [
+    {
+     "inicio": 59.82,
+     "fim": 64.01,
+     "texto": "A curva ABC mostra os poucos itens que pesam mais no custo."
+    },
+    {
+     "inicio": 64.39,
+     "fim": 68.19,
+     "texto": "Antes de aprovar, o sistema confere o orçamento e trava o que estiver incompleto."
+    }
+   ]
+  },
+  {
+   "id": "cotacao",
+   "titulo": "Cotação com fornecedores",
+   "parte": "Parte 2 · Planejar a obra",
+   "inicio": 69.79,
+   "fim": 83.33,
+   "legendas": [
+    {
+     "inicio": 71.09,
+     "fim": 74.03,
+     "texto": "Para os itens fora da tabela, a prefeitura abre uma cotação."
+    },
+    {
+     "inicio": 74.68,
+     "fim": 77.71,
+     "texto": "Cada fornecedor responde pela própria área do CiviObras,"
+    },
+    {
+     "inicio": 77.71,
+     "fim": 81.72,
+     "texto": "e o comparativo mostra o menor preço e a economia em relação à referência."
+    }
+   ]
+  },
+  {
+   "id": "contrato",
+   "titulo": "Contrato e aditivo",
+   "parte": "Parte 2 · Planejar a obra",
+   "inicio": 83.33,
+   "fim": 91.77,
+   "legendas": [
+    {
+     "inicio": 84.63,
+     "fim": 86.92,
+     "texto": "Com a empresa escolhida, o contrato é registrado."
+    },
+    {
+     "inicio": 87.05,
+     "fim": 90.17,
+     "texto": "Um aditivo mostra o valor antes e depois e já atualiza o saldo."
+    }
+   ]
+  },
+  {
+   "id": "cronograma",
+   "titulo": "Cronograma, Gantt e caminho crítico",
+   "parte": "Parte 2 · Planejar a obra",
+   "inicio": 91.77,
+   "fim": 101.44,
+   "legendas": [
+    {
+     "inicio": 93.07,
+     "fim": 95.18,
+     "texto": "O cronograma vira um gráfico de Gantt."
+    },
+    {
+     "inicio": 95.45,
+     "fim": 99.84,
+     "texto": "O caminho crítico aponta as etapas que não podem atrasar sem atrasar a obra inteira."
+    }
+   ]
+  },
+  {
+   "id": "diario",
+   "titulo": "Diário de obra no celular",
+   "parte": "Parte 3 · Executar a obra",
+   "inicio": 101.44,
+   "fim": 120.2,
+   "legendas": [
+    {
+     "inicio": 102.74,
+     "fim": 106.55,
+     "texto": "No canteiro, o encarregado preenche o diário pelo celular, mesmo sem internet."
+    },
+    {
+     "inicio": 108.08,
+     "fim": 108.91,
+     "texto": "Clima, equipe,"
+    },
+    {
+     "inicio": 108.91,
+     "fim": 113.86,
+     "texto": "serviços e fotos ficam guardados no aparelho e sobem sozinhos quando o sinal volta."
+    },
+    {
+     "inicio": 115.5,
+     "fim": 118.6,
+     "texto": "O fiscal recebe o diário assinado pelo login de quem registrou."
+    }
+   ]
+  },
+  {
+   "id": "qualidade",
+   "titulo": "Qualidade e segurança",
+   "parte": "Parte 3 · Executar a obra",
+   "inicio": 120.2,
+   "fim": 128.06,
+   "legendas": [
+    {
+     "inicio": 121.5,
+     "fim": 125.14,
+     "texto": "Inspeções de qualidade e registros de segurança ficam ligados à obra,"
+    },
+    {
+     "inicio": 125.14,
+     "fim": 126.45,
+     "texto": "com fotos e responsáveis."
+    }
+   ]
+  },
+  {
+   "id": "suprimentos",
+   "titulo": "Suprimentos e equipes",
+   "parte": "Parte 3 · Executar a obra",
+   "inicio": 128.06,
+   "fim": 137.17,
+   "legendas": [
+    {
+     "inicio": 129.36,
+     "fim": 132.88,
+     "texto": "Materiais pedidos, recebidos e usados ficam no estoque da obra,"
+    },
+    {
+     "inicio": 132.88,
+     "fim": 135.57,
+     "texto": "e as equipes mostram quem trabalhou em cada dia."
+    }
+   ]
+  },
+  {
+   "id": "documentos",
+   "titulo": "Documentos",
+   "parte": "Parte 3 · Executar a obra",
+   "inicio": 137.17,
+   "fim": 144.48,
+   "legendas": [
+    {
+     "inicio": 138.47,
+     "fim": 142.88,
+     "texto": "ART, licenças e demais documentos ficam anexados, com aviso do que ainda falta."
+    }
+   ]
+  },
+  {
+   "id": "medicao",
+   "titulo": "Medição e pagamento",
+   "parte": "Parte 3 · Executar a obra",
+   "inicio": 144.48,
+   "fim": 159.12,
+   "legendas": [
+    {
+     "inicio": 145.78,
+     "fim": 148.26,
+     "texto": "Ao fim do mês, mede-se o que foi executado."
+    },
+    {
+     "inicio": 148.79,
+     "fim": 152.34,
+     "texto": "O boletim calcula o valor bruto, as retenções e o líquido a pagar."
+    },
+    {
+     "inicio": 153.58,
+     "fim": 155.94,
+     "texto": "Depois de aprovada, a medição segue para pagamento,"
+    },
+    {
+     "inicio": 155.94,
+     "fim": 157.52,
+     "texto": "e o saldo do contrato se atualiza."
+    }
+   ]
+  },
+  {
+   "id": "graficos",
+   "titulo": "Gráficos",
+   "parte": "Parte 4 · Acompanhar",
+   "inicio": 159.12,
+   "fim": 195.78,
+   "legendas": [
+    {
+     "inicio": 160.42,
+     "fim": 162.03,
+     "texto": "Agora, como acompanhar tudo isso."
+    },
+    {
+     "inicio": 163.07,
+     "fim": 167.56,
+     "texto": "No painel gerencial, as obras aparecem por situação, verde, amarela ou vermelha."
+    },
+    {
+     "inicio": 168.95,
+     "fim": 171.84,
+     "texto": "A curva S compara o previsto com o realizado:"
+    },
+    {
+     "inicio": 172.75,
+     "fim": 175.23,
+     "texto": "quando a linha real fica abaixo, a obra está atrasada."
+    },
+    {
+     "inicio": 176.62,
+     "fim": 179.64,
+     "texto": "O gráfico mensal mostra quanto foi medido e pago em cada mês."
+    },
+    {
+     "inicio": 180.96,
+     "fim": 184.07,
+     "texto": "O comparativo de cotações mostra a economia por fornecedor."
+    },
+    {
+     "inicio": 185.51,
+     "fim": 188.92,
+     "texto": "E os filtros por tipo, unidade e situação recortam o painel."
+    },
+    {
+     "inicio": 189.89,
+     "fim": 191.35,
+     "texto": "É aqui que o gestor vê atraso,"
+    },
+    {
+     "inicio": 191.35,
+     "fim": 194.19,
+     "texto": "custo fora do previsto e obra parada, sem montar planilha."
+    }
+   ]
+  },
+  {
+   "id": "relatorios",
+   "titulo": "Relatórios",
+   "parte": "Parte 4 · Acompanhar",
+   "inicio": 195.78,
+   "fim": 225.47,
+   "legendas": [
+    {
+     "inicio": 197.09,
+     "fim": 199.15,
+     "texto": "Para o processo, cada tela tem seu relatório."
+    },
+    {
+     "inicio": 200.13,
+     "fim": 203.9,
+     "texto": "Um clique gera o PDF ou o Excel, com o cabeçalho do órgão,"
+    },
+    {
+     "inicio": 203.9,
+     "fim": 207.8,
+     "texto": "da obra e da data, pronto para assinar e juntar ao processo."
+    },
+    {
+     "inicio": 209.51,
+     "fim": 214.27,
+     "texto": "Planilha sintética e analítica, boletim de medição, diário de obra com fotos,"
+    },
+    {
+     "inicio": 214.27,
+     "fim": 219.22,
+     "texto": "cronograma, curva ABC, pagamentos, qualidade, segurança e o relatório gerencial."
+    },
+    {
+     "inicio": 220.63,
+     "fim": 223.87,
+     "texto": "Tudo sai dos dados que já estão no sistema, sem redigitar nada."
+    }
+   ]
+  },
+  {
+   "id": "estudos",
+   "titulo": "Estudos, planta e 3D",
+   "parte": "Parte 5 · Além da obra",
+   "inicio": 225.47,
+   "fim": 235.42,
+   "legendas": [
+    {
+     "inicio": 226.77,
+     "fim": 230.57,
+     "texto": "Antes mesmo de uma obra existir, o modo construção desenha a planta,"
+    },
+    {
+     "inicio": 230.57,
+     "fim": 233.82,
+     "texto": "mostra em 3D e já calcula o custo com as tabelas oficiais."
+    }
+   ]
+  },
+  {
+   "id": "patrimonio",
+   "titulo": "Imóveis, veículos e ordens de serviço",
+   "parte": "Parte 5 · Além da obra",
+   "inicio": 235.42,
+   "fim": 249.48,
+   "legendas": [
+    {
+     "inicio": 236.72,
+     "fim": 238.7,
+     "texto": "O CiviObras também cuida do patrimônio."
+    },
+    {
+     "inicio": 239.14,
+     "fim": 241.9,
+     "texto": "A escola fica cadastrada como imóvel, com histórico,"
+    },
+    {
+     "inicio": 241.9,
+     "fim": 245.23,
+     "texto": "inspeções e ordens de serviço, como a troca de seis luminárias."
+    },
+    {
+     "inicio": 245.68,
+     "fim": 247.88,
+     "texto": "Os veículos da prefeitura ficam no mesmo lugar."
+    }
+   ]
+  },
+  {
+   "id": "administracao",
+   "titulo": "Administração e auditoria",
+   "parte": "Parte 5 · Além da obra",
+   "inicio": 249.48,
+   "fim": 259.05,
+   "legendas": [
+    {
+     "inicio": 250.78,
+     "fim": 254.01,
+     "texto": "A administração cadastra usuários e define o perfil de cada um."
+    },
+    {
+     "inicio": 254.45,
+     "fim": 255.95,
+     "texto": "Toda alteração fica no histórico:"
+    },
+    {
+     "inicio": 255.98,
+     "fim": 257.44,
+     "texto": "quem fez, o quê e quando."
+    }
+   ]
+  },
+  {
+   "id": "encerramento",
+   "titulo": "Encerramento da obra",
+   "parte": "Parte 6 · Fim da obra",
+   "inicio": 259.05,
+   "fim": 272.14,
+   "legendas": [
+    {
+     "inicio": 260.35,
+     "fim": 262.85,
+     "texto": "Na reta final, o sistema traz a lista do encerramento:"
+    },
+    {
+     "inicio": 263.24,
+     "fim": 265.38,
+     "texto": "serviços medidos, pagamentos quitados,"
+    },
+    {
+     "inicio": 265.38,
+     "fim": 268.43,
+     "texto": "tributos recolhidos, ART baixada e contrato encerrado."
+    },
+    {
+     "inicio": 268.81,
+     "fim": 270.54,
+     "texto": "A obra termina com tudo registrado."
+    }
+   ]
+  },
+  {
+   "id": "fechamento",
+   "titulo": "Resumo final",
+   "parte": "Parte 6 · Fim da obra",
+   "inicio": 272.14,
+   "fim": 282.59,
+   "legendas": [
+    {
+     "inicio": 273.44,
+     "fim": 276.29,
+     "texto": "Do orçamento ao encerramento, uma obra inteira num só lugar."
+    },
+    {
+     "inicio": 276.94,
+     "fim": 279.19,
+     "texto": "CiviObras, gestão de obras públicas."
+    }
+   ]
+  }
+ ]
+}

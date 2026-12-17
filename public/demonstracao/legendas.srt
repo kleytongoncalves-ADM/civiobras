@@ -1,0 +1,263 @@
+1
+00:00:01,600 --> 00:00:03,725
+Esta é a reforma da Escola Municipal Horizonte.
+
+2
+00:00:03,876 --> 00:00:07,166
+Vamos acompanhar essa obra do primeiro cadastro ao encerramento,
+
+3
+00:00:07,166 --> 00:00:08,194
+dentro do CiviObras.
+
+4
+00:00:10,894 --> 00:00:12,798
+Cada pessoa entra com o próprio acesso.
+
+5
+00:00:12,972 --> 00:00:16,935
+Direção, fiscal, financeiro e equipe de campo veem só o que precisam,
+
+6
+00:00:16,935 --> 00:00:19,404
+e tudo fica registrado em nome de quem fez.
+
+7
+00:00:22,304 --> 00:00:26,391
+Primeiro, a obra é cadastrada com endereço, tipo e prazos.
+
+8
+00:00:26,832 --> 00:00:30,722
+A partir daí o sistema indica a próxima ação e lista o que falta para seguir.
+
+9
+00:00:33,622 --> 00:00:37,396
+O orçamento é montado com as tabelas oficiais SINAPI,
+
+10
+00:00:37,396 --> 00:00:40,600
+SICRO e SCO-Rio, já com preços da referência.
+
+11
+00:00:41,525 --> 00:00:44,502
+Cada item tem código, fonte e composição aberta,
+
+12
+00:00:44,502 --> 00:00:47,168
+então ninguém precisa digitar preço na mão.
+
+13
+00:00:50,068 --> 00:00:54,746
+O BDI e os encargos sociais seguem a tabela de referência, com cada parcela aberta.
+
+14
+00:00:55,130 --> 00:00:56,918
+O total do orçamento fecha na hora.
+
+15
+00:00:59,818 --> 00:01:04,009
+A curva ABC mostra os poucos itens que pesam mais no custo.
+
+16
+00:01:04,392 --> 00:01:08,189
+Antes de aprovar, o sistema confere o orçamento e trava o que estiver incompleto.
+
+17
+00:01:11,089 --> 00:01:14,026
+Para os itens fora da tabela, a prefeitura abre uma cotação.
+
+18
+00:01:14,677 --> 00:01:17,713
+Cada fornecedor responde pela própria área do CiviObras,
+
+19
+00:01:17,713 --> 00:01:21,725
+e o comparativo mostra o menor preço e a economia em relação à referência.
+
+20
+00:01:24,625 --> 00:01:26,924
+Com a empresa escolhida, o contrato é registrado.
+
+21
+00:01:27,051 --> 00:01:30,174
+Um aditivo mostra o valor antes e depois e já atualiza o saldo.
+
+22
+00:01:33,074 --> 00:01:35,176
+O cronograma vira um gráfico de Gantt.
+
+23
+00:01:35,454 --> 00:01:39,843
+O caminho crítico aponta as etapas que não podem atrasar sem atrasar a obra inteira.
+
+24
+00:01:42,743 --> 00:01:46,551
+No canteiro, o encarregado preenche o diário pelo celular, mesmo sem internet.
+
+25
+00:01:48,076 --> 00:01:48,910
+Clima, equipe,
+
+26
+00:01:48,910 --> 00:01:53,857
+serviços e fotos ficam guardados no aparelho e sobem sozinhos quando o sinal volta.
+
+27
+00:01:55,498 --> 00:01:58,598
+O fiscal recebe o diário assinado pelo login de quem registrou.
+
+28
+00:02:01,498 --> 00:02:05,137
+Inspeções de qualidade e registros de segurança ficam ligados à obra,
+
+29
+00:02:05,137 --> 00:02:06,455
+com fotos e responsáveis.
+
+30
+00:02:09,355 --> 00:02:12,881
+Materiais pedidos, recebidos e usados ficam no estoque da obra,
+
+31
+00:02:12,881 --> 00:02:15,567
+e as equipes mostram quem trabalhou em cada dia.
+
+32
+00:02:18,467 --> 00:02:22,879
+ART, licenças e demais documentos ficam anexados, com aviso do que ainda falta.
+
+33
+00:02:25,779 --> 00:02:28,264
+Ao fim do mês, mede-se o que foi executado.
+
+34
+00:02:28,787 --> 00:02:32,340
+O boletim calcula o valor bruto, as retenções e o líquido a pagar.
+
+35
+00:02:33,581 --> 00:02:35,943
+Depois de aprovada, a medição segue para pagamento,
+
+36
+00:02:35,943 --> 00:02:37,517
+e o saldo do contrato se atualiza.
+
+37
+00:02:40,417 --> 00:02:42,031
+Agora, como acompanhar tudo isso.
+
+38
+00:02:43,072 --> 00:02:47,565
+No painel gerencial, as obras aparecem por situação, verde, amarela ou vermelha.
+
+39
+00:02:48,948 --> 00:02:51,839
+A curva S compara o previsto com o realizado:
+
+40
+00:02:52,750 --> 00:02:55,234
+quando a linha real fica abaixo, a obra está atrasada.
+
+41
+00:02:56,617 --> 00:02:59,636
+O gráfico mensal mostra quanto foi medido e pago em cada mês.
+
+42
+00:03:00,961 --> 00:03:04,072
+O comparativo de cotações mostra a economia por fornecedor.
+
+43
+00:03:05,513 --> 00:03:08,916
+E os filtros por tipo, unidade e situação recortam o painel.
+
+44
+00:03:09,890 --> 00:03:11,354
+É aqui que o gestor vê atraso,
+
+45
+00:03:11,354 --> 00:03:14,185
+custo fora do previsto e obra parada, sem montar planilha.
+
+46
+00:03:17,085 --> 00:03:19,151
+Para o processo, cada tela tem seu relatório.
+
+47
+00:03:20,125 --> 00:03:23,897
+Um clique gera o PDF ou o Excel, com o cabeçalho do órgão,
+
+48
+00:03:23,897 --> 00:03:27,800
+da obra e da data, pronto para assinar e juntar ao processo.
+
+49
+00:03:29,511 --> 00:03:34,271
+Planilha sintética e analítica, boletim de medição, diário de obra com fotos,
+
+50
+00:03:34,271 --> 00:03:39,217
+cronograma, curva ABC, pagamentos, qualidade, segurança e o relatório gerencial.
+
+51
+00:03:40,626 --> 00:03:43,865
+Tudo sai dos dados que já estão no sistema, sem redigitar nada.
+
+52
+00:03:46,765 --> 00:03:50,575
+Antes mesmo de uma obra existir, o modo construção desenha a planta,
+
+53
+00:03:50,575 --> 00:03:53,824
+mostra em 3D e já calcula o custo com as tabelas oficiais.
+
+54
+00:03:56,724 --> 00:03:58,698
+O CiviObras também cuida do patrimônio.
+
+55
+00:03:59,139 --> 00:04:01,895
+A escola fica cadastrada como imóvel, com histórico,
+
+56
+00:04:01,895 --> 00:04:05,234
+inspeções e ordens de serviço, como a troca de seis luminárias.
+
+57
+00:04:05,675 --> 00:04:07,881
+Os veículos da prefeitura ficam no mesmo lugar.
+
+58
+00:04:10,781 --> 00:04:14,009
+A administração cadastra usuários e define o perfil de cada um.
+
+59
+00:04:14,450 --> 00:04:15,948
+Toda alteração fica no histórico:
+
+60
+00:04:15,983 --> 00:04:17,445
+quem fez, o quê e quando.
+
+61
+00:04:20,345 --> 00:04:22,852
+Na reta final, o sistema traz a lista do encerramento:
+
+62
+00:04:23,235 --> 00:04:25,379
+serviços medidos, pagamentos quitados,
+
+63
+00:04:25,379 --> 00:04:28,425
+tributos recolhidos, ART baixada e contrato encerrado.
+
+64
+00:04:28,808 --> 00:04:30,538
+A obra termina com tudo registrado.
+
+65
+00:04:33,438 --> 00:04:36,294
+Do orçamento ao encerramento, uma obra inteira num só lugar.
+
+66
+00:04:36,944 --> 00:04:39,194
+CiviObras, gestão de obras públicas.
