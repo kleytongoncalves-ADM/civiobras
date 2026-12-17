@@ -38,6 +38,8 @@ html.mc-aberto, html.mc-aberto body { overflow: hidden; overscroll-behavior: non
 .mc-voltar { display: inline-flex; width: 34px; height: 34px; align-items: center; justify-content: center; border-radius: 10px; color: var(--texto); }
 .mc-voltar:hover { background: var(--chip); }
 .mc-voltar svg { width: 18px; height: 18px; }
+.mc-voltar-rotulo { width: auto; gap: 6px; padding: 0 10px; font-size: 13px; font-weight: 600; white-space: nowrap; }
+@media (max-width: 720px) { .mc-voltar-rotulo span { display: none; } .mc-voltar-rotulo { width: 34px; padding: 0; } }
 .mc-titulo { display: flex; flex-direction: column; min-width: 0; flex: 1; }
 .mc-titulo b { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mc-titulo span { font-size: 12px; color: var(--texto-suave); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

@@ -1,3 +1,5 @@
+import { EtiquetaSaldoAberto } from "@/componentes/SaldoAberto";
+import { saldosAbertosDasObras, SITUACOES_DE_OBRA_CONCLUIDA, type SaldoAbertoDaObra } from "@/servicos/saldo-obra-concluida";
 import type { Metadata } from "next";
 import { ComoFunciona } from "@/componentes/ComoFunciona";
 import Link from "@/componentes/Ligacao";
@@ -30,6 +32,8 @@ export default async function Obras({ searchParams }: { searchParams: Promise<Bu
   const ator = comoAtor(await exigirUsuario());
   const p = await panoramaDasObras(ator, { ...q, atrasadas: q.atrasadas === "1" });
   const arquivadas = (await obrasArquivadas(ator)).length;
+  const saldos = await saldosAbertosDasObras(ator, p.obras.filter((o) => (SITUACOES_DE_OBRA_CONCLUIDA as readonly string[]).includes(o.situacao)).map((o) => o.id))
+    .catch((e) => { console.error("Saldos em aberto das obras", e); return new Map<string, SaldoAbertoDaObra>(); });
   const quadro = q.ver === "quadro";
   const link = (muda: Partial<Busca>) => {
     const u = new URLSearchParams();
@@ -149,14 +153,14 @@ export default async function Obras({ searchParams }: { searchParams: Promise<Bu
             return (
               <section key={c.titulo} className={`obras-coluna${lista.length ? "" : " obras-coluna-vazia"}`} aria-label={c.titulo}>
                 <h2>{c.titulo} <small className="num">{lista.length}</small></h2>
-                {lista.length ? lista.map((o) => <CartaoObra key={o.id} o={o} compacto verOrc={p.verOrcamento} />) : <p className="fraco">Nenhuma obra nesta fase.</p>}
+                {lista.length ? lista.map((o) => <CartaoObra key={o.id} o={o} compacto verOrc={p.verOrcamento} saldo={saldos.get(o.id)} />) : <p className="fraco">Nenhuma obra nesta fase.</p>}
               </section>
             );
           })}
         </div>
       ) : (
         <div className="obras-lista">
-          {p.obras.map((o) => <CartaoObra key={o.id} o={o} verOrc={p.verOrcamento} />)}
+          {p.obras.map((o) => <CartaoObra key={o.id} o={o} verOrc={p.verOrcamento} saldo={saldos.get(o.id)} />)}
         </div>
       )}
       {arquivadas > 0 && (
@@ -169,7 +173,7 @@ export default async function Obras({ searchParams }: { searchParams: Promise<Bu
   );
 }
 
-function CartaoObra({ o, compacto, verOrc }: { o: ObraNoPanorama; compacto?: boolean; verOrc: boolean }) {
+function CartaoObra({ o, compacto, verOrc, saldo }: { o: ObraNoPanorama; compacto?: boolean; verOrc: boolean; saldo?: SaldoAbertoDaObra }) {
   const local = [o.municipio, o.uf].filter(Boolean).join(" / ");
   const c = o.cotacao;
   return (
@@ -180,6 +184,7 @@ function CartaoObra({ o, compacto, verOrc }: { o: ObraNoPanorama; compacto?: boo
           <small><span className="num">{o.codigo}</span> · {ROTULO_TIPO[o.tipo]}{o.intervencao && ROTULO_INTERVENCAO[o.intervencao] !== ROTULO_TIPO[o.tipo] ? ` · ${ROTULO_INTERVENCAO[o.intervencao]}` : ""}{local ? ` · ${local}` : ""}</small>
         </Link>
         <span className={`fase-etiqueta fase-${o.fase}`}>{ROTULO_FASE[o.fase]}</span>
+        {saldo && <EtiquetaSaldoAberto saldo={saldo} />}
       </header>
 
       <ol className="obra-marcos" aria-label="Andamento">

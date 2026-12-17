@@ -31,12 +31,15 @@ export async function AbaGeral({ ator, dados }: { ator: Ator; dados: ConteudoImo
   const urgentes = osAbertas.filter((o) => o.prioridade === "urgente" && !o.atrasada).length;
   const emManutencao = veiculos?.filter((v) => v.situacao === "manutencao").length ?? 0;
 
+  // Abertura direta: com um só registro, o atalho leva a ele; com vários, à aba.
+  const hrefOS = (lista: typeof osAbertas) => (lista.length === 1 ? `/ordens-servico/${lista[0].id}` : `${base}?aba=os`);
+  const hrefVeiculos = (lista: NonNullable<typeof veiculos>) => (lista.length === 1 ? `/veiculos/${lista[0].id}` : `${base}?aba=veiculos`);
   const pendencias: Pendencia[] = [];
-  if (atrasadas) pendencias.push({ texto: `${atrasadas} ${atrasadas === 1 ? "ordem de serviço atrasada" : "ordens de serviço atrasadas"}`, href: `${base}?aba=os`, acao: "Ver" });
-  if (urgentes) pendencias.push({ texto: `${urgentes} ${urgentes === 1 ? "ordem de serviço urgente" : "ordens de serviço urgentes"} em aberto`, href: `${base}?aba=os`, acao: "Ver" });
+  if (atrasadas) pendencias.push({ texto: `${atrasadas} ${atrasadas === 1 ? "ordem de serviço atrasada" : "ordens de serviço atrasadas"}`, href: hrefOS(osAbertas.filter((o) => o.atrasada)), acao: "Ver" });
+  if (urgentes) pendencias.push({ texto: `${urgentes} ${urgentes === 1 ? "ordem de serviço urgente" : "ordens de serviço urgentes"} em aberto`, href: hrefOS(osAbertas.filter((o) => o.prioridade === "urgente" && !o.atrasada)), acao: "Ver" });
   if (estoque?.abaixoMinimo) pendencias.push({ texto: `${estoque.abaixoMinimo} ${estoque.abaixoMinimo === 1 ? "material abaixo" : "materiais abaixo"} do estoque mínimo`, href: `${base}?aba=estoque`, acao: "Ver estoque" });
   if (importacoes.length) pendencias.push({ texto: `${importacoes.length} ${importacoes.length === 1 ? "planilha importada aguarda" : "planilhas importadas aguardam"} conferência`, href: `${base}?aba=orcamentos`, acao: "Conferir" });
-  if (emManutencao) pendencias.push({ texto: `${emManutencao} ${emManutencao === 1 ? "veículo" : "veículos"} em manutenção`, href: `${base}?aba=veiculos`, acao: "Ver" });
+  if (emManutencao) pendencias.push({ texto: `${emManutencao} ${emManutencao === 1 ? "veículo" : "veículos"} em manutenção`, href: hrefVeiculos(veiculos!.filter((v) => v.situacao === "manutencao")), acao: "Ver" });
   if (i.latitude == null) pendencias.push({ texto: "Sem localização no mapa", href: `${base}/editar`, acao: pode(ator, "imovel.gerenciar") ? "Informar endereço" : "Ver" });
 
   const t = fin.totais;
@@ -54,8 +57,8 @@ export async function AbaGeral({ ator, dados }: { ator: Ator; dados: ConteudoImo
       <div className="indicadores">
         <Link href={`${base}?aba=obras`} className="indicador"><span>Obras</span><b className="num">{obras.length}</b><small>{obras.filter((o) => o.situacao === "em_execucao").length} em execução</small></Link>
         {verOrcamentos && <Link href={`${base}?aba=orcamentos`} className="indicador"><span>Orçamentos</span><b className="num">{orcamentos.length}</b><small>{orcamentos.filter((o) => o.situacao === "rascunho").length} em elaboração</small></Link>}
-        {ordens && <Link href={`${base}?aba=os`} className="indicador"><span>Ordens de serviço</span><b className="num">{osAbertas.length}</b><small>em aberto</small></Link>}
-        {veiculos && <Link href={`${base}?aba=veiculos`} className="indicador"><span>Veículos</span><b className="num">{veiculos.length}</b><small>lotados aqui</small></Link>}
+        {ordens && <Link href={hrefOS(osAbertas)} className="indicador"><span>Ordens de serviço</span><b className="num">{osAbertas.length}</b><small>em aberto</small></Link>}
+        {veiculos && <Link href={hrefVeiculos(veiculos)} className="indicador"><span>Veículos</span><b className="num">{veiculos.length}</b><small>lotados aqui</small></Link>}
         {estoque && <Link href={`${base}?aba=estoque`} className="indicador"><span>Estoque próprio</span><b className="num">{moeda(estoque.valor)}</b><small>{(() => { const q = estoque.proprio.filter((l) => l.saldo > 0).length; return `${q} ${q === 1 ? "material" : "materiais"}`; })()}</small></Link>}
       </div>
 

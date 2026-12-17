@@ -232,6 +232,35 @@ export type OrcamentoDoImovel = {
   vinculo: "obra" | "direto"; alteradoEm: Date;
 };
 
+export type PlantaDoImovel = { id: string; nome: string; obraId: string; obraCodigo: string; obraNome: string; alteradoEm: Date; elementos: number };
+
+/** Endereço que abre a planta direto na vista 3D, com a volta para a ficha do imóvel. */
+export const linkPlanta3D = (imovelId: string, plantaId: string) => `/estudos/${plantaId}?vista=3d&imovel=${imovelId}`;
+
+/**
+ * Plantas (estudos do modo construção) das obras do imóvel, em uma consulta só.
+ * Vale o acesso da obra e do orçamento: só quem consulta orçamentos abre plantas, cada planta segue a obra a que
+ * pertence e, quando já gerou orçamento, também o acesso a ele. Planta sem obra não pertence a imóvel nenhum e fica de fora;
+ * o órgão é o da sessão (RLS) e é conferido de novo na junção.
+ */
+export async function plantasDoImovel(a: Ator, imovelId: string): Promise<PlantaDoImovel[]> {
+  exigirVer(a);
+  if (!uuid(imovelId) || !pode(a, "orcamento.ver")) return [];
+  return comContexto(ctx(a), async (c) => {
+    const ob = obraVisivel(a, "b", 2);
+    const orc = orcamentoVisivel(a, 2);
+    return (await c.query(
+      `select e.id, e.nome, b.id as "obraId", b.codigo as "obraCodigo", b.nome as "obraNome", coalesce(e.alterado_em, e.criado_em) as "alteradoEm",
+              jsonb_array_length(coalesce(e.geometria->'elementos', '[]'::jsonb))::int as elementos
+         from estudo_planta e
+         join obra b on b.id = e.obra_id and b.orgao_id = e.orgao_id
+         join imovel i on i.id = b.imovel_id and i.orgao_id = b.orgao_id
+         left join orcamento o on o.id = e.orcamento_id
+        where i.id = $1 and ${ob.sql} and (e.orcamento_id is null or ${orc.sql})
+        order by coalesce(e.alterado_em, e.criado_em) desc, e.id`, [imovelId, ...ob.params])).rows as PlantaDoImovel[];
+  });
+}
+
 /** Obras e orçamentos do imóvel, dentro do acesso de quem consulta. O orçamento com obra vem pela obra; sem obra, pelo vínculo direto. */
 export async function conteudoDoImovel(a: Ator, id: string) {
   const imovel = await obterImovel(a, id);

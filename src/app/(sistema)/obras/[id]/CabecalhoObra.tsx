@@ -3,6 +3,8 @@ import { ArrowRight, CircleAlert, CircleCheck, Pencil } from "lucide-react";
 import { AbasRolagem } from "@/componentes/AbasRolagem";
 import { perfilDaEmpresa } from "@/servicos/empresa";
 import { EtiquetaSituacao } from "@/componentes/Situacao";
+import { FaixaSaldoAberto } from "@/componentes/SaldoAberto";
+import type { SaldoAbertoDaObra } from "@/servicos/saldo-obra-concluida";
 import type { Obra } from "@/servicos/obras";
 import { ROTULO_FASE, type Fase } from "@/servicos/panorama-obras";
 import { contarPorAba, type AbaObra, type PendenciasDaObra } from "@/servicos/pendencias-obra";
@@ -39,7 +41,7 @@ const ACAO_DA_ABA: Partial<Record<Aba, Acao>> = {
   qualidade: "qualidade.ver", seguranca: "seguranca.ver", suprimentos: "suprimentos.ver", equipes: "equipes.ver", documentos: "documentos.ver",
 };
 
-type ObraCab = Obra & { fase?: { chave: Fase; proximo: { rotulo: string; href: string } | null } | null; pendencias?: PendenciasDaObra };
+type ObraCab = Obra & { fase?: { chave: Fase; proximo: { rotulo: string; href: string } | null } | null; pendencias?: PendenciasDaObra; saldoAberto?: SaldoAbertoDaObra | null };
 
 export async function CabecalhoObra({ obra, aba, podeEditar }: { obra: ObraCab; aba: Aba; podeEditar: boolean }) {
   const u = await usuarioAtual();
@@ -83,6 +85,7 @@ export async function CabecalhoObra({ obra, aba, podeEditar }: { obra: ObraCab; 
           {podeEditar && <Link href={`/obras/${obra.id}/editar`} className="botao botao-neutro"><Pencil /> Editar dados</Link>}
         </div>
       </div>
+      {obra.saldoAberto && <FaixaSaldoAberto saldo={obra.saldoAberto} />}
       <AbasRolagem rotulo="Seções da obra">
         {abas.map((x) => {
           const n = contar(x.aba);
