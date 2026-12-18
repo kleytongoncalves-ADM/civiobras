@@ -5,7 +5,7 @@ export default defineConfig({
   resolve: {
     alias: {
       "server-only": fileURLToPath(new URL("./tests/dados/server-only.ts", import.meta.url)),
-      "@/": fileURLToPath(new URL("./src/", import.meta.url)),
+      "@": fileURLToPath(new URL("./src", import.meta.url)),
     },
   },
   test: {

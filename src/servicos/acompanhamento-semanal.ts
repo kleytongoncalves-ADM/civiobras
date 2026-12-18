@@ -275,6 +275,12 @@ export async function registrarAvancoSemanal(a: Ator, obraId: string, d: NovoReg
       { id: string; codigo: string; nome: string; unidade: string | null; prevista: number | null } | undefined;
     if (!at) throw new ErroDeRegra("Atividade não encontrada no cronograma da obra.");
 
+    // Duas abas podem consultar a mesma semana antes de existir um diário.
+    // Serializa a leitura e a gravação da obra/semana até o fim da transação.
+    await c.query("select pg_advisory_xact_lock(hashtextextended($1, 0))", [
+      `avanco-semanal:${obraId.toLowerCase()}:${semana.inicio}`,
+    ]);
+
     // Semana já registrada: o que está em diário assinado não se corrige com data anterior a ele.
     const ja = (await c.query(
       `select s.id, s.diario_id as "diarioId", s.avanco_pct::float8 as pct, s.quantidade::float8 as quantidade, s.unidade,
