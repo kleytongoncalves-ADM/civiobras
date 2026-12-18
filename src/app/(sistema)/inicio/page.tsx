@@ -112,6 +112,17 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<{
 
       <PrimeirosPassos podeCadastrar={pode(ator, "obra.criar")} />
 
+      <section className="cartao surgir inicio-situacao" aria-labelledby="inicio-situacao-titulo">
+        <h2 id="inicio-situacao-titulo" className="cartao-titulo">Situação das obras</h2>
+        <div className="qc-resumo">
+          <Link href="/obras?fase=execucao" className="qc-k qc-k-petroleo"><HardHat aria-hidden="true" /><span className="qc-rot">Em execução</span><b className="qc-val">{emExecucao}</b></Link>
+          <Link href="/obras?atrasadas=1" className={`qc-k ${pan.atrasadas ? "qc-k-vermelho" : "qc-k-verde"}`}><Clock aria-hidden="true" /><span className="qc-rot">Prazo vencido</span><b className="qc-val">{pan.atrasadas}</b></Link>
+          <Link href="/obras?fase=paralisada" className={`qc-k ${paralisadas ? "qc-k-laranja" : "qc-k-ciano"}`}><PauseCircle aria-hidden="true" /><span className="qc-rot">Paralisadas</span><b className="qc-val">{paralisadas}</b></Link>
+          <Link href="/obras?fase=concluida" className="qc-k qc-k-verde"><CheckCircle2 aria-hidden="true" /><span className="qc-rot">Concluídas</span><b className="qc-val">{contagem.concluida}</b></Link>
+        </div>
+        {contratos && contratos.length > 0 && <ResumoContratos linhas={contratos} ano={String(agora.getFullYear())} />}
+      </section>
+
       <section className="surgir inicio-agora" style={{ "--i": 4 } as React.CSSProperties}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", margin: "0 4px 10px" }}>
           <h2 className="cartao-titulo">O que fazer agora</h2>
@@ -130,6 +141,8 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<{
               <li key={o.id}>
                 <Link href={`/obras/${o.id}`} className="fila-nome">
                   <b>{o.nome}</b>
+                  {o.atrasada && <small className="etiqueta et-laranja">Prazo vencido</small>}
+                  {pode(ator, "medicao.ver") && o.percentualMedido != null && <small>Valor medido · {o.percentualMedido.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}% do contrato</small>}
                   <small><span className="num">{o.codigo}</span> · {o.detalhe}{o.dataFimPrevista ? ` · término ${dataCurta(o.dataFimPrevista)}` : ""}{o.atrasada ? " · prazo vencido" : ""}</small>
                 </Link>
                 <span className={`fase-etiqueta fase-${o.fase}`}>{ROTULO_FASE[o.fase]}</span>
@@ -151,17 +164,6 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<{
         </section>
       )}
 
-
-      <section className="cartao surgir inicio-situacao" aria-labelledby="inicio-situacao-titulo">
-        <h2 id="inicio-situacao-titulo" className="cartao-titulo">Situação das obras</h2>
-        <div className="qc-resumo">
-          <Link href="/obras?fase=execucao" className="qc-k qc-k-petroleo"><HardHat aria-hidden="true" /><span className="qc-rot">Em execução</span><b className="qc-val">{emExecucao}</b></Link>
-          <Link href="/obras?atrasadas=1" className={`qc-k ${pan.atrasadas ? "qc-k-vermelho" : "qc-k-verde"}`}><Clock aria-hidden="true" /><span className="qc-rot">Prazo vencido</span><b className="qc-val">{pan.atrasadas}</b></Link>
-          <Link href="/obras?fase=paralisada" className={`qc-k ${paralisadas ? "qc-k-laranja" : "qc-k-ciano"}`}><PauseCircle aria-hidden="true" /><span className="qc-rot">Paralisadas</span><b className="qc-val">{paralisadas}</b></Link>
-          <Link href="/obras?fase=concluida" className="qc-k qc-k-verde"><CheckCircle2 aria-hidden="true" /><span className="qc-rot">Concluídas</span><b className="qc-val">{contagem.concluida}</b></Link>
-        </div>
-        {contratos && contratos.length > 0 && <ResumoContratos linhas={contratos} ano={String(agora.getFullYear())} />}
-      </section>
 
       {contratos && (
         <section className="cartao inicio-contratos" id="inicio-contratos" aria-labelledby="inicio-contratos-titulo">

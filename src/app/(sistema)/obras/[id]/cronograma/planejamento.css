@@ -1,0 +1,21 @@
+.cr-semanas article progress {
+  width: 100%; height: 6px; accent-color: var(--destaque);
+  display: block; margin-bottom: 10px;
+}
+.cr-semanas article > small { display: block; margin-block: 8px; color: var(--texto-suave); }
+.cr-semanas article > button { margin-top: 10px; width: 100%; }
+.cr-obra .gantt-percentual { display: block; font-size: 11px; color: var(--texto-suave); }
+.cr-obra [id^="editar-atividade-"] { scroll-margin-block: 30vh; }
+.cr-obra .atividade-linha:has(:target) { outline: 2px solid var(--laranja); border-radius: 10px; }
+@media screen and (max-width: 700px) {
+  .cr-semanal .cr-semanas { grid-auto-flow: row; grid-template-columns: minmax(0,1fr); }
+  .cr-semanal .cr-semanas article > button { min-height: 44px; }
+  .cr-obra .gantt td:nth-child(2) { height: auto; min-height: 44px; }
+  .cr-obra .gantt .gantt-nome { white-space: normal; overflow-wrap: anywhere; }
+}
+@media screen and (max-width: 600px) {
+  .cr-obra .gantt tr { grid-template-columns: 18% minmax(0,1fr) 13% 16%; }
+  .cr-obra .gantt td:nth-child(4) { grid-column: 1 / 3; }
+  .cr-obra .gantt td:nth-child(5) { grid-column: 3 / 5; overflow: visible; }
+  .cr-obra .gantt th { padding-inline: 2px; }
+}

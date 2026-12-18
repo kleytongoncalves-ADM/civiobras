@@ -146,11 +146,11 @@ export default async function CronogramaDaObra({ params, searchParams }: { param
         {estoura && <div className="aviso aviso-erro"><TriangleAlert /><span>O término previsto ({dataCurta(c.termino)}) passa do fim do prazo contratual ({dataCurta(c.fimContrato)}).</span></div>}
 
         <nav className="partes-pagina" aria-label="Partes do cronograma">
-          {podeEditar && <a href="#montar">Montar: atividades e distribuição</a>}
-          {acompanhamento?.podeRegistrar && <a href="#acompanhar">Registrar avanço da semana</a>}
-          {base && <a href="#andamento">Cronograma x andamento real</a>}
           <a href="#grafico">Gantt</a>
           {acompanhamento && <a href="#medio-prazo">Médio prazo</a>}
+          {acompanhamento?.podeRegistrar && <a href="#acompanhar">Registrar semana</a>}
+          {acompanhamento && <a href="#andamento">Previsto e realizado</a>}
+          {podeEditar && <a href="#montar">Editar atividades</a>}
           <a href="#curva-s">Curva S</a>
           {tres && <a href="#tres-cronogramas">Orçado, contratado e previsto</a>}
         </nav>
@@ -164,7 +164,7 @@ export default async function CronogramaDaObra({ params, searchParams }: { param
               {c.linhaBaseEm && <span className="cartao-sub">por {c.linhaBasePor} em <span className="num">{dataHora(c.linhaBaseEm)}</span></span>}
             </span>
           </div>
-          <Gantt atividades={c.atividades} inicio={c.inicio} termino={c.termino} periodos={lista2} hoje={c.hoje} fimContrato={c.fimContrato} mostrarAvanco={!rascunho} />
+          <Gantt editarAtividades={podeEditar} atividades={c.atividades} inicio={c.inicio} termino={c.termino} periodos={lista2} hoje={c.hoje} fimContrato={c.fimContrato} mostrarAvanco={!rascunho} />
           {c.motivo && <p className="cartao-sub" style={{ marginTop: 8 }}>Motivo da versão {c.versao}: {c.motivo}</p>}
         </section>
 
@@ -253,7 +253,7 @@ export default async function CronogramaDaObra({ params, searchParams }: { param
                 {[...c.atividades].sort((x, y) => x.ordem - y.ordem).map((a) => (
                   <FormAcao key={a.id} acao={acaoAtividade.bind(null, id, c.id, a.id)} className="atividade-linha" mostrarOk={false}>
                     <input name="codigo" className="entrada-texto num" defaultValue={a.codigo} aria-label="Código" required />
-                    <input name="nome" className="entrada-texto" defaultValue={a.nome} aria-label="Atividade" required />
+                    <input id={`editar-atividade-${a.id}`} name="nome" className="entrada-texto" defaultValue={a.nome} aria-label="Atividade" required />
                     <input name="duracao" type="number" min={0} className="entrada-texto num" defaultValue={a.duracao} aria-label="Duração em dias" required />
                     <input name="predecessoras" className="entrada-texto num" defaultValue={a.predecessorasTexto} aria-label="Predecessoras" />
                     <select name="itemServicoId" className="entrada-texto" defaultValue={a.itemServicoId ?? ""} aria-label="Item da planilha">

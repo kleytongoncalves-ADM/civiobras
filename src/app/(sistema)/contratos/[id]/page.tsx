@@ -92,8 +92,8 @@ export default async function FichaContrato({ params, searchParams }: { params: 
 
   const principal = recorte?.minhas[0] ?? null;
   const rotuloAba: Record<Aba, string> = {
-    resumo: "Resumo", planilha: "Planilha", medicoes: extrato?.medicoes.length ? `Medições (${extrato.medicoes.length})` : "Medições",
-    pagamentos: vc.pagamentos, alteracoes: alteracoes?.aditivos.length ? `Alterações (${alteracoes.aditivos.length})` : "Alterações",
+    resumo: "Resumo", planilha: "Itens", medicoes: extrato?.medicoes.length ? `Medições (${extrato.medicoes.length})` : "Medições",
+    pagamentos: vc.pagamentos, alteracoes: alteracoes?.aditivos.length ? `Aditivos e prazos (${alteracoes.aditivos.length})` : "Aditivos e prazos",
     documentos: "Documentos", garantias: k.garantias.length ? `Garantias (${k.garantias.length})` : "Garantias",
   };
   const linkAba = (x: Aba) => (x === "resumo" ? `/contratos/${id}` : `/contratos/${id}?aba=${x}`);
@@ -132,7 +132,7 @@ export default async function FichaContrato({ params, searchParams }: { params: 
           <MaisAcoes itens={[
             ...(k.obraId ? [{ rotulo: "Cronograma", href: `/obras/${k.obraId}/cronograma`, icone: <CalendarRange /> }] : []),
             ...(verMedicoes ? [{ rotulo: "Posição do contrato", href: `/contratos/${id}/posicoes`, icone: <ClipboardList /> }] : []),
-            { rotulo: "Formalização", href: `/contratos/${id}/formalizacao`, icone: <ClipboardCheck /> },
+
             ...(!rascunho ? [{ rotulo: "Prazo e paralisações", href: `/contratos/${id}/prazo`, icone: <CalendarClock /> }] : []),
           ]} />
         </div>
@@ -142,7 +142,9 @@ export default async function FichaContrato({ params, searchParams }: { params: 
         {disponiveis.map((x) => (
           <Link key={x} href={linkAba(x)} className={`aba ${aba === x ? "aba-ativa" : ""}`} aria-current={aba === x ? "page" : undefined}>{rotuloAba[x]}</Link>
         ))}
+        <Link className="aba" href={`/contratos/${id}/formalizacao`}>Formalização</Link>
       </nav>
+      {aba === "alteracoes" && !rascunho && <Link className="botao botao-neutro" href={`/contratos/${id}/prazo`}>Prazos e paralisações</Link>}
 
       {aba === "resumo" && (
         <div className="grade">

@@ -40,7 +40,7 @@ export default async function Classificacao({ searchParams }: { searchParams: Pr
           <h1 className="titulo">Classificação dos serviços</h1>
           <p className="subtitulo">SINAPI, SICRO e SCO-Rio com a hierarquia de cada base e uma classe comum, grupo no catálogo, regra de quantitativo e etapa sugerida.</p>
         </div>
-        <a href="/precos/classificacao/excel" className="botao"><Download /> Exportar Excel</a>
+        <a download href="/precos/classificacao/excel" className="botao"><Download /> Exportar Excel</a>
       </div>
 
       <AbasPrecos ver="classificacao" />

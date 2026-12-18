@@ -2,14 +2,16 @@ import { redirect } from "next/navigation";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
 import { pode } from "@/servicos/permissoes";
 
-/** Cadastros não é mais uma página: cada cadastro fica no módulo a que pertence. Links antigos levam ao primeiro que a pessoa pode abrir. */
+/** Mesmo destino da primeira aba permitida na navegação. */
 export default async function Cadastros() {
   const ator = comoAtor(await exigirUsuario());
   const destino = [
     pode(ator, "imovel.ver") && "/imoveis",
+    pode(ator, "veiculo.ver") && "/veiculos",
+    pode(ator, "os.ver") && "/ordens-servico",
     pode(ator, "contrato.ver") && "/contratos/empresas",
     pode(ator, "suprimentos.ver") && "/suprimentos/fornecedores",
-    pode(ator, "veiculo.ver") && "/veiculos",
+    pode(ator, "orcamento.ver") && "/comunicacoes",
   ].find(Boolean) || "/inicio";
   redirect(destino);
 }
