@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { Check, MapPin, Search, Undo2 } from "lucide-react";
 import type { LatLng, LayerGroup, Map as MapaLeaflet, Rectangle } from "leaflet";
 import type { AreaReferencia } from "@/servicos/planta/quantitativos";
-import { comprimentoLinha, contornoRetangular, montarReferencia, type LatLon, type ViaOsm } from "@/servicos/planta/rua-mapa";
+import { gruposDeRuas, comprimentoLinha, contornoRetangular, montarReferencia, type LatLon, type ViaOsm } from "@/servicos/planta/rua-mapa";
 import { numeroDigitado } from "@/lib/decimal";
 import { linkSemMapa } from "@/servicos/planta/roteiro-tipo";
 import { buscarViasOverpass, conferirCaixa, type RespostaVias } from "@/servicos/planta/overpass";
@@ -84,6 +84,8 @@ export function MapaRua({ aoImportar, importada, tipo, obraId }: { aoImportar: (
       return desmarcadas.has(r.id) ? { ...base, selecionada: undefined } : { ...base, selecionada: true };
     }) };
   }, [previa.ref, larguras, desmarcadas]);
+
+  const redes = useMemo(() => gruposDeRuas(final?.ruas.filter(r => r.selecionada) ?? []), [final]);
 
   // Monta o mapa uma vez.
   useEffect(() => {
@@ -244,16 +246,25 @@ export function MapaRua({ aoImportar, importada, tipo, obraId }: { aoImportar: (
     const mod = L.current, gv = camadaVias.current, gs = camadaSel.current;
     if (!pronto || !mod || !gv || !gs) return;
     gv.clearLayers(); gs.clearLayers();
-    for (const v of vias ?? []) mod.polyline(v.geometria, { color: "#ffffff", weight: 2, opacity: 0.75, interactive: false }).addTo(gv);
+    if (!final) for (const v of vias ?? []) mod.polyline(v.geometria, { color: "#ffffff", weight: 2, opacity: 0.75, interactive: false }).addTo(gv);
     if (fechada && pontos.length) mod.polygon(pontos, { className: "nv-recorte-borda", color: "#f08c2e", weight: 2, fillOpacity: 0.12, interactive: false }).addTo(gs);
     pontos.forEach((p) => mod.circleMarker(p, { radius: 6, color: "#fff", weight: 2, fillColor: "#f08c2e", fillOpacity: 1, interactive: false }).addTo(gs));
     if (final) {
       const o = final.origem;
       const geo = (q: [number, number]): LatLon => [o.lat - q[1] / 111320, o.lon + q[0] / (111320 * Math.cos(o.lat * Math.PI / 180))];
-      for (const r of final.ruas) mod.polyline(r.eixo.map(geo), { color: r.selecionada ? "#f08c2e" : "#94a3b8", weight: r.selecionada ? 6 : 3, opacity: 0.9 })
-        .bindTooltip(`${r.nome} · ${fmt(r.largura, 2)} m`).addTo(gs);
+      for (const r of [...final.ruas].sort((a, b) => Number(!!a.selecionada) - Number(!!b.selecionada))) {
+        const texto = document.createElement("span");
+        texto.textContent = `${r.nome} · ${fmt(r.largura, 2)} m`;
+        const linha = mod.polyline(r.eixo.map(geo), { color: r.selecionada ? "#f08c2e" : "#94a3b8", weight: r.selecionada ? 6 : 3, opacity: 0.9 })
+        .bindTooltip(texto).addTo(gs);
+        if (!importada) linha.on("click", () => setDesmarcadas(s => {
+          const novo = new Set(s);
+          if (novo.has(r.id)) novo.delete(r.id); else novo.add(r.id);
+          return novo;
+        }));
+      }
     }
-  }, [pronto, vias, pontos, fechada, final]);
+  }, [pronto, vias, pontos, fechada, final, importada]);
 
   const comp = (r: AreaReferencia["ruas"][number]) => comprimentoLinha(r.eixo);
   const semMapa = linkSemMapa({ tipo, obraId, local, ruas: (final ?? importada)?.ruas.filter((r) => r.selecionada).map((r) => ({ nome: r.nome, comprimento: comp(r), largura: r.largura })) ?? [] });
@@ -299,8 +310,19 @@ export function MapaRua({ aoImportar, importada, tipo, obraId }: { aoImportar: (
 
       {final && !importada && (
         <div className="nv-ruas">
-          <h4>Ruas encontradas</h4>
-          <p className="ajuda">Larguras da pista sem calçadas. Corrija pela medida de campo quando tiver. As vias desmarcadas ficam só como referência.</p>
+          <h4>{final.ruas.filter(r => r.selecionada).length} de {final.ruas.length} trechos marcados</h4>
+          <div className="barra-acoes">
+            <button type="button" className="botao botao-neutro botao-pequeno" onClick={() => setDesmarcadas(new Set())}>Marcar todos</button>
+            <button type="button" className="botao botao-neutro botao-pequeno" onClick={() => setDesmarcadas(new Set(final.ruas.map(r => r.id)))}>Desmarcar todos</button>
+          </div>
+          <p className="ajuda">Toque na rua ou marque na lista. Só os trechos em laranja aparecem na planta e no 3D. Confira a largura sem as calçadas.</p>
+          {redes.length > 1 && <div className="aviso aviso-info" role="status">
+            <span>Há {redes.length} grupos sem ligação identificada no recorte. Confira as ruas destacadas.</span>
+            <button type="button" className="botao botao-neutro botao-pequeno" onClick={() => {
+              const principal = new Set(redes[0]);
+              setDesmarcadas(new Set(final.ruas.filter(r => !principal.has(r.id)).map(r => r.id)));
+            }}>Manter maior grupo ({redes[0].length})</button>
+          </div>}
           <table className="tabela compacta">
             <thead><tr><th /><th>Rua</th><th className="num">Extensão</th><th className="num">Largura (m)</th><th>Origem</th></tr></thead>
             <tbody>

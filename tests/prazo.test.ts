@@ -171,3 +171,21 @@ describe("prazo do contrato", () => {
     expect([depois.valorContratual, depois.prazoExecucaoDias]).toEqual([antes.valorContratual, antes.prazoExecucaoDias]);
   });
 });
+import { assinaturaDoPlano, novaVersaoCronograma, obterCronograma, recursosDoPlano, salvarReprogramacao } from "../src/servicos/cronogramas";
+
+it("reprograma apenas o rascunho, compara versões e respeita a permissão de orçamento", async () => {
+  const { obraId, cronogramaId } = await contratoComLinhaBase();
+  const original = await obterCronograma(eng, cronogramaId);
+  const id = await novaVersaoCronograma(eng, cronogramaId, "Teste do arraste");
+  const antes = await obterCronograma(eng, id);
+  const t = antes.atividades.find(x => x.duracao && x.predecessoras.length)!;
+  const passos = [{ id: t.id, dias: 2, limite: null }];
+  await expect(salvarReprogramacao(eng, obraId, cronogramaId, assinaturaDoPlano(original), passos)).rejects.toThrow();
+  await salvarReprogramacao(eng, obraId, id, assinaturaDoPlano(antes), passos);
+  const depois = await obterCronograma(eng, id);
+  expect(depois.atividades.find(x => x.id === t.id)?.inicio).not.toBe(t.inicio);
+  expect((await obterCronograma(eng, cronogramaId)).termino).toBe(original.termino);
+  await expect(salvarReprogramacao(eng, obraId, id, assinaturaDoPlano(antes), passos)).rejects.toThrow(/mudou/);
+  expect(Object.keys(await recursosDoPlano(eng, id)).length).toBeGreaterThan(0);
+  expect(await recursosDoPlano(campo, id)).toEqual({});
+});

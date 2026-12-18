@@ -6,7 +6,7 @@ import Link from "@/componentes/Ligacao";
 import { dataCurta, numero, unidadeMedida } from "@/lib/formato";
 import type { AcompanhamentoSemanal as Dados } from "@/servicos/acompanhamento-semanal";
 import { AJUDA_MODO, ROTULO_MODO, ROTULO_STATUS, type ModoDoAvanco, type Nivel, type StatusPrazo } from "@/servicos/avanco-semanal";
-import { diasEntre, somarDias } from "@/servicos/cpm";
+import { diasEntre } from "@/servicos/cpm";
 import { RegistrarSemana } from "./RegistrarSemana";
 
 type Estado = { erro?: string; ok?: string };
@@ -30,51 +30,12 @@ function Modo({ m }: { m: ModoDoAvanco }) {
   return <span className={`etiqueta ${COR_MODO[m]}`} data-modo={m} title={AJUDA_MODO[m]}>{ROTULO_MODO[m]}</span>;
 }
 
-/** Recortes do mesmo cronograma. Uma atividade longa aparece em cada semana que atravessa. */
-function MedioPrazo({ d }: { d: Dados }) {
-  const abertas = d.linhas.filter(l => !l.marco && l.real < 100 && l.inicio && l.fim);
-  const semanas = Array.from({ length: 4 }, (_, i) => {
-    const inicio = somarDias(d.semana.inicio, i * 7);
-    const fim = somarDias(inicio, 6);
-    return {
-      titulo: "Semana " + (i + 1), periodo: curto(inicio) + " – " + curto(fim),
-      itens: abertas.filter(l => l.inicio! <= fim && l.fim! >= inicio),
-    };
-  });
-  const vencidas = abertas.filter(l => l.fim! < d.semana.inicio);
-  if (vencidas.length) semanas.unshift({ titulo: "Atrasadas", periodo: "Antes de " + curto(d.semana.inicio), itens: vencidas });
-  return (
-    <section className="cr-plano" id="medio-prazo" aria-labelledby="cr-titulo">
-      <h3 id="cr-titulo">Médio prazo</h3>
-      <p className="cartao-sub">Serviços em aberto em {dataCurta(d.semana.referencia)}. Um serviço pode aparecer em mais de uma semana.</p>
-      <div className="cr-semanas" role="region" aria-label="Serviços por semana" tabIndex={0}>
-        {semanas.map(({ titulo, periodo, itens }) => (
-          <section key={titulo} className={itens === vencidas ? "cr-vencidas" : undefined}>
-            <header><b>{titulo} · {itens.length}</b><span>{periodo}</span></header>
-            {!itens.length && <small>Sem serviços em aberto</small>}
-            {itens.map((l, i) => (
-              <article key={l.id} className={i >= 2 ? "cr-extra" : undefined}>
-                <div><span>{l.codigo}</span><small>Fim {curto(l.fim!)}</small></div>
-                <strong>{l.nome}</strong>
-                <div><Status s={l.status} /><small>{pct(l.real, 0)} feito</small></div>
-              </article>
-            ))}
-            {itens.length > 2 && <label><input type="checkbox" /> Mostrar todos ({itens.length})</label>}
-          </section>
-        ))}
-      </div>
-    </section>
-  );
-}
-
 /**
- * Acompanhamento semanal da obra, nos seis blocos: registrar, avanço calculado, como alimentar, análise,
+ * Planejamento semanal, nos seis blocos: registrar, avanço calculado, como alimentar, análise,
  * cronograma × andamento real e resumo da semana. Os números vêm do cronograma lido na data de referência da semana.
  */
-export function AcompanhamentoSemanal({ d, obraId, caminho, parametros, todas, acao, podeVerDiario, podeVerMedicao, seletor }: {
+export function AcompanhamentoSemanal({ d, obraId, caminho, parametros, todas, acao, podeVerDiario, podeVerMedicao }: {
   d: Dados; obraId: string;
-  /** Escolha da obra, na página geral do cronograma. */
-  seletor?: React.ReactNode;
   /** Endereço da página e parâmetros que precisam continuar nos links de semana (versão, obra). */
   caminho: string; parametros?: Record<string, string | undefined>;
   todas: boolean;
@@ -82,11 +43,11 @@ export function AcompanhamentoSemanal({ d, obraId, caminho, parametros, todas, a
   podeVerDiario: boolean; podeVerMedicao: boolean;
 }) {
   const s = d.semana;
-  const link = (extra: Record<string, string | undefined>, ancora = "", destino = caminho) => {
+  const link = (extra: Record<string, string | undefined>, ancora = "") => {
     const q = new URLSearchParams();
     for (const [k, v] of Object.entries({ ...parametros, ...extra })) if (v) q.set(k, v);
     const t = q.toString();
-    return `${destino}${t ? `?${t}` : ""}${ancora}`;
+    return `${caminho}${t ? `?${t}` : ""}${ancora}`;
   };
   const semanaAtual = s.atual ? undefined : s.inicio;
   const visiveis = todas ? d.linhas : d.linhas.filter((l) => l.foco);
@@ -103,10 +64,9 @@ export function AcompanhamentoSemanal({ d, obraId, caminho, parametros, todas, a
     <section className="as cr-semanal" aria-labelledby="as-titulo">
       <div className="as-topo">
         <div>
-          <h2 className="cartao-titulo" id="as-titulo">Acompanhamento semanal da obra</h2>
-          <p className="cartao-sub">Compare o previsto com o executado e registre o avanço da semana.</p>
+          <h2 className="cartao-titulo" id="as-titulo">Registro e acompanhamento</h2>
+          <p className="cartao-sub">Compare o previsto com o executado e confira os serviços em aberto.</p>
         </div>
-        {seletor}
         <nav className="as-semana" aria-label="Semana">
           <Link href={link({ semana: s.anterior })} className="botao botao-neutro botao-pequeno" aria-label="Semana anterior" title="Semana anterior"><ChevronLeft /></Link>
           <span className="as-semana-atual"><CalendarDays aria-hidden="true" /> Semana: <b className="num">{curto(s.inicio)} a {dataCurta(s.fim)}</b></span>
@@ -120,10 +80,8 @@ export function AcompanhamentoSemanal({ d, obraId, caminho, parametros, todas, a
       <nav className="cr-atalhos" aria-label="Ações da semana">
         {d.podeRegistrar && <a className="botao botao-primario botao-pequeno" href="#acompanhar">Registrar avanço</a>}
         <a className="botao botao-neutro botao-pequeno" href="#andamento">Comparar previsto e realizado</a>
-        {seletor && <Link className="botao botao-neutro botao-pequeno" href={link({ obra: undefined }, "#grafico", "/obras/" + obraId + "/cronograma")}>Ver Gantt</Link>}
+        <a className="botao botao-neutro botao-pequeno" href="#grafico">Voltar ao Gantt</a>
       </nav>
-      <MedioPrazo key={JSON.stringify([obraId, parametros?.versao, s.inicio])} d={d} />
-
       <div className="as-grade">
         <RegistrarSemana key={JSON.stringify([obraId, parametros?.versao, s.inicio])} acao={acao} opcoes={d.opcoes} semana={{ inicio: s.inicio, fim: s.fim }} podeRegistrar={d.podeRegistrar} podeAjustar={d.podeAjustar} motivo={d.motivoSemRegistro}>
           {podeVerDiario && (
@@ -157,8 +115,8 @@ export function AcompanhamentoSemanal({ d, obraId, caminho, parametros, todas, a
           )}
         </RegistrarSemana>
 
-        <section className="cartao surgir as-bloco as-alimentar">
-          <h2 className="as-titulo"><BookOpen aria-hidden="true" /> Como alimentar o sistema</h2>
+        <details className="cartao as-bloco as-alimentar">
+          <summary className="as-titulo"><BookOpen aria-hidden="true" /> Onde registrar cada informação</summary>
           <ul className="as-lista">
             <li><NotebookPen aria-hidden="true" />{podeVerDiario ? <Link href={`/obras/${obraId}/diario`}>Diário de obra semanal</Link> : <span>Diário de obra semanal</span>}</li>
             <li><Ruler aria-hidden="true" />{podeVerMedicao ? <Link href={`/obras/${obraId}/medicoes`}>Medição física da atividade</Link> : <span>Medição física da atividade</span>}</li>
@@ -168,7 +126,7 @@ export function AcompanhamentoSemanal({ d, obraId, caminho, parametros, todas, a
             <li><TriangleAlert aria-hidden="true" />{podeVerDiario ? <Link href={`/obras/${obraId}/diario`}>Registro de impedimentos, retrabalho ou atraso</Link> : <span>Registro de impedimentos, retrabalho ou atraso</span>}</li>
             <li><ChartNoAxesColumn aria-hidden="true" /><a href="#andamento">Comparação com o cronograma planejado</a></li>
           </ul>
-        </section>
+        </details>
 
         <section className="cartao surgir as-bloco as-analise">
           <h2 className="as-titulo"><ShieldCheck aria-hidden="true" /> Análise técnica e conformidade</h2>

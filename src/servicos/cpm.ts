@@ -25,7 +25,7 @@ export class CicloNoCronograma extends Error {
 }
 
 /** Ordem topológica das atividades (predecessoras antes). Ciclo gera erro. */
-function ordenar(atividades: AtividadeCpm[], deps: DependenciaCpm[]): string[] {
+export function ordenarCpm(atividades: AtividadeCpm[], deps: DependenciaCpm[]): string[] {
   const grau = new Map(atividades.map((a) => [a.id, 0]));
   const saidas = new Map<string, string[]>(atividades.map((a) => [a.id, []]));
   for (const d of deps) {
@@ -51,7 +51,7 @@ function ordenar(atividades: AtividadeCpm[], deps: DependenciaCpm[]): string[] {
 export function calcularCpm(atividades: AtividadeCpm[], deps: DependenciaCpm[]) {
   const dur = new Map(atividades.map((a) => [a.id, Math.max(0, Math.trunc(a.duracao))]));
   const validas = deps.filter((d) => dur.has(d.atividadeId) && dur.has(d.predecessoraId));
-  const ordem = ordenar(atividades, validas);
+  const ordem = ordenarCpm(atividades, validas);
   const entradas = new Map<string, DependenciaCpm[]>(atividades.map((a) => [a.id, []]));
   const saidas = new Map<string, DependenciaCpm[]>(atividades.map((a) => [a.id, []]));
   for (const d of validas) { entradas.get(d.atividadeId)!.push(d); saidas.get(d.predecessoraId)!.push(d); }

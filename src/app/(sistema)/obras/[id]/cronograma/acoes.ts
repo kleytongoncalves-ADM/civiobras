@@ -1,12 +1,13 @@
 "use server";
 
+import type { Movimento } from "@/servicos/reprogramar";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { ErroDeRegra } from "@/lib/db";
 import { comoAtor, exigirUsuario, usuarioAtual } from "@/lib/sessao";
 import {
   adicionarAtividade, criarCronograma, editarAtividade, gravarLinhaBase, novaVersaoCronograma, registrarAvanco, removerAtividade,
-  salvarConfiguracao, type DadosAtividade,
+  salvarConfiguracao, salvarReprogramacao, type DadosAtividade,
 } from "@/servicos/cronogramas";
 import { MAXIMO_DE_EVIDENCIAS, registrarAvancoSemanal } from "@/servicos/acompanhamento-semanal";
 import { enviarFoto } from "@/servicos/campo";
@@ -144,4 +145,9 @@ export async function acaoRegistrarSemana(usuarioId: string, obraId: string, cro
       : `Avanço de ${pct}% registrado no diário nº ${r.diarioNumero}, de ${dm(r.data)}. Ele passa a valer no cronograma quando o diário for assinado.`,
     erro: recusadas.length ? `Foto não enviada: ${recusadas[0]}` : undefined,
   };
+}
+
+export async function acaoReprogramar(obraId: string, id: string, assinatura: string, movimentos: Movimento[]) {
+  const a = await ator();
+  return executar(obraId, () => salvarReprogramacao(a, obraId, id, assinatura, movimentos), "Reprogramação salva no rascunho.");
 }
