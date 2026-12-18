@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { ligacoes, reprogramar, type Movimento } from "./reprogramar";
 import type { PoolClient } from "pg";
 import { comContexto, ErroDeRegra, type Contexto } from "../lib/db";
 import { dec, div, lerNumeroBr, paraNumero, texto, ZERO } from "../lib/decimal";
@@ -461,6 +463,7 @@ export async function fisicoDoContratoEm(c: PoolClient, contratoId: string, dia:
 }
 
 export type CronogramaCompleto = CabecalhoCronograma & {
+  feriados: string[];
   atividades: Atividade[];
   termino: string; prazoDias: number; diasCorridos: number;
   curva: ReturnType<typeof curvaS>; curvaMensal: ReturnType<typeof curvaS>; indicadores: ReturnType<typeof indicadoresPrazo>;
@@ -530,7 +533,7 @@ async function montar(c: PoolClient, k: CabecalhoCronograma, em?: string): Promi
   const relogio = datasDasAtividades({ prazo: 0, atividades: new Map() }, k.inicio, cal).relogio;
   const prazoDias = atividades.length ? relogio.indice(termino) + 1 : 0;
   return {
-    ...k, atividades, termino, prazoDias,
+    ...k, atividades, termino, prazoDias, feriados: [...cal.feriados],
     diasCorridos: Math.round((Date.parse(`${termino}T00:00:00Z`) - Date.parse(`${k.inicio}T00:00:00Z`)) / 86_400_000) + 1,
     curva: curvaS(curvaAts, lista, cal, k.situacao === "linha_base" ? ref : "0000-00-00"),
     curvaMensal: curvaS(curvaAts, periodos(k.inicio, termino, "mes"), cal, k.situacao === "linha_base" ? ref : "0000-00-00"),
@@ -581,4 +584,54 @@ export async function panoramaCronogramas(a: Ator) {
     "select id, codigo, nome, situacao from obra where id = any($1::uuid[])", [lista.map((l) => l.obraId)])).rows);
   const porId = new Map(obras.map((o) => [o.id, o]));
   return lista.map((l) => ({ ...l, obra: porId.get(l.obraId) as { id: string; codigo: string; nome: string; situacao: string } }));
+}
+
+export function assinaturaDoPlano(c: CronogramaCompleto) {
+  return createHash("sha256").update(JSON.stringify([c.inicio, c.calendario, [...c.feriados].sort(),
+    c.atividades.map(t => [t.id, t.codigo, t.duracao, t.predecessoras])])).digest("hex");
+}
+
+export async function salvarReprogramacao(a: Ator, obraId: string, id: string, assinatura: string, movimentos: Movimento[]) {
+  if (!Array.isArray(movimentos) || !movimentos.length || movimentos.length > 80) throw new ErroDeRegra("Revise as alterações antes de salvar.");
+  await comContexto(ctx(a), async c => {
+    exigir(a, "cronograma.editar");
+    if (!uuid(id)) throw new ErroDeRegra("Versão inválida.");
+    await c.query("select id from cronograma where id = $1 for update", [id]);
+    const k = await emRascunho(c, a, id);
+    if (k.obraId !== obraId) throw new ErroDeRegra("Confira a obra selecionada.");
+    const atual = await montar(c, k);
+    if (assinaturaDoPlano(atual) !== assinatura) throw new ErroDeRegra("O cronograma mudou em outra tela. Recarregue e confira as datas.");
+    const originais = ligacoes(atual.atividades);
+    let resultado;
+    try { resultado = reprogramar(atual.atividades, movimentos); }
+    catch (e) { throw new ErroDeRegra(e instanceof Error ? e.message : "Movimento inválido."); }
+    for (const [i, d] of resultado.deps.entries()) {
+      if (d.defasagem === originais[i].defasagem) continue;
+      const r = await c.query("update dependencia set defasagem = $3 where atividade_id = $1 and predecessora_id = $2 and defasagem = $4 and tipo = $5",
+        [d.atividadeId, d.predecessoraId, d.defasagem, originais[i].defasagem, d.tipo]);
+      if (!r.rowCount) throw new ErroDeRegra("As dependências mudaram. Recarregue o cronograma.");
+    }
+    await recalcular(c, id);
+  });
+}
+
+/** Somente descrições de insumos vinculados à planilha, nunca preços ou estoque. */
+export async function recursosDoPlano(a: Ator, id: string) {
+  exigirVer(a);
+  if (!pode(a, "orcamento.ver")) return {};
+  return comContexto(ctx(a), async c => {
+    await cabecalho(c, a, id);
+    const linhas = (await c.query(
+      `select t.id, n.tipo, n.descricao
+         from atividade t join item_servico i on i.id = t.item_servico_id
+         join orcamento_item_insumo n on n.item_id = i.orcamento_item_id
+        where t.cronograma_id = $1 and n.tipo in ('material','mao_de_obra','equipamento') and n.coeficiente > 0
+        order by t.ordem, n.ordem`, [id])).rows;
+    const porAtividade: Record<string, Record<string, string[]>> = {};
+    for (const { id, tipo, descricao } of linhas) {
+      const lista = ((porAtividade[id] ??= {})[tipo] ??= []);
+      if (!lista.includes(descricao)) lista.push(descricao);
+    }
+    return porAtividade;
+  });
 }

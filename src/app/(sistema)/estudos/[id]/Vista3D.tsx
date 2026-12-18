@@ -5,7 +5,7 @@
  * e as peças da biblioteca 3D do CiviObras (portas, janelas, portões, louças e caixas).
  * Clique numa peça para selecioná-la; o painel lateral mostra medidas e serviços como na planta.
  */
-import { comprimentoLinha, deslocarLinha, faixaEmVolta, faixasDaVia, pistaDaVia, simplificarLinha, trechoDaLinha, trechosTracejados } from "@/servicos/planta/rua-mapa";
+import { nomesDaRede, redeViaria, comprimentoLinha, faixaEmVolta, pistaDaVia, simplificarLinha, trechosTracejados } from "@/servicos/planta/rua-mapa";
 import { useEffect, useRef, useState } from "react";
 import { Box, SlidersHorizontal } from "lucide-react";
 import * as THREE from "three";
@@ -2042,15 +2042,14 @@ function montar(geo: Geometria, reforma: boolean, cortar: boolean, aoCarregar: (
   }
   const caixaRuas = caixaDasRuas(geo);
   const alturaNome = caixaRuas ? Math.min(14, Math.max(3, Math.hypot(caixaRuas.max.x - caixaRuas.min.x, caixaRuas.max.z - caixaRuas.min.z) / 45)) : 4;
-  for (const r of geo.referencia?.ruas ?? []) {
-    const pista = pistaDaVia(r);
+  const rede = redeViaria(geo.referencia?.ruas ?? []);
+  for (const { r, p } of nomesDaRede(rede, alturaNome)) {
+    const nome = rotuloDaRua(r.nome, alturaNome);
+    nome.position.set(p[0], 0.6 - cotaAtual, p[1]);
+    ruas.add(nome);
+  }
+  for (const { r, pista, marcas } of rede) {
     if (pista.length < 4) continue;
-    if (r.selecionada && r.nome) {
-      // Nome da rua no meio do trecho, sempre legível de cima.
-      const eixoR = simplificarLinha(r.eixo as [number, number][]);
-      const L = comprimentoLinha(eixoR), meio = trechoDaLinha(eixoR, L / 2, L / 2 + 0.01)[0];
-      if (meio) { const nome = rotuloDaRua(r.nome, alturaNome); nome.position.set(meio[0], 0.6 - cotaAtual, meio[1]); ruas.add(nome); }
-    }
     const m = solo(new THREE.Shape(pista.map((q) => new THREE.Vector2(q[0], q[1]))), r.selecionada ? 0x5f6468 : 0x9ea3a7, -0.003);
     m.position.y -= cotaAtual;
     m.userData.referencia = r.id;
@@ -2060,12 +2059,9 @@ function montar(geo: Geometria, reforma: boolean, cortar: boolean, aoCarregar: (
     naoEscondeAObra(m, -1.5);
     ruas.add(m);
     if (!r.selecionada) continue;
-    // Sinalização horizontal: bordos brancos contínuos, divisão de faixas branca tracejada e eixo amarelo.
-    const eixo = simplificarLinha(r.eixo as [number, number][]);
-    const { n, largura: wf } = faixasDaVia(r);
-    const pintar = (d: number, cor: number, larg: number, tracejado: boolean) => {
-      const linha = deslocarLinha(eixo, d);
-      const pedacos = tracejado ? trechosTracejados(linha, cor === 0xf2c230 ? 3 : 2, cor === 0xf2c230 ? 3 : 4) : [linha];
+    for (const { linha, centro, continua } of marcas) {
+      const cor = centro ? 0xf2c230 : 0xf4f4f2, larg = centro ? 0.12 : 0.1;
+      const pedacos = continua ? [linha] : trechosTracejados(linha, centro ? 3 : 2, centro ? 3 : 4);
       for (const pd of pedacos) {
         const f = faixaEmVolta(pd, larg / 2);
         if (f.length < 4) continue;
@@ -2075,9 +2071,7 @@ function montar(geo: Geometria, reforma: boolean, cortar: boolean, aoCarregar: (
         naoEscondeAObra(t, -1);
         ruas.add(t);
       }
-    };
-    if (r.largura > 4) { pintar(r.largura / 2 - 0.3, 0xf4f4f2, 0.1, false); pintar(-(r.largura / 2 - 0.3), 0xf4f4f2, 0.1, false); }
-    for (let i = 1; i < n; i++) { const centro = r.sentidoUnico === false && n % 2 === 0 && i === n / 2; pintar(r.largura / 2 - wf * i, centro ? 0xf2c230 : 0xf4f4f2, centro ? 0.12 : 0.1, true); }
+    }
   }
   // Pavimentos empilhados: o atual fica no nível 0 da cena; o chão e os outros andares descem ou sobem pela cota.
   for (const c of [entorno, lote]) c.position.y -= cotaAtual;

@@ -7,10 +7,11 @@ import { comoAtor, exigirUsuario } from "@/lib/sessao";
 import { acompanhamentoDaSemana } from "@/servicos/acompanhamento-semanal";
 import { semanaDe } from "@/servicos/avanco-semanal";
 import { hoje } from "@/servicos/campo";
-import { obterCronograma, panoramaCronogramas } from "@/servicos/cronogramas";
+import { obterCronograma, recursosDoPlano, panoramaCronogramas } from "@/servicos/cronogramas";
 import { pode } from "@/servicos/permissoes";
 import { AcompanhamentoSemanal } from "../obras/[id]/cronograma/AcompanhamentoSemanal";
 import { acaoRegistrarSemana } from "../obras/[id]/cronograma/acoes";
+import { GanttObra } from "../obras/[id]/cronograma/GanttObra";
 import { EscolherObra } from "./EscolherObra";
 
 export const metadata: Metadata = { title: "Cronograma" };
@@ -47,6 +48,7 @@ export default async function Cronogramas({ searchParams }: { searchParams: Prom
       </div>
       <ComoFunciona area="cronograma" />
 
+      <details className="go-indicadores"><summary>{lista.length} obras · {atrasadas} atrasadas · Ver indicadores</summary>
       <div className="indicadores">
         <div className="indicador surgir" style={{ "--i": 0 } as React.CSSProperties}><span>Obras com cronograma</span><b className="num">{lista.length}</b></div>
         <div className="indicador surgir" style={{ "--i": 1 } as React.CSSProperties}><span>Com linha de base</span><b className="num">{comBase.length}</b></div>
@@ -54,11 +56,26 @@ export default async function Cronogramas({ searchParams }: { searchParams: Prom
         <div className="indicador surgir" style={{ "--i": 3 } as React.CSSProperties}><span>Término além do prazo contratual</span><b className="num">{estouram}</b></div>
       </div>
 
-      {acompanhamento && crono && (
+      </details>
+      {acompanhamento && crono && (<>
+        <section className="go-geral" id="grafico">
+          <div className="barra-acoes">
+            <EscolherObra obras={comBase.map((c) => ({ id: c.obraId, rotulo: `${c.obra.codigo} · ${c.obra.nome}` }))} atual={crono.obraId} todas={!!todas} semana={semana.atual ? undefined : semana.inicio} />
+            <Link className="botao botao-neutro botao-pequeno" href={`/obras/${crono.obraId}/cronograma?versao=${crono.id}${semana.atual ? "" : "&semana="+semana.inicio}${todas ? "&todas=1":""}#grafico`}>Versões e edição</Link>
+            <a className="botao botao-neutro botao-pequeno" href="#medio-prazo">Planejamento semanal</a>
+          </div>
+          <GanttObra key={crono.id + crono.referencia} tarefas={crono.atividades.map(({ id, codigo, nome, duracao, predecessoras, avancoAtual, atrasada, inicio, fim }) =>
+            ({ id, codigo, nome, duracao, predecessoras, avancoAtual, atrasada, inicio, fim }))}
+            recursos={await recursosDoPlano(ator, crono.id)} semana={semana.inicio}
+            registraveis={acompanhamento?.podeRegistrar ? acompanhamento.opcoes.filter(o => o.dia).map(o => o.id) : []}
+            inicio={crono.inicio} hoje={crono.referencia} contrato={crono.fimContrato} calendario={crono.calendario} feriados={crono.feriados}
+            novaVersao={pode(ator, "cronograma.editar") ? `/obras/${crono.obraId}/cronograma` : undefined} />
+        </section>
         <AcompanhamentoSemanal d={acompanhamento} obraId={crono.obraId} caminho="/cronograma"
           parametros={{ obra: crono.obraId, semana: semana.atual ? undefined : semana.inicio, todas: todas ? "1" : undefined }} todas={!!todas}
           acao={acaoRegistrarSemana.bind(null, ator.id, crono.obraId, crono.id, semana.inicio)} podeVerDiario={pode(ator, "diario.ver")} podeVerMedicao={pode(ator, "medicao.ver")}
-          seletor={<EscolherObra obras={comBase.map((c) => ({ id: c.obraId, rotulo: `${c.obra.codigo} · ${c.obra.nome}` }))} atual={crono.obraId} todas={!!todas} semana={semana.atual ? undefined : semana.inicio} />} />
+          />
+        </>
       )}
 
       {lista.length > 0 && <h2 className="cartao-titulo" style={{ marginTop: 6 }}>Todas as obras</h2>}

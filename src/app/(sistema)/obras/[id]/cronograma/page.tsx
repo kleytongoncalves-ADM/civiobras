@@ -8,17 +8,16 @@ import { hoje } from "@/servicos/campo";
 import { CurvaSComparada } from "@/componentes/CurvaSComparada";
 import { EtiquetaCronograma } from "@/componentes/Etiquetas";
 import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
-import { Gantt } from "@/componentes/Gantt";
+import { GanttObra } from "./GanttObra";
 import { dataCurta, dataHora, moeda, numero, paraCampo, unidadeMedida } from "@/lib/formato";
-import { periodos } from "@/servicos/cpm";
-import { cronogramasDaObra, obterCronograma } from "@/servicos/cronogramas";
+import { assinaturaDoPlano, recursosDoPlano, cronogramasDaObra, obterCronograma } from "@/servicos/cronogramas";
 import { tresCronogramas } from "@/servicos/tres-cronogramas";
 import { AcompanhamentoSemanal } from "./AcompanhamentoSemanal";
 import { TresCronogramas } from "./TresCronogramas";
 import { pode } from "@/servicos/permissoes";
 import { CabecalhoObra } from "../CabecalhoObra";
 import { carregarObra } from "../carregar";
-import { acaoAtividade, acaoAvanco, acaoConfiguracao, acaoCriarCronograma, acaoLinhaBase, acaoNovaAtividade, acaoNovaVersao, acaoRegistrarSemana } from "./acoes";
+import { acaoReprogramar, acaoAtividade, acaoAvanco, acaoConfiguracao, acaoCriarCronograma, acaoLinhaBase, acaoNovaAtividade, acaoNovaVersao, acaoRegistrarSemana } from "./acoes";
 
 /** "03/11 a 17/12/2026" quando o ano é o mesmo, para caber no cartão. */
 function periodoCurto(ini: string, fim: string) {
@@ -93,7 +92,8 @@ export default async function CronogramaDaObra({ params, searchParams }: { param
   const acompanhamento = base ? await acompanhamentoDaSemana(ator, c, semana) : null;
   const naData = c.referencia === c.hoje ? "hoje" : `em ${dataCurta(c.referencia).slice(0, 5)}`;
   const podeEditar = rascunho && editar;
-  const lista2 = periodos(c.inicio, [c.termino, c.fimContrato ?? c.termino].sort().at(-1)!, c.unidadePeriodo);
+  const assinatura = assinaturaDoPlano(c);
+  const rascunhoAtual = lista.find(v => v.situacao === "rascunho");
   const estoura = c.fimContrato && c.termino > c.fimContrato;
   const totalItens = c.itensContrato.reduce((s, i) => s + Number(i.total), 0);
   const distribuidoPct = totalItens ? c.itensContrato.reduce((s, i) => s + Number(i.total) * Math.min(100, i.distribuido), 0) / totalItens : 100;
@@ -124,6 +124,7 @@ export default async function CronogramaDaObra({ params, searchParams }: { param
           </div>
         </div>
 
+        <details className="go-indicadores"><summary>Prazo e desempenho · {periodoCurto(c.inicio, c.termino)} · {c.criticas} atividades críticas</summary>
         <div className="indicadores">
           <div className="indicador surgir" style={{ "--i": 0 } as React.CSSProperties}>
             <span>Início e término</span><b className="num indicador-periodo">{periodoCurto(c.inicio, c.termino)}</b>
@@ -142,6 +143,7 @@ export default async function CronogramaDaObra({ params, searchParams }: { param
           </div>
         </div>
 
+        </details>
         {c.pendencias.length > 0 && <div className="aviso aviso-info"><CircleAlert /><span>Para gravar a linha de base: {c.pendencias.join(" ")}</span></div>}
         {estoura && <div className="aviso aviso-erro"><TriangleAlert /><span>O término previsto ({dataCurta(c.termino)}) passa do fim do prazo contratual ({dataCurta(c.fimContrato)}).</span></div>}
 
@@ -158,13 +160,18 @@ export default async function CronogramaDaObra({ params, searchParams }: { param
         <section className="surgir" id="grafico">
           <div className="barra-acoes" style={{ marginBottom: 10 }}>
             <h2 className="cartao-titulo">Cronograma</h2>
-            <label className="cr-critico"><input type="checkbox" defaultChecked /> Caminho crítico</label>
             <span style={{ display: "flex", gap: 8, alignItems: "center", marginLeft: "auto" }}>
               <EtiquetaCronograma situacao={c.situacao} />
               {c.linhaBaseEm && <span className="cartao-sub">por {c.linhaBasePor} em <span className="num">{dataHora(c.linhaBaseEm)}</span></span>}
             </span>
           </div>
-          <Gantt atividades={c.atividades} inicio={c.inicio} termino={c.termino} periodos={lista2} hoje={c.hoje} fimContrato={c.fimContrato} mostrarAvanco={!rascunho} />
+          <GanttObra key={c.id + assinatura} tarefas={c.atividades.map(({ id, codigo, nome, duracao, predecessoras, avancoAtual, atrasada, inicio, fim }) =>
+            ({ id, codigo, nome, duracao, predecessoras, avancoAtual, atrasada, inicio, fim }))}
+            recursos={await recursosDoPlano(ator, c.id)} semana={semana.inicio}
+            registraveis={acompanhamento?.podeRegistrar ? acompanhamento.opcoes.filter(o => o.dia).map(o => o.id) : []}
+            inicio={c.inicio} hoje={c.referencia} contrato={c.fimContrato} calendario={c.calendario} feriados={c.feriados}
+            salvar={podeEditar ? acaoReprogramar.bind(null, id, c.id, assinatura) : undefined}
+            novaVersao={base && editar ? (rascunhoAtual ? `/obras/${id}/cronograma?versao=${rascunhoAtual.id}#grafico` : pode(ator, "cronograma.linha_base") ? "#nova-versao" : undefined) : undefined} />
           {c.motivo && <p className="cartao-sub" style={{ marginTop: 8 }}>Motivo da versão {c.versao}: {c.motivo}</p>}
         </section>
 
@@ -239,7 +246,7 @@ export default async function CronogramaDaObra({ params, searchParams }: { param
 
         {podeEditar && (
           <>
-            <section className="cartao surgir" id="montar">
+            <section className="cartao surgir" id="montar" key={assinatura}>
               <h2 className="cartao-titulo">Atividades</h2>
               <p className="cartao-sub" style={{ marginTop: 4 }}>Ajuste a duração em dias e diga o que precisa terminar antes (predecessoras). Grave cada linha no botão ao lado.</p>
               <ul className="cartao-sub lista-ajuda">

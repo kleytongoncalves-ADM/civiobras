@@ -58,7 +58,7 @@ import {
   FRENTE_PRINCIPAL, TIPOS_OBRA, buscarNoTipo, classificacaoDe, frentesDe, gruposDoTipo, itensDoTipo, liberado, tipoObra, CATEGORIAS_OBRA,
 } from "@/servicos/planta/tipos-obra";
 import { FOTO_FERRAMENTA, FOTO_VARIANTE, fotoDoItem } from "@/servicos/planta/imagens-catalogo";
-import { comprimentoLinha, deslocarLinha, faixasDaVia, pistaDaVia, pistaEntre as pistaEntreNoEixo, posicaoNaLinha, simplificarLinha, trechoDaLinha } from "@/servicos/planta/rua-mapa";
+import { gruposDeRuas, nomesDaRede, redeViaria, ruasVisiveis, comprimentoLinha, faixasDaVia, pistaEntre as pistaEntreNoEixo, posicaoNaLinha, trechoDaLinha } from "@/servicos/planta/rua-mapa";
 
 /** Serviços desenhados ao longo da faixa da rua importada: o traço segue a faixa e pega a largura dela. */
 const PELA_RUA = new Set(["recapeamento", "reparoBorda", "selagemTrinca"]);
@@ -291,6 +291,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
     document.addEventListener("pointerdown", fechar); document.addEventListener("keydown", esc);
     return () => { document.removeEventListener("pointerdown", fechar); document.removeEventListener("keydown", esc); };
   }, [menuFrente]);
+  const [buscaRua, setBuscaRua] = useState("");
   const [verReferencia, setVerReferencia] = useState(true);
   // Contorno do lote: cantos arrastáveis na planta (grade, alinhamento com os vizinhos) e lados com medida digitada.
   const [editandoLote, setEditandoLote] = useState(false);
@@ -619,10 +620,13 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
   };
 
   /** Ruas do mapa já preparadas: pista, faixas de rolamento (eixos deslocados) e eixo simplificado. */
-  const ruasDesenho = useMemo(() => (projeto.referencia?.ruas ?? []).map((r) => {
+  const visiveisMapa = useMemo(() => ruasVisiveis(projeto.referencia?.ruas ?? []), [projeto.referencia]);
+  const gruposMapa = useMemo(() => gruposDeRuas(visiveisMapa), [visiveisMapa]);
+  const rede = useMemo(() => redeViaria(visiveisMapa), [visiveisMapa]);
+  const ruasDesenho = useMemo(() => rede.map(({ r, pista, eixo }) => {
     const f = faixasDaVia(r);
-    return { r, pista: pistaDaVia(r), eixo: simplificarLinha(r.eixo as Ponto[]), faixas: f.eixos as Ponto[][], n: f.n, larguraFaixa: f.largura };
-  }), [projeto.referencia]);
+    return { r, pista, eixo, faixas: f.eixos as Ponto[][], n: f.n, larguraFaixa: f.largura };
+  }), [rede]);
   /** Rua e faixa sob o ponto: dentro da pista (a selecionada tem preferência) e a faixa de eixo mais próximo. */
   const faixaNoPonto = useCallback((p: Ponto, folga = 0) => {
     let melhor: { rua: (typeof ruasDesenho)[number]; i: number; linha: Ponto[]; q: Ponto; d: number } | null = null;
@@ -730,8 +734,8 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
     // Rua importada do mapa: encaixa no eixo e nos bordos da pista existente.
     if (projeto.referencia && verReferencia && piso.id === TERREO.id) {
       let rua: Snap | null = null, mr = tol;
-      for (const r of projeto.referencia.ruas) {
-        const pista = pistaDaVia(r), meio = pista.length / 2;
+      for (const { r, pista } of ruasDesenho) {
+        const meio = pista.length / 2;
         for (const [linha, nota] of [[r.eixo, `No eixo da ${r.nome}`], [pista.slice(0, meio), `No bordo da ${r.nome}`], [pista.slice(meio), `No bordo da ${r.nome}`]] as [Ponto[], string][]) {
           for (let i = 0; i < linha.length - 1; i++) {
             const q = projetarNoSegmento(p, linha[i], linha[i + 1]);
@@ -803,7 +807,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
     }
     if (!anterior) { const g = guiaDasPontas(); if (g) return g; }
     return { p: [naGrade(p[0], passo), naGrade(p[1], passo)], tipo: "grade" };
-  }, [geo.elementos, gesto, imanLigado, passo, vista.k, inferior, projeto.elementos, projeto.referencia, verReferencia, piso.id, ferramenta, fd, faixaNoPonto]);
+  }, [ruasDesenho, geo.elementos, gesto, imanLigado, passo, vista.k, inferior, projeto.elementos, projeto.referencia, verReferencia, piso.id, ferramenta, fd, faixaNoPonto]);
 
   // ------------------------------------------------------------------ hospedeiros (encaixe e face)
   const hospedeiroPerto = useCallback((p: Ponto, item: ItemCatalogo) => {
@@ -1036,6 +1040,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
     });
     return { ...geoTela, elementos: [...proprios, ...completo.elementos.filter((e) => e.id.startsWith("auto:") && pavimentoDo(e) === piso.id)] };
   }, [completo, geoTela, piso.id]);
+  const geo3d = useMemo(() => geoVista.referencia ? { ...geoVista, referencia: verReferencia ? { ...geoVista.referencia, ruas: visiveisMapa } : undefined } : geoVista, [geoVista, verReferencia, visiveisMapa]);
   const andares = useMemo<Andar[] | undefined>(() => (pavimentos.length > 1
     ? pavimentos.map((p) => ({ id: p.id, cota: p.cota, geo: p.id === piso.id ? geoVista : { ...geoTela, elementos: completo.elementos.filter((e) => pavimentoDo(e) === p.id) } }))
     : undefined), [completo, geoTela, geoVista, pavimentos, piso.id]);
@@ -2063,10 +2068,10 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
         <section className={`mc-palco ${modoVista === "dividida" ? "dividida" : ""}`}>
           {vePlanta && (
             <nav className="mc-trilho-ferramentas" aria-label="Ferramentas da planta">
-              <button type="button" className={ferramenta.tipo === "selecionar" ? "ativo" : ""} onClick={() => { cancelarColocacao(); }} title="Selecionar (Esc)" aria-label="Selecionar"><MousePointer2 /></button>
-              <button type="button" className={ferramenta.tipo === "mao" ? "ativo" : ""} onClick={() => { setGesto(null); setMedicao(null); setFerramenta({ tipo: "mao" }); }} title="Mover a vista" aria-label="Mover a vista"><Hand /></button>
-              <button type="button" className={ferramenta.tipo === "medir" ? "ativo" : ""} onClick={() => { setGesto(null); setMedicao(null); setFerramenta({ tipo: "medir" }); }} title="Medir distância" aria-label="Medir distância"><Ruler /></button>
-              <button type="button" onClick={ajustarVista} title="Enquadrar a obra (0)" aria-label="Enquadrar a obra"><ZoomIn /></button>
+              <button type="button" className={ferramenta.tipo === "selecionar" ? "ativo" : ""} onClick={() => { cancelarColocacao(); }} title="Selecionar (Esc)" aria-label="Selecionar"><MousePointer2 /><span>Seleção</span></button>
+              <button type="button" className={ferramenta.tipo === "mao" ? "ativo" : ""} onClick={() => { setGesto(null); setMedicao(null); setFerramenta({ tipo: "mao" }); }} title="Mover a vista" aria-label="Mover a vista"><Hand /><span>Mover</span></button>
+              <button type="button" className={ferramenta.tipo === "medir" ? "ativo" : ""} onClick={() => { setGesto(null); setMedicao(null); setFerramenta({ tipo: "medir" }); }} title="Medir distância" aria-label="Medir distância"><Ruler /><span>Medir</span></button>
+              <button type="button" onClick={ajustarVista} title="Enquadrar a obra (0)" aria-label="Enquadrar a obra"><ZoomIn /><span>Ajustar</span></button>
             </nav>
           )}
           {vePlanta && itemFerramenta && !somenteLeitura && (
@@ -2103,7 +2108,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
           {modoVista === "cortes" ? (
             <PainelCortes geo={geoVista} />
           ) : modoVista === "3d" ? (
-            <Vista3D geo={geoVista} andares={andares} cotaAtual={piso.cota} soleira={config.estrutura.soleira} vistaAndares={vistaAndares} aoMudarVistaAndares={setVistaAndares} selecionado={selecionado} destacados={destaque} reforma={reforma} sobreposto={cartaoDeCusto}
+            <Vista3D geo={geo3d} andares={andares} cotaAtual={piso.cota} soleira={config.estrutura.soleira} vistaAndares={vistaAndares} aoMudarVistaAndares={setVistaAndares} selecionado={selecionado} destacados={destaque} reforma={reforma} sobreposto={cartaoDeCusto}
               aoSelecionar={(id) => { setSelecionado(id); setCartaoFechado(null); setDestaque([]); if (id) setPainel("elemento"); }} />
           ) : (
           <div className={`mc-linha-palco ${modoVista === "dividida" ? "dividida" : ""}`}>
@@ -2192,7 +2197,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
                       <path key={`c${r.id}`} d={caminhoL(pista, true)} fill="none" stroke={r.selecionada ? "#c9cdd1" : "#dde0e3"} strokeWidth={0.3} strokeLinejoin="miter" />
                     ))}
                     {ruasDesenho.map(({ r, pista }) => (
-                      <path key={r.id} d={caminhoL(pista, true)} fill={r.selecionada ? "#4f5459" : "#a3a8ad"} fillOpacity={r.selecionada ? (colorida ? 0.92 : 0.78) : 0.35} stroke="none" />
+                      <path key={r.id} d={caminhoL(pista, true)} fill={r.selecionada ? "#4f5459" : "#a3a8ad"} fillOpacity={1} stroke="none" />
                     ))}
                     {ruaPista && <path d={caminhoL(ruaPista.pista, true)} fill="none" stroke="#f08c2e" strokeWidth={2 / k} />}
                     {sob && <>
@@ -2239,32 +2244,16 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
               })()}
               {projeto.referencia && verReferencia && piso.id === TERREO.id && (
                 <g className="mc-sinalizacao" pointerEvents="none" aria-hidden="true">
-                  {ruasDesenho.filter(({ r }) => r.selecionada).map(({ r, eixo, n, larguraFaixa }) => {
-                    const L = r.largura, linha = (d: number) => `M ${deslocarLinha(eixo, d).map((q) => q.join(" ")).join(" L ")}`;
-                    // A pintura para no cruzamento: o que cai dentro da pista de outra rua fica de fora.
-                    const outras = ruasDesenho.filter((o) => o.r.id !== r.id && o.r.nome !== r.nome);
-                    const mascara = `mc-pint-${r.id}`;
-                    return (
-                      <g key={`s${r.id}`} fill="none" strokeLinejoin="miter" mask={outras.length ? `url(#${mascara})` : undefined}>
-                        {outras.length > 0 && <mask id={mascara} maskUnits="userSpaceOnUse" x={-1e5} y={-1e5} width={2e5} height={2e5}>
-                          <rect x={-1e5} y={-1e5} width={2e5} height={2e5} fill="#fff" />
-                          {outras.map((o) => <path key={o.r.id} d={`M ${o.pista.map((q) => q.join(" ")).join(" L ")} Z`} fill="#000" />)}
-                        </mask>}
-                        {L > 4 && <><path d={linha(L / 2 - 0.3)} stroke="#f4f4f2" strokeWidth={0.1} /><path d={linha(-(L / 2 - 0.3))} stroke="#f4f4f2" strokeWidth={0.1} /></>}
-                        {Array.from({ length: n - 1 }, (_, j) => j + 1).map((i) => {
-                          const centro = r.sentidoUnico === false && n % 2 === 0 && i === n / 2;
-                          return <path key={i} d={linha(L / 2 - larguraFaixa * i)} stroke={centro ? "#f2c230" : "#f4f4f2"} strokeWidth={centro ? 0.12 : 0.1} strokeDasharray={centro ? "3 3" : "2 4"} />;
-                        })}
-                      </g>
-                    );
-                  })}
-                  {ruasDesenho.filter(({ r }, _, l) => r.selecionada && comprimentoLinha(r.eixo) > 20
-                    && !l.some((o) => o.r !== r && o.r.selecionada && o.r.nome === r.nome && comprimentoLinha(o.r.eixo) > comprimentoLinha(r.eixo))).map(({ r, eixo }) => {
-                    const m = Math.floor((eixo.length - 1) / 2), a = eixo[m], b = eixo[m + 1];
-                    let ang = Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI; if (ang > 90) ang -= 180; if (ang < -90) ang += 180;
-                    const c: [number, number] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-                    return <text key={`t${r.id}`} x={c[0]} y={c[1]} className="mc-rua-nome" style={{ fontSize: 11 / k }} textAnchor="middle" dominantBaseline="middle" transform={`rotate(${ang} ${c[0]} ${c[1]})`}>{r.nome} · {n2(r.largura)} m</text>;
-                  })}
+                  {rede.map(({ r, marcas }) => (
+                    <g key={r.id} fill="none" strokeLinejoin="round">
+                      {marcas.map(({ linha, centro, continua }, i) => (
+                        <path key={i} d={`M ${linha.map(q => q.join(" ")).join(" L ")}`} stroke={centro ? "#f2c230" : "#f4f4f2"} strokeWidth={centro ? 0.12 : 0.1} strokeDasharray={continua ? undefined : centro ? "3 3" : "2 4"} />
+                      ))}
+                    </g>
+                  ))}
+                  {nomesDaRede(rede, 11 / k).map(({ r, p: [x, y], ang }) => (
+                    <text key={r.id} x={x} y={y} className="mc-rua-nome" style={{ fontSize: 11 / k }} textAnchor="middle" dominantBaseline="middle" transform={`rotate(${ang} ${x} ${y})`}>{r.nome} · {n2(r.largura)} m</text>
+                  ))}
                 </g>
               )}
               {!colorida && camadas.cotas && cortesDaPlanta.map((c) => <MarcaDeCorte key={c.letra} c={c} u={1 / k} />)}
@@ -2362,7 +2351,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
           </svg>
           {modoVista === "dividida" && (
             <div className="mc-3d-lado">
-              <Vista3D geo={geoVista} andares={andares} cotaAtual={piso.cota} soleira={config.estrutura.soleira} vistaAndares={vistaAndares} aoMudarVistaAndares={setVistaAndares} selecionado={selecionado} destacados={destaque} reforma={reforma} compacto
+              <Vista3D geo={geo3d} andares={andares} cotaAtual={piso.cota} soleira={config.estrutura.soleira} vistaAndares={vistaAndares} aoMudarVistaAndares={setVistaAndares} selecionado={selecionado} destacados={destaque} reforma={reforma} compacto
                 aoSelecionar={(id) => { setSelecionado(id); setCartaoFechado(null); setDestaque([]); if (id) setPainel("elemento"); }} />
             </div>
           )}
@@ -2584,7 +2573,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
                       <label key={c}><input type="checkbox" checked={camadas[c]} onChange={(e) => setCamadas((x) => ({ ...x, [c]: e.target.checked }))} /> {nome}</label>
                     ))}
                     <label><input type="checkbox" checked={grade} onChange={(e) => setGrade(e.target.checked)} /> Grade</label>
-                    {projeto.referencia && <label><input type="checkbox" checked={verReferencia} onChange={(e) => setVerReferencia(e.target.checked)} /> Ruas e área do mapa</label>}
+                    {projeto.referencia && <label><input type="checkbox" checked={verReferencia} onChange={(e) => setVerReferencia(e.target.checked)} /> Mostrar mapa e ruas marcadas</label>}
                     {podeEditar && (
                       <label className="mc-norte-campo">Norte
                         <select value={geo.terreno.norte ?? 0} onChange={(e) => registrar({ ...geo, terreno: { ...geo.terreno, norte: Number(e.target.value) } })}>
@@ -2628,11 +2617,11 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
             )}
   
             <div className="mc-abas" role="tablist">
-              <button type="button" role="tab" aria-selected={painel === "elemento"} className={painel === "elemento" ? "ativo" : ""} onClick={() => setPainel("elemento")}>Propriedades</button>
-              <button type="button" role="tab" aria-selected={painel === "catalogo"} className={painel === "catalogo" ? "ativo" : ""} onClick={() => { setTroca(null); setPainel("catalogo"); }} title="Buscar qualquer serviço ou insumo nas bases SINAPI, SICRO e SCO">Mais itens</button>
-              <button type="button" role="tab" aria-selected={painel === "orcamento"} className={painel === "orcamento" ? "ativo" : ""} onClick={() => setPainel("orcamento")}>Orçamento</button>
+              <button type="button" role="tab" aria-selected={painel === "elemento"} className={painel === "elemento" ? "ativo" : ""} onClick={() => setPainel("elemento")}>Detalhes</button>
+              <button type="button" role="tab" aria-selected={painel === "catalogo"} className={painel === "catalogo" ? "ativo" : ""} onClick={() => { setTroca(null); setPainel("catalogo"); }} title="Buscar qualquer serviço ou insumo nas bases SINAPI, SICRO e SCO">Serviços</button>
+              <button type="button" role="tab" aria-selected={painel === "orcamento"} className={painel === "orcamento" ? "ativo" : ""} onClick={() => setPainel("orcamento")}>Custos</button>
               <button type="button" role="tab" aria-selected={painel === "avisos"} className={painel === "avisos" ? "ativo" : ""} onClick={() => setPainel("avisos")}>
-                Pendências{atual.avisos.length + semComposicao.length > 0 && <span className="mc-contagem">{atual.avisos.length + semComposicao.length}</span>}
+                Revisar{atual.avisos.length + semComposicao.length > 0 && <span className="mc-contagem">{atual.avisos.length + semComposicao.length}</span>}
               </button>
             </div>
   
@@ -2642,8 +2631,36 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
                   <>
                     <div className="mc-item-cabeca projeto">
                       <span className="mc-item-icone"><Building2 aria-hidden="true" /></span>
-                      <div><b>Nada selecionado</b><small>Clique num elemento da planta ou escolha um componente no catálogo.</small></div>
+                      <div><b>{projeto.referencia ? "Ruas da obra" : "Escolha o que desenhar"}</b><small>{projeto.referencia ? "Confira as ruas e larguras. Escolha o serviço no catálogo e marque o trecho na planta." : "Busque um item no catálogo ou selecione uma peça da planta para editar."}</small></div>
                     </div>
+                    {projeto.referencia && (
+                      <details className="mc-config-obra" open={piso.id === TERREO.id && geo.elementos.length === 0}>
+                        <summary>Ruas visíveis ({visiveisMapa.length})</summary>
+                        <p className="mc-nota">Marque as ruas que quer ver e usar no desenho. A largura exclui as calçadas. A referência não entra no orçamento.</p>
+                        {gruposMapa.length > 1 && <p className="mc-nota">{gruposMapa.length} grupos sem conexão confirmada no mapa. Use “Só esta” para trabalhar em uma via.</p>}
+                        {!somenteLeitura && <div className="mc-filtro-vias">
+                          <button type="button" onClick={() => registrarProjeto({ ...projeto, referencia: { ...projeto.referencia!, ruas: projeto.referencia!.ruas.map(r => ({ ...r, selecionada: true })) } })}>Marcar todas</button>
+                          <button type="button" onClick={() => registrarProjeto({ ...projeto, referencia: { ...projeto.referencia!, ruas: projeto.referencia!.ruas.map(r => ({ ...r, selecionada: undefined })) } })}>Desmarcar todas</button>
+                        </div>}
+                        <div className="mc-ruas-ref">
+                          <input className="entrada-texto" type="search" aria-label="Filtrar ruas" placeholder="Buscar rua" value={buscaRua} onChange={e => setBuscaRua(e.target.value)} />
+                          {projeto.referencia.ruas.filter(r => r.nome.toLocaleLowerCase().includes(buscaRua.trim().toLocaleLowerCase())).map((r) => (
+                            <div key={r.id} className="mc-rua-ref">
+                              <label className="mc-rua-ref-nome"><input type="checkbox" disabled={somenteLeitura} checked={!!r.selecionada}
+                                onChange={(e) => registrarProjeto({ ...projeto, referencia: { ...projeto.referencia!, ruas: projeto.referencia!.ruas.map((x) => x.id === r.id ? { ...x, selecionada: e.target.checked || undefined } : x) } })} />
+                                <span>{r.nome}<small>{n2(comprimentoLinha(r.eixo))} m · {r.origemLargura === "osm" ? "largura do OpenStreetMap" : r.origemLargura === "campo" ? "medida de campo" : r.origemLargura === "projeto" ? "largura de projeto" : "largura estimada"}</small></span></label>
+                              {!somenteLeitura && <button type="button" className="mc-isolar" aria-label={`Mostrar apenas ${r.nome}`} onClick={() => {
+                                setVerReferencia(true);
+                                registrarProjeto({ ...projeto, referencia: { ...projeto.referencia!, ruas: projeto.referencia!.ruas.map(x => ({ ...x, selecionada: x.id === r.id || undefined })) } });
+                              }}>Só esta</button>}
+                              <label className="mc-rua-ref-largura"><CampoNumero valor={r.largura} min={2} max={60} disabled={somenteLeitura}
+                                aoMudar={(v) => { if (v !== r.largura) registrarProjeto({ ...projeto, referencia: { ...projeto.referencia!, ruas: projeto.referencia!.ruas.map((x) => x.id === r.id ? { ...x, largura: v, origemLargura: "campo" } : x) } }); }} /> m</label>
+                            </div>
+                          ))}
+                        </div>
+                        <small className="mc-nota">{projeto.referencia.atribuicao} · base de {projeto.referencia.dataOrigem ? new Date(projeto.referencia.dataOrigem).toLocaleDateString("pt-BR") : "data não informada"}</small>
+                      </details>
+                    )}
                     {comAndares && (
                       <details className="mc-config-obra" open>
                         <summary>Pavimento · {piso.nome}</summary>
@@ -2685,24 +2702,6 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
                           {geo.terreno.contorno && <button type="button" className="botao botao-neutro botao-pequeno" onClick={() => { gravarLote(null); setEditandoLote(false); }}>Voltar ao retângulo</button>}
                         </div>}
                         {editandoLote && <p className="mc-nota">Arraste os cantos; o quadradinho no meio de um lado cria um canto novo. Os cantos encaixam na grade e se alinham com os vizinhos (Alt solta o ímã).</p>}
-                      </details>
-                    )}
-                    {projeto.referencia && (
-                      <details className="mc-config-obra" open={piso.id === TERREO.id && geo.elementos.length === 0}>
-                        <summary>Ruas existentes ({projeto.referencia.ruas.filter((r) => r.selecionada).length})</summary>
-                        <p className="mc-nota">Base de trabalho importada do mapa: não entra no orçamento. Larguras da pista sem calçadas; corrija pela medida de campo.</p>
-                        <div className="mc-ruas-ref">
-                          {projeto.referencia.ruas.map((r) => (
-                            <div key={r.id} className="mc-rua-ref">
-                              <label className="mc-rua-ref-nome"><input type="checkbox" disabled={somenteLeitura} checked={!!r.selecionada}
-                                onChange={(e) => registrarProjeto({ ...projeto, referencia: { ...projeto.referencia!, ruas: projeto.referencia!.ruas.map((x) => x.id === r.id ? { ...x, selecionada: e.target.checked || undefined } : x) } })} />
-                                <span>{r.nome}<small>{n2(comprimentoLinha(r.eixo))} m · {r.origemLargura === "osm" ? "largura do OpenStreetMap" : r.origemLargura === "campo" ? "medida de campo" : r.origemLargura === "projeto" ? "largura de projeto" : "largura estimada"}</small></span></label>
-                              <label className="mc-rua-ref-largura"><CampoNumero valor={r.largura} min={2} max={60} disabled={somenteLeitura}
-                                aoMudar={(v) => { if (v !== r.largura) registrarProjeto({ ...projeto, referencia: { ...projeto.referencia!, ruas: projeto.referencia!.ruas.map((x) => x.id === r.id ? { ...x, largura: v, origemLargura: "campo" } : x) } }); }} /> m</label>
-                            </div>
-                          ))}
-                        </div>
-                        <small className="mc-nota">{projeto.referencia.atribuicao} · base de {projeto.referencia.dataOrigem ? new Date(projeto.referencia.dataOrigem).toLocaleDateString("pt-BR") : "data não informada"}</small>
                       </details>
                     )}
                     {comAndares && <details className="mc-config-obra"><summary>Configurar estrutura e cobertura</summary>
@@ -3032,14 +3031,14 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
                           ...e.servicos.map((x) => x.dias == null ? `${x.nome}: sem mão de obra na composição` : `${x.nome}: ${n2(x.horas)} h de ${x.oficio?.toLowerCase() ?? "mão de obra"}, ${x.equipe} ${x.equipe === 1 ? "pessoa" : "pessoas"}, ${x.dias} ${x.dias === 1 ? "dia" : "dias"}`),
                         ].filter(Boolean).join("\n");
                         return (
-                          <button key={e.etapa} type="button" role="listitem" className={`mc-barra-etapa ${ativo ? "ativo" : ""} ${e.critica ? "critica" : ""}`}
+                          <button key={e.etapa} type="button" aria-pressed={ativo} className={`mc-barra-etapa ${ativo ? "ativo" : ""} ${e.critica ? "critica" : ""}`}
                             onClick={() => { setDestaque(ativo ? [] : els); setSelecionado(null); }} title={dica}>
                             <span className="mc-barra-rotulo"><span>{e.etapa}</span><span className="num">{e.dias ? `${e.dias} ${e.dias === 1 ? "dia" : "dias"} · dia ${e.inicio} a ${e.termino}` : "sem mão de obra"}</span></span>
-                            <span className="mc-barra-trilho"><i style={{ marginLeft: `${((e.inicio - 1) / total) * 100}%`, width: `${Math.max(1.5, (e.dias / total) * 100)}%` }} /></span>
+                            <span className="mc-barra-trilho"><i style={{ marginLeft: `${((e.inicio - 1) / total) * 100}%`, width: `${(e.dias / total) * 100}%` }} /></span>
                           </button>
                         );
                       })}
-                      <small className="mc-gantt-nota">Equipe sugerida por serviço e jornada de {cr.jornada} h. Em laranja escuro, o caminho crítico. Passe o mouse para ver a conta.</small>
+                      <small className="mc-gantt-nota">Laranja indica o caminho crítico. Selecione uma etapa para localizá-la na planta.</small>
                     </div>
                   );
                 })()}
@@ -3141,7 +3140,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
         <div className="mc-cb-topo">
           <b className="mc-cb-titulo"><Layers aria-hidden="true" /> Catálogo</b>
           <label className="mc-cb-busca"><Search aria-hidden="true" />
-            <input value={busca} onChange={(e) => { setBusca(e.target.value); if (catalogoRecolhido) setCatalogoRecolhido(false); }} placeholder="Buscar material ou componente" aria-label="Buscar material ou componente" />
+            <input value={busca} onChange={(e) => { setBusca(e.target.value); if (catalogoRecolhido) setCatalogoRecolhido(false); }} placeholder={projeto.referencia ? "Ex.: recapeamento" : "Buscar material ou componente"} aria-label="Buscar material ou componente" />
           </label>
           <div className="mc-cb-abas" role="tablist" aria-label="Grupos do catálogo">
             {categorias.map((c) => (

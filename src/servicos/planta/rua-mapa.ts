@@ -83,7 +83,7 @@ function cortes(pol: P[], a: P, b: P): number[] {
   return ts.sort((x, y) => x - y);
 }
 /** Partes da polilinha que ficam dentro do polígono. */
-export function recortarLinha(linha: P[], pol: P[]): P[][] {
+export function recortarLinha(linha: P[], pol: P[], exterior = false): P[][] {
   const partes: P[][] = [];
   let atual: P[] = [];
   for (let i = 0; i < linha.length - 1; i++) {
@@ -94,14 +94,15 @@ export function recortarLinha(linha: P[], pol: P[]): P[][] {
       const p0: P = [a[0] + (b[0] - a[0]) * t0, a[1] + (b[1] - a[1]) * t0];
       const p1: P = [a[0] + (b[0] - a[0]) * t1, a[1] + (b[1] - a[1]) * t1];
       const meio: P = [(p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2];
-      if (dentro(pol, meio)) {
+      if (t1 - t0 < 1e-9) continue;
+      if (dentro(pol, meio) !== exterior) {
         if (!atual.length) atual.push(p0);
         atual.push(p1);
       } else if (atual.length) { partes.push(atual); atual = []; }
     }
   }
   if (atual.length > 1) partes.push(atual);
-  return partes.filter((p) => comprimentoLinha(p) > 0.5);
+  return partes.filter((p) => comprimentoLinha(p) > (exterior ? 0.02 : 0.5));
 }
 export const comprimentoLinha = (l: P[]) => l.slice(1).reduce((s, p, i) => s + Math.hypot(p[0] - l[i][0], p[1] - l[i][1]), 0);
 
@@ -267,9 +268,25 @@ export function trechoDaLinha(l: P[], s1: number, s2: number): P[] {
 
 /** Junta pedaços da mesma rua que se continuam (fim de um = início do outro) numa linha só. */
 export function juntarTrechos(linhas: P[][], tol = 0.5): P[][] {
-  const resto = linhas.map((l) => l.slice());
+  // Uma aresta repetida, mesmo em sentido inverso, não é uma continuação.
+  const resto: P[][] = [];
+  const vistas = new Set<string>();
+  for (const linha of linhas) {
+    let parte: P[] = [];
+    for (let i = 1; i < linha.length; i++) {
+      const a = linha[i - 1], b = linha[i];
+      if (chave(a) === chave(b)) continue;
+      const id = [chave(a), chave(b)].sort().join("/");
+      if (vistas.has(id)) { parte = []; continue; }
+      vistas.add(id);
+      if (!parte.length) { parte = [a]; resto.push(parte); }
+      parte.push(b);
+    }
+  }
+  const grau = new Map<string, number>();
+  for (const l of resto) for (const p of [l[0], l[l.length - 1]]) grau.set(chave(p), (grau.get(chave(p)) ?? 0) + 1);
   const out: P[][] = [];
-  const perto = (a: P, b: P) => Math.hypot(a[0] - b[0], a[1] - b[1]) <= tol;
+  const perto = (a: P, b: P) => grau.get(chave(a))! <= 2 && grau.get(chave(b))! <= 2 && Math.hypot(a[0] - b[0], a[1] - b[1]) <= tol;
   while (resto.length) {
     let atual = resto.shift()!;
     let mudou = true;
@@ -277,6 +294,7 @@ export function juntarTrechos(linhas: P[][], tol = 0.5): P[][] {
       mudou = false;
       for (let i = 0; i < resto.length; i++) {
         const o = resto[i];
+        if (perto(atual[0], atual[atual.length - 1]) || perto(o[0], o[o.length - 1])) continue;
         if (perto(atual[atual.length - 1], o[0])) atual = [...atual, ...o.slice(1)];
         else if (perto(atual[atual.length - 1], o[o.length - 1])) atual = [...atual, ...o.slice(0, -1).reverse()];
         else if (perto(atual[0], o[o.length - 1])) atual = [...o, ...atual.slice(1)];
@@ -326,6 +344,22 @@ export function montarReferencia(sel: Selecao, vias: ViaOsm[], o: { dataOrigem: 
     contorno = sel.contorno.map((g) => paraLocal(origem, g));
     // O OSM corta a mesma rua em vários pedaços (a cada cruzamento ou mudança de marca): pedaços
     // da mesma rua, com a mesma largura, que se continuam viram uma linha só, já simplificada.
+    // A simplificação não pode apagar um nó de conexão que fica no meio de uma reta.
+    const repetidos = new Set<string>(), vistos = new Set<string>();
+    for (const { eixo } of locais) for (const p of eixo) {
+      const k = chave(p);
+      if (vistos.has(k)) repetidos.add(k);
+      vistos.add(k);
+    }
+    const simplificarComNos = (linha: P[]) => {
+      let inicio = 0;
+      const resultado = [linha[0]];
+      for (let i = 1; i < linha.length; i++) if (i === linha.length - 1 || repetidos.has(chave(linha[i]))) {
+        resultado.push(...simplificarLinha(linha.slice(inicio, i+1)).slice(1));
+        inicio = i;
+      }
+      return resultado;
+    };
     const grupos = new Map<string, { v: ViaOsm; partes: P[][]; ids: number[] }>();
     for (const { v, eixo } of locais) {
       const partes = recortarLinha(eixo, contorno);
@@ -339,7 +373,7 @@ export function montarReferencia(sel: Selecao, vias: ViaOsm[], o: { dataOrigem: 
     for (const { v, partes, ids } of grupos.values()) {
       const l = larguraDaVia(v);
       juntarTrechos(partes).forEach((linha, i) => {
-        ruas.push({ id: `osm${ids[0]}-${i}`, nome: v.nome || "Via sem nome", eixo: arred(simplificarLinha(linha)), largura: l.largura, origemLargura: l.origem, tipoOsm: v.highway,
+        ruas.push({ id: `osm${ids[0]}-${i}`, nome: v.nome || "Via sem nome", eixo: arred(simplificarComNos(linha)), largura: l.largura, origemLargura: l.origem, tipoOsm: v.highway,
           ...(v.faixas ? { faixas: v.faixas } : {}), sentidoUnico: !!v.sentidoUnico, ...(escolhidas.size === 0 || ids.some((id) => escolhidas.has(id)) ? { selecionada: true } : {}) });
       });
     }
@@ -358,7 +392,7 @@ export function montarReferencia(sel: Selecao, vias: ViaOsm[], o: { dataOrigem: 
   return {
     fonte: "OpenStreetMap (Overpass API)", atribuicao: "© colaboradores do OpenStreetMap (ODbL)", dataOrigem: o.dataOrigem, importadoEm: o.agora, versao: 1,
     origem, contorno: arred(contorno), contornoGeo: pontosGeo.map((p) => [p[0], p[1]] as [number, number]),
-    modo: sel.modo, ruas,
+    modo: sel.modo, ruas: escolhidas.size ? ruas : ruasVisiveis(ruas),
   };
 }
 const arred = (l: P[]): P[] => l.map((p) => [Math.round(p[0] * 1000) / 1000, Math.round(p[1] * 1000) / 1000]);
@@ -371,3 +405,97 @@ export function pistaEntre(eixo: P[], largura: number, s1: number, s2: number): 
   return faixaEmVolta(t, largura / 2);
 }
 export const pistaDaVia = (v: Pick<ViaReferencia, "eixo" | "largura">): P[] => faixaEmVolta(simplificarLinha(v.eixo as P[]), v.largura / 2);
+
+
+/** Base visível, sem alterar os dados importados ou as quantidades do estudo. */
+export function ruasVisiveis(ruas: ViaReferencia[]) {
+  const unicas = new Map<string, ViaReferencia>();
+  for (const r of ruas) {
+    if (!r.selecionada) continue;
+    const eixo = r.eixo.filter((p, i) => !i || chave(p) !== chave(r.eixo[i - 1]));
+    if (eixo.length < 2) continue;
+    const pontos = simplificarLinha(eixo, 0.01).map(chave);
+    const id = [pontos.join("/"), pontos.reverse().join("/")].sort()[0];
+    const anterior = unicas.get(id);
+    if (!anterior || (r.origemLargura === "campo" && anterior.origemLargura !== "campo")) unicas.set(id, { ...r, eixo });
+  }
+  return [...unicas.values()];
+}
+
+function caixa(pol: P[]) {
+  const x = pol.map(p => p[0]), y = pol.map(p => p[1]);
+  return { x: Math.min(...x), y: Math.min(...y), fimX: Math.max(...x), fimY: Math.max(...y) };
+}
+
+/** Recorta bordos e divisórias em todos os cruzamentos, inclusive ruas sem nome.
+ * Os polígonos de pista continuam inteiros. Nenhum caminho é inventado entre vias. */
+export function redeViaria(vias: ViaReferencia[]) {
+  const base = vias.map(r => {
+    const pista = pistaDaVia(r);
+    return { r, eixo: simplificarLinha(r.eixo), pista, limites: caixa(pista) };
+  });
+  return base.map(v => {
+    const a = v.limites;
+    const vizinhas = base.filter(o => {
+      const b = o.limites;
+      return o !== v && b.x <= a.fimX && b.fimX >= a.x && b.y <= a.fimY && b.fimY >= a.y;
+    });
+    const fora = (linha: P[]) => vizinhas.reduce((partes, o) => partes.flatMap(p => recortarLinha(p, o.pista, true)), [linha]);
+    const { n, largura } = faixasDaVia(v.r);
+    const marcas: { linha: P[]; centro: boolean; continua: boolean }[] = [];
+    function marcar(d: number, centro: boolean, continua: boolean) {
+      for (const linha of fora(deslocarLinha(v.eixo, d))) marcas.push({ linha, centro, continua });
+    }
+    const meia = v.r.largura / 2;
+    if (meia > 2) { marcar(meia - 0.3, false, true); marcar(0.3 - meia, false, true); }
+    for (let i = 1; i < n; i++) marcar(meia - largura * i, v.r.sentidoUnico === false && i * 2 === n, false);
+    const livre = fora(v.eixo).sort((x, y) => comprimentoLinha(y) - comprimentoLinha(x))[0];
+    return { ...v, marcas, livre };
+  });
+}
+
+/** Uma legenda por rua, no maior trecho fora dos cruzamentos. */
+export function nomesDaRede(rede: ReturnType<typeof redeViaria>, altura: number) {
+  const nomes = new Set<string>();
+  const rotulos: { r: ViaReferencia; p: P; ang: number; raio: number }[] = [];
+  const partes = rede.filter(v => v.livre && v.r.nome && v.r.nome !== "Via sem nome")
+    .map(v => ({ ...v, L: comprimentoLinha(v.livre) })).sort((a, b) => b.L - a.L);
+  for (const { r, livre, L } of partes) {
+    const raio = (r.nome.length + 10) * altura * 0.31;
+    if (nomes.has(r.nome) || L < raio * 2) continue;
+    const [p, b] = trechoDaLinha(livre, L / 2, L / 2 + 0.05);
+    if (!b || rotulos.some(o => Math.hypot(p[0] - o.p[0], p[1] - o.p[1]) < raio + o.raio)) continue;
+    const ang = Math.atan2(b[1] - p[1], b[0] - p[0]) * 180 / Math.PI;
+    rotulos.push({ r, p, ang: ang > 90 ? ang - 180 : ang < -90 ? ang + 180 : ang, raio });
+    nomes.add(r.nome);
+  }
+  return rotulos;
+}
+
+/** Conectividade por vértices comuns do mapa. Um viaduto sem nó comum não cria conversão. */
+export function gruposDeRuas(ruas: ViaReferencia[]) {
+  const porPonto = new Map<string, string[]>();
+  const porId = new Map(ruas.map(r => [r.id, r]));
+  for (const r of ruas) for (const p of r.eixo) {
+    const k = chave(p);
+    const lista = porPonto.get(k) ?? [];
+    lista.push(r.id);
+    porPonto.set(k, lista);
+  }
+  const grupos: string[][] = [];
+  const vistos = new Set<string>();
+  for (const rua of ruas) {
+    if (vistos.has(rua.id)) continue;
+    const fila = [rua.id];
+    vistos.add(rua.id);
+    for (let i = 0; i < fila.length; i++) {
+      for (const p of porId.get(fila[i])!.eixo) {
+        const k = chave(p);
+        for (const id of porPonto.get(k) ?? []) if (!vistos.has(id)) { vistos.add(id); fila.push(id); }
+        porPonto.delete(k);
+      }
+    }
+    grupos.push(fila);
+  }
+  return grupos.sort((a,b) => b.length - a.length);
+}
