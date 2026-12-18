@@ -103,7 +103,7 @@ export default async function CronogramaDaObra({ params, searchParams }: { param
     <>
       {cab}
       <ComoFunciona area="cronograma" />
-      <div className="grade">
+      <div className="grade cr-obra">
         <div className="barra-acoes">
           <div className="chips">
             {lista.map((v) => (
@@ -149,10 +149,24 @@ export default async function CronogramaDaObra({ params, searchParams }: { param
           {podeEditar && <a href="#montar">Montar: atividades e distribuição</a>}
           {acompanhamento?.podeRegistrar && <a href="#acompanhar">Registrar avanço da semana</a>}
           {base && <a href="#andamento">Cronograma x andamento real</a>}
-          <a href="#grafico">Gráfico de barras</a>
+          <a href="#grafico">Gantt</a>
+          {acompanhamento && <a href="#medio-prazo">Médio prazo</a>}
           <a href="#curva-s">Curva S</a>
           {tres && <a href="#tres-cronogramas">Orçado, contratado e previsto</a>}
         </nav>
+
+        <section className="surgir" id="grafico">
+          <div className="barra-acoes" style={{ marginBottom: 10 }}>
+            <h2 className="cartao-titulo">Cronograma</h2>
+            <label className="cr-critico"><input type="checkbox" defaultChecked /> Caminho crítico</label>
+            <span style={{ display: "flex", gap: 8, alignItems: "center", marginLeft: "auto" }}>
+              <EtiquetaCronograma situacao={c.situacao} />
+              {c.linhaBaseEm && <span className="cartao-sub">por {c.linhaBasePor} em <span className="num">{dataHora(c.linhaBaseEm)}</span></span>}
+            </span>
+          </div>
+          <Gantt atividades={c.atividades} inicio={c.inicio} termino={c.termino} periodos={lista2} hoje={c.hoje} fimContrato={c.fimContrato} mostrarAvanco={!rascunho} />
+          {c.motivo && <p className="cartao-sub" style={{ marginTop: 8 }}>Motivo da versão {c.versao}: {c.motivo}</p>}
+        </section>
 
         {acompanhamento && (
           <AcompanhamentoSemanal d={acompanhamento} obraId={id} caminho={`/obras/${id}/cronograma`} parametros={{ versao, semana: semana.atual ? undefined : semana.inicio, todas: todas ? "1" : undefined }}
@@ -201,18 +215,6 @@ export default async function CronogramaDaObra({ params, searchParams }: { param
             </div>
           </details>
         )}
-        <section className="surgir" id="grafico">
-          <div className="barra-acoes" style={{ marginBottom: 10 }}>
-            <h2 className="cartao-titulo">Cronograma</h2>
-            <span style={{ display: "flex", gap: 8, alignItems: "center", marginLeft: "auto" }}>
-              <EtiquetaCronograma situacao={c.situacao} />
-              {c.linhaBaseEm && <span className="cartao-sub">por {c.linhaBasePor} em <span className="num">{dataHora(c.linhaBaseEm)}</span></span>}
-            </span>
-          </div>
-          <Gantt atividades={c.atividades} inicio={c.inicio} termino={c.termino} periodos={lista2} hoje={c.hoje} fimContrato={c.fimContrato} mostrarAvanco={!rascunho} />
-          {c.motivo && <p className="cartao-sub" style={{ marginTop: 8 }}>Motivo da versão {c.versao}: {c.motivo}</p>}
-        </section>
-
         <section className="cartao surgir" id="curva-s">
           <h2 className="cartao-titulo">Curva S física e financeira</h2>
           <CurvaSComparada titulo="Avanço acumulado previsto e realizado" pontos={c.curva.map((p) => ({ rotulo: p.rotulo, previsto: p.previsto, previstoPct: p.previstoPct, realizadoPct: p.realizadoPct }))} />

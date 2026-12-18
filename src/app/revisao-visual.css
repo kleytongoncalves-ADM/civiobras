@@ -3374,3 +3374,87 @@ details.inicio-contratos:not([open]) > :not(summary) { display: none; }
 .saldo-aberto ul { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 4px; }
 .saldo-aberto li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; padding-top: 6px; border-top: 1px solid var(--linha); font-size: 13.5px; }
 .saldo-aberto-etiqueta { white-space: normal; text-align: left; }
+
+/* Cronograma da obra e acompanhamento geral */
+:is(.cr-obra, .cr-semanal) {
+  --raio: 12px;
+  min-width: 0;
+  gap: 12px;
+}
+.cr-obra, .cr-semanal:not(.cr-obra *) {
+  background: var(--painel);
+  border-radius: 16px;
+  padding: clamp(8px, 1.4vw, 20px);
+  color: var(--texto);
+}
+.cr-obra > *, .cr-semanal > * { min-width: 0; }
+.cr-obra .indicadores { gap: 8px; }
+.cr-obra .indicador { padding: 12px; border-radius: 10px; }
+.cr-obra .indicador > b { font-size: 19px; }
+:is(.cr-obra, .cr-semanal) :is(.cartao, .botao, .chip, .gantt-caixa) { box-shadow: none; border-radius: 10px; }
+.cr-obra .partes-pagina { display: flex; gap: 4px; flex-wrap: wrap; }
+.cr-obra .partes-pagina a, .cr-critico {
+  display: inline-flex; align-items: center; gap: 6px; padding: 7px 10px; border-radius: 7px;
+  background: var(--cartao); color: var(--texto); font-size: 12px; font-weight: 600; cursor: pointer;
+}
+.cr-obra .partes-pagina a:hover, .cr-critico:has(:checked) { background: var(--petroleo); color: var(--texto-escuro-fundo); }
+.cr-critico input, .cr-plano input { accent-color: var(--laranja); }
+.cr-obra #grafico .barra-acoes { flex-wrap: wrap; }
+.cr-obra .gantt-caixa { max-height: 52vh; overflow: auto; }
+.cr-obra .gantt { min-width: 980px; font-size: 12px; }
+.cr-obra .gantt th { position: sticky; top: 0; z-index: 5; background: var(--cartao); }
+.cr-obra .gantt td { height: 31px; }
+.cr-obra .gantt td:nth-child(2) { padding-block: 5px; }
+.cr-obra .gantt-barra:not(.gantt-critica), .cr-obra .gantt-marco:not(.gantt-critica) { background: var(--destaque); }
+.cr-obra .gantt .gantt-barra, .cr-semanal .as-barra { top: 50%; transform: translateY(-50%); height: 9px; border-radius: 3px; }
+.cr-obra .gantt .gantt-marco { top: calc(50% - 6px); width: 12px; height: 12px; }
+.cr-obra #grafico:has(.cr-critico input:not(:checked)) .gantt-critica { background: var(--destaque); }
+.cr-obra #grafico:has(.cr-critico input:not(:checked)) .gantt-legenda span:has(.gantt-critica) { display: none; }
+.cr-obra .gantt-legenda { position: sticky; bottom: 0; left: 0; z-index: 4; background: var(--cartao); font-size: 11px; }
+.cr-plano h3 { margin: 0; font-size: 19px; font-weight: 700; letter-spacing: -.03em; }
+.cr-semanas { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(200px,1fr); gap: 8px; overflow-x: auto; padding: 10px 0 4px; scroll-snap-type: x proximity; }
+.cr-semanas > section { scroll-snap-align: start; background: var(--chip); border-radius: 12px; padding: 9px; min-width: 0; }
+.cr-semanas > .cr-vencidas { background: color-mix(in srgb,var(--laranja) 12%,var(--cartao)); box-shadow: inset 0 0 0 1px color-mix(in srgb,var(--laranja) 55%,transparent); }
+.cr-semanas header, .cr-semanas article div { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px; }
+.cr-semanas header { font-size: 12px; padding: 2px 2px 8px; }
+.cr-semanas header span, .cr-semanas small { font-size: 11px; color: var(--texto-suave); }
+.cr-semanas article { padding: 10px; border: 1px solid var(--cartao-borda); border-radius: 9px; background: var(--cartao); box-shadow: var(--cartao-sombra); font-size: 12px; }
+.cr-semanas article + article { margin-top: 6px; }
+.cr-semanas strong { display: block; font-weight: 600; margin: 6px 0 9px; overflow-wrap: anywhere; line-height: 1.35; }
+.cr-semanas article div:first-child span { color: var(--destaque); font-weight: 700; }
+.cr-semanas .etiqueta { padding: 3px 6px; font-size: 10px; }
+.cr-semanas label { display: flex; gap: 6px; align-items: center; font-size: 12px; cursor: pointer; padding: 10px 2px 2px; }
+.cr-semanas section:not(:has(input:checked)) .cr-extra { display: none; }
+@media (max-width: 600px) {
+  .cr-obra .indicadores { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .cr-obra .indicador > b { font-size: 15px; overflow-wrap: anywhere; }
+  .cr-obra .gantt-legenda { position: static; }
+  .cr-semanas { grid-auto-columns: 84%; }
+}
+.cr-obra .gantt td, .cr-semanal .as-tabela td { color: var(--texto); }
+@media (max-width: 600px) {
+  .cr-obra .gantt { display: block; min-width: 0; }
+  .cr-obra .gantt colgroup { display: none; }
+  .cr-obra .gantt :is(thead, tbody) { display: block; }
+  .cr-obra .gantt thead { position: sticky; top: 0; z-index: 5; }
+  .cr-obra .gantt tr { display: grid; grid-template-columns: 16% 1fr 12% 13%; align-items: center; }
+  .cr-obra .gantt :is(th,td) { padding: 4px; font-size: 11px; height: auto; border: 0; }
+  .cr-obra .gantt th { font-size: 9px; letter-spacing: 0; }
+  .cr-obra .gantt :is(th,td):nth-child(2) { grid-column: 2; grid-row: 1; }
+  .cr-obra .gantt :is(th,td):nth-child(3) { grid-column: 3; grid-row: 1; }
+  .cr-obra .gantt :is(th,td):nth-child(6) { grid-column: 4; grid-row: 1; }
+  .cr-obra .gantt :is(th,td):nth-child(4) { grid-column: 1 / 3; grid-row: 2; }
+  .cr-obra .gantt :is(th,td):nth-child(5) { grid-column: 3 / 5; grid-row: 2; text-align: right; }
+  .cr-obra .gantt :is(.gantt-trilho,.gantt-escala) { grid-column: 1 / -1; height: 22px; padding: 0; border-bottom: 1px solid var(--linha); }
+  .cr-obra .gantt-periodos { height: 22px; }
+  .cr-obra .gantt td:nth-child(4)::before { content: "Início "; }
+  .cr-obra .gantt td:nth-child(5)::before { content: "Fim "; }
+  .cr-obra .gantt td:nth-child(5) { grid-column: 2 / 5; }
+  .cr-obra .gantt td:nth-child(4) { grid-column: 1 / 2; overflow: visible; }
+}
+@media (max-width: 600px) {
+  .cr-obra .gantt-periodos:has(span:nth-child(9)) span:nth-child(even) { visibility: hidden; }
+  .cr-obra .gantt-periodos:has(span:nth-child(9)) span:nth-child(odd) { overflow: visible; font-size: 9px; }
+  .cr-obra .gantt-periodos:has(span:nth-child(17)) span:not(:nth-child(4n+1)) { visibility: hidden; }
+  .cr-obra .gantt-periodos:has(span:nth-child(33)) span:not(:nth-child(8n+1)) { visibility: hidden; }
+}
