@@ -1,3 +1,6 @@
+import Classificacao from "./classificacao/page";
+import Cobertura from "./cobertura/page";
+import { AbasPrecos } from "./AbasPrecos";
 import type { Metadata } from "next";
 import Link from "@/componentes/Ligacao";
 import Form from "next/form";
@@ -12,7 +15,7 @@ import {
 
 export const metadata: Metadata = { title: "Base de preços" };
 
-type Busca = { ver?: string; tabela?: string; busca?: string; tipo?: string; classe?: string; grupo?: string; unidade?: string; papel?: string };
+type Busca = { pendentes?: string; ver?: string; tabela?: string; busca?: string; tipo?: string; classe?: string; grupo?: string; unidade?: string; papel?: string };
 const ROTULO_CARGA = { liberada: ["Liberada", "et-verde"], em_conferencia: ["Em conferência", "et-laranja"], recusada: ["Recusada", "et-vermelha"] } as const;
 const rotuloTabela = (t: TabelaPreco) => `${ROTULO_FONTE[t.fonte]} ${t.uf} ${mesAno(t.mes)} · ${ROTULO_REGIME[t.regime]}`;
 
@@ -20,12 +23,14 @@ export default async function Precos({ searchParams }: { searchParams: Promise<B
   const q = await searchParams;
   const ator = comoAtor(await exigirUsuario());
   if (!pode(ator, "orcamento.ver")) return <div className="cartao vazio"><b>Seu perfil não acessa a base de preços</b>Peça o acesso ao administrador do sistema.</div>;
+  if (q.ver === "cobertura") return <Cobertura />;
+  if (q.ver === "classificacao") return <Classificacao searchParams={searchParams} />;
   const ver = (["composicoes", "insumos", "cargas", "proprias"].includes(q.ver ?? "") ? q.ver : "composicoes") as string;
   const tabelas = await listarTabelas(ator);
   const liberadas = tabelas.filter((t) => t.situacao === "liberada");
   const tabela = liberadas.find((t) => t.id === q.tabela) ?? liberadas[0];
   const aviso = avisoDaBase(tabelas, new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date()));
-  const link = (v: string) => `/precos?ver=${v}${tabela ? `&tabela=${tabela.id}` : ""}`;
+
 
   const papel = q.papel === "principal" || q.papel === "auxiliar" ? q.papel : "";
   const filtros = ver === "composicoes" && tabela ? await opcoesDeFiltro(ator, tabela.id) : null;
@@ -52,18 +57,12 @@ export default async function Precos({ searchParams }: { searchParams: Promise<B
 
       {aviso && <div className="aviso aviso-info" style={{ marginBottom: 14 }}><span>{aviso}</span></div>}
 
-      <nav className="abas" aria-label="Seções da base de preços">
-        {[["composicoes", "Composições"], ["insumos", "Insumos"], ["proprias", "Próprias"], ["cargas", "Cargas"]].map(([v, r]) => (
-          <Link key={v} href={link(v)} className={`aba ${ver === v ? "aba-ativa" : ""}`} aria-current={ver === v ? "page" : undefined}>{r}</Link>
-        ))}
-        <Link href="/precos/cobertura" className="aba">Cobertura</Link>
-        <Link href="/precos/classificacao" className="aba">Classificação</Link>
-      </nav>
+      <AbasPrecos ver={ver} tabela={tabela?.id} busca={q.busca} />
 
       {(ver === "composicoes" || ver === "insumos") && tabela && (
         <Form className="form-linha" action="/precos" scroll={false} style={{ marginBottom: 16 }}>
           <input type="hidden" name="ver" value={ver} />
-          <select name="tabela" className="entrada-texto" defaultValue={tabela.id} aria-label="Base" style={{ width: 300 }}>
+          <select name="tabela" className="entrada-texto" defaultValue={tabela.id} aria-label="Base" style={{ width: 300, maxWidth: "100%" }}>
             {liberadas.map((t) => <option key={t.id} value={t.id}>{rotuloTabela(t)}</option>)}
           </select>
           <div className="busca-campo">
@@ -73,14 +72,14 @@ export default async function Precos({ searchParams }: { searchParams: Promise<B
           {ver === "composicoes" && filtros && (
             <>
               {filtros.classes.length > 0 && (
-                <select name="classe" className="entrada-texto" defaultValue={q.classe ?? ""} aria-label="Classe" style={{ width: 200 }}>
+                <select name="classe" className="entrada-texto" defaultValue={q.classe ?? ""} aria-label="Classe" style={{ width: 200, maxWidth: "100%" }}>
                   <option value="">Todas as classes</option>
                   {filtros.classes.map((c) => <option key={c.sigla} value={c.sigla}>{c.sigla} · {c.nome}</option>)}
                   {filtros.semClasse > 0 && <option value="sem">Sem classe (a revisar)</option>}
                 </select>
               )}
               {filtros.grupos.length > 0 && (
-                <select name="grupo" className="entrada-texto" defaultValue={q.grupo ?? ""} aria-label="Grupo" style={{ width: 220 }}>
+                <select name="grupo" className="entrada-texto" defaultValue={q.grupo ?? ""} aria-label="Grupo" style={{ width: 220, maxWidth: "100%" }}>
                   <option value="">Todos os grupos</option>
                   {filtros.grupos.map((g) => <option key={g.valor} value={g.valor}>{g.nome}</option>)}
                 </select>

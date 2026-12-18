@@ -7,7 +7,7 @@ import { pode } from "@/servicos/permissoes";
 import { perfilDaEmpresa } from "@/servicos/empresa";
 import { ROTULO_PERFIL } from "@/servicos/rotulos";
 
-export default async function LayoutSistema({ children }: { children: React.ReactNode }) {
+export default async function LayoutSistema({ children, painel }: { painel: React.ReactNode; children: React.ReactNode }) {
   const u = await exigirUsuario();
   const ator = comoAtor(u);
   const [obras, conversasNaoLidas, perfil] = await Promise.all([listarObras(ator), naoLidasDoOrgao(ator).catch(() => 0), perfilDaEmpresa(ator)]);
@@ -45,6 +45,7 @@ export default async function LayoutSistema({ children }: { children: React.Reac
       conversasNaoLidas={conversasNaoLidas}
     >
       {children}
+      {painel}
     </Casca>
   );
 }
