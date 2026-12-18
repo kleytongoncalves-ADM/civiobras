@@ -14,7 +14,7 @@ const RESULTADOS = [
 ];
 const AVISO_BLOQUEIO = "Inclua pelo menos um serviço para liberar";
 
-export function AbasOrcamento({ id, servicos, modo, vinculado }: { id: string; servicos: number; modo: "assunto" | "livre" | null; vinculado: boolean }) {
+export function AbasOrcamento({ id, servicos, modo, vinculado, desenhos }: { desenhos: { id: string; nome: string }[]; id: string; servicos: number; modo: "assunto" | "livre" | null; vinculado: boolean }) {
   const caminho = usePathname();
   const base = `/orcamentos/${id}`;
   const resultado = RESULTADOS.some(([rota]) => caminho === base + rota)
@@ -59,6 +59,12 @@ export function AbasOrcamento({ id, servicos, modo, vinculado }: { id: string; s
           <Link key={rota} href={base + rota} className={caminho === base + rota ? "chip chip-ativo" : "chip"}
             aria-current={caminho === base + rota ? "page" : undefined}>{nome}</Link>
         ))}
+        {!resultado && desenhos.map(d => (
+          <Link key={d.id} href={`/estudos/${d.id}`} title={d.nome} className="chip">
+            {desenhos.length === 1 ? "Desenho" : "Desenho · " + d.nome}
+          </Link>
+        ))}
+        {!resultado && !desenhos.length && <Link className="chip" href="/estudos">Consultar desenhos</Link>}
         {resultado && servicos > 0 && vinculado && <>
           <Link className="chip" href={base + "/cotacoes"}>Cotações</Link>
           <Link className="chip" href={base + "/contratacao"}>Contratação</Link>

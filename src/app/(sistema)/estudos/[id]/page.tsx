@@ -33,7 +33,9 @@ export default async function Estudo({ params, searchParams }: { params: Promise
   const doImovel = imovel && estudo.obraId && pode(ator, "imovel.ver") ? (await plantasDoImovel(ator, imovel).catch(() => [])).find((p) => p.id === estudo.id) : undefined;
   const contexto = doImovel && estudo.obra
     ? { href: `/imoveis/${imovel}?aba=obras#projeto-3d`, rotulo: "Voltar ao imóvel", detalhe: `${estudo.obra.codigo} · ${estudo.obra.nome} · atualizada em ${dataCurta(diaLocal(estudo.alteradoEm))}` }
-    : undefined;
+    : estudo.orcamentoId
+      ? { href: `/orcamentos/${estudo.orcamentoId}`, rotulo: "Planilha", detalhe: "Desenho · " + (estudo.obra?.codigo ?? "Orçamento livre") }
+      : undefined;
   const base = `${ROTULO_FONTE[estudo.tabela.fonte as Fonte]} ${estudo.tabela.uf} ${mesAno(estudo.tabela.mes)} · ${ROTULO_REGIME[estudo.tabela.regime as Regime]}`;
 
   return (
