@@ -1,7 +1,8 @@
 "use client";
 
 import Link, { ManterRolagem } from "@/componentes/Ligacao";
-import { usePathname } from "next/navigation";
+import { rotaDaAba } from "@/lib/areas-civi";
+import { usePathname, useSearchParams } from "next/navigation";
 import { Suspense, useState, useRef } from "react";
 import {
   BarChart3, Building2, Landmark, Calculator, FileSignature, LayoutDashboard, LogOut, Menu, Moon, Plus, Search, BookOpen, Sun, X,
@@ -54,7 +55,7 @@ const iniciais = (nome: string) =>
   nome.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]?.toUpperCase()).join("");
 
 export function Casca(p: Props) {
-  const caminho = usePathname();
+  const caminho = rotaDaAba(usePathname(), useSearchParams().get("secao"));
   const novo = useRef<HTMLDialogElement>(null);
   const conta = useRef<HTMLDialogElement>(null);
   const [aberta, setAberta] = useState(false);

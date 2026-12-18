@@ -1,5 +1,6 @@
 "use client";
 
+import { enderecoDaArea } from "@/lib/areas-civi";
 import NextLink from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useLayoutEffect, type ComponentProps } from "react";
@@ -15,14 +16,16 @@ let rolagemPendente: { y: number; caminho: string } | null = null;
 export default function Link(props: ComponentProps<typeof NextLink>) {
   const atual = usePathname();
   const href = typeof props.href === "string" ? props.href : (props.href.pathname ?? "");
-  const destino = href.split(/[?#]/)[0];
+  const url = typeof props.href === "string" && !props.as && !props.download ? enderecoDaArea(href) : props.href;
+  const destino = (typeof url === "string" ? url : href).split(/[?#]/)[0];
   const mesmaPagina = destino === "" || destino === atual;
   const aba = /(^|\s)aba(\s|$)/.test(String(props.className ?? "")) && !href.includes("#");
   const manter = props.scroll === undefined && (mesmaPagina || aba);
-  if (!manter) return <NextLink {...props} />;
+  if (!manter) return <NextLink {...props} href={url} />;
   return (
     <NextLink
       {...props}
+      href={url}
       scroll={false}
       onClick={(e) => {
         props.onClick?.(e);

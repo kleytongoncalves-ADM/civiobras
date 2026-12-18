@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "@/componentes/Ligacao";
-import { usePathname } from "next/navigation";
+import { rotaDaAba } from "@/lib/areas-civi";
+import { usePathname, useSearchParams } from "next/navigation";
 
 const ABAS: [string, string][] = [["", "Resumo"], ["/fornecedores", "Fornecedores"], ["/comparativo", "Comparativo"], ["/apuracao", "Apuração"], ["/relatorio", "Relatório"], ["/historico", "Histórico"]];
 
 export function AbasCotacao({ id, contagem }: { id: string; contagem: Record<string, string | undefined> }) {
-  const caminho = usePathname();
+  const caminho = rotaDaAba(usePathname(), useSearchParams().get("secao"));
   const base = `/cotacoes/${id}`;
   const ativa = (s: string) => (s === "" ? caminho === base : caminho.startsWith(base + s) || (s === "/fornecedores" && caminho.startsWith(`${base}/lancar`)));
   return (

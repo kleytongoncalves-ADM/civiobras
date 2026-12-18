@@ -2,7 +2,8 @@
 
 import "./trilha.css";
 import Link from "@/componentes/Ligacao";
-import { usePathname } from "next/navigation";
+import { rotaDaAba } from "@/lib/areas-civi";
+import { usePathname, useSearchParams } from "next/navigation";
 import { Check, Lock } from "lucide-react";
 
 type Parte = { chave: string; href: string; rotulo: string; sub: string; precisaServico: boolean };
@@ -15,7 +16,7 @@ const RESULTADOS = [
 const AVISO_BLOQUEIO = "Inclua pelo menos um serviço para liberar";
 
 export function AbasOrcamento({ id, servicos, modo, vinculado, desenhos }: { desenhos: { id: string; nome: string }[]; id: string; servicos: number; modo: "assunto" | "livre" | null; vinculado: boolean }) {
-  const caminho = usePathname();
+  const caminho = rotaDaAba(usePathname(), useSearchParams().get("secao"));
   const base = `/orcamentos/${id}`;
   const resultado = RESULTADOS.some(([rota]) => caminho === base + rota)
     || caminho.startsWith(base + "/cotacoes") || caminho.startsWith(base + "/contratacao");
