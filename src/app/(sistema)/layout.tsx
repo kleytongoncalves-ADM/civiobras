@@ -1,3 +1,4 @@
+import { entradasPermitidas } from "./comecar/entradas";
 import { Casca } from "@/componentes/Casca";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
 import { listarObras } from "@/servicos/obras";
@@ -16,8 +17,9 @@ export default async function LayoutSistema({ children }: { children: React.Reac
       perfil={u.administrador ? `${ROTULO_PERFIL[u.perfil]} · Administrador` : ROTULO_PERFIL[u.perfil]}
       orgao={u.orgaoNome}
       totalObras={obras.length}
-      podeCriarObra={pode(ator, "obra.criar")}
-      podeComecar={pode(ator, "obra.criar") || pode(ator, "orcamento.editar") || pode(ator, "contrato.editar")}
+      entradas={entradasPermitidas(ator).map(({ href, titulo, icone: Icone }) => ({
+        href, titulo, icone: <Icone aria-hidden="true" />,
+      }))}
       podeGerenciarUsuarios={pode(ator, "usuario.gerenciar")}
       podeVerOrcamento={pode(ator, "orcamento.ver")}
       podeVerContratos={pode(ator, "contrato.ver")}

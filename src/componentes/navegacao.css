@@ -1,0 +1,48 @@
+.topo .conta-topo {
+  display: flex;
+  align-items: center;
+  background: transparent;
+  border: 0;
+  text-align: left;
+  cursor: pointer;
+}
+.conta-topo .pessoa-texto > span {
+  max-width: 16vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dialogo-navegacao {
+  margin: auto;
+  width: min(380px, calc(100vw - 32px));
+  max-height: 90dvh;
+  overflow: auto;
+  padding: 16px;
+  border: 1px solid var(--linha);
+  border-radius: 18px;
+  background: #fff;
+  color: var(--texto);
+}
+[data-tema="escuro"] .dialogo-navegacao { background: #0b303b; }
+.dialogo-navegacao::backdrop { background: rgb(3 22 28 / 58%); }
+.dialogo-navegacao > div { display: flex; align-items: center; justify-content: space-between; }
+.dialogo-navegacao h2 { margin: 0 0 0 8px; font-size: 1.12rem; font-weight: 700; }
+.dialogo-navegacao :is(a, button) {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  text-decoration: none;
+}
+.dialogo-navegacao :is(a, form button) { width: 100%; margin-top: 5px; background: var(--chip); }
+.dialogo-navegacao svg { width: 20px; height: 20px; color: var(--destaque); }
+.dialogo-navegacao :is(a, button):is(:hover, :focus-visible) { outline: 2px solid var(--laranja); }
+@media (max-width: 600px) {
+  .topo .conta-topo { padding: 0; }
+  .topo .conta-topo .pessoa-texto { display: none; }
+  .casca .abas-modulo { flex-wrap: wrap; white-space: normal; }
+}

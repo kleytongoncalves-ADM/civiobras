@@ -4,7 +4,7 @@ import Link, { ManterRolagem } from "@/componentes/Ligacao";
 import { usePathname } from "next/navigation";
 import { Suspense, useState, useRef } from "react";
 import {
-  BarChart3, Building2, Landmark, Calculator, FileSignature, LayoutDashboard, LogOut, Menu, Moon, Plus, Search, Send, Settings, Sun, X,
+  BarChart3, Building2, Landmark, Calculator, FileSignature, LayoutDashboard, LogOut, Menu, Moon, Plus, Search, BookOpen, Sun, X,
   type LucideIcon,
 } from "lucide-react";
 import { acaoSair } from "@/app/login/acoes";
@@ -13,6 +13,7 @@ import { LogoHorizontal } from "./Logo";
 import { BotaoVoltar } from "./BotaoVoltar";
 import { limparRascunhos } from "./FormAcao";
 import { BarraProgresso } from "./BarraProgresso";
+import "./navegacao.css";
 import Form from "next/form";
 
 type Props = {
@@ -20,9 +21,7 @@ type Props = {
   perfil: string;
   orgao: string;
   totalObras: number;
-  podeCriarObra: boolean;
-  /** Alguma das quatro entradas (obra, obra em andamento, orçamento, contrato). */
-  podeComecar: boolean;
+  entradas: { href: string; titulo: string; icone: React.ReactNode }[];
   podeGerenciarUsuarios: boolean;
   podeVerAuditoria: boolean;
   podeVerOrcamento: boolean;
@@ -56,6 +55,8 @@ const iniciais = (nome: string) =>
 
 export function Casca(p: Props) {
   const caminho = usePathname();
+  const novo = useRef<HTMLDialogElement>(null);
+  const conta = useRef<HTMLDialogElement>(null);
   const [aberta, setAberta] = useState(false);
 
 
@@ -82,12 +83,24 @@ export function Casca(p: Props) {
 
   // Menu lateral: só os módulos. As páginas de cada módulo aparecem no menu de cima (abas do módulo).
   const so = <T,>(cond: boolean | undefined, x: T): T[] => (cond ? [x] : []);
+  const opcoesConta: Filho[] = [
+    { rotulo: "Minha conta", href: "/minha-conta" },
+    { rotulo: "Perfil da empresa", href: "/configuracoes/empresa" },
+    ...so(p.podeGerenciarUsuarios, { rotulo: "Usuários", href: "/administracao/usuarios" }),
+    ...so(p.podeVerAuditoria, { rotulo: "Auditoria", href: "/administracao/auditoria" }),
+  ];
   const modulos: (Item & { filhos: Filho[] })[] = [
     { rotulo: "Início", icone: LayoutDashboard, filhos: [
       { rotulo: "Início", href: "/inicio" },
       ...so(p.podeVerGerencial, { rotulo: "Painel gerencial", href: "/gerencial" }),
       { rotulo: "Mapa das obras", href: "/mapa" },
     ] },
+    { rotulo: "Orçamentos", icone: Calculator, filhos: p.podeVerOrcamento ? [
+      { rotulo: "Orçamentos", href: "/orcamentos" },
+      { rotulo: "Cotações", href: "/cotacoes" },
+      { rotulo: "Modo construção", href: "/estudos" },
+    ] : [] },
+    { rotulo: "Base de preços", icone: BookOpen, filhos: so(p.podeVerOrcamento, { rotulo: "Base de preços", href: "/precos" }) },
     { rotulo: "Obras", icone: Building2, contagem: p.totalObras, filhos: [
       { rotulo: "Obras", href: "/obras" },
       ...so(p.podeVerCronograma, { rotulo: "Cronograma", href: "/cronograma" }),
@@ -98,33 +111,20 @@ export function Casca(p: Props) {
       ...so(p.podeVerSeguranca, { rotulo: "Segurança", href: "/seguranca" }),
       ...so(p.podeVerDocumentos, { rotulo: "Documentos", href: "/documentos" }),
     ] },
-    { rotulo: "Imóveis", icone: Landmark, filhos: [
-      ...so(p.podeVerImoveis, { rotulo: "Imóveis", href: "/imoveis" }),
-      ...so(p.podeVerVeiculos, { rotulo: "Veículos", href: "/veiculos" }),
-      ...so(p.podeVerOS, { rotulo: "Ordens de serviço", href: "/ordens-servico" }),
-    ] },
-    { rotulo: "Orçamentos", icone: Calculator, filhos: p.podeVerOrcamento ? [
-      { rotulo: "Orçamentos", href: "/orcamentos" },
-      { rotulo: "Modo construção", href: "/estudos" },
-      { rotulo: "Base de preços", href: "/precos" },
-    ] : [] },
-    { rotulo: "Cotações", icone: Send, contagem: p.conversasNaoLidas, filhos: p.podeVerOrcamento ? [
-      { rotulo: "Cotações", href: "/cotacoes" },
-      ...so(p.podeVerSuprimentos, { rotulo: "Fornecedores", href: "/suprimentos/fornecedores" }),
-      { rotulo: "Comunicações", href: "/comunicacoes", contagem: p.conversasNaoLidas },
-    ] : [] },
     { rotulo: "Contratos", icone: FileSignature, filhos: [
       ...so(p.podeVerContratos, { rotulo: "Contratos", href: "/contratos" }),
       ...so(p.podeVerMedicoes, { rotulo: "Medições", href: "/medicoes" }),
       ...so(p.podeVerPagamentos, { rotulo: p.executora ? "Recebimentos" : "Pagamentos", href: "/pagamentos" }),
-      ...so(p.podeVerContratos, { rotulo: "Empresas", href: "/contratos/empresas" }),
     ] },
     { rotulo: "Relatórios", icone: BarChart3, filhos: so(p.podeVerRelatorios, { rotulo: "Relatórios", href: "/relatorios" }) },
-    { rotulo: "Configurações", icone: Settings, filhos: [
-      { rotulo: "Perfil da empresa", href: "/configuracoes/empresa" },
-      ...so(p.podeGerenciarUsuarios, { rotulo: "Usuários", href: "/administracao/usuarios" }),
-      ...so(p.podeVerAuditoria, { rotulo: "Auditoria", href: "/administracao/auditoria" }),
-      { rotulo: "Minha conta", href: "/minha-conta" },
+    { rotulo: "Cadastros", icone: Landmark, contagem: p.podeVerOrcamento ? p.conversasNaoLidas : undefined, filhos: [
+      ...so(p.podeVerImoveis, { rotulo: "Imóveis", href: "/imoveis" }),
+      ...so(p.podeVerVeiculos, { rotulo: "Veículos", href: "/veiculos" }),
+      ...so(p.podeVerOS, { rotulo: "Ordens de serviço", href: "/ordens-servico" }),
+      ...so(p.podeVerContratos, { rotulo: "Empresas", href: "/contratos/empresas" }),
+      ...so(p.podeVerSuprimentos, { rotulo: "Fornecedores", href: "/suprimentos/fornecedores" }),
+      ...so(p.podeVerSuprimentos, { rotulo: "Materiais", href: "/suprimentos/materiais" }),
+      ...so(p.podeVerOrcamento, { rotulo: "Comunicações", href: "/comunicacoes", contagem: p.conversasNaoLidas }),
     ] },
   ];
   const secoes = modulos.filter((m) => (m.filhos ?? []).length > 0).map((m) => ({ ...m, href: m.filhos[0].href }));
@@ -133,11 +133,11 @@ export function Casca(p: Props) {
     "Início": ["/comecar", "/busca"],
     "Obras": ["/campo", "/inspecoes", "/nao-conformidades", "/fotos", "/pedidos", "/requisicoes"],
     "Contratos": ["/aditivos", "/apostilamentos", "/pagamentos/registrar"],
-    "Configurações": ["/configuracoes", "/cadastros"],
+    "Cadastros": ["/cadastros"],
   };
 
   const ativo = (href: string) => caminho === href || caminho.startsWith(href + "/");
-  // Módulo da página atual: o caminho mais específico ganha (/contratos/empresas é a aba Empresas de Contratos).
+  // Módulo da página atual: o caminho mais específico ganha (/contratos/empresas fica em Cadastros).
   const candidatos = secoes.flatMap((m) => [...(m.filhos ?? []).map((f) => f.href), ...(DA_SECAO[m.rotulo] ?? [])].filter(ativo).map((h) => ({ m, h })));
   const moduloAtual = candidatos.sort((x, y) => y.h.length - x.h.length)[0]?.m;
   // Aba ativa: a aba cujo endereço é o mais específico entre os que batem com a página.
@@ -186,24 +186,42 @@ export function Casca(p: Props) {
             <Sun className="so-tema-escuro" />
             <Moon className="so-tema-claro" />
           </button>
-          {p.podeComecar && (
-            <Link href="/comecar" className="redondo redondo-destaque botao-novo" aria-label="Novo: obra, obra em andamento, orçamento ou contrato" title="Nova obra, obra em andamento, orçamento ou contrato">
+          {p.entradas.length > 0 && (
+            <button type="button" className="redondo redondo-destaque botao-novo" aria-label="Novo" aria-haspopup="dialog" onClick={() => novo.current?.showModal()}>
               <Plus /><span className="botao-novo-texto">Novo</span>
-            </Link>
+            </button>
           )}
-          <Link href="/minha-conta" className="pessoa pessoa-link" title="Minha conta: senha e verificação em duas etapas">
+          <button type="button" className="pessoa pessoa-link conta-topo" aria-haspopup="dialog" aria-label={`Conta de ${p.nome} e configurações`} onClick={() => conta.current?.showModal()}>
             <span className="avatar" aria-hidden="true">{iniciais(p.nome)}</span>
             <span className="pessoa-texto">
               <span className="pessoa-nome" style={{ display: "block" }}>{p.nome}</span>
               <span className="pessoa-perfil" style={{ display: "block" }}>{p.perfil}</span>
             </span>
-          </Link>
+          </button>
+        </header>
+        <dialog className="dialogo-navegacao" ref={novo} aria-labelledby="titulo-novo">
+          <div>
+            <h2 id="titulo-novo">O que deseja iniciar?</h2>
+            <button type="button" aria-label="Fechar" onClick={() => novo.current?.close()}><X /></button>
+          </div>
+          {p.entradas.map((e) => (
+            <Link key={e.href} href={e.href} onClick={() => novo.current?.close()}>{e.icone}{e.titulo}</Link>
+          ))}
+        </dialog>
+        <dialog className="dialogo-navegacao" ref={conta} aria-labelledby="titulo-conta">
+          <div>
+            <h2 id="titulo-conta">Conta e configurações</h2>
+            <button type="button" aria-label="Fechar" onClick={() => conta.current?.close()}><X /></button>
+          </div>
+          {opcoesConta.map((o) => (
+            <Link key={o.href} href={o.href} onClick={() => conta.current?.close()}>{o.rotulo}</Link>
+          ))}
           <form action={acaoSair} onSubmit={aoSair}>
-            <button className="redondo" aria-label="Sair do sistema" title="Sair">
-              <LogOut />
+            <button type="submit">
+              <LogOut /> Sair do sistema
             </button>
           </form>
-        </header>
+        </dialog>
         <main className="painel" id="conteudo" tabIndex={-1}>
           <BotaoVoltar inicio="/inicio" ocultarEm={secoes.flatMap((x) => [x.href, ...(x.filhos ?? []).map((f) => f.href)])} />
           {moduloAtual && abaAtual && caminho === abaAtual.href && (moduloAtual.filhos ?? []).length > 1 && (
