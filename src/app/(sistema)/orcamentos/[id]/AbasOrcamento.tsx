@@ -1,51 +1,41 @@
 "use client";
 
+import "./trilha.css";
 import Link from "@/componentes/Ligacao";
 import { usePathname } from "next/navigation";
 import { Check, Lock } from "lucide-react";
 
 type Parte = { chave: string; href: string; rotulo: string; sub: string; precisaServico: boolean };
 
-/**
- * Partes do orçamento, no visual de trilha: mostram o que já está pronto, mas não obrigam a seguir em ordem.
- * Clique em qualquer parte liberada para ir até ela. O que depende de serviços lançados (revisão,
- * resultado, cronograma, curva ABC, cotações) só abre quando o orçamento já tem pelo menos um serviço.
- */
-const OUTRAS: [string, string, boolean][] = [
-  ["/cronograma", "Cronograma", true], ["/prazo", "Prazo estimado", true], ["/abc", "Curva ABC", true], ["/cotacoes", "Cotações", true], ["/contratacao", "Contratação", true],
-  ["/ifc", "Projeto IFC", false], ["/nota", "Nota", false], ["/versoes", "Versões", false],
+const RESULTADOS = [
+  ["/planilhas", "Planilha final"], ["/cronograma", "Cronograma"],
+  ["/abc", "Curva ABC"], ["/prazo", "Prazo estimado"],
+  ["/nota", "Nota"], ["/versoes", "Versões"],
 ];
 const AVISO_BLOQUEIO = "Inclua pelo menos um serviço para liberar";
 
 export function AbasOrcamento({ id, servicos, modo, vinculado }: { id: string; servicos: number; modo: "assunto" | "livre" | null; vinculado: boolean }) {
   const caminho = usePathname();
   const base = `/orcamentos/${id}`;
+  const resultado = RESULTADOS.some(([rota]) => caminho === base + rota)
+    || caminho.startsWith(base + "/cotacoes") || caminho.startsWith(base + "/contratacao");
   const partes: Parte[] = [
-    { chave: "dados", href: `${base}/dados`, rotulo: "Identificação", sub: "Dados e BDI", precisaServico: false },
-    { chave: "servicos", href: `${base}/montar#servicos`, rotulo: "Montar orçamento", sub: servicos ? `${servicos} ${servicos === 1 ? "item" : "itens"}` : modo === "livre" ? "Busca livre" : "Escolher por assunto", precisaServico: false },
-    { chave: "revisao", href: base, rotulo: "Revisão", sub: "Confira e organize", precisaServico: true },
-    { chave: "resultado", href: `${base}/planilhas`, rotulo: "Resultado", sub: "Veja e baixe", precisaServico: true },
+    { chave: "dados", href: base + "/dados", rotulo: "Começar", sub: "Dados e BDI", precisaServico: false },
+    { chave: "montar", href: servicos ? base : base + "/montar", rotulo: "Montar", sub: servicos ? `${servicos} ${servicos === 1 ? "item" : "itens"}` : modo === "livre" ? "Busca livre" : "Por assunto", precisaServico: false },
+    { chave: "conferir", href: base + "/planilhas", rotulo: "Conferir e baixar", sub: "Planilhas e prazo", precisaServico: true },
   ];
-  const atual =
-    caminho.startsWith(`${base}/dados`) ? "dados"
-      : caminho.startsWith(`${base}/montar`) ? "servicos"
-        : caminho.startsWith(`${base}/planilhas`) ? "resultado"
-          : caminho === base || caminho.startsWith(`${base}/itens`) || caminho.startsWith(`${base}/muro`) ? "revisao" : "";
-  const ordemAtual = partes.findIndex((p) => p.chave === atual);
-  const feito = (p: Parte, i: number) =>
-    p.chave === "dados" ? true
-      : p.chave === "servicos" ? servicos > 0
-          : p.chave === "revisao" ? servicos > 0 && ordemAtual > i
-            : false;
-  const ativaOutra = (s: string) => caminho.startsWith(base + s);
-
+  const atual = caminho === base + "/dados" ? "dados" : resultado ? "conferir" : "montar";
+  const ordemAtual = partes.findIndex(p => p.chave === atual);
+  const vistas = resultado ? RESULTADOS : [
+    ["/montar", "Incluir serviços"], ["", "Planilha"], ["/ifc", "Importar IFC"],
+  ];
   return (
     <nav className="secoes-orc nao-imprimir" aria-label="Partes do orçamento">
       <ol className="trilha-orc">
         {partes.map((p, i) => {
           const bloqueada = p.precisaServico && servicos === 0 && atual !== p.chave;
           const ativa = p.chave === atual;
-          const ok = !ativa && feito(p, i);
+          const ok = i < ordemAtual && (i === 0 || servicos > 0);
           const marca = bloqueada ? <Lock /> : ok ? <Check /> : <span className="num">{i + 1}</span>;
           const conteudo = (
             <>
@@ -64,13 +54,17 @@ export function AbasOrcamento({ id, servicos, modo, vinculado }: { id: string; s
           );
         })}
       </ol>
-      <div className="secoes-outras">
-        <span>Mais:</span>
-        {OUTRAS.filter(([s]) => vinculado || !["/cotacoes", "/contratacao", "/nota"].includes(s)).map(([s, rotulo, precisaServico]) => precisaServico && servicos === 0 && !ativaOutra(s) ? (
-          <span key={s} className="chip chip-bloqueado" title={AVISO_BLOQUEIO} aria-disabled="true"><Lock /> {rotulo}</span>
-        ) : (
-          <Link key={s} href={base + s} className={`chip ${ativaOutra(s) ? "chip-ativo" : ""}`} aria-current={ativaOutra(s) ? "page" : undefined}>{rotulo}</Link>
+      <div className="chips vistas-orc">
+        {vistas.map(([rota, nome]) => (
+          <Link key={rota} href={base + rota} className={caminho === base + rota ? "chip chip-ativo" : "chip"}
+            aria-current={caminho === base + rota ? "page" : undefined}>{nome}</Link>
         ))}
+        {resultado && servicos > 0 && vinculado && <>
+          <Link className="chip" href={base + "/cotacoes"}>Cotações</Link>
+          <Link className="chip" href={base + "/contratacao"}>Contratação</Link>
+        </>}
+        {!servicos && <Link className="chip" href={base + "/versoes"}>Versões</Link>}
+        {!servicos && vinculado && <Link className="chip" href={base + "/nota"}>Nota</Link>}
       </div>
     </nav>
   );

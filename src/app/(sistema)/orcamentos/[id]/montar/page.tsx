@@ -474,7 +474,7 @@ export default async function Montar({ params, searchParams }: { params: Promise
             </div>
           </div>
         </section>
-        {temItens && <NavPassos proximo={`/orcamentos/${id}`} rotuloProximo="Revisar o orçamento" />}
+        {temItens && <NavPassos proximo={`/orcamentos/${id}`} rotuloProximo="Ver planilha" />}
       </div>
       <ResumoOrcamento o={o} acoes={acoes} />
     </div>
