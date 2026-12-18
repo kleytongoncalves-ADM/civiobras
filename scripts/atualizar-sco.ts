@@ -91,11 +91,11 @@ async function principal() {
 
   // Itens de serviço de cada categoria, página a página.
   const itens: ItemDaLista[] = [];
-  for (const cat of categorias) {
+  const listar = async (categoria: string, cla: string) => {
     let n = 1, total = Infinity, lidos = 0;
     while (lidos < total) {
       const corpo = new URLSearchParams({
-        pagina: String(n), fgv_ref: i0s, categoria: cat.codigo, cla: "", familia: "", coditem: "", fgvserv_descr: "",
+        pagina: String(n), fgv_ref: i0s, categoria, cla, familia: "", coditem: "", fgvserv_descr: "",
         filtrodescr: "C", coditemsco: "", FGVParaSCO: "", RealizaPesqServ: "Pesquisar",
       });
       const l = lerLista(await pagina("resultservsco.cfm", corpo));
@@ -104,6 +104,16 @@ async function principal() {
       lidos += l.itens.length;
       total = l.total ?? lidos;
       n++;
+    }
+    return lidos;
+  };
+  for (const cat of categorias) {
+    let lidos = await listar(cat.codigo, "");
+    // Algumas categorias (ex.: FD) não respondem à pesquisa só por categoria: lê clã a clã.
+    if (!lidos) {
+      const clas = arvore.find((a) => a.codigo === cat.codigo)?.clas ?? [];
+      for (const c of clas) lidos += await listar(cat.codigo, String(Number(c.codigo)));
+      if (lidos) console.log(`${cat.codigo}: lido por clã (${clas.length} clãs).`);
     }
     console.log(`${cat.codigo} ${cat.nome}: ${lidos} itens.`);
   }
