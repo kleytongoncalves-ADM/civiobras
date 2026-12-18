@@ -170,7 +170,7 @@ export default async function CronogramaDaObra({ params, searchParams }: { param
 
         {acompanhamento && (
           <AcompanhamentoSemanal d={acompanhamento} obraId={id} caminho={`/obras/${id}/cronograma`} parametros={{ versao, semana: semana.atual ? undefined : semana.inicio, todas: todas ? "1" : undefined }}
-            todas={!!todas} acao={acaoRegistrarSemana.bind(null, id, c.id, semana.inicio)} podeVerDiario={pode(ator, "diario.ver")} podeVerMedicao={pode(ator, "medicao.ver")} />
+            todas={!!todas} acao={acaoRegistrarSemana.bind(null, ator.id, id, c.id, semana.inicio)} podeVerDiario={pode(ator, "diario.ver")} podeVerMedicao={pode(ator, "medicao.ver")} />
         )}
 
         {base && (pode(ator, "cronograma.avanco") || ultimosAvancos.length > 0) && (

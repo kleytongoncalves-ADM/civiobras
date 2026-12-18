@@ -57,8 +57,8 @@ export default async function Cronogramas({ searchParams }: { searchParams: Prom
       {acompanhamento && crono && (
         <AcompanhamentoSemanal d={acompanhamento} obraId={crono.obraId} caminho="/cronograma"
           parametros={{ obra: crono.obraId, semana: semana.atual ? undefined : semana.inicio, todas: todas ? "1" : undefined }} todas={!!todas}
-          acao={acaoRegistrarSemana.bind(null, crono.obraId, crono.id, semana.inicio)} podeVerDiario={pode(ator, "diario.ver")} podeVerMedicao={pode(ator, "medicao.ver")}
-          seletor={<EscolherObra obras={comBase.map((c) => ({ id: c.obraId, rotulo: `${c.obra.codigo} · ${c.obra.nome}` }))} atual={crono.obraId} semana={semana.atual ? undefined : semana.inicio} />} />
+          acao={acaoRegistrarSemana.bind(null, ator.id, crono.obraId, crono.id, semana.inicio)} podeVerDiario={pode(ator, "diario.ver")} podeVerMedicao={pode(ator, "medicao.ver")}
+          seletor={<EscolherObra obras={comBase.map((c) => ({ id: c.obraId, rotulo: `${c.obra.codigo} · ${c.obra.nome}` }))} atual={crono.obraId} todas={!!todas} semana={semana.atual ? undefined : semana.inicio} />} />
       )}
 
       {lista.length > 0 && <h2 className="cartao-titulo" style={{ marginTop: 6 }}>Todas as obras</h2>}
@@ -73,7 +73,7 @@ export default async function Cronogramas({ searchParams }: { searchParams: Prom
                 const base = c.situacao === "linha_base";
                 return (
                   <tr key={c.id}>
-                    <td><Link href={`/obras/${c.obraId}/cronograma?versao=${c.id}`}><span className="forte">{c.obra.nome}</span><br /><span className="fraco num">{c.obra.codigo} · contrato {c.contratoNumero}</span></Link></td>
+                    <td><Link href={`/obras/${c.obraId}/cronograma?versao=${c.id}${semana.atual ? "" : "&semana=" + semana.inicio}${todas ? "&todas=1" : ""}`}><span className="forte">{c.obra.nome}</span><br /><span className="fraco num">{c.obra.codigo} · contrato {c.contratoNumero}</span></Link></td>
                     <td><EtiquetaCronograma situacao={c.situacao} /><br /><span className="fraco">versão {c.versao}</span></td>
                     <td className="num">{dataCurta(c.inicio)}</td>
                     <td className="num">{dataCurta(c.termino)}{c.fimContrato && c.termino > c.fimContrato && <><br /><span className="etiqueta et-vermelha">além do prazo</span></>}</td>

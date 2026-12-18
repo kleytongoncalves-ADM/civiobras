@@ -3458,3 +3458,26 @@ details.inicio-contratos:not([open]) > :not(summary) { display: none; }
   .cr-obra .gantt-periodos:has(span:nth-child(17)) span:not(:nth-child(4n+1)) { visibility: hidden; }
   .cr-obra .gantt-periodos:has(span:nth-child(33)) span:not(:nth-child(8n+1)) { visibility: hidden; }
 }
+
+/* Acompanhamento semanal: foco visível e controles compactos nos dois temas. */
+.cr-atalhos { display: flex; flex-wrap: wrap; gap: 8px; }
+.cr-semanal fieldset.as-form { min-width: 0; margin: 0; border: 0; padding: 0; }
+.cr-semanal .as-soltar:focus-within, .cr-semanal :focus-visible,
+.cr-obra .cr-critico:has(:focus-visible) { outline: 2px solid var(--destaque); outline-offset: 3px; }
+.cr-semanal .as-soltar input[type=file] { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+.cr-semanal .as-form [role=alert] { display: block; }
+.cr-semanal :is(.as-obra, .as-obra select, .as-topo > *, .as-semana) { min-width: 0; max-width: 100%; }
+.cr-semanal .as-obra select { max-width: min(360px, 100%); }
+.cr-semanal :is(.as-bloco, .cr-plano, .as-registros) { scroll-margin-top: 80px; }
+@media (max-width: 600px) {
+  .cr-semanal .as-obra { width: 100%; }
+  .cr-semanal .as-semana-atual { flex-wrap: wrap; min-height: 34px; height: auto; padding-block: 6px; gap: 2px 6px; }
+  .cr-semanal .cr-atalhos .botao { height: auto; white-space: normal; min-height: 38px; }
+}
+
+.cr-semanal .botao.botao-primario { background: var(--laranja); color: var(--fundo-1); }
+.cr-semanal .as-form .entrada-texto::placeholder { color: var(--texto-suave); opacity: 1; }
+.cr-semanal .as-form .entrada-texto[readonly] { color: var(--texto); }
+.cr-semanal .as-form .as-ajuda-par strong { color: var(--texto); }
+.cr-semanal .as-form .as-usar, .cr-semanal .as-semana .botao-texto { color: var(--texto); text-decoration: underline; }
+.cr-semanal .cr-semanas article div:first-child span { color: var(--texto); }

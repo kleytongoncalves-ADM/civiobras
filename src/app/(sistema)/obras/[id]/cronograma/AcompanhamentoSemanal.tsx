@@ -46,8 +46,8 @@ function MedioPrazo({ d }: { d: Dados }) {
   return (
     <section className="cr-plano" id="medio-prazo" aria-labelledby="cr-titulo">
       <h3 id="cr-titulo">Médio prazo</h3>
-      <p className="cartao-sub">Serviços em aberto na semana selecionada e nas três seguintes</p>
-      <div className="cr-semanas">
+      <p className="cartao-sub">Serviços em aberto em {dataCurta(d.semana.referencia)}. Um serviço pode aparecer em mais de uma semana.</p>
+      <div className="cr-semanas" role="region" aria-label="Serviços por semana" tabIndex={0}>
         {semanas.map(({ titulo, periodo, itens }) => (
           <section key={titulo} className={itens === vencidas ? "cr-vencidas" : undefined}>
             <header><b>{titulo} · {itens.length}</b><span>{periodo}</span></header>
@@ -82,11 +82,11 @@ export function AcompanhamentoSemanal({ d, obraId, caminho, parametros, todas, a
   podeVerDiario: boolean; podeVerMedicao: boolean;
 }) {
   const s = d.semana;
-  const link = (extra: Record<string, string | undefined>, ancora = "") => {
+  const link = (extra: Record<string, string | undefined>, ancora = "", destino = caminho) => {
     const q = new URLSearchParams();
     for (const [k, v] of Object.entries({ ...parametros, ...extra })) if (v) q.set(k, v);
     const t = q.toString();
-    return `${caminho}${t ? `?${t}` : ""}${ancora}`;
+    return `${destino}${t ? `?${t}` : ""}${ancora}`;
   };
   const semanaAtual = s.atual ? undefined : s.inicio;
   const visiveis = todas ? d.linhas : d.linhas.filter((l) => l.foco);
@@ -117,10 +117,15 @@ export function AcompanhamentoSemanal({ d, obraId, caminho, parametros, todas, a
         </nav>
       </div>
 
-      <MedioPrazo key={s.inicio} d={d} />
+      <nav className="cr-atalhos" aria-label="Ações da semana">
+        {d.podeRegistrar && <a className="botao botao-primario botao-pequeno" href="#acompanhar">Registrar avanço</a>}
+        <a className="botao botao-neutro botao-pequeno" href="#andamento">Comparar previsto e realizado</a>
+        {seletor && <Link className="botao botao-neutro botao-pequeno" href={link({ obra: undefined }, "#grafico", "/obras/" + obraId + "/cronograma")}>Ver Gantt</Link>}
+      </nav>
+      <MedioPrazo key={JSON.stringify([obraId, parametros?.versao, s.inicio])} d={d} />
 
       <div className="as-grade">
-        <RegistrarSemana key={s.inicio} acao={acao} opcoes={d.opcoes} semana={{ inicio: s.inicio, fim: s.fim }} podeRegistrar={d.podeRegistrar} podeAjustar={d.podeAjustar} motivo={d.motivoSemRegistro}>
+        <RegistrarSemana key={JSON.stringify([obraId, parametros?.versao, s.inicio])} acao={acao} opcoes={d.opcoes} semana={{ inicio: s.inicio, fim: s.fim }} podeRegistrar={d.podeRegistrar} podeAjustar={d.podeAjustar} motivo={d.motivoSemRegistro}>
           {podeVerDiario && (
             <section className="cartao surgir as-registros">
               <h3 className="as-titulo"><NotebookPen aria-hidden="true" /> Registros desta semana</h3>

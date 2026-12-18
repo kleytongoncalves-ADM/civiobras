@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { ErroDeRegra } from "@/lib/db";
-import { comoAtor, exigirUsuario } from "@/lib/sessao";
+import { comoAtor, exigirUsuario, usuarioAtual } from "@/lib/sessao";
 import {
   adicionarAtividade, criarCronograma, editarAtividade, gravarLinhaBase, novaVersaoCronograma, registrarAvanco, removerAtividade,
   salvarConfiguracao, type DadosAtividade,
@@ -100,8 +100,10 @@ const dm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
  * Registro do avanço da semana. Vira um serviço no diário de obra do último dia de trabalho da semana;
  * as fotos entram nas fotos desse diário e os demais arquivos ficam anexados ao serviço.
  */
-export async function acaoRegistrarSemana(obraId: string, cronogramaId: string, semana: string, _: Estado, f: FormData): Promise<Estado> {
-  const a = await ator();
+export async function acaoRegistrarSemana(usuarioId: string, obraId: string, cronogramaId: string, semana: string, _: Estado, f: FormData): Promise<Estado> {
+  const usuario = await usuarioAtual();
+  if (!usuario || usuario.id !== usuarioId) return { erro: "Sessão expirada ou alterada. Entre novamente com a mesma conta em outra aba e tente de novo aqui." };
+  const a = comoAtor(usuario);
   const arquivos = f.getAll("anexo").filter((x): x is File => x instanceof File && x.size > 0);
   const fotos = f.getAll("foto").filter((x): x is File => x instanceof File && x.size > 0);
   const minis = f.getAll("miniatura").filter((x): x is File => x instanceof File && x.size > 0);
