@@ -1,3 +1,4 @@
+import Arquivo from "./arquivo/page";
 import { EtiquetaSaldoAberto } from "@/componentes/SaldoAberto";
 import { saldosAbertosDasObras, SITUACOES_DE_OBRA_CONCLUIDA, type SaldoAbertoDaObra } from "@/servicos/saldo-obra-concluida";
 import type { Metadata } from "next";
@@ -29,6 +30,7 @@ const COLUNAS: { titulo: string; fases: Fase[] }[] = [
 
 export default async function Obras({ searchParams }: { searchParams: Promise<Busca> }) {
   const q = await searchParams;
+  if (q.ver === "arquivadas") return <Arquivo />;
   const ator = comoAtor(await exigirUsuario());
   const p = await panoramaDasObras(ator, { ...q, atrasadas: q.atrasadas === "1" });
   const arquivadas = (await obrasArquivadas(ator)).length;
@@ -165,7 +167,7 @@ export default async function Obras({ searchParams }: { searchParams: Promise<Bu
       )}
       {arquivadas > 0 && (
         <p className="fraco" style={{ marginTop: 16 }}>
-          <Link href="/obras/arquivo">{arquivadas === 1 ? "1 obra arquivada" : `${arquivadas} obras arquivadas`}</Link>
+          <Link href="/obras?ver=arquivadas">{arquivadas === 1 ? "1 obra arquivada" : `${arquivadas} obras arquivadas`}</Link>
         </p>
       )}
       <div style={{ marginTop: 18 }}><ComoFunciona area="obras" /></div>

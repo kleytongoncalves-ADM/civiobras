@@ -14,10 +14,10 @@ import { comoAtor, usuarioAtual } from "@/lib/sessao";
 
 type Aba = AbaObra | "linha" | "pagamentos";
 
-/** Nove seções. Acompanhamento reúne o dia a dia da obra (diário, qualidade, segurança, suprimentos e equipes) em sub-abas. */
+/** Os endereços originais continuam válidos nas cinco áreas da ficha. */
 const ABAS: { aba: Aba; rotulo: string; caminho: string }[] = [
   { aba: "resumo", rotulo: "Resumo", caminho: "" },
-  { aba: "orcamento", rotulo: "Planejamento e orçamento", caminho: "/orcamento" },
+  { aba: "orcamento", rotulo: "Orçamento", caminho: "/orcamento" },
   { aba: "contrato", rotulo: "Contratos", caminho: "/contrato" },
   { aba: "cronograma", rotulo: "Cronograma", caminho: "/cronograma" },
   { aba: "diario", rotulo: "Acompanhamento", caminho: "/diario" },
@@ -33,7 +33,13 @@ const ACOMPANHAMENTO: { aba: Aba; rotulo: string; caminho: string }[] = [
   { aba: "suprimentos", rotulo: "Suprimentos", caminho: "/suprimentos" },
   { aba: "equipes", rotulo: "Equipes", caminho: "/equipes" },
 ];
-const DO_ACOMPANHAMENTO = new Set<Aba>(ACOMPANHAMENTO.map((x) => x.aba));
+const GRUPOS: { rotulo: string; abas: Aba[] }[] = [
+  { rotulo: "Resumo", abas: ["resumo"] },
+  { rotulo: "Planejamento", abas: ["orcamento", "cronograma"] },
+  { rotulo: "Execução", abas: ACOMPANHAMENTO.map(x => x.aba) },
+  { rotulo: "Contratos e pagamentos", abas: ["contrato", "medicoes", "pagamentos"] },
+  { rotulo: "Documentos e histórico", abas: ["documentos", "linha"] },
+];
 
 /** Abas que só aparecem para quem consegue abrir a página. */
 const ACAO_DA_ABA: Partial<Record<Aba, Acao>> = {
@@ -48,20 +54,22 @@ export async function CabecalhoObra({ obra, aba, podeEditar }: { obra: ObraCab; 
   const ator = u ? comoAtor(u) : null;
   const executora = ator ? (await perfilDaEmpresa(ator)).papel === "executora" : false;
   const permitida = (x: { aba: Aba }) => x.aba === aba || !ator || !ACAO_DA_ABA[x.aba] || pode(ator, ACAO_DA_ABA[x.aba]!);
-  const sub = ACOMPANHAMENTO.filter(permitida);
-  // A aba Acompanhamento abre na primeira sub-aba que a pessoa pode ver.
-  const abas = ABAS.map((x) => (x.aba === "diario" && sub.length ? { ...x, caminho: sub[0].caminho } : x.aba === "pagamentos" && executora ? { ...x, rotulo: "Recebimentos" } : x))
-    .filter((x) => (x.aba === "diario" ? sub.length > 0 : permitida(x)));
   const contagem = contarPorAba(obra.pendencias ?? {});
-  const contar = (x: Aba) => {
-    if (x === "linha" || x === "pagamentos") return undefined;
-    if (x === "diario") {
-      const l = sub.map((s) => contagem[s.aba as AbaObra]).filter(Boolean) as { n: number; grave: boolean }[];
-      return l.length ? { n: l.reduce((t, c) => t + c.n, 0), grave: l.some((c) => c.grave) } : undefined;
-    }
-    return contagem[x as AbaObra];
-  };
-  const noAcompanhamento = DO_ACOMPANHAMENTO.has(aba);
+  const opcoes = [...ACOMPANHAMENTO, ...ABAS].filter(permitida);
+  const grupos = GRUPOS.map(g => {
+    const itens = g.abas.flatMap(chave => {
+      const opcao = opcoes.find(x => x.aba === chave);
+      return opcao ? [opcao] : [];
+    });
+    const avisos = itens.map(x => contagem[x.aba as AbaObra]).filter(Boolean);
+    return {
+      rotulo: executora && g.abas.includes("pagamentos") ? "Contratos e recebimentos" : g.rotulo,
+      itens, n: avisos.reduce((total, a) => total + (a?.n ?? 0), 0),
+      grave: avisos.some(a => a?.grave),
+    };
+  }).filter(g => g.itens.length);
+  const grupo = grupos.find(g => g.itens.some(x => x.aba === aba));
+  const sub = grupo?.itens ?? [];
   const daAba = aba === "linha" || aba === "pagamentos" ? [] : (obra.pendencias?.[aba] ?? []);
   const aqui = `/obras/${obra.id}${[...ABAS, ...ACOMPANHAMENTO].find((x) => x.aba === aba)?.caminho ?? ""}`;
   const proximo = obra.fase?.proximo && aba !== "resumo" && obra.fase.proximo.href.split(/[?#]/)[0] !== aqui ? obra.fase.proximo : null;
@@ -87,24 +95,20 @@ export async function CabecalhoObra({ obra, aba, podeEditar }: { obra: ObraCab; 
       </div>
       {obra.saldoAberto && <FaixaSaldoAberto saldo={obra.saldoAberto} />}
       <AbasRolagem rotulo="Seções da obra">
-        {abas.map((x) => {
-          const n = contar(x.aba);
-          const ativa = aba === x.aba || (x.aba === "diario" && noAcompanhamento);
-          return (
-            <Link key={x.aba} href={`/obras/${obra.id}${x.caminho}`} className={`aba ${ativa ? "aba-ativa" : ""}`}
-              title={n && x.aba !== "diario" ? (obra.pendencias?.[x.aba as AbaObra] ?? []).map((p) => p.texto).join(" · ") : undefined}>
-              {x.rotulo}{n && <span className={`aba-contador${n.grave ? " aba-contador-grave" : ""}`} aria-label={`${n.n} pendentes`}>{n.n}</span>}
-            </Link>
-          );
-        })}
+        {grupos.map(g => (
+          <Link key={g.rotulo} href={`/obras/${obra.id}${g.itens.find(x => x.aba === aba)?.caminho ?? g.itens[0].caminho}`}
+            className={grupo === g ? "aba aba-ativa" : "aba"} aria-current={grupo === g ? "page" : undefined}>
+            {g.rotulo}{g.n > 0 && <span className={`aba-contador${g.grave ? " aba-contador-grave" : ""}`} aria-label={`${g.n} pendentes`}>{g.n}</span>}
+          </Link>
+        ))}
       </AbasRolagem>
-      {noAcompanhamento && sub.length > 1 && (
-        <nav className="chips sub-abas" aria-label="Acompanhamento da obra">
+      {sub.length > 1 && (
+        <nav className="chips sub-abas" aria-label={grupo?.rotulo}>
           {sub.map((x) => {
             const n = contagem[x.aba as AbaObra];
             return (
               <Link key={x.aba} href={`/obras/${obra.id}${x.caminho}`} className={`chip ${aba === x.aba ? "chip-ativo" : ""}`} aria-current={aba === x.aba ? "page" : undefined}>
-                {x.rotulo}{n && <small className="num">{n.n}</small>}
+                {executora && x.aba === "pagamentos" ? "Recebimentos" : x.rotulo}{n && <small className="num">{n.n}</small>}
               </Link>
             );
           })}

@@ -10,6 +10,7 @@ type Props = {
   hoje: string;
   fimContrato: string | null;
   mostrarAvanco: boolean;
+  editarAtividades?: boolean;
 };
 
 /** Cronograma em barras: posição e largura proporcionais aos dias do período mostrado. */
@@ -21,7 +22,7 @@ function rotuloCurto(rotulo: string, primeiro: boolean, quantos: number) {
   return rotulo.replace(/^Sem\. /, "S");
 }
 
-export function Gantt({ atividades, inicio, termino, periodos, hoje, fimContrato, mostrarAvanco }: Props) {
+export function Gantt({ atividades, inicio, termino, periodos, hoje, fimContrato, mostrarAvanco, editarAtividades }: Props) {
   const fimEscala = [termino, periodos.at(-1)?.fim ?? termino, fimContrato ?? termino].sort().at(-1)!;
   const total = diasEntre(inicio, fimEscala) + 1;
   const pos = (iso: string) => `${(Math.max(0, diasEntre(inicio, iso)) / total) * 100}%`;
@@ -54,7 +55,14 @@ export function Gantt({ atividades, inicio, termino, periodos, hoje, fimContrato
             return (
               <tr key={a.id}>
                 <td className="num">{a.codigo}</td>
-                <td><span className="gantt-nome" title={a.nome}>{a.nome}</span></td>
+                <td>
+                  <span className="gantt-nome" title={a.nome}>
+                    {editarAtividades
+                      ? <a href={`#editar-atividade-${a.id}`} className="link-item" aria-label={`Editar ${a.nome}`}>{a.nome}</a>
+                      : a.nome}
+                  </span>
+                  {mostrarAvanco && <small className="num gantt-percentual">{a.avancoAtual.toLocaleString("pt-BR")}% realizado</small>}
+                </td>
                 <td className="dir num">{a.duracao}</td>
                 <td className="num">{dataCurta(a.inicio)}</td>
                 <td className="num">{dataCurta(a.fim)}</td>

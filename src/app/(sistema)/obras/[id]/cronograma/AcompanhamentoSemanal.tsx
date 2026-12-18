@@ -1,3 +1,5 @@
+import { AbrirRegistro } from "./AbrirRegistro";
+import "./planejamento.css";
 import {
   ArrowLeftRight, BookOpen, CalendarCheck, CalendarDays, Camera, ChartGantt, ChartNoAxesColumn, ChevronLeft, ChevronRight, Circle, CircleAlert, CircleCheck,
   FileText, Flag, Hash, Info, NotebookPen, Paperclip, Ruler, ShieldCheck, TriangleAlert,
@@ -32,37 +34,51 @@ function Modo({ m }: { m: ModoDoAvanco }) {
 
 /** Recortes do mesmo cronograma. Uma atividade longa aparece em cada semana que atravessa. */
 function MedioPrazo({ d }: { d: Dados }) {
+  const opcoes = new Map(d.opcoes.map(o => [o.id, o]));
+  const semData = d.linhas.filter(l => !l.marco && l.real < 100 && (!l.inicio || !l.fim));
   const abertas = d.linhas.filter(l => !l.marco && l.real < 100 && l.inicio && l.fim);
   const semanas = Array.from({ length: 4 }, (_, i) => {
     const inicio = somarDias(d.semana.inicio, i * 7);
     const fim = somarDias(inicio, 6);
     return {
-      titulo: "Semana " + (i + 1), periodo: curto(inicio) + " – " + curto(fim),
+      atual: i === 0, titulo: "Semana " + (i + 1), periodo: curto(inicio) + " – " + curto(fim),
       itens: abertas.filter(l => l.inicio! <= fim && l.fim! >= inicio),
     };
   });
   const vencidas = abertas.filter(l => l.fim! < d.semana.inicio);
-  if (vencidas.length) semanas.unshift({ titulo: "Atrasadas", periodo: "Antes de " + curto(d.semana.inicio), itens: vencidas });
+  if (vencidas.length) semanas.unshift({ atual: false, titulo: "Atrasadas", periodo: "Antes de " + curto(d.semana.inicio), itens: vencidas });
   return (
     <section className="cr-plano" id="medio-prazo" aria-labelledby="cr-titulo">
-      <h3 id="cr-titulo">Médio prazo</h3>
+      <h3 id="cr-titulo">Médio prazo · quatro semanas</h3>
       <p className="cartao-sub">Serviços em aberto em {dataCurta(d.semana.referencia)}. Um serviço pode aparecer em mais de uma semana.</p>
       <div className="cr-semanas" role="region" aria-label="Serviços por semana" tabIndex={0}>
-        {semanas.map(({ titulo, periodo, itens }) => (
+        {semanas.map(({ titulo, periodo, itens, atual }) => (
           <section key={titulo} className={itens === vencidas ? "cr-vencidas" : undefined}>
             <header><b>{titulo} · {itens.length}</b><span>{periodo}</span></header>
             {!itens.length && <small>Sem serviços em aberto</small>}
-            {itens.map((l, i) => (
-              <article key={l.id} className={i >= 2 ? "cr-extra" : undefined}>
-                <div><span>{l.codigo}</span><small>Fim {curto(l.fim!)}</small></div>
-                <strong>{l.nome}</strong>
-                <div><Status s={l.status} /><small>{pct(l.real, 0)} feito</small></div>
-              </article>
-            ))}
+            {itens.map((l, i) => {
+              const opcao = opcoes.get(l.id);
+              return (
+                <article key={l.id} className={i >= 2 ? "cr-extra" : undefined}>
+                  <div><span>{l.codigo}</span><small>Fim {curto(l.fim!)}</small></div>
+                  <strong>{l.nome}</strong>
+                  <progress aria-label={`Avanço de ${l.nome}`} value={l.real} max={100} />
+                  <div><Status s={l.status} /><small>{pct(l.real, 0)} feito</small></div>
+                  {!!opcao?.pendentes.length && <small>Depende de {opcao.pendentes.join(", ")}</small>}
+                  {d.podeRegistrar && opcao?.dia && opcao.grupo !== "concluida" && (itens === vencidas || atual) && (
+                    opcao.registrada ? <small>Registrado nesta semana</small> : <AbrirRegistro id={l.id} nome={l.nome} />
+                  )}
+                </article>
+              );
+            })}
             {itens.length > 2 && <label><input type="checkbox" /> Mostrar todos ({itens.length})</label>}
           </section>
         ))}
       </div>
+      {semData.length > 0 && <details>
+        <summary>Serviços sem datas ({semData.length})</summary>
+        <ul>{semData.map(l => <li key={l.id}>{l.codigo} · {l.nome}</li>)}</ul>
+      </details>}
     </section>
   );
 }

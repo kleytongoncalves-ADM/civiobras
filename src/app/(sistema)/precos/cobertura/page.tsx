@@ -52,7 +52,7 @@ export default async function CoberturaBases() {
           <h1 className="titulo">Cobertura das bases</h1>
           <p className="subtitulo">Levantado em {dataHora(new Date(c.geradoEm))} a partir das bases liberadas.</p>
         </div>
-        <a href="/precos/cobertura/excel" className="botao"><Download /> Exportar Excel</a>
+        <a download href="/precos/cobertura/excel" className="botao"><Download /> Exportar Excel</a>
       </div>
 
       <AbasPrecos ver="cobertura" />
