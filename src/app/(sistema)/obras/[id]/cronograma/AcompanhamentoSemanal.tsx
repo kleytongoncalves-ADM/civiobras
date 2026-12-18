@@ -6,7 +6,7 @@ import Link from "@/componentes/Ligacao";
 import { dataCurta, numero, unidadeMedida } from "@/lib/formato";
 import type { AcompanhamentoSemanal as Dados } from "@/servicos/acompanhamento-semanal";
 import { AJUDA_MODO, ROTULO_MODO, ROTULO_STATUS, type ModoDoAvanco, type Nivel, type StatusPrazo } from "@/servicos/avanco-semanal";
-import { diasEntre } from "@/servicos/cpm";
+import { diasEntre, somarDias } from "@/servicos/cpm";
 import { RegistrarSemana } from "./RegistrarSemana";
 
 type Estado = { erro?: string; ok?: string };
@@ -28,6 +28,43 @@ function IconeNivel({ n }: { n: Nivel }) {
 const COR_MODO: Record<ModoDoAvanco, string> = { calculado: "et-verde", informado: "et-laranja", medicao: "et-azul" };
 function Modo({ m }: { m: ModoDoAvanco }) {
   return <span className={`etiqueta ${COR_MODO[m]}`} data-modo={m} title={AJUDA_MODO[m]}>{ROTULO_MODO[m]}</span>;
+}
+
+/** Recortes do mesmo cronograma. Uma atividade longa aparece em cada semana que atravessa. */
+function MedioPrazo({ d }: { d: Dados }) {
+  const abertas = d.linhas.filter(l => !l.marco && l.real < 100 && l.inicio && l.fim);
+  const semanas = Array.from({ length: 4 }, (_, i) => {
+    const inicio = somarDias(d.semana.inicio, i * 7);
+    const fim = somarDias(inicio, 6);
+    return {
+      titulo: "Semana " + (i + 1), periodo: curto(inicio) + " – " + curto(fim),
+      itens: abertas.filter(l => l.inicio! <= fim && l.fim! >= inicio),
+    };
+  });
+  const vencidas = abertas.filter(l => l.fim! < d.semana.inicio);
+  if (vencidas.length) semanas.unshift({ titulo: "Atrasadas", periodo: "Antes de " + curto(d.semana.inicio), itens: vencidas });
+  return (
+    <section className="cr-plano" id="medio-prazo" aria-labelledby="cr-titulo">
+      <h3 id="cr-titulo">Médio prazo</h3>
+      <p className="cartao-sub">Serviços em aberto na semana selecionada e nas três seguintes</p>
+      <div className="cr-semanas">
+        {semanas.map(({ titulo, periodo, itens }) => (
+          <section key={titulo} className={itens === vencidas ? "cr-vencidas" : undefined}>
+            <header><b>{titulo} · {itens.length}</b><span>{periodo}</span></header>
+            {!itens.length && <small>Sem serviços em aberto</small>}
+            {itens.map((l, i) => (
+              <article key={l.id} className={i >= 2 ? "cr-extra" : undefined}>
+                <div><span>{l.codigo}</span><small>Fim {curto(l.fim!)}</small></div>
+                <strong>{l.nome}</strong>
+                <div><Status s={l.status} /><small>{pct(l.real, 0)} feito</small></div>
+              </article>
+            ))}
+            {itens.length > 2 && <label><input type="checkbox" /> Mostrar todos ({itens.length})</label>}
+          </section>
+        ))}
+      </div>
+    </section>
+  );
 }
 
 /**
@@ -63,11 +100,11 @@ export function AcompanhamentoSemanal({ d, obraId, caminho, parametros, todas, a
   const desvioCls = r.desvio < -2 ? "as-v-ruim" : r.desvio < -0.05 ? "as-v-atencao" : "as-v-bom";
 
   return (
-    <section className="as" aria-labelledby="as-titulo">
+    <section className="as cr-semanal" aria-labelledby="as-titulo">
       <div className="as-topo">
         <div>
           <h2 className="cartao-titulo" id="as-titulo">Acompanhamento semanal da obra</h2>
-          <p className="cartao-sub">Registre o que foi executado. O sistema cruza com o cronograma e confere a consistência das informações.</p>
+          <p className="cartao-sub">Compare o previsto com o executado e registre o avanço da semana.</p>
         </div>
         {seletor}
         <nav className="as-semana" aria-label="Semana">
@@ -79,6 +116,8 @@ export function AcompanhamentoSemanal({ d, obraId, caminho, parametros, todas, a
           {!s.atual && <Link href={link({ semana: undefined })} className="botao botao-texto botao-pequeno">Semana atual</Link>}
         </nav>
       </div>
+
+      <MedioPrazo key={s.inicio} d={d} />
 
       <div className="as-grade">
         <RegistrarSemana key={s.inicio} acao={acao} opcoes={d.opcoes} semana={{ inicio: s.inicio, fim: s.fim }} podeRegistrar={d.podeRegistrar} podeAjustar={d.podeAjustar} motivo={d.motivoSemRegistro}>
