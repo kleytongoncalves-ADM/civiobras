@@ -263,7 +263,23 @@ describe("registro semanal no diário de obra", () => {
     await expect(registrarAvancoSemanal(campo, obraId, { ...dados, quantidade: "0" })).rejects.toThrow(/maior que zero/);
     // A recusa não deixou serviço no diário.
     expect(await consulta("select 1 from diario_servico s join diario x on x.id = s.diario_id where x.obra_id = $1 and x.data > '2026-11-13'", [obraId])).toHaveLength(0);
-    const r = await registrarAvancoSemanal(campo, obraId, { ...dados, quantidade: "5" });
+    // Duas abas enviam o mesmo lançamento para um diário já aberto.
+    const aberto = await abrirDiario(campo, obraId, "2026-11-19");
+    const concorrentes = await comContexto({ usuarioId: campo.id, orgaoId: orgao }, async (c) => {
+      await c.query("select id from diario where id = $1 for update", [aberto]);
+      const respostas = Promise.allSettled([1, 2].map(() => registrarAvancoSemanal(campo, obraId, { ...dados, quantidade: "5" })));
+      // Simula um diário ocupado enquanto as duas requisições chegam.
+      await new Promise(resolve => setTimeout(resolve, 500));
+      return { respostas };
+    });
+    const envios = await concorrentes.respostas;
+    const aceitos = envios.filter(e => e.status === "fulfilled");
+    expect(aceitos).toHaveLength(1);
+    expect(envios.find(e => e.status === "rejected")?.reason.message).toMatch(/já tem registro nesta semana/);
+    const r = aceitos[0].value;
+    expect((await obterDiario(eng, r.diarioId)).servicos).toHaveLength(1);
+    // A resposta se perdeu e o cliente repetiu o envio após a gravação.
+    await expect(registrarAvancoSemanal(campo, obraId, { ...dados, quantidade: "5" })).rejects.toThrow(/já tem registro nesta semana/);
     expect(r).toMatchObject({ percentual: 50, calculado: true, anterior: 25 });
     const d = await obterDiario(eng, r.diarioId);
     expect(d.servicos[0]).toMatchObject({ avancoPct: null, quantidade: 5 });
