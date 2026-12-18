@@ -20,13 +20,14 @@ type Props = {
   obra?: { id: string; codigo: string; nome: string; tipo: string } | null;
   /** Tipo de obra já escolhido (vindo do novo orçamento). */
   tipoInicial?: string;
+  tabelaInicial?: string;
 };
 
 /** Tipo de obra sugerido a partir do cadastro da obra (quando o estudo nasce de uma obra). */
 const DO_CADASTRO: Record<string, string> = { edificacao: "casa", reforma: "reforma-geral", pavimentacao: "pavimentacao", saneamento: "drenagem-viaria", urbanizacao: "praca", outro: "area-externa" };
 
 /** Novo estudo: Categoria → Tipo de obra → Forma de começar → Modo construção. */
-export function NovoEstudo({ tabelas, estudos, obra, tipoInicial }: Props) {
+export function NovoEstudo({ tabelas, estudos, obra, tipoInicial, tabelaInicial }: Props) {
   const pedido = tipoObra(tipoInicial);
   const doPedido = pedido ? (liberado(pedido) ? pedido : tiposDaCategoria(pedido.categoria).find(liberado)) : undefined;
   const inicial = doPedido ?? tipoObra(obra ? DO_CADASTRO[obra.tipo] ?? "casa" : "casa")!;
@@ -36,7 +37,7 @@ export function NovoEstudo({ tabelas, estudos, obra, tipoInicial }: Props) {
   const [inicio, setInicio] = useState<Inicio>(inicial.inicios[0]);
   const [referencia, setReferencia] = useState<AreaReferencia | null>(null);
   // "todas": a base mais recente, completada pelas outras fontes e competências quando falta preço; ou uma base só.
-  const [baseEscolha, setBaseEscolha] = useState("todas");
+  const [baseEscolha, setBaseEscolha] = useState(tabelaInicial ?? "todas");
   const tipos = useMemo(() => tiposDaCategoria(categoria), [categoria]);
 
   const escolherCategoria = (c: string) => {

@@ -17,8 +17,8 @@ import { NovoEstudo } from "./NovoEstudo";
 export const metadata: Metadata = { title: "Modo construção" };
 
 /** Estudos de planta: lista e início de um novo estudo, com ou sem obra. */
-export default async function Estudos({ searchParams }: { searchParams: Promise<{ obra?: string; tipo?: string }> }) {
-  const { obra, tipo } = await searchParams;
+export default async function Estudos({ searchParams }: { searchParams: Promise<{ obra?: string; tipo?: string; tabela?: string }> }) {
+  const { obra, tipo, tabela } = await searchParams;
   const ator = comoAtor(await exigirUsuario());
   if (!pode(ator, "orcamento.ver")) {
     return <div className="cartao vazio"><b>Seu perfil não acessa orçamentos</b>Peça o acesso ao administrador do sistema.</div>;
@@ -40,7 +40,7 @@ export default async function Estudos({ searchParams }: { searchParams: Promise<
       <div className="cabecalho">
         <div>
           <div className="sobretitulo">Orçar</div>
-          <h1 className="titulo">Modo construção</h1>
+          <h1 className="titulo">Desenhos e estudos</h1>
           <p className="subtitulo">Desenhe a obra no terreno e acompanhe as medidas e o custo enquanto monta. No fim, leve tudo ao orçamento.</p>
         </div>
       </div>
@@ -60,7 +60,11 @@ export default async function Estudos({ searchParams }: { searchParams: Promise<
         </div>
       )}
       {podeEditar && sinapi.length > 0 && (!obra || daObra) && (
-        <div id="novo-estudo"><NovoEstudo
+        <div id="novo-estudo">
+          {tabela && !sinapi.some(t => t.id === tabela) && <p className="aviso aviso-info">Essa base não está disponível no desenho. Confira a referência SINAPI antes de começar.</p>}
+          <NovoEstudo
+          key={JSON.stringify([tipo, tabela, obra])}
+          tabelaInicial={sinapi.find(t => t.id === tabela)?.id}
           tipoInicial={tipo}
           tabelas={sinapi.map((x) => ({ id: x.id, rotulo: `${ROTULO_FONTE[x.fonte]} ${x.uf} ${mesAno(x.mes)} · ${ROTULO_REGIME[x.regime]}` }))}
           estudos={estudos.map((e) => ({ id: e.id, nome: e.nome, tipo: e.tipo }))}

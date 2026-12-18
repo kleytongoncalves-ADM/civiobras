@@ -40,9 +40,9 @@ export function CampoObra({ obras, inicial }: { obras: ObraOpcao[]; inicial: str
 
 type Forma = "assunto" | "livre" | "planta";
 const FORMAS: { id: Forma; nome: string; texto: string; icone: typeof Layers }[] = [
-  { id: "assunto", nome: "Por assunto", texto: "Escolha as partes da obra (fundação, alvenaria, pintura, instalações). Cada assunto vira uma etapa com os serviços e materiais certos.", icone: Layers },
-  { id: "livre", nome: "Itens avulsos", texto: "Procure serviço ou material pelo nome ou código e escolha tipo e tamanho. Para orçamentos pontuais e rápidos.", icone: ClipboardList },
-  { id: "planta", nome: "Desenhar a planta", texto: "Abre o modo construção com esta categoria e tipo. O custo aparece enquanto você desenha e vira orçamento quando pedir.", icone: PencilRuler },
+  { id: "assunto", nome: "Planilha por assunto", texto: "Escolha as partes da obra (fundação, alvenaria, pintura, instalações). Cada assunto vira uma etapa com os serviços e materiais certos.", icone: Layers },
+  { id: "livre", nome: "Planilha por busca", texto: "Procure serviço ou material pelo nome ou código e escolha tipo e tamanho. Para orçamentos pontuais e rápidos.", icone: ClipboardList },
+  { id: "planta", nome: "Desenho", texto: "Abre o modo construção com esta categoria e tipo. O custo aparece enquanto você desenha e vira orçamento quando pedir.", icone: PencilRuler },
 ];
 
 /**
@@ -51,7 +51,7 @@ const FORMAS: { id: Forma; nome: string; texto: string; icone: typeof Layers }[]
  */
 const FORMAS_POR_TRECHO: Record<Forma, { nome: string; texto: (tipo: string) => string }> = {
   assunto: { nome: "Serviços e trechos", texto: (t) => `Escolha os serviços de ${t.toLowerCase()} e informe as medidas de cada trecho. A quantidade sai na unidade de cada composição.` },
-  livre: { nome: "Itens avulsos", texto: () => "Procure serviço ou material pelo nome ou código, nas bases SINAPI, SICRO e SCO-Rio." },
+  livre: { nome: "Planilha por busca", texto: () => "Procure serviço ou material pelo nome ou código, nas bases SINAPI, SICRO e SCO-Rio." },
   planta: { nome: "Modelo pelo mapa (opcional)", texto: () => "Abre o modo construção para importar a rua e desenhar o modelo de referência. Recortar a área no mapa não gera orçamento." },
 };
 
@@ -71,6 +71,8 @@ export function PassosOrcamento({ tipoInicial, cancelar }: { tipoInicial: string
     const livre = (document.querySelector('input[type="hidden"][name="obraId"]') as HTMLInputElement | null)?.value === "livre";
     const obra = livre ? "" : (document.getElementById("obraId") as HTMLSelectElement | null)?.value ?? "";
     const p = new URLSearchParams({ tipo });
+    const tabela = document.querySelector<HTMLSelectElement>("#tabelaId");
+    if (tabela?.value) p.set("tabela", tabela.value);
     if (obra) p.set("obra", obra);
     router.push(`/estudos?${p.toString()}#novo-estudo`);
   };

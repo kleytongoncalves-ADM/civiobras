@@ -201,7 +201,8 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
   /** Componente escolhido no catálogo e ainda não posicionado: o painel mostra as propriedades dele. */
   const [escolhido, setEscolhido] = useState<string | null>(null);
   const [medicao, setMedicao] = useState<{ a: Ponto; b: Ponto | null } | null>(null);
-  const [catalogoRecolhido, setCatalogoRecolhido] = useState(false);
+  const [catalogoRecolhido, setCatalogoRecolhido] = useState(true);
+  const [mostrarVistas, setMostrarVistas] = useState(vistaInicial === "3d");
   const [modoLinha, setModoLinha] = useState<ModoLinha>("reta");
   const [modoArea, setModoArea] = useState<ModoArea>("retangulo");
   const [arcoProximo, setArcoProximo] = useState(false);
@@ -1987,7 +1988,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
           <button type="button" className="mc-icone so-largo" onClick={async () => { if (await descarregar()) requestAnimationFrame(() => window.print()); }} title="Imprimir a planta (prancha com carimbo)"><Printer /></button>
           <button type="button" className="mc-icone so-largo" onClick={alternarTelaCheia} title={telaCheia ? "Sair da tela cheia" : "Tela cheia"}>{telaCheia ? <Minimize2 /> : <Maximize2 />}</button>
           <button type="button" className="botao botao-neutro mc-botao" onClick={() => setImportar({})} title="Anexar a planta em PDF ou o desenho do AutoCAD em DXF e conferir o que foi lido" aria-label="Anexar planta"><FileUp aria-hidden="true" /><span className="so-largo">Anexar planta</span></button>
-          {podeEditar && <button type="button" className="botao botao-primario mc-botao mc-conferir" onClick={abrirGeracao}><span className="so-largo">Conferir orçamento</span><span className="so-estreito">Orçamento</span></button>}
+          {podeEditar && <button type="button" className="botao botao-primario mc-botao mc-conferir" onClick={abrirGeracao}><span className="so-largo">Levar para a planilha</span><span className="so-estreito">Orçamento</span></button>}
         </div>
       </header>
 
@@ -2006,12 +2007,24 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
       )}
 
       <div className="mc-pavimentos" aria-label="Pavimentos do projeto">
-          <div className="mc-vistas" role="tablist" aria-label="Vista">
+          <div className="mc-vistas" role="group" aria-label="Ferramentas do desenho">
+            <button type="button" aria-pressed={vePlanta && catalogoRecolhido && !mostrarVistas} onClick={() => {
+              setModoVista("planta"); setMostrarVistas(false); setCatalogoRecolhido(true); setGaveta(null);
+            }}>Desenhar</button>
+            {!somenteLeitura && <button type="button" aria-expanded={!catalogoRecolhido || gaveta === "catalogo"} onClick={() => {
+              setModoVista("planta"); setMostrarVistas(false); setCatalogoRecolhido(false);
+              if (window.matchMedia("(max-width: 960px)").matches) setGaveta("catalogo");
+            }}>Colocar</button>}
+            <button type="button" aria-expanded={mostrarVistas} onClick={() => {
+              setMostrarVistas(v => !v); setCatalogoRecolhido(true); setGaveta(null);
+            }}>Ver</button>
+          </div>
+          {mostrarVistas && <div className="mc-vistas" role="tablist" aria-label="Vista">
             <button type="button" role="tab" aria-selected={modoVista === "planta"} className={modoVista === "planta" ? "ativo" : ""} onClick={() => setModoVista("planta")}><SquareDashed /> Planta</button>
             <button type="button" role="tab" aria-selected={modoVista === "dividida"} className={`so-largo ${modoVista === "dividida" ? "ativo" : ""}`} onClick={() => setModoVista("dividida")} title="Editar na planta e ver o 3D ao mesmo tempo"><Columns2 /> Planta + 3D</button>
             <button type="button" role="tab" aria-selected={modoVista === "3d"} className={modoVista === "3d" ? "ativo" : ""} onClick={() => { setModoVista("3d"); setGesto(null); setFerramenta({ tipo: "selecionar" }); }}><Box /> 3D</button>
             {comAndares && <button type="button" role="tab" aria-selected={modoVista === "cortes"} className={modoVista === "cortes" ? "ativo" : ""} onClick={() => { setModoVista("cortes"); setGesto(null); setFerramenta({ tipo: "selecionar" }); }} title="Cortes AA e BB e as quatro fachadas"><Building2 /> Cortes e fachadas</button>}
-          </div>
+          </div>}
             <div className="mc-frentes" role="tablist" aria-label="Frentes de trabalho">
               {frentes.map((f) => (
                 <span key={f.id} className={`mc-frente ${f.id === frente.id ? "ativo" : ""}`}>
@@ -3259,7 +3272,7 @@ export function ModoConstrucao({ estudo, precos: precosIniciais, bdi, origemBdi,
         <div className="mc-modal" role="dialog" aria-modal="true" aria-label="Conferir e gerar orçamento">
           <div className="mc-modal-caixa">
             <div className="mc-modal-cabeca">
-              <h2>Conferir e gerar orçamento</h2>
+              <h2>Conferir antes de levar para a planilha</h2>
               <button type="button" className="mc-icone" onClick={() => setGerando(null)} aria-label="Fechar"><X /></button>
             </div>
             {gerando.erro && <div className="aviso aviso-erro">{gerando.erro}</div>}
