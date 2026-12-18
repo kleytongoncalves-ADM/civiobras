@@ -1,0 +1,7 @@
+.secoes-orc .trilha-orc { grid-template-columns: repeat(3,minmax(0,1fr)); }
+.secoes-orc .trilha-orc::before { inset-inline: 16.66%; }
+.secoes-orc .vistas-orc { display: flex; flex-wrap: wrap; gap: 6px; margin-block: 8px 14px; }
+@media (max-width: 600px) {
+  .secoes-orc .trilha-orc .trilha-parte b { font-size: 12px; white-space: normal; }
+  .secoes-orc .vistas-orc .chip { min-height: 38px; }
+}

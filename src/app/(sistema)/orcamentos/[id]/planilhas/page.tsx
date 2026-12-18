@@ -57,8 +57,6 @@ export default async function Planilhas({ params, searchParams }: { params: Prom
           </Link>
         </nav>
         <div className="form-linha">
-          <a href={`${base}/planilhas/excel?tipo=sintetica`} className="botao botao-neutro"><FileSpreadsheet /> Sintética (.xlsx)</a>
-          <a href={`${base}/planilhas/excel?tipo=analitica`} className="botao botao-neutro"><FileSpreadsheet /> Analítica (.xlsx)</a>
           {equipe && <a href={`${base}/planilhas/excel?tipo=equipe`} className="botao botao-neutro"><FileSpreadsheet /> Mão de obra (.xlsx)</a>}
           <BotaoImprimir rotulo="Imprimir ou salvar PDF" />
         </div>
@@ -95,7 +93,7 @@ export default async function Planilhas({ params, searchParams }: { params: Prom
         <RodapeRelatorio texto={`CiviObras · ${usuario.orgaoNome} · ${o.obraCodigo} ${rotuloOrcamento(o)} · gerada em ${dataHora(new Date())}`} />
       </article>
 
-      <NavPassos voltar={base} rotuloVoltar="Voltar à revisão"
+      <NavPassos voltar={base} rotuloVoltar="Voltar à planilha"
         {...(o.situacao === "rascunho" && podeAprovar && o.pendencias.length === 0 ? { proximo: `/orcamentos/${id}/nota`, rotuloProximo: "Conferir e aprovar" } : {})} />
       {itens.length > 0 && <RodapeOrcamento o={o} acoes={acoes} />}
     </div>

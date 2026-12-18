@@ -204,7 +204,7 @@ export default async function Planilha({ params, searchParams }: { params: Promi
           <div className="passo-cabecalho">
             <span className="passo-icone"><ListChecks /></span>
             <div style={{ flex: 1 }}>
-              <h2 className="cartao-titulo">Revisão do orçamento</h2>
+              <h2 className="cartao-titulo">Planilha do orçamento</h2>
               <p className="cartao-sub">{organizar ? "Renomeie as etapas, mude a ordem e mova serviços de uma etapa para outra." : "Confira os serviços por etapa e ajuste as quantidades. O preço já inclui o BDI."}</p>
             </div>
             {editavel && (
@@ -306,7 +306,7 @@ export default async function Planilha({ params, searchParams }: { params: Promi
           ))}
         </section>
       )}
-      {o.etapas.some((e) => e.itens.length > 0) && <NavPassos voltar={editavel ? `/orcamentos/${id}/montar` : undefined} rotuloVoltar="Incluir mais serviços" proximo={`/orcamentos/${id}/planilhas`} rotuloProximo="Ver as planilhas" />}
+      {o.etapas.some((e) => e.itens.length > 0) && <NavPassos voltar={editavel ? `/orcamentos/${id}/montar` : undefined} rotuloVoltar="Incluir mais serviços" proximo={`/orcamentos/${id}/planilhas`} rotuloProximo="Conferir e baixar" />}
     </div>
     <ResumoOrcamento o={o} acoes={acoes} detalhe={false} />
     </div>

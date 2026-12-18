@@ -51,7 +51,7 @@ export default async function NovoOrcamento({ searchParams }: { searchParams: Pr
       <div className="cabecalho orc-faixa">
         <span className="orc-faixa-foto" aria-hidden="true" />
         <div>
-          <div className="sobretitulo">
+          <div className="sobretitulo">1 de 3 · Começar ·
             {noImovel ? <><Link href="/imoveis">Imóveis</Link><span>/</span><Link href={`/imoveis/${noImovel.id}`}>{noImovel.nome}</Link></> : <Link href="/orcamentos">Orçamentos</Link>}
             <span>/</span><span>Novo</span>
           </div>
@@ -59,9 +59,10 @@ export default async function NovoOrcamento({ searchParams }: { searchParams: Pr
           <p className="subtitulo">{noImovel ? `Estime um serviço em ${noImovel.nome} antes de existir uma obra. Depois você pode vincular a uma obra.` : "Crie o orçamento de forma simples, com a origem de cada preço guardada."}</p>
         </div>
       </div>
-      <p className="dica" style={{ margin: "4px 0 0" }}>
-        Poucos itens com preço já pesquisado? <Link href={`/orcamentos/basico${consulta}`}>Orçamento básico</Link>. Já tem a planilha pronta? <Link href={`/orcamentos/importar${consulta}`}>Importar planilhas</Link>.
-      </p>
+      <nav className="chips" aria-label="Alternativas de montagem">
+        <Link className="chip" href={`/orcamentos/basico${consulta}`}>Usar modelo básico</Link>
+        <Link className="chip" href={`/orcamentos/importar${consulta}`}>Importar planilha</Link>
+      </nav>
       {tabelas.length === 0 ? (
         <div className="cartao vazio"><b>Nenhuma base de preços liberada</b><Link href="/precos" className="botao botao-texto">Ver base de preços</Link></div>
       ) : (
@@ -86,6 +87,9 @@ export default async function NovoOrcamento({ searchParams }: { searchParams: Pr
               <input id="nome" name="nome" className="entrada-texto" required defaultValue={nomeSugerido} />
               <small className="ajuda">Exemplo: Orçamento básico, Projeto executivo, Reforma da cobertura.</small>
             </div>
+            <details className="campo c12">
+              <summary style={{ cursor: "pointer" }}>Preços e BDI · Sugestão inicial · {sugerida && `${ROTULO_FONTE[sugerida.fonte]} ${sugerida.uf} · ${mesAno(sugerida.mes)} · ${ROTULO_REGIME[sugerida.regime]}`}</summary>
+              <div className="grade-form">
             <div className="campo c12">
               <label htmlFor="tabelaId">Base de preços principal e data-base</label>
               <select id="tabelaId" name="tabelaId" className="entrada-texto" required defaultValue={sugerida?.id}>
@@ -113,6 +117,8 @@ export default async function NovoOrcamento({ searchParams }: { searchParams: Pr
                 <option value="">Padrão do órgão</option><option value="arredondar">Arredondar em 2 casas</option><option value="truncar">Truncar em 2 casas</option>
               </select>
             </div>
+              </div>
+            </details>
           </div>
           <h3 className="cartao-titulo" style={{ marginTop: 20 }}>Como montar o orçamento</h3>
           {trechosMapa.length > 0 && (
