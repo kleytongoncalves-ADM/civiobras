@@ -1,3 +1,4 @@
+import { AbasPrecos } from "../AbasPrecos";
 import type { Metadata } from "next";
 import Link from "@/componentes/Ligacao";
 import { Download } from "lucide-react";
@@ -54,13 +55,7 @@ export default async function CoberturaBases() {
         <a href="/precos/cobertura/excel" className="botao"><Download /> Exportar Excel</a>
       </div>
 
-      <nav className="abas" aria-label="Seções da base de preços">
-        {[["composicoes", "Composições"], ["insumos", "Insumos"], ["proprias", "Próprias"], ["cargas", "Cargas"]].map(([v, r]) => (
-          <Link key={v} href={`/precos?ver=${v}`} className="aba">{r}</Link>
-        ))}
-        <Link href="/precos/cobertura" className="aba aba-ativa" aria-current="page">Cobertura</Link>
-        <Link href="/precos/classificacao" className="aba">Classificação</Link>
-      </nav>
+      <AbasPrecos ver="cobertura" />
 
       <h2 className="cartao-titulo" style={{ margin: "18px 0 4px" }}>Por tabela</h2>
       <p className="subtitulo" style={{ marginBottom: 8 }}>Carregados no banco, alcançados pela busca e utilizáveis (com preço válido na competência).</p>
@@ -108,7 +103,7 @@ export default async function CoberturaBases() {
         {n(c.catalogo.length)} usos de código conferidos; {n(c.catalogo.length - problemas.length)} sem pendência.
       </p>
       {problemas.length > 0 && (
-        <p style={{ marginBottom: 20 }}><Link href="/precos/classificacao?pendentes=1" className="link-item">Ver os {n(problemas.length)} com pendência, com classe, quantitativo e etapa</Link></p>
+        <p style={{ marginBottom: 20 }}><Link href="/precos?ver=classificacao&pendentes=1" className="link-item">Ver os {n(problemas.length)} com pendência, com classe, quantitativo e etapa</Link></p>
       )}
 
       <h2 className="cartao-titulo" style={{ margin: "18px 0 4px" }}>Listas individuais</h2>

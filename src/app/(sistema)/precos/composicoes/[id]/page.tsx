@@ -50,6 +50,7 @@ export default async function Composicao({ params, searchParams }: { params: Pro
           </p>
         </div>
         <div className="barra-acoes">
+        {pode(ator, "orcamento.editar") && (!propria || k.aprovada) && <Link className="botao botao-primario" href={`/orcamentos?usar=composicao&codigo=${encodeURIComponent(k.codigo)}`}>Usar no orçamento</Link>}
           {pode(ator, "precos.composicao_propria") && (
             <Link href={`/precos/composicoes/nova?origem=${id}&tabela=${tabelaId}`} className="botao botao-neutro"><CopyPlus /> Adaptar como própria</Link>
           )}

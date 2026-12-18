@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "@/componentes/Ligacao";
 import { notFound } from "next/navigation";
 import { ErroDeRegra } from "@/lib/db";
-import { SemPermissao } from "@/servicos/permissoes";
+import { pode, SemPermissao } from "@/servicos/permissoes";
 import { mesAno, moeda, percentual, unidadeMedida } from "@/lib/formato";
 import { comoAtor, exigirUsuario } from "@/lib/sessao";
 import { obterInsumo, ROTULO_FONTE, ROTULO_REGIME, ROTULO_TIPO_INSUMO, type Regime } from "@/servicos/precos";
@@ -30,6 +30,7 @@ export default async function Insumo({ params }: { params: Promise<{ id: string 
           <h1 className="titulo" style={{ fontSize: 24 }}>{i.descricao}</h1>
           <p className="subtitulo">{unidadeMedida(i.unidade)} · {ROTULO_TIPO_INSUMO[i.tipo]}{i.grupo ? ` · ${i.grupo}` : ""}</p>
         </div>
+        {pode(ator, "orcamento.editar") && <Link className="botao botao-primario" href={`/orcamentos?usar=insumo&codigo=${encodeURIComponent(i.codigo)}`}>Usar no orçamento</Link>}
       </div>
       {i.historico.length === 0 ? <div className="cartao vazio"><b>Sem preços registrados</b></div> : (
         <div className="grade duas-colunas">

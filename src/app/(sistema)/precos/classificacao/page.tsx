@@ -1,3 +1,4 @@
+import { AbasPrecos } from "../AbasPrecos";
 import type { Metadata } from "next";
 import Form from "next/form";
 import Link from "@/componentes/Ligacao";
@@ -42,13 +43,7 @@ export default async function Classificacao({ searchParams }: { searchParams: Pr
         <a href="/precos/classificacao/excel" className="botao"><Download /> Exportar Excel</a>
       </div>
 
-      <nav className="abas" aria-label="Seções da base de preços">
-        {[["composicoes", "Composições"], ["insumos", "Insumos"], ["proprias", "Próprias"], ["cargas", "Cargas"]].map(([v, r]) => (
-          <Link key={v} href={`/precos?ver=${v}`} className="aba">{r}</Link>
-        ))}
-        <Link href="/precos/cobertura" className="aba">Cobertura</Link>
-        <Link href="/precos/classificacao" className="aba aba-ativa" aria-current="page">Classificação</Link>
-      </nav>
+      <AbasPrecos ver="classificacao" />
 
       <div className="indicadores" style={{ marginBottom: 18 }}>
         {cl.fontes.map((f) => (
@@ -59,7 +54,8 @@ export default async function Classificacao({ searchParams }: { searchParams: Pr
       </div>
 
       <h2 className="cartao-titulo" style={{ margin: "4px 0" }}>Catálogo do modo construção</h2>
-      <Form action="/precos/classificacao" scroll={false} className="form-linha" style={{ margin: "8px 0 10px" }}>
+      <Form action="/precos" scroll={false} className="form-linha" style={{ margin: "8px 0 10px" }}>
+        <input type="hidden" name="ver" value="classificacao" />
         <select name="tipo" className="entrada-texto" defaultValue={tipo?.id ?? ""} aria-label="Tipo de obra" style={{ width: 240 }}>
           <option value="">Todos os tipos de obra</option>
           {tipos.map((t) => <option key={t.id} value={t.id}>{t.nome}</option>)}
