@@ -44,7 +44,7 @@ function EtiquetaDoServico({ servico: s, calculado, assinado }: { servico: Servi
   return null;
 }
 
-export default async function DiarioDoDia({ params }: { params: Promise<{ id: string }> }) {
+export default async function DiarioDoDia({ params, searchParams }: { searchParams: Promise<{ semana?: string; servico?: string; atividade?: string; origem?: string; versao?: string; todas?: string }>; params: Promise<{ id: string }> }) {
   const { id } = await params;
   const a = comoAtor(await exigirUsuario());
   let d;
@@ -54,6 +54,15 @@ export default async function DiarioDoDia({ params }: { params: Promise<{ id: st
     if (e instanceof ErroDeRegra || e instanceof SemPermissao) notFound();
     throw e;
   }
+  const sp = await searchParams;
+  const vinculo = d.servicos.find(s => s.id === sp.servico && s.atividadeId && s.atividadeId === sp.atividade);
+  const geral = sp.origem === "geral";
+  const filtro = new URLSearchParams();
+  if (geral) filtro.set("obra", d.obra.id);
+  if (typeof sp.semana === "string" && /^\d{4}-\d{2}-\d{2}$/.test(sp.semana)) filtro.set("semana", sp.semana);
+  if (sp.todas === "1") filtro.set("todas", "1");
+  if (!geral && typeof sp.versao === "string") filtro.set("versao", sp.versao);
+  const retorno = geral ? "/cronograma" : `/obras/${d.obra.id}/cronograma`;
   const envios = await enviosDoDiario(a, id);
   const proximoSemVisto = d.vistoEm ? (await diariosSemVisto(a)).find((x) => x.id !== id) ?? null : null;
   const ed = d.podeEditar;
@@ -66,6 +75,11 @@ export default async function DiarioDoDia({ params }: { params: Promise<{ id: st
 
   return (
     <div className="grade diario">
+      {vinculo && pode(a, "cronograma.ver") && (
+        <Link className="botao botao-neutro nao-imprimir" href={`${retorno}?${filtro}#registro-${vinculo.id}`}>
+          <ChevronLeft /> Voltar à semana do cronograma
+        </Link>
+      )}
       <div className="cabecalho">
         <div style={{ minWidth: 0 }}>
           <div className="sobretitulo">
@@ -193,7 +207,7 @@ export default async function DiarioDoDia({ params }: { params: Promise<{ id: st
             {d.servicos.length > 0 && (
               <ul className="lista-diario">
                 {d.servicos.map((s) => (
-                  <li key={s.id}>
+                  <li key={s.id} id={`servico-${s.id}`} style={{ scrollMarginTop: "6rem", outline: vinculo?.id === s.id ? "2px solid #e78443" : undefined }}>
                     <div style={{ minWidth: 0 }}>
                       <b>{s.descricao}</b>
                       <span>{[s.local, s.atividadeCodigo && s.descricao.indexOf(s.atividadeCodigo) !== 0 ? `Atividade ${s.atividadeCodigo}` : null,

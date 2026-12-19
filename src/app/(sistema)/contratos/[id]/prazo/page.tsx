@@ -119,6 +119,7 @@ export default async function Prazo({ params, searchParams }: { params: Promise<
           <h2 className="cartao-titulo">Simular impacto no cronograma</h2>
           <p className="cartao-sub">Recalcula o caminho crítico com a atividade parada pelos dias informados, considerando dependências e folgas. Nada é gravado.</p>
           <form method="get" className="obras-busca" style={{ marginTop: 12, padding: 0 }}>
+        <input type="hidden" name="secao" value="prazo" />
             <div className="campo obras-busca-termo">
               <label htmlFor="sim-atividade">Atividade</label>
               <select id="sim-atividade" name="atividade" className="entrada-texto" defaultValue={sp.atividade ?? ""} required>

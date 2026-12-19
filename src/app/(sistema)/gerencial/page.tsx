@@ -40,6 +40,7 @@ export default async function PainelGerencial({ searchParams }: { searchParams: 
       </div>
 
       <form className="cartao filtros-gerencial" style={{ marginBottom: 14 }}>
+        <input type="hidden" name="secao" value="gerencial" />
         <div className="campo"><label htmlFor="f-tipo">Tipo de obra</label>
           <select id="f-tipo" name="tipo" className="entrada-texto" defaultValue={filtros.tipo ?? ""}>
             <option value="">Todos</option>{TIPOS_OBRA.map((t) => <option key={t} value={t}>{ROTULO_TIPO[t]}</option>)}

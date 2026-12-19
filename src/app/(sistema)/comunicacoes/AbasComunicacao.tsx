@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "@/componentes/Ligacao";
-import { usePathname } from "next/navigation";
+import { rotaDaAba } from "@/lib/areas-civi";
+import { usePathname, useSearchParams } from "next/navigation";
 
 export function AbasComunicacao({ naoLidas }: { naoLidas: number; configurar?: boolean }) {
-  const caminho = usePathname();
+  const caminho = rotaDaAba(usePathname(), useSearchParams().get("secao"));
   const abas: [string, string, boolean][] = [
     ["/comunicacoes", "Conversas", caminho === "/comunicacoes" || caminho.startsWith("/comunicacoes/conversas")],
     ["/comunicacoes/contatos", "Contatos", caminho.startsWith("/comunicacoes/contatos")],

@@ -1,3 +1,4 @@
+import { abasCivi } from "./src/lib/areas-civi";
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
@@ -8,6 +9,17 @@ const nextConfig: NextConfig = {
   experimental: { serverActions: { bodySizeLimit: "5mb" } },
   // A logo entra nas planilhas exportadas: o arquivo precisa ir junto com as rotas de exportação.
   outputFileTracingIncludes: { "/**/excel": ["./public/marca/logo.png"] },
+  async rewrites() {
+    return {
+      beforeFiles: abasCivi.map(({ source, destination, secao }) => ({
+        source: source.replace(":id", ":id([0-9a-fA-F-]{36})"),
+        has: [{ type: "query" as const, key: "secao", value: secao }],
+        destination,
+      })),
+      afterFiles: [],
+      fallback: [],
+    };
+  },
   async headers() {
     return [
       {
