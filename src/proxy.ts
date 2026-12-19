@@ -1,3 +1,4 @@
+import { enderecoDaArea } from "./lib/areas-civi";
 import { NextResponse, type NextRequest } from "next/server";
 
 const PUBLICAS = ["/login", "/login/codigo", "/plataforma/entrar", "/fornecedor/cadastro", "/privacidade", "/cookies", "/termos", "/api/saude", "/robots.txt", "/demonstracao"];
@@ -64,6 +65,13 @@ function decidir(request: NextRequest): NextResponse | null {
 export function proxy(request: NextRequest) {
   const desvio = decidir(request);
   if (desvio) return desvio;
+  // Só navegação de documentos. Ações, exportações e requisições internas mantêm seu destino.
+  if (request.method === "GET" && !request.headers.has("rsc") &&
+      (request.headers.get("sec-fetch-dest") === "document" || request.headers.get("accept")?.includes("text/html"))) {
+    const origem = request.nextUrl.pathname + request.nextUrl.search;
+    const destino = enderecoDaArea(origem);
+    if (destino !== origem) return NextResponse.redirect(new URL(destino, request.url));
+  }
   if (comPoliticaPropria(request.nextUrl.pathname)) return NextResponse.next();
   const nonce = btoa(crypto.randomUUID());
   const csp = politica(nonce);

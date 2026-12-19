@@ -3,7 +3,7 @@
 import Link, { ManterRolagem } from "@/componentes/Ligacao";
 import { rotaDaAba } from "@/lib/areas-civi";
 import { usePathname, useSearchParams } from "next/navigation";
-import { Suspense, useState, useRef } from "react";
+import { Suspense, useState, useRef, useEffect } from "react";
 import {
   BarChart3, Building2, Landmark, Calculator, FileSignature, LayoutDashboard, LogOut, Menu, Moon, Plus, Search, BookOpen, Sun, X,
   type LucideIcon,
@@ -55,8 +55,17 @@ const iniciais = (nome: string) =>
   nome.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]?.toUpperCase()).join("");
 
 export function Casca(p: Props) {
-  const caminho = rotaDaAba(usePathname(), useSearchParams().get("secao"));
+  const buscaAtual = useSearchParams();
+  const caminho = rotaDaAba(usePathname(), buscaAtual.get("secao"));
   const novo = useRef<HTMLDialogElement>(null);
+  const abrirNovo = caminho === "/inicio" && buscaAtual.get("novo") === "1";
+  useEffect(() => {
+    if (!abrirNovo) return;
+    if (!novo.current?.open) novo.current?.showModal();
+    const url = new URL(window.location.href);
+    url.searchParams.delete("novo");
+    window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+  }, [abrirNovo]);
   const conta = useRef<HTMLDialogElement>(null);
   const [aberta, setAberta] = useState(false);
 
@@ -205,6 +214,7 @@ export function Casca(p: Props) {
             <h2 id="titulo-novo">O que deseja iniciar?</h2>
             <button type="button" aria-label="Fechar" onClick={() => novo.current?.close()}><X /></button>
           </div>
+          {!p.entradas.length && <p role="status">Seu perfil não possui opções de cadastro neste menu.</p>}
           {p.entradas.map((e) => (
             <Link key={e.href} href={e.href} onClick={() => novo.current?.close()}>{e.icone}{e.titulo}</Link>
           ))}

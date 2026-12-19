@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { expect, it } from "vitest";
-import { abasCivi, enderecoDaArea, rotaDaAba } from "../src/lib/areas-civi";
+import { abasCivi, enderecoDaArea, enderecoDoLink, rotaDaAba } from "../src/lib/areas-civi";
 import { semanaDe, quantidadeCabe, sugerirAvanco } from "../src/servicos/avanco-semanal";
 import inventario from "./rotas-civi.json";
 
@@ -17,7 +17,7 @@ it.each(inventario)("confere %s em %s (%s)", (path, _area, uso) => {
   if (uso === "painel" || (uso === "janela" && path !== "/comecar")) {
     expect(existsSync(raiz + "/@painel/(.)" + path.slice(1) + "/page.tsx")).toBe(true);
   }
-  if (uso === "aba" && path !== "/precos/composicoes/nova") {
+  if (uso === "aba") {
     expect(abasCivi.some(a => a.destination.replace(":id", "[id]") === path)).toBe(true);
   }
 });
@@ -45,4 +45,23 @@ it("mantém a semana, o avanço acumulado e os limites de quantidade", () => {
   expect(semanaDe("2026-12-15", "2026-12-18").inicio).toBe("2026-12-14");
   expect(sugerirAvanco({ anterior: 25, prevista: 200, quantidade: 50 })).toBe(50);
   expect(quantidadeCabe({ anterior: 80, prevista: 100, quantidade: 21 })).toBe(false);
+});
+
+it("preserva a aba no calendário e evita ciclos ao abrir links antigos", () => {
+  const base = "/obras/" + id;
+  expect(enderecoDoLink("?mes=2026-11#calendario", base, "diario")).toBe(base + "?secao=diario&mes=2026-11#calendario");
+  expect(enderecoDoLink("?secao=equipes", base, "diario")).toBe("?secao=equipes");
+  expect(enderecoDaArea("/comecar")).toBe("/inicio?novo=1");
+  expect(enderecoDaArea("/precos/composicoes/nova?tabela=1")).toBe("/precos?secao=nova&tabela=1");
+  for (const a of abasCivi) {
+    const primeiro = enderecoDaArea(a.destination.replace(":id", id));
+    expect(enderecoDaArea(primeiro)).toBe(primeiro);
+  }
+});
+
+it("mantém a semana, a atividade e o serviço ao voltar ao diário", () => {
+  const href = "/diario/" + id + "?atividade=A&servico=B&semana=2026-12-14#servico-B";
+  expect(enderecoDaArea(href)).toBe(href);
+  const volta = "/obras/" + id + "/cronograma?versao=3&semana=2026-12-14&todas=1#registro-B";
+  expect(enderecoDaArea(volta)).toBe("/obras/" + id + "?secao=cronograma&versao=3&semana=2026-12-14&todas=1#registro-B");
 });

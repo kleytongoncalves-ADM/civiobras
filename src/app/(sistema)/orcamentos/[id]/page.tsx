@@ -15,7 +15,7 @@ import { BotaoEnviar, FormAcao } from "@/componentes/FormAcao";
 import { mesAno, moeda, nomeLegivel, percentual, quantidade, sentidoDaUnidade, unidadeMedida } from "@/lib/formato";
 import { buscarComposicoes, buscarInsumos, ROTULO_FONTE, ROTULO_TIPO_INSUMO, type TipoInsumo } from "@/servicos/precos";
 import { acaoAdicionarItem, acaoEtapa, acaoLinhaItem, acaoMoverEtapa, acaoMoverItem, acaoNovaEtapa } from "../acoes";
-import { carregarOrcamento } from "./carregar";
+import { carregarOrcamento, desenhosDoOrcamento } from "./carregar";
 import { insumosDoOrcamento, type InsumoDoItem, type Item } from "@/servicos/orcamentos";
 import { consumoDoItem, emEmbalagem } from "@/servicos/planilhas";
 
@@ -27,6 +27,7 @@ export default async function Planilha({ params, searchParams }: { params: Promi
   const { id } = await params;
   const q = await searchParams;
   const { ator, orcamento: o, editavel } = await carregarOrcamento(id);
+  const { porItem } = await desenhosDoOrcamento(id);
   const incluir = editavel && o.etapas.length ? (q.incluir as "composicao" | "insumo" | "cotacao" | undefined) : undefined;
   const organizar = editavel && !!q.organizar;
   const etapaPadrao = q.etapa && o.etapas.some((e) => e.id === q.etapa) ? q.etapa : o.etapas.at(-1)?.id;
@@ -260,6 +261,7 @@ export default async function Planilha({ params, searchParams }: { params: Promi
                   <FotoOuIcone className="rev-icone" src={fotoDoServico(i.descricao, i.assuntoId)} icone={(i.assuntoId && icones.get(i.assuntoId)) || "Layers"} alt="" />
                   <div className="rev-texto">
                     <Link href={`/orcamentos/${id}/itens/${i.id}`} className="rev-nome" title={i.descricao}>{i.numero} · {nomeLegivel(i.descricao)}</Link>
+                    {porItem.has(i.id) && <Link className="rev-planta" href={`/estudos/${porItem.get(i.id)}?item=${i.id}`} aria-label={`Ver item ${i.numero} no desenho`}>Ver no desenho</Link>}
                     <span className="fraco num">
                       {i.fonte === "cotacao" ? "Cotação" : `${ROTULO_FONTE[i.fonte]} | ${i.codigo}`}
                       {i.baseMes && i.baseMes !== o.mes && ` · data-base ${mesAno(i.baseMes)}`} · Unidade: {unidadeMedida(i.unidade)}

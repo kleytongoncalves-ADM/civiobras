@@ -5,3 +5,7 @@
   .secoes-orc .trilha-orc .trilha-parte b { font-size: 12px; white-space: normal; }
   .secoes-orc .vistas-orc .chip { min-height: 38px; }
 }
+
+.rev-planta {display:inline-flex;align-items:center;min-height:32px;width:fit-content;font-weight:650;text-decoration:underline;text-underline-offset:3px}
+.rev-item:target {outline:2px solid #ed8039;outline-offset:-2px;scroll-margin-top:6rem}
+.secoes-orc .vistas-orc .chip {max-width:100%;white-space:normal;overflow-wrap:anywhere}

@@ -1,17 +1,15 @@
-import { listarEstudos } from "@/servicos/estudos-planta";
 import Link from "@/componentes/Ligacao";
 import { EtiquetaOrcamento } from "@/componentes/EtiquetaOrcamento";
 import { mesAno, moeda, percentual } from "@/lib/formato";
 import { rotuloOrcamento } from "@/servicos/orcamentos";
 import { ROTULO_FONTE, ROTULO_REGIME } from "@/servicos/precos";
 import { AbasOrcamento } from "./AbasOrcamento";
-import { carregarOrcamento } from "./carregar";
+import { carregarOrcamento, desenhosDoOrcamento } from "./carregar";
 
 export default async function LayoutOrcamento({ children, params }: { children: React.ReactNode; params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const { orcamento: o, ator } = await carregarOrcamento(id);
-  const estudos = await listarEstudos(ator, { obraId: o.obraId ?? undefined });
-  const desenhos = estudos.filter(e => e.orcamentoId === id).map(e => ({ id: e.id, nome: e.nome }));
+  const { orcamento: o, editavel } = await carregarOrcamento(id);
+  const { desenhos } = await desenhosDoOrcamento(id);
   return (
     <>
       <div className="cabecalho orc-faixa nao-imprimir">
@@ -37,7 +35,7 @@ export default async function LayoutOrcamento({ children, params }: { children: 
       </div>
 
       {!o.obraId && <p className="faixa-livre faixa-livre-orcamento" role="note">Orçamento livre sem obra vinculada{o.imovelNome ? ` · imóvel ${o.imovelNome}` : ""}</p>}
-      <AbasOrcamento desenhos={desenhos} id={id} servicos={o.etapas.reduce((n, e) => n + e.itens.length, 0)} modo={o.modoMontagem} vinculado={!!o.obraId} />
+      <AbasOrcamento editavel={editavel} obraId={o.obraId} desenhos={desenhos} id={id} servicos={o.etapas.reduce((n, e) => n + e.itens.length, 0)} modo={o.modoMontagem} vinculado={!!o.obraId} />
       {children}
     </>
   );

@@ -15,20 +15,21 @@ const RESULTADOS = [
 ];
 const AVISO_BLOQUEIO = "Inclua pelo menos um serviço para liberar";
 
-export function AbasOrcamento({ id, servicos, modo, vinculado, desenhos }: { desenhos: { id: string; nome: string }[]; id: string; servicos: number; modo: "assunto" | "livre" | null; vinculado: boolean }) {
+export function AbasOrcamento({ id, servicos, modo, vinculado, desenhos, editavel, obraId }: { editavel: boolean; obraId: string | null; desenhos: { id: string; nome: string }[]; id: string; servicos: number; modo: "assunto" | "livre" | null; vinculado: boolean }) {
   const caminho = rotaDaAba(usePathname(), useSearchParams().get("secao"));
   const base = `/orcamentos/${id}`;
   const resultado = RESULTADOS.some(([rota]) => caminho === base + rota)
     || caminho.startsWith(base + "/cotacoes") || caminho.startsWith(base + "/contratacao");
   const partes: Parte[] = [
     { chave: "dados", href: base + "/dados", rotulo: "Começar", sub: "Dados e BDI", precisaServico: false },
-    { chave: "montar", href: servicos ? base : base + "/montar", rotulo: "Montar", sub: servicos ? `${servicos} ${servicos === 1 ? "item" : "itens"}` : modo === "livre" ? "Busca livre" : "Por assunto", precisaServico: false },
+    { chave: "montar", href: servicos || !editavel ? base : base + "/montar", rotulo: "Montar", sub: servicos ? `${servicos} ${servicos === 1 ? "item" : "itens"}` : modo === "livre" ? "Busca livre" : "Por assunto", precisaServico: false },
     { chave: "conferir", href: base + "/planilhas", rotulo: "Conferir e baixar", sub: "Planilhas e prazo", precisaServico: true },
   ];
   const atual = caminho === base + "/dados" ? "dados" : resultado ? "conferir" : "montar";
   const ordemAtual = partes.findIndex(p => p.chave === atual);
   const vistas = resultado ? RESULTADOS : [
-    ["/montar", "Incluir serviços"], ["", "Planilha"], ["/ifc", "Importar IFC"],
+    ["", "Planilha"], ...(editavel ? [["/montar", "Incluir serviços"]] : []), ["/ifc", editavel ? "Importar IFC" : "Consultar IFC"],
+    ...(servicos ? [["/3d", "Ver em 3D"]] : []),
   ];
   return (
     <nav className="secoes-orc nao-imprimir" aria-label="Partes do orçamento">
@@ -65,13 +66,13 @@ export function AbasOrcamento({ id, servicos, modo, vinculado, desenhos }: { des
             {desenhos.length === 1 ? "Desenho" : "Desenho · " + d.nome}
           </Link>
         ))}
-        {!resultado && !desenhos.length && <Link className="chip" href="/estudos">Consultar desenhos</Link>}
+        {!resultado && !desenhos.length && <Link className="chip" href={obraId ? `/estudos?obra=${obraId}` : "/estudos"}>Consultar desenhos</Link>}
         {resultado && servicos > 0 && vinculado && <>
           <Link className="chip" href={base + "/cotacoes"}>Cotações</Link>
           <Link className="chip" href={base + "/contratacao"}>Contratação</Link>
         </>}
-        {!servicos && <Link className="chip" href={base + "/versoes"}>Versões</Link>}
-        {!servicos && vinculado && <Link className="chip" href={base + "/nota"}>Nota</Link>}
+        {!resultado && !servicos && <Link className="chip" href={base + "/versoes"}>Versões</Link>}
+        {!resultado && !servicos && vinculado && <Link className="chip" href={base + "/nota"}>Nota</Link>}
       </div>
     </nav>
   );

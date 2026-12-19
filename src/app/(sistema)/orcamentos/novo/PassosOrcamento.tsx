@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Image from "next/image";
+import { enderecoDaArea } from "@/lib/areas-civi";
 import { useRouter } from "next/navigation";
 import { ArrowRight, ClipboardList, Layers, PencilRuler } from "lucide-react";
 import Link from "@/componentes/Ligacao";
@@ -74,7 +75,7 @@ export function PassosOrcamento({ tipoInicial, cancelar }: { tipoInicial: string
     const tabela = document.querySelector<HTMLSelectElement>("#tabelaId");
     if (tabela?.value) p.set("tabela", tabela.value);
     if (obra) p.set("obra", obra);
-    router.push(`/estudos?${p.toString()}#novo-estudo`);
+    router.push(enderecoDaArea(`/estudos?${p.toString()}#novo-estudo`));
   };
 
   return (

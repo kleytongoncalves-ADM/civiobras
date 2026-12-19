@@ -33,7 +33,7 @@ function Modo({ m }: { m: ModoDoAvanco }) {
 }
 
 /** Recortes do mesmo cronograma. Uma atividade longa aparece em cada semana que atravessa. */
-function MedioPrazo({ d }: { d: Dados }) {
+function MedioPrazo({ d, diarios }: { d: Dados; diarios: Map<string, string> }) {
   const opcoes = new Map(d.opcoes.map(o => [o.id, o]));
   const semData = d.linhas.filter(l => !l.marco && l.real < 100 && (!l.inicio || !l.fim));
   const abertas = d.linhas.filter(l => !l.marco && l.real < 100 && l.inicio && l.fim);
@@ -62,8 +62,10 @@ function MedioPrazo({ d }: { d: Dados }) {
                 <article key={l.id} className={i >= 2 ? "cr-extra" : undefined}>
                   <div><span>{l.codigo}</span><small>Fim {curto(l.fim!)}</small></div>
                   <strong>{l.nome}</strong>
+                  <small>Previsto {pct(l.planejado, 0)} · Real {pct(l.real, 0)}</small>
+                  {diarios.has(l.id) && <Link href={diarios.get(l.id)!} className="cr-diario">Abrir diário da semana</Link>}
                   <progress aria-label={`Avanço de ${l.nome}`} value={l.real} max={100} />
-                  <div><Status s={l.status} /><small>{pct(l.real, 0)} feito</small></div>
+                  <div><Status s={l.status} /></div>
                   {!!opcao?.pendentes.length && <small>Depende de {opcao.pendentes.join(", ")}</small>}
                   {d.podeRegistrar && opcao?.dia && opcao.grupo !== "concluida" && (itens === vencidas || atual) && (
                     opcao.registrada ? <small>Registrado nesta semana</small> : <AbrirRegistro id={l.id} nome={l.nome} />
@@ -105,6 +107,19 @@ export function AcompanhamentoSemanal({ d, obraId, caminho, parametros, todas, a
     return `${destino}${t ? `?${t}` : ""}${ancora}`;
   };
   const semanaAtual = s.atual ? undefined : s.inicio;
+  const diarioDe = (x: Dados["registros"][number]) => {
+    const q = new URLSearchParams({ semana: s.inicio, servico: x.id, atividade: x.atividadeId,
+      origem: caminho === "/cronograma" ? "geral" : "obra" });
+    if (parametros?.versao) q.set("versao", parametros.versao);
+    if (todas) q.set("todas", "1");
+    return `/diario/${x.diarioId}?${q}#servico-${x.id}`;
+  };
+  const diarios = new Map<string, string>();
+  if (podeVerDiario) {
+    for (const x of [...d.registros].sort((a,b) => a.data.localeCompare(b.data))) {
+      diarios.set(x.atividadeId, diarioDe(x));
+    }
+  }
   const visiveis = todas ? d.linhas : d.linhas.filter((l) => l.foco);
 
   const total = diasEntre(d.escala.inicio, d.escala.fim) + 1;
@@ -120,7 +135,7 @@ export function AcompanhamentoSemanal({ d, obraId, caminho, parametros, todas, a
       <div className="as-topo">
         <div>
           <h2 className="cartao-titulo" id="as-titulo">Acompanhamento semanal da obra</h2>
-          <p className="cartao-sub">Compare o previsto com o executado e registre o avanço da semana.</p>
+          <p className="cartao-sub">Compare o previsto com o executado.{d.podeRegistrar && " Registre o avanço da semana."}</p>
         </div>
         {seletor}
         <nav className="as-semana" aria-label="Semana">
@@ -138,7 +153,7 @@ export function AcompanhamentoSemanal({ d, obraId, caminho, parametros, todas, a
         <a className="botao botao-neutro botao-pequeno" href="#andamento">Comparar previsto e realizado</a>
         {seletor && <Link className="botao botao-neutro botao-pequeno" href={link({ obra: undefined }, "#grafico", "/obras/" + obraId + "/cronograma")}>Ver Gantt</Link>}
       </nav>
-      <MedioPrazo key={JSON.stringify([obraId, parametros?.versao, s.inicio])} d={d} />
+      <MedioPrazo diarios={diarios} key={JSON.stringify([obraId, parametros?.versao, s.inicio])} d={d} />
 
       <div className="as-grade">
         <RegistrarSemana key={JSON.stringify([obraId, parametros?.versao, s.inicio])} acao={acao} opcoes={d.opcoes} semana={{ inicio: s.inicio, fim: s.fim }} podeRegistrar={d.podeRegistrar} podeAjustar={d.podeAjustar} motivo={d.motivoSemRegistro}>
@@ -148,7 +163,7 @@ export function AcompanhamentoSemanal({ d, obraId, caminho, parametros, todas, a
               {d.registros.length === 0 ? <p className="cartao-sub">Nenhum registro nesta semana.</p> : (
                 <ul>
                   {d.registros.map((x) => (
-                    <li key={x.id}>
+                    <li key={x.id} id={`registro-${x.id}`}>
                       <div className="as-registro-topo">
                         <b><span className="num">{x.codigo}</span> {x.nome}</b>
                         {x.avancoPct != null
@@ -160,7 +175,8 @@ export function AcompanhamentoSemanal({ d, obraId, caminho, parametros, todas, a
                       </span>
                       {x.justificativa && <span className="as-registro-just">Justificativa: {x.justificativa}</span>}
                       <span className="as-registro-pe">
-                        <Link href={`/diario/${x.diarioId}`}>Diário nº {x.diarioNumero}, de {curto(x.data)}</Link>
+                        {podeVerDiario ? <Link href={diarioDe(x)}>Diário nº {x.diarioNumero}, de {curto(x.data)}</Link>
+                          : <span>Diário nº {x.diarioNumero}, de {curto(x.data)}</span>}
                         <span className={`etiqueta ${x.assinado ? "et-verde" : "et-laranja"}`}>{x.assinado ? "Assinado" : "Em elaboração"}</span>
                         {x.fotos > 0 && <span className="as-registro-evid"><Camera aria-hidden="true" /> {x.fotos}</span>}
                         {x.anexos.map((a) => <a key={a.id} href={`/diario/anexos/${a.id}`} target="_blank" rel="noreferrer" className="as-registro-evid"><Paperclip aria-hidden="true" /> {a.nome}</a>)}
@@ -176,12 +192,12 @@ export function AcompanhamentoSemanal({ d, obraId, caminho, parametros, todas, a
         <section className="cartao surgir as-bloco as-alimentar">
           <h2 className="as-titulo"><BookOpen aria-hidden="true" /> Como alimentar o sistema</h2>
           <ul className="as-lista">
-            <li><NotebookPen aria-hidden="true" />{podeVerDiario ? <Link href={`/obras/${obraId}/diario`}>Diário de obra semanal</Link> : <span>Diário de obra semanal</span>}</li>
+            <li><NotebookPen aria-hidden="true" />{podeVerDiario ? <Link href={`/obras/${obraId}/diario?mes=${s.referencia.slice(0, 7)}#calendario`}>Diário de obra semanal</Link> : <span>Diário de obra semanal</span>}</li>
             <li><Ruler aria-hidden="true" />{podeVerMedicao ? <Link href={`/obras/${obraId}/medicoes`}>Medição física da atividade</Link> : <span>Medição física da atividade</span>}</li>
             <li><Camera aria-hidden="true" /><span>Fotos do serviço executado</span></li>
             <li><FileText aria-hidden="true" /><span>Boletim ou relatório de campo</span></li>
             <li><Hash aria-hidden="true" /><a href="#acompanhar">Quantidade executada da atividade</a></li>
-            <li><TriangleAlert aria-hidden="true" />{podeVerDiario ? <Link href={`/obras/${obraId}/diario`}>Registro de impedimentos, retrabalho ou atraso</Link> : <span>Registro de impedimentos, retrabalho ou atraso</span>}</li>
+            <li><TriangleAlert aria-hidden="true" />{podeVerDiario ? <Link href={`/obras/${obraId}/diario?mes=${s.referencia.slice(0, 7)}#calendario`}>Registro de impedimentos, retrabalho ou atraso</Link> : <span>Registro de impedimentos, retrabalho ou atraso</span>}</li>
             <li><ChartNoAxesColumn aria-hidden="true" /><a href="#andamento">Comparação com o cronograma planejado</a></li>
           </ul>
         </section>
@@ -228,13 +244,13 @@ export function AcompanhamentoSemanal({ d, obraId, caminho, parametros, todas, a
                 <tbody>
                   {visiveis.map((l) => (
                     <tr key={l.id} className={l.registrada ? "as-linha-registrada" : undefined}>
-                      <td><span className="as-atividade"><b className="num">{l.codigo}</b><span title={l.nome}>{l.nome}</span></span></td>
-                      <td className="num">{l.inicio ? dataCurta(l.inicio) : "—"}</td>
-                      <td className="num">{l.fim ? dataCurta(l.fim) : "—"}</td>
-                      <td className="dir num">{pct(l.planejado, 0)}</td>
-                      <td className="dir num"><b>{pct(l.real, 0)}</b></td>
-                      <td>{l.modo ? <Modo m={l.modo} /> : <span className="fraco">—</span>}</td>
-                      <td><Status s={l.status} /></td>
+                      <td><span className="as-atividade"><b className="num">{l.codigo}</b>{diarios.has(l.id) ? <Link className="cr-diario" href={diarios.get(l.id)!} title="Abrir diário desta atividade">{l.nome}</Link> : <span title={l.nome}>{l.nome}</span>}</span></td>
+                      <td data-campo="Início" className="num">{l.inicio ? dataCurta(l.inicio) : "—"}</td>
+                      <td data-campo="Fim" className="num">{l.fim ? dataCurta(l.fim) : "—"}</td>
+                      <td data-campo="Previsto" className="dir num">{pct(l.planejado, 0)}</td>
+                      <td data-campo="Realizado" className="dir num"><b>{pct(l.real, 0)}</b></td>
+                      <td data-campo="Método">{l.modo ? <Modo m={l.modo} /> : <span className="fraco">—</span>}</td>
+                      <td data-campo="Situação"><Status s={l.status} /></td>
                       <td className="as-trilho-celula">
                         {d.meses.map((m) => <i key={m.indice} className="as-grade-mes" style={{ left: pos(m.inicio) }} />)}
                         {refVisivel && <i className="as-ref" style={{ left: refPos }} />}

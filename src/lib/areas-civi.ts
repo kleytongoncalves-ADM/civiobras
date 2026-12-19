@@ -5,7 +5,7 @@ const grupos: Record<string, string[]> = {
   "/orcamentos/novo": ["/orcamentos/importar", "/orcamentos/basico"],
   "/orcamentos/:id": ["montar", "planilhas", "cronograma", "abc", "prazo", "nota", "versoes", "ifc", "3d", "cotacoes"],
   "/cotacoes/:id": ["fornecedores", "comparativo", "apuracao", "historico"],
-  "/precos": ["/precos/classificacao", "/precos/cobertura"],
+  "/precos": ["/precos/classificacao", "/precos/cobertura", "/precos/composicoes/nova"],
   "/obras": ["/cronograma", "/diario", "/suprimentos", "/equipes", "/qualidade", "/seguranca", "/documentos", "/obras/arquivo"],
   "/obras/nova": ["/comecar/em-andamento"],
   "/obras/:id": ["orcamento", "cronograma", "diario", "equipes", "qualidade", "seguranca", "suprimentos", "contrato", "medicoes", "pagamentos", "documentos", "linha-do-tempo"],
@@ -31,6 +31,10 @@ function partes(caminho: string) {
 
 export function enderecoDaArea(href: string) {
   const [caminho] = href.split(/[?#]/);
+  if (caminho === "/comecar") {
+    const resto = href.slice(caminho.length).replace(/^\?/, "&");
+    return "/inicio?novo=1" + resto;
+  }
   const { modelo, id } = partes(caminho);
   const aba = porDestino.get(modelo);
   if (!aba || /[?&]secao=/.test(href)) return href;
@@ -42,4 +46,12 @@ export function rotaDaAba(caminho: string, secao: string | null) {
   if (!secao) return caminho;
   const { modelo, id } = partes(caminho);
   return porSecao.get(modelo + "?" + secao)?.replace(":id", id) ?? caminho;
+}
+
+/** Um filtro relativo limpa os filtros anteriores, sem sair da aba aberta. */
+export function enderecoDoLink(href: string, caminho: string, secao: string | null) {
+  if (href.startsWith("?") && secao && rotaDaAba(caminho, secao) !== caminho && !/[?&]secao=/.test(href)) {
+    return caminho + "?secao=" + encodeURIComponent(secao) + (href.length > 1 ? "&" + href.slice(1) : "");
+  }
+  return enderecoDaArea(href);
 }

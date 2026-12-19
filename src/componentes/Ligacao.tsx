@@ -1,6 +1,6 @@
 "use client";
 
-import { enderecoDaArea } from "@/lib/areas-civi";
+import { enderecoDoLink } from "@/lib/areas-civi";
 import NextLink from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useLayoutEffect, type ComponentProps } from "react";
@@ -15,8 +15,9 @@ let rolagemPendente: { y: number; caminho: string } | null = null;
  */
 export default function Link(props: ComponentProps<typeof NextLink>) {
   const atual = usePathname();
+  const secao = useSearchParams().get("secao");
   const href = typeof props.href === "string" ? props.href : (props.href.pathname ?? "");
-  const url = typeof props.href === "string" && !props.as && !props.download ? enderecoDaArea(href) : props.href;
+  const url = typeof props.href === "string" && !props.as && !props.download ? enderecoDoLink(href, atual, secao) : props.href;
   const destino = (typeof url === "string" ? url : href).split(/[?#]/)[0];
   const mesmaPagina = destino === "" || destino === atual;
   const aba = /(^|\s)aba(\s|$)/.test(String(props.className ?? "")) && !href.includes("#");
